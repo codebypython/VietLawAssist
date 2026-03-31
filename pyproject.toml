@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vietlawassist-unified"
+version = "3.0.0"
+description = "Hệ thống Trợ lý AI Hỗ trợ Học tập & Giải đề Pháp luật Đại cương Chuẩn Barem DUT"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "DUT Student & AI Team", email = "vietlawassist@dut.udn.vn"}
+]
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.28.0",
+    "pydantic>=2.6.0",
+    "pydantic-settings>=2.2.0",
+    "pyvi>=0.1.1",
+    "numpy>=1.24.0",
+    "requests>=2.31.0",
+    "httpx>=0.27.0",
+    "python-multipart>=0.0.9",
+    "sse-starlette>=2.0.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-mock>=3.12.0",
+    "pytest-cov>=4.1.0",
+    "python-docx>=1.1.0",
+    "matplotlib>=3.8.0",
+    "seaborn>=0.13.0"
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["engine*"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["engine/tests"]
+pythonpath = ["."]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::UserWarning"
+]

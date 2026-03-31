@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+env/
+venv/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# PyTest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local model weights and temporary files
+*.gguf
+*.bin
+*.npy
+*.pkl
+*.zip
+*.tar.gz
+*.safetensors
+academic_governance/vietlaw_lora_adapter/
+academic_governance/result-training/
+academic_governance/vietlaw_merged_fp16/
+
+# OS specific
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment variables
+.env
+.env.local
+
+# Frontend
+engine/frontend/node_modules/
+engine/frontend/dist/
+
+# Serving Binaries
+engine/serving/bin/
+
+# Large local builds, adapters, generated datasets, runtime logs, and agent logs
+llama.cpp/
+academic_governance/vietlaw_lora_adapter_7b/
+academic_governance/loop_runs/
+academic_governance/dataset_gold/sft_vietlaw_gold_15k_*.json
+academic_governance/dataset_gold/enriched/
+engine/serving/logs/*.log
+.agents/teamwork/orchestrator_*/
+.agents/teamwork/teamwork_*/
+.agents/teamwork/victory_*/
+
+# Cloud V2 regenerable runtime artifacts & frontend build
+VietLawAssist_Cloud_V2/runtime_data/
+VietLawAssist_Cloud_V2/frontend/node_modules/
+VietLawAssist_Cloud_V2/frontend/dist/
+VietLawAssist_Cloud_V2/training/artifacts/*.jsonl
+*.db-wal
+*.db-shm
