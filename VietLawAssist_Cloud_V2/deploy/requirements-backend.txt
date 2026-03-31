@@ -1,0 +1,12 @@
+# VietLawAssist Cloud V2 — Pinned Backend Runtime Dependencies (Python 3.11)
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+httpx==0.28.1
+numpy==2.1.3
+PyYAML==6.0.2
+
+# Optional neural retrieval models (installed when Docker build-arg INSTALL_NEURAL=1):
+# torch==2.5.1
+# FlagEmbedding==1.3.3
+# sentence-transformers==3.3.1

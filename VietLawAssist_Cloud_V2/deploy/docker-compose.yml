@@ -1,0 +1,122 @@
+# VietLawAssist Cloud V2 — Docker Compose (Pinned Tags Only, No Unpinned Tags)
+# Profiles:
+#   - runpod-vllm     : RunPod GPU (RTX 3090/4090/L4) running vLLM AWQ on port 8000
+#   - kaggle-llamacpp : Backup CUDA llama-server Q5_K_M on port 8000 ($0 T4x2 fallback)
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: VietLawAssist_Cloud_V2/deploy/Dockerfile
+      args:
+        INSTALL_NEURAL: ${INSTALL_NEURAL:-0}
+    container_name: vietlaw_cloud_v2_api
+    ports:
+      - "${API_PORT:-8012}:8012"
+    environment:
+      VLLM_BASE_URL: ${VLLM_BASE_URL:-http://vllm:8000/v1}
+      VLLM_MODEL: ${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      VIETLAW_V2_DB_PATH: /data/corpus/vietlaw_v2.db
+      VIETLAW_DENSE_INDEX_DIR: /data/corpus/indices
+      VIETLAW_SESSIONS_DB_PATH: /data/sessions/sessions.db
+      VIETLAW_FRONTEND_DIST_DIR: /app/VietLawAssist_Cloud_V2/frontend/dist
+      VIETLAW_LOAD_NEURAL_MODELS: ${VIETLAW_LOAD_NEURAL_MODELS:-0}
+      VIETLAW_ALLOWED_ORIGINS: ${VIETLAW_ALLOWED_ORIGINS:-}
+    volumes:
+      - ../runtime_data/vietlaw_v2.db:/data/corpus/vietlaw_v2.db:ro
+      - ../runtime_data/indices:/data/corpus/indices:ro
+      - sessions_data:/data/sessions
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8012/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  vllm:
+    image: vllm/vllm-openai:v0.6.6.post1
+    container_name: vietlaw_cloud_v2_vllm
+    profiles: ["runpod-vllm"]
+    ports:
+      - "8000:8000"
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+    command:
+      - --model
+      - ${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+      - --quantization
+      - awq
+      - --dtype
+      - half
+      - --enable-prefix-caching
+      - --max-model-len
+      - "8192"
+      - --gpu-memory-utilization
+      - "0.88"
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/v1/models"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+
+  llamacpp:
+    image: ghcr.io/ggerganov/llama.cpp:server-cuda-b4514
+    container_name: vietlaw_cloud_v2_llamacpp
+    profiles: ["kaggle-llamacpp"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ${GGUF_MODELS_DIR:-./models}:/models:ro
+    command:
+      - --model
+      - /models/${GGUF_MODEL_FILE:-Qwen2.5-7B-Instruct-Q5_K_M.gguf}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --ctx-size
+      - "8192"
+      - --n-gpu-layers
+      - "99"
+      - --flash-attn
+      - --parallel
+      - "2"
+      - --cont-batching
+      - --alias
+      - ${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-Q5_K_M}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/v1/models"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  sessions_data:
+  hf_cache:
