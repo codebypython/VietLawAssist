@@ -1,0 +1,71 @@
+"""Configuration for VietLawAssist Cloud V2 FastAPI Backend."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import List
+
+from pydantic import BaseModel, Field
+
+_CLOUD_V2_ROOT = Path(__file__).resolve().parent.parent
+_DEFAULT_RUNTIME_DIR = _CLOUD_V2_ROOT / "runtime_data"
+
+
+class CloudV2Settings(BaseModel):
+    """Runtime settings loaded from environment variables."""
+
+    vllm_base_url: str = Field(
+        default_factory=lambda: os.getenv("VLLM_BASE_URL", "http://127.0.0.1:8000/v1").rstrip("/")
+    )
+    vllm_model: str = Field(
+        default_factory=lambda: os.getenv("VLLM_MODEL", "Qwen/Qwen2.5-7B-Instruct-AWQ")
+    )
+    vllm_api_key: str = Field(default_factory=lambda: os.getenv("VLLM_API_KEY", ""))
+    corpus_db_path: Path = Field(
+        default_factory=lambda: Path(
+            os.getenv("VIETLAW_V2_DB_PATH", str(_DEFAULT_RUNTIME_DIR / "vietlaw_v2.db"))
+        )
+    )
+    sessions_db_path: Path = Field(
+        default_factory=lambda: Path(
+            os.getenv("VIETLAW_SESSIONS_DB_PATH", str(_DEFAULT_RUNTIME_DIR / "sessions.db"))
+        )
+    )
+    dense_index_dir: Path = Field(
+        default_factory=lambda: Path(
+            os.getenv("VIETLAW_DENSE_INDEX_DIR", str(_DEFAULT_RUNTIME_DIR / "indices"))
+        )
+    )
+    frontend_dist_dir: Path = Field(
+        default_factory=lambda: Path(
+            os.getenv("VIETLAW_FRONTEND_DIST_DIR", str(_CLOUD_V2_ROOT / "frontend" / "dist"))
+        )
+    )
+    load_neural_models: bool = Field(
+        default_factory=lambda: os.getenv("VIETLAW_LOAD_NEURAL_MODELS", "0") == "1"
+    )
+    thread_pool_workers: int = 2
+    request_timeout_sec: float = 120.0
+    allowed_origins: List[str] = Field(
+        default_factory=lambda: _build_allowed_origins()
+    )
+
+
+def _build_allowed_origins() -> List[str]:
+    origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://localhost:8012",
+        "http://127.0.0.1:8012",
+        "http://localhost:8088",
+        "http://127.0.0.1:8088",
+    ]
+    extra = os.getenv("VIETLAW_ALLOWED_ORIGINS", "")
+    if extra:
+        origins.extend(o.strip() for o in extra.split(",") if o.strip())
+    return list(dict.fromkeys(origins))

@@ -1,0 +1,172 @@
+{
+  "schema_version": "2.0.0-frozen",
+  "max_score": 10.0,
+  "validity_gates": {
+    "require_server_online": true,
+    "min_raw_llm_rate": 0.95,
+    "human_spotcheck_ratio": 0.2,
+    "ablation_configs": ["C1", "C2", "C3a", "C3b", "C4"]
+  },
+  "mode_rubrics": {
+    "QPPL_STRUCTURE": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "gia_dinh",
+          "label": "Gia dinh (ai, hoan canh nao)",
+          "max_points": 3.0
+        },
+        {
+          "id": "quy_dinh",
+          "label": "Quy dinh (cach xu su, bao gom phat hien quy dinh ngam neu co)",
+          "max_points": 4.0
+        },
+        {
+          "id": "che_tai",
+          "label": "Che tai (bien phap cuong che Nha nuoc hoac neu ro khong co)",
+          "max_points": 3.0
+        }
+      ]
+    },
+    "QHPL_STRUCTURE": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "chu_the",
+          "label": "Chu the (chung minh du Nang luc phap luat + Nang luc hanh vi => Nang luc chu the day du cho tung ben)",
+          "max_points": 4.0
+        },
+        {
+          "id": "noi_dung",
+          "label": "Noi dung (Quyen va Nghia vu phap ly tuong ung cua tung ben)",
+          "max_points": 4.0
+        },
+        {
+          "id": "khach_the",
+          "label": "Khach the (loi ich vat chat/tinh than ma cac ben huong toi)",
+          "max_points": 2.0
+        }
+      ]
+    },
+    "VPPL_ELEMENTS": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "part1_xac_dinh_vppl",
+          "label": "Phan 1: Xac dinh VPPL du 4 dau hieu (hanh vi & dang thuc, trai phap luat nganh nao, loi, nang luc TNPL)",
+          "max_points": 2.5
+        },
+        {
+          "id": "part2_cau_thanh_4_mat",
+          "label": "Phan 2: Cau thanh 4 mat (Khach quan: hanh vi/hau qua/QHNQ/thoi gian/dia diem/hung khi; Chu quan: loi + chung minh ly tri & y chi/dong co/muc dich; Chu the; Khach the)",
+          "max_points": 5.5
+        },
+        {
+          "id": "part3_loai_vppl",
+          "label": "Phan 3: Xac dinh loai VPPL (Hinh su / Hanh chinh / Dan su / Quy che to chuc)",
+          "max_points": 2.0
+        }
+      ]
+    },
+    "CIVIL_INHERIT": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "symbolic_arithmetic",
+          "label": "Tinh toan di san rong & phan chia chinh xac tuyet doi (bao toan tong so tien)",
+          "max_points": 4.0
+        },
+        {
+          "id": "legal_grounding",
+          "label": "Ap dung dung Dieu 620, 621, 644, 650, 651, 652 BLDS 2015 va quy tac tai san chung/rieng/no chung",
+          "max_points": 3.5
+        },
+        {
+          "id": "five_step_barem",
+          "label": "Trinh bay du 5 buoc va Bang tong ket ro rang",
+          "max_points": 2.5
+        }
+      ]
+    },
+    "CRIMINAL_AGE": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "art9_classification",
+          "label": "Phan loai toi pham chuan theo Dieu 9 BLHS 2015",
+          "max_points": 3.0
+        },
+        {
+          "id": "art12_liability",
+          "label": "Doi chieu dung Dieu 12 Khoan 1 & Khoan 2 (danh muc 28 toi danh) va ket luan TNHS",
+          "max_points": 4.5
+        },
+        {
+          "id": "art417_and_clarity",
+          "label": "Vien dan Dieu 417 BLTTHS (neu phu hop) va lap luan mach lac",
+          "max_points": 2.5
+        }
+      ]
+    },
+    "TRUE_FALSE": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "line1_verdict",
+          "label": "Ket luan chinh xac ngay dong 1 (DUNG. / SAI.)",
+          "max_points": 3.0
+        },
+        {
+          "id": "legal_basis",
+          "label": "Can cu phap ly / ly luan chinh xac, khong bia dieu luat",
+          "max_points": 3.5
+        },
+        {
+          "id": "essence_counterexample",
+          "label": "Giai thich ban chat phap ly va phan vi du thuyet phuc",
+          "max_points": 3.5
+        }
+      ]
+    },
+    "GENERAL_THEORY": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "core_definitions",
+          "label": "Chinh xac khai niem, dac trung, so sanh theo giao trinh DUT",
+          "max_points": 5.0
+        },
+        {
+          "id": "grounded_citations",
+          "label": "Dan chung giao trinh / van ban quy pham phu hop",
+          "max_points": 3.0
+        },
+        {
+          "id": "structure_clarity",
+          "label": "Bo cuc khoa hoc, de theo doi",
+          "max_points": 2.0
+        }
+      ]
+    },
+    "FREE_CHAT": {
+      "total_points": 10.0,
+      "criteria": [
+        {
+          "id": "factual_grounding",
+          "label": "Bam sat nguon luat / giao trinh va tuan thu Abstain Gate khi ngoai pham vi",
+          "max_points": 4.0
+        },
+        {
+          "id": "pedagogical_clarity",
+          "label": "Giai thich su pham ro rang cho sinh vien",
+          "max_points": 4.0
+        },
+        {
+          "id": "non_hallucination",
+          "label": "Khong bia so dieu luat hoac thong tin ngoai corpus",
+          "max_points": 2.0
+        }
+      ]
+    }
+  }
+}
