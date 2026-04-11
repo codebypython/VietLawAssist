@@ -1,0 +1,98 @@
+{
+  "passed": true,
+  "counts": {
+    "master": 15000,
+    "train": 12000,
+    "val": 3000
+  },
+  "file_sizes_mb": {
+    "train": 53.501,
+    "val": 13.367,
+    "master": 66.868
+  },
+  "archetype_distribution": {
+    "INHERIT_MATH": 3500,
+    "SITUATION_VPPL": 4000,
+    "CRIMINAL_AGE": 2500,
+    "TRUE_FALSE": 3000,
+    "THEORY_CONCEPT": 2000
+  },
+  "train_archetype_distribution": {
+    "CRIMINAL_AGE": 2000,
+    "TRUE_FALSE": 2400,
+    "THEORY_CONCEPT": 1600,
+    "SITUATION_VPPL": 3200,
+    "INHERIT_MATH": 2800
+  },
+  "val_archetype_distribution": {
+    "INHERIT_MATH": 700,
+    "SITUATION_VPPL": 800,
+    "TRUE_FALSE": 600,
+    "CRIMINAL_AGE": 500,
+    "THEORY_CONCEPT": 400
+  },
+  "vppl_fault_distribution": {
+    "Cố ý gián tiếp": 1000,
+    "Vô ý do cẩu thả": 1000,
+    "Cố ý trực tiếp": 1000,
+    "Vô ý vì quá tự tin": 1000
+  },
+  "true_false_polarity_distribution": {
+    "SAI.": 1500,
+    "ĐÚNG.": 1500
+  },
+  "theory_intent_distribution": {
+    "QHPL_STRUCTURE": 650,
+    "QPPL_STRUCTURE": 750,
+    "GENERAL_THEORY": 600
+  },
+  "corpus_coverage": {
+    "distinct_law_articles_referenced_in_metadata": 205,
+    "total_law_articles_in_db": 205,
+    "coverage_ratio": 1.0
+  },
+  "length_and_token_stats": {
+    "input_chars_min": 198,
+    "input_chars_mean": 467.2,
+    "input_chars_max": 1143,
+    "output_chars_min": 983,
+    "output_chars_mean": 2632.8,
+    "output_chars_max": 5261,
+    "est_chatml_tokens_mean": 1257.1,
+    "est_chatml_tokens_p95": 1680,
+    "est_chatml_tokens_max": 2175
+  },
+  "leakage_audit": {
+    "train_val_id_overlap": 0,
+    "train_val_md5_overlap": 0,
+    "train_val_unsalted_tf_overlap": 0,
+    "train_val_answer_body_overlap": 0,
+    "holdout_questions_locked": 25,
+    "holdout_3layer_leaks": 0
+  },
+  "barem_and_guardrail_failures": {
+    "cot_failures": 0,
+    "cjk_failures": 0,
+    "length_failures": 0,
+    "citation_failures": 0,
+    "vppl_broken_syntax_failures": 0,
+    "double_punctuation_failures": 0,
+    "duplicate_output_failures": 0,
+    "duplicate_answer_body_failures": 0,
+    "vppl_barem_failures": 0,
+    "vppl_semantic_mismatch_failures": 0,
+    "vppl_modality_contradiction_failures": 0,
+    "vppl_direct_intent_coverage_failures": 0,
+    "inherit_barem_failures": 0,
+    "inherit_pal_math_failures": 0,
+    "inherit_name_corruption_failures": 0,
+    "inherit_intestate_644_citation_failures": 0,
+    "crim_age_barem_failures": 0,
+    "tf_barem_failures": 0,
+    "tf_truncation_or_colon_failures": 0,
+    "theory_barem_failures": 0,
+    "qppl_norm_contradiction_failures": 0,
+    "qhpl_missing_actor_failures": 0
+  },
+  "errors": []
+}
