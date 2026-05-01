@@ -1,0 +1,335 @@
+"""8-Mode DUT Prompt Router and Temperature Policy (0.05 Exam / 0.40 Free Chat)."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, List, Optional
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle
+
+EXAM_MODES = frozenset(
+    {
+        ArchetypeMode.QPPL_STRUCTURE,
+        ArchetypeMode.QHPL_STRUCTURE,
+        ArchetypeMode.VPPL_ELEMENTS,
+        ArchetypeMode.CIVIL_INHERIT,
+        ArchetypeMode.CRIMINAL_AGE,
+        ArchetypeMode.TRUE_FALSE,
+        ArchetypeMode.GENERAL_THEORY,
+    }
+)
+
+_V1_MODE_ALIAS_MAP: Dict[str, ArchetypeMode] = {
+    "AUTO": ArchetypeMode.AUTO,
+    "INHERIT_MATH": ArchetypeMode.CIVIL_INHERIT,
+    "CIVIL_INHERIT": ArchetypeMode.CIVIL_INHERIT,
+    "SITUATION_VPPL": ArchetypeMode.VPPL_ELEMENTS,
+    "VPPL_ELEMENTS": ArchetypeMode.VPPL_ELEMENTS,
+    "CRIMINAL_AGE": ArchetypeMode.CRIMINAL_AGE,
+    "TRUE_FALSE": ArchetypeMode.TRUE_FALSE,
+    "THEORY_GENERAL": ArchetypeMode.GENERAL_THEORY,
+    "THEORY_CONCEPT": ArchetypeMode.GENERAL_THEORY,
+    "GENERAL_THEORY": ArchetypeMode.GENERAL_THEORY,
+    "THEORY_STRUCTURE": ArchetypeMode.QPPL_STRUCTURE,
+    "QPPL_STRUCTURE": ArchetypeMode.QPPL_STRUCTURE,
+    "QHPL_STRUCTURE": ArchetypeMode.QHPL_STRUCTURE,
+    "FREE_CHAT": ArchetypeMode.FREE_CHAT,
+}
+
+
+def resolve_temperature(mode: ArchetypeMode) -> float:
+    """Return 0.05 for the 7 exam modes and 0.40 for FREE_CHAT."""
+    if mode == ArchetypeMode.FREE_CHAT:
+        return 0.4
+    return 0.05
+
+
+def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") -> ArchetypeMode:
+    """Resolve explicit mode (with V1 aliases) or classify AUTO into one of 8 official modes."""
+    req_key = (requested_mode or "AUTO").strip().upper()
+    if req_key in _V1_MODE_ALIAS_MAP and req_key != "AUTO":
+        return _V1_MODE_ALIAS_MAP[req_key]
+
+    norm = normalize_for_search(query or "")
+    if any(k in norm for k in ("thua ke", "di san", "di chuc", "ky phan", "644", "651", "652", "the vi")):
+        return ArchetypeMode.CIVIL_INHERIT
+    if any(
+        k in norm
+        for k in (
+            "gia dinh",
+            "quy dinh",
+            "che tai",
+            "bo phan cua quy pham",
+            "co cau qppl",
+            "cau truc qppl",
+            "co cau quy pham",
+            "cau truc quy pham",
+            "quy pham phap luat",
+        )
+    ):
+        return ArchetypeMode.QPPL_STRUCTURE
+    if bool(re.search(r"\bdieu\s+12\b", norm)) or any(
+        k in norm
+        for k in (
+            "tuoi chiu trach nhiem hinh su",
+            "chiu tnhs",
+            "sinh ngay",
+            "du 14 tuoi",
+            "du 16 tuoi",
+            "duoi 16 tuoi",
+            "duoi 14 tuoi",
+        )
+    ):
+        return ArchetypeMode.CRIMINAL_AGE
+    if any(k in norm for k in ("nhan dinh", "dung hay sai", "dung/sai", "dung sai", "khanh dinh sau day")):
+        return ArchetypeMode.TRUE_FALSE
+    if any(k in norm for k in ("quan he phap luat", "qhpl", "nang luc chu the", "nang luc phap luat", "nang luc hanh vi")):
+        return ArchetypeMode.QHPL_STRUCTURE
+    if any(
+        k in norm
+        for k in (
+            "cau thanh vi pham",
+            "vi pham phap luat",
+            "vppl",
+            "mat khach quan",
+            "mat chu quan",
+            "ly tri",
+            "y chi",
+            "loai vi pham",
+        )
+    ):
+        return ArchetypeMode.VPPL_ELEMENTS
+    if re.search(r"\b(so sanh|phan biet|khai niem|dac diem|nguyen tac|ban chat|vai tro)\b", norm):
+        return ArchetypeMode.GENERAL_THEORY
+    return ArchetypeMode.FREE_CHAT
+
+
+_MODE_RUBRICS: Dict[ArchetypeMode, str] = {
+    ArchetypeMode.QPPL_STRUCTURE: (
+        "CHẾ ĐỘ QPPL_STRUCTURE (Cơ cấu Quy phạm pháp luật):\n"
+        "- Trình bày rõ 3 bộ phận theo Barem ĐHBK Đà Nẵng (chỉ phân tích 1 lần, không lặp lại bài làm):\n"
+        "  1. **Giả định**: Xác định rõ chủ thể nào, trong hoàn cảnh/điều kiện nào.\n"
+        "  2. **Quy định**: Nêu rõ cách xử sự được phép, bắt buộc hoặc cấm.\n"
+        "     - **CẤM TUYỆT ĐỐI** chép mức hình phạt/phạt tiền vào bộ phận Quy định.\n"
+        "     - Đối với quy phạm hình sự/hành chính chỉ nêu Giả định và Chế tài, bắt buộc ghi: `Quy định (ngầm định): Cấm [hành vi]...`.\n"
+        "  3. **Chế tài**: Biện pháp cưỡng chế Nhà nước dự kiến áp dụng, hoặc ghi rõ `Chế tài: Không có` nếu quy phạm không có bộ phận chế tài đi kèm.\n"
+        "  4. Hỗ trợ phân tích trực tiếp từ nguyên văn trích dẫn trong đề bài (kể cả văn bản lịch sử như BLDS 2005 / BLHS 1999) mà không tráo sang điều luật khác."
+    ),
+    ArchetypeMode.QHPL_STRUCTURE: (
+        "CHẾ ĐỘ QHPL_STRUCTURE (Cơ cấu Quan hệ pháp luật):\n"
+        "- Bắt buộc trình bày đúng thứ tự 3 yếu tố sau:\n"
+        "  1. **Chủ thể**: Tách riêng từng bên; với mỗi cá nhân chứng minh đủ **Năng lực pháp luật** + **Năng lực hành vi dân sự** (đối chiếu điều kiện độ tuổi và khả năng nhận thức, làm chủ hành vi theo căn cứ pháp lý được cung cấp) => **có năng lực chủ thể đầy đủ**; với tổ chức/pháp nhân chứng minh tư cách pháp nhân theo quy định dân sự tương ứng trong căn cứ.\n"
+        "  2. **Nội dung**: Tách rõ **Quyền** và **Nghĩa vụ** pháp lý tương ứng của từng bên (ghi đầy đủ số tiền gốc, tiền lãi, thời hạn hoàn trả nếu đề bài có nêu).\n"
+        "  3. **Khách thể**: Lợi ích vật chất, tinh thần hoặc hành vi mà các bên hướng tới."
+    ),
+    ArchetypeMode.VPPL_ELEMENTS: (
+        "CHẾ ĐỘ VPPL_ELEMENTS (Vi phạm pháp luật — Barem 3 Phần):\n"
+        "- Bắt buộc đúng cấu trúc 3 phần:\n"
+        "  - **Phần 1: Xác định hành vi có phải VPPL không** (4 dấu hiệu: hành vi xác định của con người và ghi rõ dạng thức **hành động** hay **không hành động**; trái pháp luật ngành nào; có lỗi; chủ thể có năng lực trách nhiệm pháp lý).\n"
+        "  - **Phần 2: Phân tích Cấu thành VPPL (4 mặt)**:\n"
+        "    1. *Mặt khách quan*: Hành vi trái pháp luật, hậu quả thiệt hại, mối quan hệ nhân quả, và ghi đầy đủ **Thời gian, Địa điểm, Công cụ/Hung khí** nếu đề bài có nêu.\n"
+        "    2. *Mặt chủ quan*: Xác định rõ loại lỗi và **tách riêng Lý trí & Ý chí** (lưu ý: **vô ý vì quá tự tin** = thấy trước hậu quả nhưng chủ quan tin ngăn ngừa được; **vô ý do cẩu thả** = KHÔNG thấy trước hậu quả dù phải thấy trước và có thể thấy trước — tuyệt đối không tự mâu thuẫn hai loại lỗi này); nêu động cơ, mục đích.\n"
+        "    3. *Chủ thể*: Độ tuổi, năng lực nhận thức và điều khiển hành vi.\n"
+        "    4. *Khách thể*: Nêu đúng quyền/quan hệ xã hội cụ thể được pháp luật bảo vệ bị xâm hại (tính mạng, sức khỏe, quyền sở hữu tài sản...; không ghi chung chung 'quan hệ giữa A và B').\n"
+        "  - **Phần 3: Xác định Loại vi phạm** (Hình sự / Hành chính / Dân sự / Kỷ luật; nếu không đủ 4 dấu hiệu thì kết luận không phải vi phạm pháp luật; đối chiếu chính xác tội danh/hành vi, hình thức lỗi cố ý hoặc vô ý và dấu hiệu quy tắc nghề nghiệp theo đúng quy định trong căn cứ được cung cấp)."
+    ),
+    ArchetypeMode.CIVIL_INHERIT: (
+        "CHẾ ĐỘ CIVIL_INHERIT (Chia thừa kế — Barem 5 Bước):\n"
+        "- Trình bày đủ 5 bước (không rút gọn), tuân thủ 100% `arithmetic_steps` & `structured_table`:\n"
+        "  1. **Bước 1**: Xác định di sản ròng (tài sản chung/riêng, nợ chung/riêng, mai táng).\n"
+        "  2. **Bước 2**: Chia theo pháp luật giả định (hàng thừa kế, thế vị, loại trừ nếu có) -> 1 suất.\n"
+        "  3. **Bước 3**: Chia theo di chúc (nếu có di chúc hợp pháp; không có thì chia theo luật).\n"
+        "  4. **Bước 4**: Kiểm tra người thừa kế không phụ thuộc vào nội dung di chúc nếu có di chúc hợp pháp; nếu chia thuần theo pháp luật thì kết luận rõ không phát sinh kỷ phần bắt buộc.\n"
+        "  5. **Bước 5**: Bảng tổng kết số tiền/phân số từng người được hưởng (bảo toàn 100% di sản)."
+    ),
+    ArchetypeMode.CRIMINAL_AGE: (
+        "CHẾ ĐỘ CRIMINAL_AGE (Độ tuổi chịu TNHS):\n"
+        "- Trình bày đủ 3 bước và tuân thủ kết luận từ Neo số học:\n"
+        "  1. **Bước 1**: Xác định tuổi khi phạm tội (chỉ dùng quy tắc có lợi khi thiếu ngày/tháng sinh).\n"
+        "  2. **Bước 2**: Phân loại tội phạm theo khung phạt trong căn cứ (ít/nghiêm trọng/rất/đặc biệt nghiêm trọng).\n"
+        "  3. **Bước 3**: Đối chiếu quy định độ tuổi chịu TNHS trong căn cứ (<14, 14–<16 tuổi với lỗi cố ý/mức độ/danh mục, >=16 tuổi) -> **Kết luận** dứt khoát."
+    ),
+    ArchetypeMode.TRUE_FALSE: (
+        "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
+        "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
+        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ."
+    ),
+    ArchetypeMode.GENERAL_THEORY: (
+        "CHẾ ĐỘ GENERAL_THEORY (Lý luận chung Nhà nước & Pháp luật):\n"
+        "- Trình bày có hệ thống theo giáo trình Pháp luật Đại cương (khái niệm, đặc điểm, phân loại, bảng so sánh khi được yêu cầu), trích dẫn đúng điều luật thực định nếu liên quan."
+    ),
+    ArchetypeMode.FREE_CHAT: (
+        "CHẾ ĐỘ FREE_CHAT (Hỏi đáp & Ôn tập Pháp luật Đại cương):\n"
+        "- Giải thích rõ ràng, mạch lạc, trích dẫn chính xác các điều luật trong ngữ cảnh được cung cấp. Tuyệt đối không bịa đặt điều luật ngoài ngữ cảnh."
+    ),
+}
+
+
+def build_messages(
+    *,
+    query: str,
+    mode: ArchetypeMode,
+    evidence_bundle: EvidenceBundle,
+    symbolic_anchor: Optional[Dict[str, Any]],
+    history: Optional[List[Dict[str, str]]] = None,
+) -> List[Dict[str, str]]:
+    """Construct ChatML messages injecting Barem rubric, RAG evidence, and Symbolic Anchor."""
+    rubric = _MODE_RUBRICS.get(mode, _MODE_RUBRICS[ArchetypeMode.FREE_CHAT])
+
+    anchor_section = ""
+    if symbolic_anchor is not None:
+        anchor_json = json.dumps(symbolic_anchor, ensure_ascii=False, indent=2)
+        anchor_status = str(symbolic_anchor.get("status", "VERIFIED")).strip().upper()
+        if anchor_status == "PARTIAL_EXTRACTION":
+            anchor_header = (
+                "[SYMBOLIC_ANCHOR — PARTIAL_EXTRACTION: CHỈ THAM KHẢO SỐ LIỆU KHỚP ĐỀ; "
+                "ĐỐI CHIẾU CÂU HỎI & [CĂN CỨ PHÁP LÝ] BỔ SUNG DỮ KIỆN THIẾU]"
+            )
+        else:
+            anchor_header = (
+                "[SYMBOLIC_ANCHOR — VERIFIED: TUÂN THỦ 100% SỐ LIỆU BẢO TOÀN & KẾT LUẬN, CẤM TÍNH LẠI]"
+            )
+        anchor_section = f"\n\n{anchor_header}\n{anchor_json}"
+
+    if evidence_bundle.abstain.should_abstain:
+        rag_section = (
+            "\n\n[ABSTAIN GATE ACTIVATED]\n"
+            f"Lý do: {evidence_bundle.abstain.reason}\n"
+            "Hãy thông báo trung thực rằng cơ sở dữ liệu hiện tại không đủ căn cứ điều luật liên quan để kết luận chắc chắn, không tự bịa điều luật."
+        )
+    else:
+        rag_section = (
+            "\n\n[CĂN CỨ PHÁP LÝ & GIÁO TRÌNH TRUY XUẤT]\n"
+            f"{evidence_bundle.formatted_context or '(Không có trích đoạn bổ sung)'}"
+        )
+
+    system_prompt = (
+        "Bạn là VietLawAssist Cloud V2, trợ lý AI chuẩn Barem Khoa CNTT — Trường ĐH Bách Khoa (ĐH Đà Nẵng).\n"
+        "Có thể đặt quá trình suy luận nội bộ trong cặp thẻ <think>...</think>, sau đó viết bài giải sạch sẽ, khoa học.\n"
+        "Chỉ trích dẫn các điều luật có trong căn cứ được cung cấp hoặc trong phần neo dữ liệu tất định.\n"
+        "QUY TẮC VỆ SINH ĐẦU RA: (1) Tuyệt đối KHÔNG in ra các nhãn nội bộ như `SYMBOLIC_ANCHOR`, `PARTIAL_EXTRACTION`, `PASS_EXACT`, `PASS_QUOTED_TEXT`, `ABSTAIN`; "
+        "(2) KHÔNG lặp lại toàn bộ bài làm hoặc đoạn văn nhiều lần; "
+        "(3) KHÔNG chép từ nghi vấn (`có phải`, `hay không`) vào câu kết luận khẳng định.\n\n"
+        f"{rubric}{anchor_section}{rag_section}"
+    )
+
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    if history:
+        for msg in history[-6:]:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role in ("user", "assistant") and content.strip():
+                messages.append({"role": role, "content": content})
+    if not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != query:
+        messages.append({"role": "user", "content": query})
+    return messages
+
+
+_INHERITANCE_SCHEMA_PROMPT = """Bạn là bộ trích xuất dữ kiện thừa kế có cấu trúc (Task A: STRUCTURED_SLOT_EXTRACT, json_mode).
+Hãy đọc tình huống và trả về DUY NHẤT một đối tượng JSON hợp lệ khớp chính xác schema Pydantic `InheritanceCaseState` (extra='forbid', cấm thêm bất kỳ khóa nào ngoài danh sách sau):
+
+{
+  "deceased_name": "string (tên người để lại di sản, vd 'Ông A')",
+  "spouse_name": "string | null (tên vợ/chồng nếu đang có hôn nhân hợp pháp; BẮT BUỘC null nếu độc thân, đã ly hôn hoặc không có vợ/chồng)",
+  "tai_san_chung_vnd": "integer >= 0 (tài sản chung vợ chồng quy đổi VNĐ, mặc định 0)",
+  "tai_san_rieng_vnd": "integer >= 0 (tài sản riêng của người chết quy đổi VNĐ, mặc định 0)",
+  "no_chung_vo_chong_vnd": "integer >= 0 (nợ chung vợ chồng quy đổi VNĐ, mặc định 0)",
+  "no_rieng_vnd": "integer >= 0 (nợ riêng/nghĩa vụ tài sản riêng của người chết quy đổi VNĐ, mặc định 0)",
+  "chi_phi_mai_tang_vnd": "integer >= 0 (chi phí mai táng quy đổi VNĐ, mặc định 0)",
+  "has_valid_will": "boolean (true nếu có di chúc hợp pháp, false nếu không có di chúc)",
+  "heirs": [
+    {
+      "id": "string duy nhất (vd 'spouse', 'c1', 'gc1', 'm1', 's1', 'u1', 'ben1')",
+      "name": "string (tên/danh xưng người thừa kế hoặc người hưởng di chúc)",
+      "relation": "ENUM BẮT BUỘC (15 giá trị): Hàng 1: 'SPOUSE' | 'CHILD' | 'FATHER' | 'MOTHER'; Hàng 2: 'PATERNAL_GRANDFATHER' | 'PATERNAL_GRANDMOTHER' | 'MATERNAL_GRANDFATHER' | 'MATERNAL_GRANDMOTHER' | 'SIBLING' | 'GRANDCHILD_DIRECT'; Hàng 3: 'GREAT_GRANDPARENT' | 'UNCLE_AUNT' | 'NEPHEW_NIECE'; Thế vị/Di chúc ngoài hàng: 'GRANDCHILD_REPRESENTATION' | 'OTHER_WILL_BENEFICIARY'",
+      "age": "integer (0..150) | null",
+      "is_minor": "boolean (true nếu dưới 18 tuổi / chưa thành niên, ngược lại false)",
+      "is_incapable_of_work": "boolean (true nếu nêu rõ mất/không có khả năng lao động, ngược lại false)",
+      "status": "ENUM BẮT BUỘC: 'ALIVE' | 'PREDECEASED' | 'DISINHERITED' | 'UNWORTHY_621' | 'DISCLAIMED_620'",
+      "will_share_fraction": "string phân số ('1', '1/2', '2/3'...) | null (dùng '1' nếu hưởng toàn bộ, KHÔNG dùng số thập phân)",
+      "will_amount_vnd": "integer >= 0 | null (số tiền VNĐ cụ thể được tặng trong di chúc nếu không ghi theo phân số)",
+      "is_di_tang_646": "boolean (true nếu là người được di tặng tài sản theo di chúc, mặc định false)",
+      "children": "array of HeirNode (mặc định []; nếu con 'CHILD' có status='PREDECEASED' để lại con đẻ còn sống thì đặt các cháu vào đây với relation='GRANDCHILD_REPRESENTATION', status='ALIVE')"
+    }
+  ]
+}
+
+QUY TẮC BẮT BUỘC:
+1. Quy đổi tiền tệ sang số nguyên VNĐ: 1 tỷ = 1000000000; 1,2 tỷ = 1200000000; 600 triệu = 600000000; 50 nghìn = 50000. Cấm dùng chuỗi hay số thập phân cho các trường *_vnd.
+2. Nếu vợ/chồng còn tồn tại hôn nhân (kể cả bị truất quyền nhưng còn sống), vừa gán `spouse_name`, vừa đưa vào `heirs` với `relation: "SPOUSE"`. Nếu độc thân hoặc đã ly hôn, `spouse_name` phải là `null`.
+3. Phân biệt hàng thừa kế theo pháp luật khi không còn hàng 1:
+   - Hàng 2: ông nội (`PATERNAL_GRANDFATHER`), bà nội (`PATERNAL_GRANDMOTHER`), ông ngoại (`MATERNAL_GRANDFATHER`), bà ngoại (`MATERNAL_GRANDMOTHER`), anh/chị/em ruột (`SIBLING`), cháu ruột trực tiếp khi không có con thế vị (`GRANDCHILD_DIRECT`).
+   - Hàng 3: cụ nội/ngoại (`GREAT_GRANDPARENT`), cô/dì/chú/bác/cậu ruột (`UNCLE_AUNT`), cháu gọi người chết là cô/dì/chú/bác/cậu (`NEPHEW_NIECE`).
+   - Nếu KHÔNG còn bất kỳ người thừa kế nào thuộc cả 3 hàng và không có người hưởng di chúc -> để `heirs: []`.
+4. Phân biệt trạng thái `status`:
+   - Từ chối nhận di sản hợp lệ -> `"DISCLAIMED_620"`
+   - Bị Tòa án kết án / xâm phạm tính mạng, ngược đãi, không được quyền hưởng -> `"UNWORTHY_621"`
+   - Bị truất quyền hưởng di sản trong di chúc -> `"DISINHERITED"`
+   - Đã chết trước/cùng thời điểm -> `"PREDECEASED"`
+   - Còn sống -> `"ALIVE"`
+5. Người hưởng di chúc ngoài 3 hàng (bạn bè, hàng xóm, quỹ từ thiện...) đặt `relation: "OTHER_WILL_BENEFICIARY"` và điền `will_share_fraction` hoặc `will_amount_vnd`.
+6. CHỈ xuất ra một đối tượng JSON duy nhất, không markdown ```json```, không văn bản giải thích."""
+
+_CRIMINAL_AGE_SCHEMA_PROMPT = """Bạn là bộ trích xuất dữ kiện độ tuổi chịu trách nhiệm hình sự có cấu trúc (Task A: STRUCTURED_SLOT_EXTRACT, json_mode).
+Hãy đọc tình huống và trả về DUY NHẤT một đối tượng JSON hợp lệ khớp chính xác schema Pydantic `CriminalAgeInput` (extra='forbid', cấm thêm bất kỳ khóa nào ngoài danh sách sau):
+
+{
+  "subject_name": "string (tên/ký hiệu người thực hiện hành vi, mặc định 'Chủ thể')",
+  "age_years": "number float trong [0.0, 150.0] | null (CHỈ điền khi đề bài nêu trực tiếp số tuổi như '15 tuổi' -> 15.0, '13 tuổi 10 tháng' -> 13.83; nếu đề bài cho ngày/tháng/năm sinh/quý/nửa năm hoặc giám định tuổi kèm ngày phạm tội thì để null và điền các trường ngày sinh bên dưới)",
+  "offense_date": "string ISO 'YYYY-MM-DD' | null (ngày thực hiện hành vi phạm tội nếu nêu trong đề)",
+  "birth_year": "integer (1900..2100) | null",
+  "birth_month": "integer (1..12) | null",
+  "birth_day": "integer (1..31) | null",
+  "birth_quarter": "integer (1..4) | null (nếu ghi sinh Quý 1..4)",
+  "birth_half": "integer (1..2) | null (1 = nửa đầu năm, 2 = nửa cuối năm)",
+  "forensic_age_min": "integer (0..150) | null (tuổi tối thiểu theo kết luận giám định nếu có)",
+  "forensic_age_max": "integer (0..150) | null (tuổi tối đa theo kết luận giám định nếu có)",
+  "offense_name": "string (tên hành vi/tội danh theo đề bài)",
+  "offense_article_blhs": "integer >= 1 | null (số điều luật BLHS nếu đề có nêu, vd 123, 168, 174, 330)",
+  "offense_clause_blhs": "integer (1..10) | null (số khoản của điều luật nếu đề có nêu, vd 'Khoản 3' -> 3)",
+  "asset_or_damage_vnd": "integer >= 0 | null (giá trị tài sản chiếm đoạt/thiệt hại quy đổi VNĐ nếu có, vd '350 triệu đồng' -> 350000000)",
+  "max_penalty_years": "integer >= 0 | null (mức cao nhất của khung hình phạt tù theo năm nếu nêu, vd 'đến 5 năm tù' -> 5, 'tối đa 12 năm tù' -> 12)",
+  "severity": "ENUM BẮT BUỘC: 'LESS_SERIOUS' | 'SERIOUS' | 'VERY_SERIOUS' | 'EXTREMELY_SERIOUS' | null",
+  "is_intentional": "boolean (true nếu lỗi cố ý hoặc không nêu vô ý; false nếu hành vi thực hiện với lỗi vô ý)"
+}
+
+QUY TẮC BẮT BUỘC:
+1. Nếu đề nêu ngày/tháng/năm sinh (đầy đủ hoặc thiếu ngày/tháng như 'chỉ xác định được sinh năm 2009', 'sinh tháng 9 năm 2009', 'sinh quý 2 năm 2010') và ngày phạm tội, HÃY ĐỂ `age_years: null` và điền `offense_date` ('YYYY-MM-DD') + `birth_year`/`birth_month`/`birth_day`/`birth_quarter`/`birth_half` chính xác (không tự tính nhẩm tuổi).
+2. Ánh xạ `severity` nếu đề bài nêu rõ mức độ hoặc khung phạt:
+   - `ít nghiêm trọng` -> `"LESS_SERIOUS"`
+   - `nghiêm trọng` (không kèm `ít/rất/đặc biệt`) -> `"SERIOUS"`
+   - `rất nghiêm trọng` -> `"VERY_SERIOUS"`
+   - `đặc biệt nghiêm trọng` -> `"EXTREMELY_SERIOUS"`
+   - Nếu đề không nêu chữ phân loại và không nêu số năm tù tối đa nhưng đã nêu `offense_article_blhs` / `offense_clause_blhs` / `offense_name` rõ ràng, hãy điền `severity: null` để hệ thống tra cứu điều khoản BLHS.
+3. CHỈ xuất ra một đối tượng JSON duy nhất, không markdown ```json```, không văn bản giải thích."""
+
+
+def _resolve_slot_schema_name(target_schema: Any) -> str:
+    raw = target_schema.value if hasattr(target_schema, "value") else target_schema
+    key = re.sub(r"[^A-Z0-9]", "", str(raw or "").strip().upper())
+    if key in ("INHERITANCECASESTATE", "CIVILINHERIT", "INHERITANCE"):
+        return "InheritanceCaseState"
+    if key in ("CRIMINALAGEINPUT", "CRIMINALAGE"):
+        return "CriminalAgeInput"
+    raise ValueError(
+        f"Unsupported target_schema '{target_schema}'. "
+        "Expected 'InheritanceCaseState' ('CIVIL_INHERIT') or 'CriminalAgeInput' ('CRIMINAL_AGE')."
+    )
+
+
+def build_slot_extraction_messages(query: str, target_schema: str) -> List[Dict[str, str]]:
+    """Build strict JSON-mode ChatML messages for Task A structured slot extraction."""
+    schema_name = _resolve_slot_schema_name(target_schema)
+    system_prompt = (
+        _INHERITANCE_SCHEMA_PROMPT
+        if schema_name == "InheritanceCaseState"
+        else _CRIMINAL_AGE_SCHEMA_PROMPT
+    )
+    clean_query = normalize_nfc(query or "").strip()
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": clean_query},
+    ]
