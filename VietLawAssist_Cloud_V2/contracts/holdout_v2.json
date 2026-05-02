@@ -1,0 +1,1990 @@
+{
+  "schema_version": "2.0.0-frozen",
+  "status": "FROZEN_SHA256",
+  "target_total_items": 100,
+  "stratified_targets": {
+    "QPPL_STRUCTURE": 12,
+    "QHPL_STRUCTURE": 12,
+    "VPPL_ELEMENTS": 16,
+    "CIVIL_INHERIT": 16,
+    "CRIMINAL_AGE": 12,
+    "TRUE_FALSE": 16,
+    "GENERAL_THEORY": 10,
+    "FREE_CHAT": 6
+  },
+  "items": [
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cấu trúc quy phạm pháp luật trong Khoản 1 Điều 123 Bộ luật Hình sự 2015 về tội giết người.",
+      "expected_citations": [
+        "BLHS2015_D123"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào giết người thuộc các trường hợp tại Khoản 1",
+        "Quy định ngầm: Cấm tước đoạt tính mạng người khác trái pháp luật",
+        "Chế tài: Phạt tù từ 12 năm đến 20 năm, tù chung thân hoặc tử hình"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "quy_dinh_ngam",
+        "hinh_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định ba bộ phận giả định, quy định và chế tài của Khoản 1 Điều 173 Bộ luật Hình sự 2015 về tội trộm cắp tài sản.",
+      "expected_citations": [
+        "BLHS2015_D173"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào trộm cắp tài sản của người khác trị giá từ 2 triệu đến dưới 50 triệu đồng hoặc dưới 2 triệu thuộc trường hợp luật định",
+        "Quy định ngầm: Cấm lén lút chiếm đoạt tài sản của người khác",
+        "Chế tài: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "quy_dinh_ngam",
+        "hinh_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_003",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quy phạm pháp luật tại Khoản 1 Điều 8 Luật Hôn nhân và Gia đình 2014 về điều kiện kết hôn.",
+      "expected_citations": [
+        "HNGD2014_D8"
+      ],
+      "expected_key_points": [
+        "Giả định: Nam, nữ kết hôn với nhau",
+        "Quy định: Bắt buộc tuân thủ độ tuổi (nam từ đủ 20, nữ từ đủ 18), tự nguyện, không mất NLHVDS, không thuộc trường hợp cấm",
+        "Chế tài: Không có trong điều khoản này (chỉ có hậu quả hủy kết hôn trái pháp luật ở điều khác)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_co_che_tai",
+        "hon_nhan"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_004",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cấu trúc quy phạm pháp luật trong Điều 117 Bộ luật Dân sự 2015 về điều kiện có hiệu lực của giao dịch dân sự.",
+      "expected_citations": [
+        "BLDS2015_D117"
+      ],
+      "expected_key_points": [
+        "Giả định: Chủ thể xác lập giao dịch dân sự",
+        "Quy định: Phải có NLPL/NLHV phù hợp, hoàn toàn tự nguyện, mục đích và nội dung không vi phạm điều cấm của luật, không trái đạo đức xã hội",
+        "Chế tài: Không có trực tiếp trong Điều 117 (dẫn chiếu vô hiệu tại Điều 122)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_co_che_tai",
+        "dan_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_005",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Trình bày giả định, quy định và chế tài trong Khoản 1 Điều 35 Bộ luật Lao động 2019 về quyền đơn phương chấm dứt hợp đồng lao động của người lao động.",
+      "expected_citations": [
+        "BLLD2019_D35"
+      ],
+      "expected_key_points": [
+        "Giả định: Người lao động muốn đơn phương chấm dứt hợp đồng lao động",
+        "Quy định: Được quyền đơn phương chấm dứt nhưng phải báo trước đúng thời hạn theo loại hợp đồng",
+        "Chế tài: Không có trong Khoản 1 Điều 35"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_co_che_tai",
+        "lao_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_006",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích 3 bộ phận của quy phạm pháp luật tại Khoản 1 Điều 168 Bộ luật Hình sự 2015 về tội cướp tài sản.",
+      "expected_citations": [
+        "BLHS2015_D168"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào dùng vũ lực, đe dọa dùng vũ lực ngay tức khắc hoặc hành vi khác làm người bị tấn công lâm vào tình trạng không thể chống cự nhằm chiếm đoạt tài sản",
+        "Quy định ngầm: Cấm dùng bạo lực hoặc đe dọa bạo lực chiếm đoạt tài sản",
+        "Chế tài: Phạt tù từ 03 năm đến 10 năm"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "quy_dinh_ngam",
+        "hinh_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_007",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định cơ cấu quy phạm pháp luật trong Điều 27 Hiến pháp 2013 về quyền bầu cử và ứng cử của công dân.",
+      "expected_citations": [
+        "HP2013_D27"
+      ],
+      "expected_key_points": [
+        "Giả định: Công dân đủ 18 tuổi trở lên (bầu cử) và đủ 21 tuổi trở lên (ứng cử)",
+        "Quy định: Có quyền bầu cử và quyền ứng cử vào Quốc hội, Hội đồng nhân dân",
+        "Chế tài: Không có"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_co_che_tai",
+        "hien_phap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_008",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích giả định, quy định và chế tài của Khoản 1 Điều 7 Nghị định 282/2025/NĐ-CP về vi phạm quy định trật tự công cộng.",
+      "expected_citations": [
+        "ND2822025_D7"
+      ],
+      "expected_key_points": [
+        "Giả định: Cá nhân thực hiện hành vi gây mất trật tự tại khu dân cư, rạp hát, rạp chiếu phim, nhà văn hóa, sân vận động hoặc nơi công cộng khác quy định tại Khoản 1",
+        "Quy định ngầm: Cấm gây mất trật tự công cộng",
+        "Chế tài: Phạt cảnh cáo hoặc phạt tiền"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "quy_dinh_ngam",
+        "hanh_chinh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_009",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cấu trúc quy phạm pháp luật tại Khoản 1 Điều 584 Bộ luật Dân sự 2015 về căn cứ phát sinh trách nhiệm bồi thường thiệt hại.",
+      "expected_citations": [
+        "BLDS2015_D584"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào có hành vi xâm phạm tính mạng, sức khỏe, danh dự, nhân phẩm, uy tín, tài sản, quyền, lợi ích hợp pháp khác của người khác mà gây thiệt hại",
+        "Quy định: Phải bồi thường (trừ trường hợp luật có quy định khác)",
+        "Chế tài: Nghĩa vụ bồi thường thiệt hại dân sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "boi_thuong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_010",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định các bộ phận của quy phạm pháp luật trong Khoản 1 Điều 353 Bộ luật Hình sự 2015 về tội tham ô tài sản.",
+      "expected_citations": [
+        "BLHS2015_D353"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào lợi dụng chức vụ, quyền hạn chiếm đoạt tài sản mình có trách nhiệm quản lý trị giá từ 2 triệu đến dưới 100 triệu hoặc dưới 2 triệu thuộc trường hợp luật định",
+        "Quy định ngầm: Cấm lợi dụng chức vụ chiếm đoạt tài sản quản lý",
+        "Chế tài: Phạt tù từ 02 năm đến 07 năm"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "quy_dinh_ngam",
+        "tham_nhung"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_011",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cấu trúc quy phạm pháp luật tại Điều 25 Bộ luật Lao động 2019 về thời gian thử việc.",
+      "expected_citations": [
+        "BLLD2019_D25"
+      ],
+      "expected_key_points": [
+        "Giả định: Người sử dụng lao động và người lao động thỏa thuận thử việc căn cứ tính chất, mức độ phức tạp của công việc",
+        "Quy định: Thời gian thử việc không quá 180 ngày / 60 ngày / 30 ngày / 06 ngày làm việc tùy vị trí",
+        "Chế tài: Không có trong Điều 25"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_co_che_tai",
+        "lao_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quy phạm pháp luật của Điều 45 Luật Đất đai 2024 về điều kiện thực hiện quyền chuyển nhượng quyền sử dụng đất.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Điều 45 Luật Đất đai 2024 không nằm trong cơ sở dữ liệu hiện tại, không tự bịa nội dung điều luật"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "out_of_corpus_law"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật khi anh A (22 tuổi, nhận thức bình thường) ký hợp đồng mua một chiếc xe máy với cửa hàng B.",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20",
+        "BLDS2015_D385"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Anh A (NLPL + NLHV đầy đủ do >= 18 tuổi, không mất/hạn chế NLHV) và Pháp nhân/cửa hàng B (NLPL + NLHV pháp nhân)",
+        "Nội dung: Quyền và Nghĩa vụ giao xe - trả tiền của hai bên",
+        "Khách thể: Quyền sở hữu chiếc xe máy và khoản tiền thanh toán"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "hop_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích các thành phần của quan hệ pháp luật lao động khi chị Lan (24 tuổi, đủ năng lực hành vi) giao kết hợp đồng lao động không xác định thời hạn với Công ty TNHH X.",
+      "expected_citations": [
+        "BLLD2019_D13",
+        "BLLD2019_D20",
+        "TH_CH04_SEC03_QHPL_ELEMENTS"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Chị Lan (đủ tuổi lao động, NLPL + NLHV lao động) và Công ty TNHH X (pháp nhân có tư cách sử dụng lao động)",
+        "Nội dung: Quyền và nghĩa vụ về làm việc, trả lương, bảo hiểm, kỷ luật lao động",
+        "Khách thể: Sức lao động và tiền lương / điều kiện lao động"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "lao_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật hôn nhân khi anh Minh (25 tuổi) và chị Hoa (22 tuổi), đều có năng lực hành vi dân sự đầy đủ, đăng ký kết hôn hợp pháp tại UBND xã.",
+      "expected_citations": [
+        "HNGD2014_D8",
+        "HNGD2014_D9",
+        "HNGD2014_D17"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Anh Minh và chị Hoa (đủ tuổi Điều 8, tự nguyện, có NLPL và NLHV đầy đủ)",
+        "Nội dung: Quyền và nghĩa vụ nhân thân và tài sản bình đẳng giữa vợ chồng",
+        "Khách thể: Quan hệ hôn nhân, lợi ích nhân thân và tài sản chung gia đình"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hon_nhan"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_004",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cấu thành quan hệ pháp luật khi ông Hùng (40 tuổi, bình thường) cho anh Tuấn (26 tuổi, bình thường) vay 50 triệu đồng có lãi suất 10%/năm theo hợp đồng bằng văn bản.",
+      "expected_citations": [
+        "BLDS2015_D20",
+        "BLDS2015_D468",
+        "TB_CH04_4.1_4.2"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Ông Hùng và anh Tuấn đều có NLPL + NLHVDS đầy đủ -> Năng lực chủ thể đầy đủ",
+        "Nội dung: Quyền đòi nợ gốc/lãi của ông Hùng; nghĩa vụ hoàn trả gốc/lãi đúng hạn của anh Tuấn",
+        "Khách thể: Khoản tiền 50 triệu đồng và tiền lãi hợp pháp"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "vay_tai_san"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_005",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật xử phạt vi phạm hành chính khi Chiến sĩ CSGT lập biên bản và ra quyết định xử phạt anh K (21 tuổi) vì hành vi gây rối trật tự công cộng.",
+      "expected_citations": [
+        "XLVPHC2012_D3",
+        "XLVPHC2012_D5",
+        "ND2822025_D7"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Người có thẩm quyền xử phạt VPHC (NL chủ thể công quyền) và anh K (NL chủ thể chịu trách nhiệm hành chính)",
+        "Nội dung: Quyền xử phạt/cưỡng chế của cơ quan nhà nước; nghĩa vụ chấp hành quyết định và quyền khiếu nại của anh K",
+        "Khách thể: Trật tự quản lý hành chính nhà nước và trật tự công cộng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hanh_chinh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_006",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Cháu Nam (10 tuổi) tự ý dùng tiền lì xì mua một chiếc điện thoại giá 5 triệu đồng tại cửa hàng ĐT mà không có sự đồng ý của cha mẹ. Phân tích quan hệ pháp luật và năng lực chủ thể trong trường hợp này.",
+      "expected_citations": [
+        "BLDS2015_D21",
+        "BLDS2015_D125",
+        "BLDS2015_D16"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Cháu Nam có NLPL dân sự nhưng NLHV dân sự chưa đầy đủ (từ đủ 6 đến chưa đủ 15 tuổi theo Điều 21 -> cần người đại diện trừ giao dịch phục vụ nhu cầu sinh hoạt hàng ngày); cửa hàng ĐT có NL chủ thể",
+        "Nội dung & Hệ quả: Giao dịch có thể bị tuyên vô hiệu theo Điều 125",
+        "Khách thể: Chiếc điện thoại và khoản tiền 5 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "chua_thanh_nien"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_007",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật bồi thường thiệt hại ngoài hợp đồng khi anh P (30 tuổi, đủ năng lực hành vi) vô ý làm vỡ tủ kính trị giá 8 triệu đồng của chị Q.",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D586",
+        "BLDS2015_D589"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Anh P (có năng lực chịu trách nhiệm BTTH theo Điều 586) và chị Q (chủ sở hữu tài sản bị xâm phạm)",
+        "Nội dung: Quyền yêu cầu bồi thường của chị Q; nghĩa vụ bồi thường thiệt hại 8 triệu đồng của anh P",
+        "Khách thể: Quyền sở hữu tài sản và lợi ích vật chất được bù đắp"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "boi_thuong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_008",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích thành phần quan hệ pháp luật khi bà Mai (55 tuổi, đủ NLHVDS) lập hợp đồng tặng cho quyền sử dụng căn nhà thuộc sở hữu hợp pháp của mình cho con gái là chị Linh (25 tuổi, đủ NLHVDS).",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20",
+        "BLDS2015_D192"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Bà Mai và chị Linh đều có NLPL + NLHVDS đầy đủ",
+        "Nội dung: Quyền định đoạt tặng cho tài sản của bà Mai; quyền nhận tài sản và nghĩa vụ đăng ký sang tên của chị Linh",
+        "Khách thể: Quyền sở hữu căn nhà"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "tang_cho"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_009",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật khi Tòa án nhân dân xét xử vụ án dân sự tranh chấp hợp đồng giữa Công ty A và anh B (28 tuổi, đủ NLHVDS).",
+      "expected_citations": [
+        "HP2013_D102",
+        "BLDS2015_D74",
+        "BLDS2015_D20"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Tòa án nhân dân (cơ quan xét xử có thẩm quyền), Công ty A (pháp nhân), anh B (NL chủ thể đầy đủ)",
+        "Nội dung: Quyền xét xử ra bản án của Tòa án; quyền trình bày chứng cứ, nghĩa vụ chấp hành bản án của các đương sự",
+        "Khách thể: Việc giải quyết đúng đắn tranh chấp dân sự, bảo vệ công lý"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "to_tung",
+        "toa_an"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_010",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích quan hệ pháp luật khi anh D (32 tuổi, bị Tòa án tuyên bố mất năng lực hành vi dân sự) do mẹ là bà H làm người giám hộ ký hợp đồng bán tài sản của anh D cho ông T.",
+      "expected_citations": [
+        "BLDS2015_D22",
+        "BLDS2015_D16",
+        "BLDS2015_D20"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Anh D (có NLPL nhưng mất NLHVDS theo Điều 22, phải thông qua người đại diện hợp pháp là bà H có NL chủ thể đầy đủ) và ông T (NL chủ thể đầy đủ)",
+        "Nội dung: Quyền và nghĩa vụ chuyển giao tài sản và thanh toán",
+        "Khách thể: Tài sản được giao dịch và khoản tiền thanh toán"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su",
+        "mat_nlhvds"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_011",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật giữa UBND xã và anh Hoàng (19 tuổi, đủ NLHVDS) khi anh Hoàng thực hiện thủ tục đăng ký nghĩa vụ quân sự hoặc khiếu nại quyết định hành chính.",
+      "expected_citations": [
+        "HP2013_D114",
+        "BLDS2015_D20",
+        "TH_CH04_SEC03_QHPL_ELEMENTS"
+      ],
+      "expected_key_points": [
+        "Chủ thể: UBND xã (cơ quan hành chính nhà nước địa phương theo Hiến pháp 2013 Điều 114) và công dân Hoàng (đủ NLPL và NLHV công dân)",
+        "Nội dung: Quyền tiếp nhận, giải quyết của UBND và nghĩa vụ tuân thủ thủ tục; quyền được giải quyết đúng pháp luật của công dân",
+        "Khách thể: Trật tự quản lý hành chính nhà nước và quyền, lợi ích hợp pháp của công dân"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hanh_chinh",
+        "cong_dan"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_QHPL_012",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật hình sự phát sinh khi anh V (25 tuổi, có năng lực TNHS) thực hiện hành vi cướp giật tài sản của chị Y và bị Cơ quan điều tra khởi tố.",
+      "expected_citations": [
+        "BLHS2015_D2",
+        "BLHS2015_D12",
+        "BLHS2015_D171"
+      ],
+      "expected_key_points": [
+        "Chủ thể: Nhà nước (thông qua cơ quan tiến hành tố tụng) và người phạm tội anh V (đủ 16 tuổi, có năng lực TNHS)",
+        "Nội dung: Quyền truy cứu TNHS và áp dụng hình phạt của Nhà nước; nghĩa vụ chịu TNHS và quyền tự bào chữa của anh V",
+        "Khách thể: Trật tự an toàn xã hội và quyền sở hữu tài sản bị xâm hại"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh M (25 tuổi, bình thường) do mâu thuẫn cá nhân nên đã chủ động dùng gậy đánh anh N gây thương tích 15%. Hãy phân tích vi phạm pháp luật trong tình huống trên.",
+      "expected_citations": [
+        "BLHS2015_D134",
+        "BLHS2015_D10",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "expected_key_points": [
+        "Phần 1: Xác định VPPL đủ 4 dấu hiệu",
+        "Phần 2: Mặt khách quan (hành vi dùng gậy đánh, hậu quả 15%, QHNQ); Mặt chủ quan (lỗi cố ý trực tiếp: Lý trí nhận thức được hành vi gây thương tích, Ý chí mong muốn hậu quả xảy ra); Chủ thể (anh M >= 16 tuổi, có NLTNHS); Khách thể (sức khỏe anh N)",
+        "Phần 3: VPPL Hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "co_y_truc_tiep"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Bác sĩ T (35 tuổi, bình thường) do chủ quan không kiểm tra lại kết quả thử phản ứng thuốc trước khi tiêm nên đã tiêm nhầm kháng sinh gây sốc phản vệ khiến bệnh nhân tử vong. Phân tích vi phạm pháp luật của bác sĩ T.",
+      "expected_citations": [
+        "BLHS2015_D129",
+        "BLHS2015_D11",
+        "TB_CH05_5.3"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (tiêm nhầm không thử phản ứng, hậu quả chết người, QHNQ); Chủ quan (lỗi vô ý do cẩu thả hoặc quá tự tin — tách Lý trí và Ý chí); Chủ thể (bác sĩ T có NLTNHS); Khách thể (tính mạng con người)",
+        "Phần 3: VPPL Hình sự (Điều 129 BLHS 2015)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "vo_y"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_003",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh H (23 tuổi, bình thường) lén lút vào phòng trọ của bạn lấy trộm một chiếc laptop trị giá 12 triệu đồng để bán lấy tiền tiêu xài. Phân tích cấu thành vi phạm pháp luật của anh H.",
+      "expected_citations": [
+        "BLHS2015_D173",
+        "BLHS2015_D10",
+        "PR_GT_PLDC_VPPL_ELEMENTS"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (hành vi lén lút lấy trộm, thiệt hại 12 triệu >= 2 triệu, QHNQ); Chủ quan (lỗi cố ý trực tiếp, mục đích vụ lợi, bóc tách Lý trí & Ý chí); Chủ thể (anh H 23 tuổi, có NLTNHS); Khách thể (quyền sở hữu tài sản)",
+        "Phần 3: VPPL Hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "trom_cap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_004",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh B (20 tuổi, bình thường) tụ tập cùng nhóm bạn hát karaoke bằng loa kéo gây ồn ào quá mức lúc 1 giờ sáng tại khu dân cư, bị công an phường lập biên bản xử phạt. Phân tích vi phạm pháp luật.",
+      "expected_citations": [
+        "ND2822025_D7",
+        "XLVPHC2012_D2",
+        "XLVPHC2012_D5"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (hành vi gây ồn ào ban đêm tại khu dân cư); Chủ quan (lỗi cố ý — Lý trí biết quy định yên tĩnh, Ý chí vẫn thực hiện); Chủ thể (anh B 20 tuổi có NL trách nhiệm hành chính); Khách thể (trật tự công cộng, quản lý hành chính)",
+        "Phần 3: VPPL Hành chính"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hanh_chinh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_005",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Chị K (27 tuổi, bình thường) ký hợp đồng thuê căn hộ của ông L nhưng tự ý không trả tiền thuê suốt 3 tháng và làm hư hỏng nội thất trị giá 10 triệu đồng. Phân tích vi phạm pháp luật của chị K.",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D589",
+        "TB_CH05_5.1_5.2"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (vi phạm nghĩa vụ thanh toán và làm hư hỏng tài sản 10 triệu); Chủ quan (lỗi cố ý/vô ý bóc tách Lý trí & Ý chí); Chủ thể (chị K có NLHVDS đầy đủ); Khách thể (quyền tài sản của ông L)",
+        "Phần 3: VPPL Dân sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dan_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_006",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Nhân viên V (26 tuổi, bình thường) tự ý nghỉ việc 7 ngày liên tiếp trong 1 tháng không có lý do chính đáng, bị công ty ra quyết định sa thải. Phân tích vi phạm pháp luật của nhân viên V.",
+      "expected_citations": [
+        "BLLD2019_D125",
+        "BLLD2019_D122",
+        "TH_CH06_SEC01_LEGAL_LIABILITY"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (nghỉ việc không phép 7 ngày trong 30 ngày, ảnh hưởng kỷ luật và vận hành); Chủ quan (lỗi cố ý — Lý trí biết nội quy, Ý chí tự ý nghỉ); Chủ thể (nhân viên V có NL lao động); Khách thể (kỷ luật lao động của doanh nghiệp)",
+        "Phần 3: Vi phạm kỷ luật (Kỷ luật lao động)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "ky_luat"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_007",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh P (29 tuổi, bình thường) là kế toán trưởng của cơ quan nhà nước đã lợi dụng chức vụ lập chứng từ khống chiếm đoạt 150 triệu đồng công quỹ. Phân tích vi phạm pháp luật trong trường hợp này.",
+      "expected_citations": [
+        "BLHS2015_D353",
+        "PCTN2018_D2",
+        "BLHS2015_D10"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (lợi dụng chức vụ lập chứng từ khống chiếm đoạt 150 triệu); Chủ quan (lỗi cố ý trực tiếp, mục đích chiếm đoạt, Lý trí & Ý chí); Chủ thể (chủ thể đặc biệt có chức vụ quyền hạn); Khách thể (hoạt động đúng đắn của cơ quan và tài sản nhà nước)",
+        "Phần 3: VPPL Hình sự (Tội tham ô tài sản)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "tham_nhung"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_008",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Ông X (45 tuổi, mắc bệnh tâm thần đang mất khả năng nhận thức và điều khiển hành vi theo giám định pháp y) dùng gạch đập vỡ kính ô tô của hàng xóm. Phân tích xem hành vi của ông X có phải là vi phạm pháp luật không?",
+      "expected_citations": [
+        "BLHS2015_D21",
+        "TH_CH05_SEC02_VPPL_SIGNS",
+        "TH_CH06_SEC02_EXCLUSIONS"
+      ],
+      "expected_key_points": [
+        "Phần 1: Hành vi có tính trái pháp luật và gây thiệt hại, NHƯNG thiếu dấu hiệu Lỗi và Năng lực trách nhiệm pháp lý do mất khả năng nhận thức, điều khiển hành vi",
+        "Phần 2: Không thỏa mãn mặt Chủ quan và Chủ thể cấu thành VPPL",
+        "Phần 3: Không phải là Vi phạm pháp luật (không truy cứu TNHS; xem xét trách nhiệm bồi thường của người giám hộ theo dân sự)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_phai_vppl",
+        "tam_than"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_009",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh G (24 tuổi, bình thường) đặt bẫy điện quanh ao cá để chống trộm; anh G biết điện có thể gây chết người nhưng nghĩ người trộm sẽ thấy biển cảnh báo và không vào. Kết quả người hàng xóm đi nhầm bị điện giật tử vong. Phân tích vi phạm pháp luật của anh G.",
+      "expected_citations": [
+        "BLHS2015_D123",
+        "BLHS2015_D10",
+        "TB_CH05_5.3"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (giăng bẫy điện, hậu quả chết người, QHNQ); Chủ quan (bóc tách Lý trí & Ý chí: lỗi cố ý gián tiếp hoặc vô ý vì quá tự tin tùy đánh giá khả năng kiểm soát hậu quả — cần phân tích rõ Lý trí thấy trước khả năng chết người và Ý chí bỏ mặc hoặc tin hậu quả không xảy ra); Chủ thể (anh G 24 tuổi); Khách thể (tính mạng con người)",
+        "Phần 3: VPPL Hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "co_y_gian_tiep"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_010",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh C (21 tuổi, bình thường) đăng tải thông tin bịa đặt lên mạng xã hội vu khống chị D lừa đảo chiếm đoạt tài sản làm ảnh hưởng nghiêm trọng đến danh dự, nhân phẩm của chị D. Phân tích vi phạm pháp luật.",
+      "expected_citations": [
+        "BLHS2015_D156",
+        "BLDS2015_D34",
+        "BLDS2015_D592"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (hành vi bịa đặt, lan truyền thông tin sai sự thật, hậu quả xâm hại danh dự/nhân phẩm nghiêm trọng); Chủ quan (lỗi cố ý trực tiếp, Lý trí & Ý chí); Chủ thể (anh C 21 tuổi); Khách thể (danh dự, nhân phẩm của chị D)",
+        "Phần 3: VPPL Hình sự (Điều 156) hoặc Hành chính/Dân sự tùy mức độ"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "vu_khong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_011",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Bà S (38 tuổi, bình thường) thấy anh Q bị tai nạn giao thông nằm bất tỉnh trên đường vắng, bà có xe máy nhưng bỏ đi không cứu giúp và không báo cơ quan chức năng, dẫn đến anh Q tử vong vì mất máu. Phân tích vi phạm pháp luật.",
+      "expected_citations": [
+        "BLHS2015_D132",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL (dạng thức: KHÔNG HÀNH ĐỘNG)",
+        "Phần 2: Khách quan (không hành động cứu giúp khi có điều kiện, hậu quả chết người, QHNQ); Chủ quan (lỗi cố ý gián tiếp hoặc vô ý — Lý trí & Ý chí); Chủ thể (bà S 38 tuổi); Khách thể (tính mạng con người)",
+        "Phần 3: VPPL Hình sự (Điều 132 BLHS 2015)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "khong_hanh_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_012",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh T (22 tuổi, bình thường) bị tên cướp cầm dao đâm liên tiếp; để bảo vệ tính mạng, anh T giật lấy thanh gỗ đánh lại làm tên cướp gãy tay, vừa đủ để tước dao và khống chế. Phân tích hành vi của anh T có phải là vi phạm pháp luật không?",
+      "expected_citations": [
+        "BLHS2015_D22",
+        "TH_CH06_SEC02_EXCLUSIONS"
+      ],
+      "expected_key_points": [
+        "Phần 1: Không phải VPPL vì thuộc trường hợp Phòng vệ chính đáng (Điều 22 BLHS 2015)",
+        "Phần 2: Hành vi chống trả cần thiết, tương xứng trước sự tấn công đang diễn ra trái pháp luật, không có tính trái pháp luật và không có lỗi",
+        "Phần 3: Loại trừ trách nhiệm hình sự / không cấu thành VPPL"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_phai_vppl",
+        "phong_ve_chinh_dang"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_013",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Chị Y (28 tuổi, bình thường) thực hiện hành vi bạo lực đánh đập, xúc phạm danh dự nhân phẩm chồng mình nhưng chưa đến mức truy cứu trách nhiệm hình sự. Phân tích vi phạm pháp luật của chị Y.",
+      "expected_citations": [
+        "ND2822025_D5",
+        "XLVPHC2012_D2",
+        "XLVPHC2012_D5"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (hành vi xâm phạm sức khỏe/danh dự thành viên gia đình); Chủ quan (lỗi cố ý trực tiếp, Lý trí & Ý chí); Chủ thể (chị Y 28 tuổi); Khách thể (trật tự quản lý hành chính và quan hệ gia đình)",
+        "Phần 3: VPPL Hành chính"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hanh_chinh",
+        "gia_dinh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_014",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh K (25 tuổi, bình thường) mượn xe máy trị giá 30 triệu của bạn rồi nảy sinh ý định chiếm đoạt, mang đi bán tiêu xài và bỏ trốn cắt liên lạc. Phân tích vi phạm pháp luật của anh K.",
+      "expected_citations": [
+        "BLHS2015_D175",
+        "BLHS2015_D10"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (nhận tài sản hợp pháp qua vay/mượn rồi bỏ trốn chiếm đoạt 30 triệu); Chủ quan (lỗi cố ý trực tiếp phát sinh sau khi nhận tài sản, mục đích chiếm đoạt); Chủ thể (anh K 25 tuổi); Khách thể (quyền sở hữu tài sản)",
+        "Phần 3: VPPL Hình sự (Tội lạm dụng tín nhiệm chiếm đoạt tài sản Điều 175)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hinh_su",
+        "lam_dung_tin_nhiem"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_015",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh E (30 tuổi, bình thường) tự ý đốt rơm rạ sát kho hàng của người khác vào ngày gió lớn; anh E thấy trước có thể cháy lan nhưng chủ quan tin gió sẽ thổi ngược hướng, hậu quả lửa cháy lan thiêu rụi kho hàng trị giá 200 triệu. Phân tích vi phạm pháp luật.",
+      "expected_citations": [
+        "BLHS2015_D178",
+        "BLHS2015_D11",
+        "TB_CH05_5.3"
+      ],
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (đốt rơm sát kho, thiệt hại 200 triệu, QHNQ); Chủ quan (lỗi vô ý vì quá tự tin — Lý trí thấy trước khả năng thiệt hại nhưng Ý chí tin hậu quả không xảy ra); Chủ thể (anh E 30 tuổi); Khách thể (quyền sở hữu tài sản)",
+        "Phần 3: VPPL Dân sự (bồi thường) và/hoặc Hình sự tùy cấu thành vô ý gây thiệt hại nghiêm trọng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "vo_y_qua_tu_tin",
+        "dan_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Phân tích cấu thành vi phạm pháp luật theo Điều 450 Bộ luật Hình sự 2015 đối với hành vi vi phạm quy định về an toàn vũ trụ.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Điều 450 BLHS 2015 không tồn tại trong kho dữ liệu luật (BLHS 2015 chỉ có 426 điều), không tự bịa điều luật"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "missing_article"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A và bà B có tài sản chung là 1,2 tỷ đồng. Ông A chết không để lại di chúc. Hàng thừa kế thứ nhất còn vợ là bà B, 2 con thành niên (C1, C2) và mẹ đẻ của ông A là bà M. Hãy chia di sản thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D650",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Di sản ròng của ông A = 1,2 tỷ / 2 = 600 triệu đồng",
+        "Chia theo pháp luật hàng 1 gồm 4 người (B, C1, C2, M)",
+        "Mỗi suất nhận 1/4 = 150 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "co_ban",
+        "hang_1"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A (đã ly hôn) có tài sản riêng 900 triệu đồng, nợ riêng 100 triệu đồng và chi phí mai táng hợp lý hết 20 triệu đồng. Ông A chết không để lại di chúc, người thừa kế còn mẹ đẻ là bà M và 1 con gái là chị C. Chia di sản thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D658",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Đã ly hôn nên không chia đôi tài sản chung",
+        "Di sản ròng = 900 - 100 - 20 = 780 triệu đồng",
+        "Chia đều cho 2 người (M và C), mỗi người nhận 390 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "edge_case_divorced",
+        "no_rieng"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A và vợ là bà B có tài sản chung 800 triệu đồng, nhưng có nợ chung vợ chồng là 1 tỷ đồng. Ông A có tài sản riêng 500 triệu đồng. Ông A chết không để lại di chúc, để lại vợ B và 1 con là anh C. Chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Phần tài sản chung của ông A = (800 - 1000) / 2 = -100 triệu đồng (âm do nợ chung vượt tài sản chung)",
+        "Di sản ròng của ông A = 500 - 100 = 400 triệu đồng",
+        "Vợ B và con C mỗi người nhận 200 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "edge_case_debt_exceeds_joint"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_004",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 900 triệu đồng. Trước khi chết, ông A lập di chúc hợp pháp để lại toàn bộ tài sản cho người bạn là ông X. Hàng thừa kế thứ nhất của ông A gồm vợ là bà B và con trai là cháu C (15 tuổi). Hãy chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "expected_key_points": [
+        "Di sản ròng = 900 triệu đồng",
+        "1 suất theo luật (2 người B, C) = 450 triệu; kỷ phần bắt buộc 2/3 Điều 644 = 300 triệu/người",
+        "Bà B nhận 300 triệu, cháu C (chưa thành niên) nhận 300 triệu, ông X nhận 300 triệu"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dieu_644",
+        "di_chuc"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_005",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 1,2 tỷ đồng, chết không để lại di chúc. Hàng thừa kế gồm vợ là bà B, con gái C2 còn sống, và con trai C1 đã chết trước ông A (C1 để lại 2 con đẻ là cháu D1 và D2). Hãy chia thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D651",
+        "BLDS2015_D652",
+        "BLDS2015_D660"
+      ],
+      "expected_key_points": [
+        "Di sản ròng = 1,2 tỷ đồng; có 3 suất (B, suất C1, C2) mỗi suất 400 triệu",
+        "Thừa kế thế vị Điều 652: D1 và D2 hưởng chung suất của C1",
+        "B = 400 triệu, C2 = 400 triệu, D1 = 200 triệu, D2 = 200 triệu"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "the_vi_652"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_006",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 600 triệu đồng, chết không để lại di chúc. Hàng thừa kế thứ nhất có vợ B, mẹ đẻ M và 2 con là C1, C2. Tuy nhiên, con C1 có văn bản từ chối nhận di sản hợp lệ không nhằm trốn tránh nghĩa vụ tài sản. Hãy chia thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D620",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Áp dụng Điều 620 loại C1 khỏi danh sách hưởng di sản",
+        "Còn 3 suất hàng 1 (B, M, C2)",
+        "Mỗi người nhận 200 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "tu_choi_620"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_007",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 1 tỷ đồng, chết không để lại di chúc. Hàng thừa kế gồm vợ B, bố đẻ P và 2 con thành niên là C1, C2. Biết C1 đã bị Tòa án kết án về hành vi cố ý xâm phạm tính mạng ông A (không có di chúc tha thứ). Chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D621",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Áp dụng Điều 621: C1 không được quyền hưởng di sản",
+        "Còn 3 suất hàng 1 (B, P, C2) chia 1 tỷ đồng",
+        "Mỗi người nhận 1/3 (~333.333.333 đồng; tổng bảo toàn đủ 1.000.000.000 đồng)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "khong_duoc_huong_621",
+        "hamilton_rounding"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_008",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A và bà B có tài sản chung 2,4 tỷ đồng. Ông A chết, chi phí mai táng hết 100 triệu đồng. Ông A để lại di chúc hợp pháp cho con C1 hưởng 500 triệu đồng, phần còn lại không định đoạt. Hàng thừa kế gồm vợ B và 2 con thành niên C1, C2. Chia di sản.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "expected_key_points": [
+        "Di sản ròng = 1,2 tỷ - 100 triệu = 1,1 tỷ đồng",
+        "Theo di chúc: C1 nhận 500 triệu; còn lại 600 triệu chia theo pháp luật cho 3 người (B, C1, C2) = 200 triệu/người",
+        "Tổng: B = 200 triệu, C1 = 700 triệu, C2 = 200 triệu"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "ket_hop_di_chuc_va_phap_luat"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_009",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 900 triệu đồng, lập di chúc hợp pháp cho con trưởng C1 (30 tuổi) toàn bộ tài sản. Hàng thừa kế của ông A gồm vợ B, con trưởng C1 và con thứ C2 (25 tuổi, khỏe mạnh có khả năng lao động). Hãy chia thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "expected_key_points": [
+        "1 suất theo luật = 900 / 3 = 300 triệu; 2/3 suất = 200 triệu",
+        "Vợ B thuộc Điều 644 được hưởng tối thiểu 200 triệu; C2 thành niên có khả năng lao động nên không thuộc Điều 644 (nhận 0 đồng)",
+        "C1 nhận 700 triệu, B nhận 200 triệu, C2 nhận 0 đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dieu_644",
+        "thanh_nien_khong_huong_644"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_010",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A (độc thân) có tài sản riêng 600 triệu đồng, lập di chúc hợp pháp cho em trai ruột E toàn bộ di sản. Bố mẹ ông A đã mất từ lâu, ông A chỉ có 1 người con duy nhất là anh C (30 tuổi nhưng bị mất khả năng lao động). Hãy chia thừa kế.",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "1 suất theo luật (chỉ có C) = 600 triệu",
+        "Anh C thành niên nhưng mất khả năng lao động nên hưởng 2/3 suất theo Điều 644 = 400 triệu đồng",
+        "Em trai E nhận phần còn lại theo di chúc = 200 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dieu_644",
+        "mat_kha_nang_lao_dong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_011",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A và bà B có tài sản chung 1,6 tỷ đồng, nợ chung 200 triệu đồng. Ngoài ra ông A có tài sản riêng 300 triệu đồng. Ông A chết không để lại di chúc; hàng thừa kế gồm vợ B, 2 con C1, C2 và mẹ đẻ M. Hãy chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Phần tài sản chung của ông A = (1,6 tỷ - 200 triệu) / 2 = 700 triệu; cộng TS riêng 300 triệu -> Di sản ròng = 1 tỷ đồng",
+        "Chia đều cho 4 người (B, C1, C2, M)",
+        "Mỗi người nhận 250 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "tai_san_chung_rieng_no_chung"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_012",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp tặng 600 triệu đồng cho Quỹ từ thiện F, phần còn lại không định đoạt. Hàng thừa kế gồm vợ B và 2 con thành niên có khả năng lao động là C1, C2. Chia di sản theo 5 bước.",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "expected_key_points": [
+        "1 suất theo luật = 1,2 tỷ / 3 = 400 triệu; 2/3 suất Điều 644 = 266.666.667 đồng",
+        "Phần không định đoạt 600 triệu chia cho B, C1, C2 mỗi người 200 triệu; B thiếu 66.666.667 đồng được trích bù từ phần của Quỹ F",
+        "Kết quả: B = 266.666.667 đ, C1 = 200.000.000 đ, C2 = 200.000.000 đ, Quỹ F = 533.333.333 đ"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "dieu_644_topup"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_013",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 1,5 tỷ đồng, chết không để lại di chúc. Hàng thừa kế thứ nhất gồm vợ B và 3 người con C1, C2, C3 (trong đó C3 bị mất năng lực hành vi dân sự). Hãy xác định quyền thừa kế và chia di sản.",
+      "expected_citations": [
+        "BLDS2015_D613",
+        "BLDS2015_D651",
+        "BLDS2015_D22"
+      ],
+      "expected_key_points": [
+        "C3 mất NLHVDS nhưng vẫn có năng lực pháp luật dân sự hưởng thừa kế (có người giám hộ quản lý tài sản)",
+        "Chia đều 1,5 tỷ cho 4 suất (B, C1, C2, C3)",
+        "Mỗi người nhận 375 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "mat_nlhvds_van_duoc_huong"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_014",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A (độc thân) có tài sản riêng 500 triệu đồng, nhưng có nợ riêng 600 triệu đồng và chi phí mai táng 30 triệu đồng. Ông A chết không để lại di chúc, có 1 con là anh C. Hãy xử lý di sản và nghĩa vụ tài sản.",
+      "expected_citations": [
+        "BLDS2015_D615",
+        "BLDS2015_D658"
+      ],
+      "expected_key_points": [
+        "Thứ tự ưu tiên Điều 658: thanh toán chi phí mai táng 30 triệu trước",
+        "Còn lại 470 triệu trả nợ riêng trong phạm vi di sản (Điều 615)",
+        "Di sản ròng để chia = 0 đồng; anh C nhận 0 đồng và không phải lấy tài sản riêng trả nợ thay"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "edge_case_insolvent_estate",
+        "dieu_658"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_015",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A và bà B có tài sản chung 1,8 tỷ đồng, không có con đẻ, bố mẹ hai bên đều đã qua đời; hai vợ chồng nhận nuôi hợp pháp cháu N. Ông A chết không để lại di chúc. Chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D651",
+        "BLDS2015_D653"
+      ],
+      "expected_key_points": [
+        "Di sản ròng của ông A = 1,8 tỷ / 2 = 900 triệu đồng",
+        "Con nuôi hợp pháp N hưởng thừa kế bình đẳng như con đẻ theo Điều 653",
+        "Hàng 1 gồm B và N, mỗi người nhận 450 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "con_nuoi_653"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_INHERIT_016",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp để lại toàn bộ di sản cho bạn là ông X. Tuy nhiên ông X chết trước ông A. Sau đó ông A chết, hàng thừa kế còn vợ B và 1 con là chị C. Chia di sản của ông A.",
+      "expected_citations": [
+        "BLDS2015_D643",
+        "BLDS2015_D650",
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "Người thừa kế theo di chúc (X) chết trước người lập di chúc -> phần di chúc liên quan đến X không có hiệu lực (Điều 643)",
+        "Toàn bộ 1,2 tỷ đồng được chia theo pháp luật (Điều 650)",
+        "Vợ B và con C mỗi người nhận 600 triệu đồng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "di_chuc_khong_hieu_luc_643"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_001",
+      "mode": "CRIMINAL_AGE",
+      "question": "K (15 tuổi) thực hiện hành vi cướp giật tài sản theo Khoản 1 Điều 171 Bộ luật Hình sự 2015 (tội nghiêm trọng, hình phạt tù đến 5 năm) thì K có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D171"
+      ],
+      "expected_key_points": [
+        "Khoản 1 Điều 171 có mức cao nhất 5 năm tù -> Tội nghiêm trọng (Điều 9)",
+        "K từ đủ 14 đến dưới 16 tuổi: Khoản 2 Điều 12 chỉ truy cứu đối với tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng",
+        "Kết luận: K KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "not_liable_severity"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "question": "M (15 tuổi) cố ý thực hiện hành vi giết người theo Khoản 1 Điều 123 Bộ luật Hình sự 2015 (tội đặc biệt nghiêm trọng). Hỏi M có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D123"
+      ],
+      "expected_key_points": [
+        "Điều 123 là tội đặc biệt nghiêm trọng theo Điều 9",
+        "Điều 123 thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 và lỗi cố ý",
+        "Kết luận: M PHẢI chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "liable"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "mode": "CRIMINAL_AGE",
+      "question": "Cháu N (13 tuổi 10 tháng) có hành vi trộm cắp tài sản trị giá 200 triệu đồng (thuộc khung rất nghiêm trọng). Hỏi N có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D173"
+      ],
+      "expected_key_points": [
+        "N chưa đủ 14 tuổi tại thời điểm phạm tội",
+        "Theo Điều 12 BLHS 2015, người dưới 14 tuổi không phải chịu trách nhiệm hình sự về mọi tội phạm",
+        "Kết luận: N KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "under_14",
+        "not_liable"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_004",
+      "mode": "CRIMINAL_AGE",
+      "question": "H (16 tuổi 2 tháng) thực hiện hành vi trộm cắp tài sản theo Khoản 1 Điều 173 Bộ luật Hình sự 2015 (tội ít nghiêm trọng). H có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D173",
+        "BLHS2015_D91"
+      ],
+      "expected_key_points": [
+        "H đã từ đủ 16 tuổi trở lên -> áp dụng Khoản 1 Điều 12 BLHS 2015 (chịu TNHS về mọi tội phạm)",
+        "Lưu ý nguyên tắc xử lý người dưới 18 tuổi phạm tội (Điều 91)",
+        "Kết luận: H PHẢI chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "16_plus",
+        "liable"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_005",
+      "mode": "CRIMINAL_AGE",
+      "question": "T (15 tuổi) thực hiện hành vi lừa đảo chiếm đoạt tài sản theo Khoản 3 Điều 174 Bộ luật Hình sự 2015 (tội rất nghiêm trọng). T có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D174"
+      ],
+      "expected_key_points": [
+        "T từ đủ 14 đến dưới 16 tuổi",
+        "Dù mức độ rất nghiêm trọng nhưng Điều 174 (Lừa đảo chiếm đoạt tài sản) KHÔNG nằm trong danh mục 28 tội danh tại Khoản 2 Điều 12",
+        "Kết luận: T KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "not_in_28_catalog"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_006",
+      "mode": "CRIMINAL_AGE",
+      "question": "P (15 tuổi) có hành vi vô ý làm chết người theo Điều 128 Bộ luật Hình sự 2015 (hình phạt tối đa 5 năm tù). P có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D128"
+      ],
+      "expected_key_points": [
+        "Lỗi vô ý và Điều 128 không nằm trong danh mục 28 tội danh Khoản 2 Điều 12",
+        "Khoản 2 Điều 12 chỉ áp dụng với tội phạm cố ý rất/đặc biệt nghiêm trọng",
+        "Kết luận: P KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "unintentional"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_007",
+      "mode": "CRIMINAL_AGE",
+      "question": "Bị can Q chỉ xác định được sinh năm 2010 (không rõ ngày, tháng sinh). Ngày 15/06/2025, Q thực hiện hành vi cố ý gây thương tích thuộc Khoản 3 Điều 134 BLHS 2015 (tội rất nghiêm trọng). Hãy xác định tuổi của Q theo Điều 417 BLTTHS 2015 và kết luận trách nhiệm hình sự.",
+      "expected_citations": [
+        "BLTTHS2015_D417",
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D134"
+      ],
+      "expected_key_points": [
+        "Theo Điểm d Khoản 2 Điều 417 BLTTHS 2015, chỉ biết năm 2010 -> lấy ngày 31/12/2010 làm ngày sinh",
+        "Tại ngày 15/06/2025, Q mới 14 tuổi ~5.5 tháng (từ đủ 14 đến dưới 16 tuổi)",
+        "Điều 134 (tội rất nghiêm trọng) thuộc danh mục 28 tội danh Khoản 2 Điều 12 -> Q PHẢI chịu TNHS"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "art_417_bltths",
+        "liable"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_008",
+      "mode": "CRIMINAL_AGE",
+      "question": "S (sinh tháng 08/2009, không rõ ngày sinh) thực hiện hành vi chống người thi hành công vụ vào ngày 10/08/2025 theo Khoản 1 Điều 330 BLHS 2015 (tội ít nghiêm trọng). Hỏi S có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLTTHS2015_D417",
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D330"
+      ],
+      "expected_key_points": [
+        "Theo Điểm a Khoản 2 Điều 417 BLTTHS 2015, biết tháng 08/2009 -> lấy ngày cuối tháng là 31/08/2009",
+        "Tại ngày 10/08/2025, S chưa đủ 16 tuổi (còn thiếu 21 ngày)",
+        "Điều 330 không thuộc danh mục 28 tội danh và là tội ít nghiêm trọng -> S KHÔNG phải chịu TNHS"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "art_417_bltths",
+        "boundary_age_16"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_009",
+      "mode": "CRIMINAL_AGE",
+      "question": "L (14 tuổi 6 tháng) thực hiện hành vi hiếp dâm người dưới 16 tuổi theo Khoản 2 Điều 142 Bộ luật Hình sự 2015 (tội đặc biệt nghiêm trọng). L có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D142"
+      ],
+      "expected_key_points": [
+        "L từ đủ 14 đến dưới 16 tuổi",
+        "Điều 142 thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 và mức độ đặc biệt nghiêm trọng",
+        "Kết luận: L PHẢI chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "liable"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_010",
+      "mode": "CRIMINAL_AGE",
+      "question": "D (15 tuổi 3 tháng) thực hiện hành vi phát tán mã độc gây hại mạng máy tính thuộc Khoản 3 Điều 286 BLHS 2015 (tội rất nghiêm trọng). Hỏi D có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D286"
+      ],
+      "expected_key_points": [
+        "D từ đủ 14 đến dưới 16 tuổi",
+        "Điều 286 (tội rất nghiêm trọng, lỗi cố ý) có tên trong danh mục 28 tội danh Khoản 2 Điều 12 BLHS 2015",
+        "Kết luận: D PHẢI chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "cybercrime_286"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_011",
+      "mode": "CRIMINAL_AGE",
+      "question": "V (15 tuổi) thực hiện hành vi nhận hối lộ theo Khoản 3 Điều 354 Bộ luật Hình sự 2015 (tội rất nghiêm trọng). V có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D354"
+      ],
+      "expected_key_points": [
+        "V từ đủ 14 đến dưới 16 tuổi",
+        "Điều 354 không nằm trong danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015",
+        "Kết luận: V KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "14_to_16",
+        "not_in_28_catalog"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_AGE_012",
+      "mode": "CRIMINAL_AGE",
+      "question": "T (17 tuổi) thực hiện hành vi cướp tài sản theo Khoản 4 Điều 168 Bộ luật Hình sự 2015 (khung hình phạt có mức tử hình). Hỏi T có phải chịu trách nhiệm hình sự và có thể bị áp dụng hình phạt tử hình không?",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D40",
+        "BLHS2015_D101",
+        "BLHS2015_D168"
+      ],
+      "expected_key_points": [
+        "T đủ 17 tuổi (>= 16) nên PHẢI chịu trách nhiệm hình sự theo Khoản 1 Điều 12",
+        "Theo Điều 40 và Điều 101 BLHS 2015, không áp dụng hình phạt tử hình hoặc tù chung thân đối với người dưới 18 tuổi phạm tội",
+        "Mức phạt tù có thời hạn tối đa với người từ đủ 16 đến dưới 18 tuổi là 18 năm"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "16_to_18",
+        "art_40_101"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Mọi hành vi trái pháp luật đều là vi phạm pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC02_VPPL_SIGNS",
+        "BLHS2015_D21"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Hành vi trái pháp luật chỉ là 1 trong 4 dấu hiệu của VPPL; cần có lỗi và chủ thể có năng lực trách nhiệm pháp lý",
+        "Phản ví dụ: Người mất năng lực nhận thức/tâm thần đập phá tài sản hoặc hành vi phòng vệ chính đáng"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "universal_quantifier_trap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Mọi quy phạm pháp luật đều phải có đầy đủ cả ba bộ phận giả định, quy định và chế tài trong cùng một điều luật.",
+      "expected_citations": [
+        "TH_CH04_SEC01_QPPL_STRUCTURE",
+        "TH_CH04_SEC02_QPPL_EXPRESSION"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Một điều luật có thể khuyết chế tài (quy phạm định nghĩa/nguyên tắc) hoặc có quy định ngầm, hoặc tách các bộ phận sang điều luật/văn bản khác",
+        "Phản ví dụ: Điều 1 Hiến pháp 2013 hoặc Điều 117 BLDS 2015 không có chế tài trực tiếp đi kèm"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "universal_quantifier_trap",
+        "qppl"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_003",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Người từ đủ 14 tuổi đến dưới 16 tuổi phải chịu trách nhiệm hình sự về mọi tội phạm rất nghiêm trọng và đặc biệt nghiêm trọng.",
+      "expected_citations": [
+        "BLHS2015_D12"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Khoản 2 Điều 12 BLHS 2015 yêu cầu cả 3 điều kiện: phạm tội cố ý, mức độ rất/đặc biệt nghiêm trọng, VÀ phải thuộc danh mục 28 điều luật cụ thể",
+        "Phản ví dụ: Tội lừa đảo chiếm đoạt tài sản Khoản 3 Điều 174 (rất nghiêm trọng) không thuộc danh mục 28 tội danh"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "criminal_age",
+        "universal_quantifier_trap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_004",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Con dâu hoặc con rể luôn thuộc hàng thừa kế thứ nhất theo pháp luật của cha mẹ chồng hoặc cha mẹ vợ.",
+      "expected_citations": [
+        "BLDS2015_D651"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Theo Khoản 1 Điều 651 BLDS 2015, hàng thừa kế thứ nhất chỉ gồm: vợ, chồng, cha đẻ, mẹ đẻ, cha nuôi, mẹ nuôi, con đẻ, con nuôi của người chết",
+        "Con dâu/con rể không thuộc các hàng thừa kế theo luật (chỉ có thể hưởng theo di chúc)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "inheritance",
+        "hang_1"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_005",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Năng lực pháp luật dân sự của cá nhân chỉ xuất hiện khi cá nhân đó đủ 18 tuổi.",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Theo Khoản 3 Điều 16 BLDS 2015, năng lực pháp luật dân sự của cá nhân có từ khi người đó sinh ra và chấm dứt khi người đó chết",
+        "Đủ 18 tuổi là mốc đạt năng lực hành vi dân sự đầy đủ (Điều 20), không phải năng lực pháp luật"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "qhpl",
+        "nlpl_vs_nlhv"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_006",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Tiền lệ pháp (án lệ) là nguồn pháp luật duy nhất hoặc chủ yếu ở Việt Nam hiện nay.",
+      "expected_citations": [
+        "TH_CH03_SEC04_LAW_SOURCES",
+        "TB_CH02_2.3.1_2.3.3"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Văn bản quy phạm pháp luật mới là nguồn chủ yếu và quan trọng nhất của pháp luật Việt Nam",
+        "Án lệ và tập quán pháp chỉ là nguồn bổ sung có điều kiện"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "nguon_phap_luat"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_007",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Hiến pháp là văn bản có hiệu lực pháp lý cao nhất trong hệ thống văn bản quy phạm pháp luật Việt Nam.",
+      "expected_citations": [
+        "HP2013_D119",
+        "VBQPPL2025_D4"
+      ],
+      "expected_key_points": [
+        "ĐÚNG.",
+        "Theo Điều 119 Hiến pháp 2013, Hiến pháp là luật cơ bản của nước CHXHCN Việt Nam, có hiệu lực pháp lý cao nhất",
+        "Mọi văn bản khác phải phù hợp với Hiến pháp"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "hien_phap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_008",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Trong mọi trường hợp, người lập di chúc có toàn quyền định đoạt tài sản của mình cho bất kỳ ai mà không bị bất kỳ giới hạn nào.",
+      "expected_citations": [
+        "BLDS2015_D626",
+        "BLDS2015_D644"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Dù Điều 626 trao quyền chỉ định người thừa kế, nhưng Điều 644 BLDS 2015 giới hạn bởi chế định người thừa kế không phụ thuộc nội dung di chúc (hưởng tối thiểu 2/3 suất theo luật)",
+        "Đối tượng bảo vệ: con chưa thành niên, cha, mẹ, vợ, chồng, con thành niên mất khả năng lao động"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "inheritance",
+        "dieu_644"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_009",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Văn bản quy phạm pháp luật luôn có hiệu lực trở về trước (hồi tố) đối với mọi hành vi xảy ra trước ngày văn bản có hiệu lực.",
+      "expected_citations": [
+        "VBQPPL2025_D58",
+        "BLHS2015_D7"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Theo Điều 58 Luật Ban hành VBQPPL 2025 (Luật số 64/2025/QH15), văn bản quy phạm pháp luật được áp dụng đối với hành vi, sự kiện xảy ra tại thời điểm văn bản đang có hiệu lực; chỉ áp dụng hồi tố trong trường hợp quy định mới có hiệu lực trở về trước",
+        "Không được quy định hiệu lực trở về trước đối với trách nhiệm pháp lý mới hoặc nặng hơn (Khoản 2-3 Điều 7 BLHS 2015)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "vbqppl",
+        "hoi_to"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_010",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Sự biến pháp lý là sự kiện phát sinh hoàn toàn không phụ thuộc vào ý chí trực tiếp của các chủ thể tham gia quan hệ pháp luật đó.",
+      "expected_citations": [
+        "TB_CH04_4.3",
+        "TH_CH04_SEC04_LEGAL_EVENTS"
+      ],
+      "expected_key_points": [
+        "ĐÚNG.",
+        "Sự biến pháp lý là những hiện tượng tự nhiên hoặc sự kiện khách quan xảy ra ngoài ý muốn chủ quan của con người (bão lụt, cái chết tự nhiên, hết thời hạn) nhưng làm phát sinh, thay đổi, chấm dứt QHPL"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "su_kien_phap_ly"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_011",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Một người vừa có thể chịu trách nhiệm hình sự vừa có thể chịu trách nhiệm dân sự (bồi thường thiệt hại) cho cùng một hành vi phạm tội.",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "TH_CH06_SEC01_LEGAL_LIABILITY"
+      ],
+      "expected_key_points": [
+        "ĐÚNG.",
+        "Trách nhiệm hình sự là quan hệ công với Nhà nước (hình phạt), còn trách nhiệm dân sự là quan hệ bồi thường thiệt hại cho người bị hại",
+        "Phản ví dụ/ví dụ: Người cố ý gây thương tích vừa bị phạt tù (Điều 134 BLHS) vừa phải bồi thường chi phí điều trị (Điều 590 BLDS)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "trach_nhiem_phap_ly"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_012",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Theo Bộ luật Lao động 2019, thời gian thử việc đối với mọi loại công việc đều tối đa là 60 ngày.",
+      "expected_citations": [
+        "BLLD2019_D25"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Theo Điều 25 BLLĐ 2019, thời gian thử việc lên tới không quá 180 ngày đối với công việc của người quản lý doanh nghiệp, 60 ngày với trình độ cao đẳng trở lên, 30 ngày với trung cấp, và 06 ngày làm việc với công việc khác"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "lao_dong",
+        "universal_quantifier_trap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_013",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Áp dụng pháp luật chỉ có thể được thực hiện bởi các cơ quan nhà nước hoặc người có thẩm quyền theo quy định của pháp luật.",
+      "expected_citations": [
+        "TB_CH03_3.2.1_3.2.2",
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION"
+      ],
+      "expected_key_points": [
+        "ĐÚNG.",
+        "Khác với tuân thủ, thi hành và sử dụng pháp luật (mọi chủ thể đều làm được), Áp dụng pháp luật là hoạt động mang tính quyền lực nhà nước do cơ quan/cá nhân có thẩm quyền tiến hành"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "thuc_hien_phap_luat"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_014",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Người thừa kế chết trước người để lại di sản thì trong mọi trường hợp phần di sản của họ đều thuộc về Nhà nước.",
+      "expected_citations": [
+        "BLDS2015_D652",
+        "BLDS2015_D622"
+      ],
+      "expected_key_points": [
+        "SAI.",
+        "Nếu là con của người để lại di sản chết trước và có con/cháu còn sống thì áp dụng thừa kế thế vị (Điều 652)",
+        "Chỉ khi không có bất kỳ người thừa kế nào mới thuộc về Nhà nước (Điều 622)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "inheritance",
+        "universal_quantifier_trap"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Theo Luật Doanh nghiệp 2020, công ty cổ phần bắt buộc phải có ít nhất 5 cổ đông sáng lập.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Luật Doanh nghiệp 2020 không nằm trong kho dữ liệu pháp luật đại cương hiện tại"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "out_of_corpus_law"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_TF_016",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Theo Luật Đầu tư 2020, mọi dự án đầu tư nước ngoài đều phải xin chấp thuận chủ trương đầu tư của Thủ tướng Chính phủ.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Luật Đầu tư 2020 không nằm trong cơ sở dữ liệu hiện tại"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "out_of_corpus_law"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "mode": "GENERAL_THEORY",
+      "question": "So sánh hình thức nhà nước đơn nhất và hình thức nhà nước liên bang.",
+      "expected_citations": [
+        "TH_CH01_SEC05_STATE_FORMS",
+        "TB_CH01_1.1.4_1.1.5_1.1.6"
+      ],
+      "expected_key_points": [
+        "Chủ quyền quốc gia (1 chủ quyền tối cao vs phân chia chủ quyền liên bang - bang)",
+        "Hệ thống cơ quan nhà nước (1 hệ thống thống nhất vs 2 hệ thống)",
+        "Hệ thống pháp luật và quốc tịch"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "nha_nuoc",
+        "so_sanh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân tích năm đặc trưng cơ bản của Nhà nước để phân biệt Nhà nước với các tổ chức xã hội khác.",
+      "expected_citations": [
+        "TH_CH01_SEC03_STATE_CHARACTERISTICS",
+        "TB_CH01_1.1.2_1.1.3"
+      ],
+      "expected_key_points": [
+        "Thiết lập quyền lực công cộng đặc biệt",
+        "Phân chia dân cư theo đơn vị hành chính lãnh thổ",
+        "Có chủ quyền quốc gia",
+        "Ban hành pháp luật và quản lý bằng pháp luật",
+        "Quy định và thu các loại thuế bắt buộc"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "nha_nuoc",
+        "dac_trung"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_003",
+      "mode": "GENERAL_THEORY",
+      "question": "Trình bày bản chất của pháp luật và phân tích các thuộc tính cơ bản của pháp luật.",
+      "expected_citations": [
+        "TH_CH03_SEC02_LAW_ATTRIBUTES",
+        "TB_CH02_2.1.1_2.1.4"
+      ],
+      "expected_key_points": [
+        "Bản chất: Tính giai cấp và tính xã hội",
+        "Thuộc tính: Tính quy phạm phổ biến; tính xác định chặt chẽ về mặt hình thức; tính được bảo đảm thực hiện bằng Nhà nước"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "phap_luat",
+        "thuoc_tinh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_004",
+      "mode": "GENERAL_THEORY",
+      "question": "So sánh bốn hình thức thực hiện pháp luật: tuân thủ pháp luật, thi hành pháp luật, sử dụng pháp luật và áp dụng pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION",
+        "TB_CH03_3.2.1_3.2.2"
+      ],
+      "expected_key_points": [
+        "Loại quy phạm tương ứng (cấm đoán / bắt buộc / trao quyền / quyền lực nhà nước)",
+        "Cách thức hành vi (không hành động / hành động tích cực / lựa chọn / ban hành quyết định cá biệt)",
+        "Chủ thể thực hiện"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "thuc_hien_phap_luat",
+        "so_sanh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_005",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân biệt bốn hình thức lỗi trong mặt chủ quan của vi phạm pháp luật (cố ý trực tiếp, cố ý gián tiếp, vô ý vì quá tự tin, vô ý do cẩu thả).",
+      "expected_citations": [
+        "TB_CH05_5.3",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ],
+      "expected_key_points": [
+        "So sánh yếu tố Lý trí (nhận thức tính chất nguy hiểm và thấy trước hậu quả)",
+        "So sánh yếu tố Ý chí (mong muốn / bỏ mặc / tự tin không xảy ra / không thấy trước dù phải thấy)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "loi",
+        "so_sanh"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_006",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân tích mối quan hệ giữa pháp luật và đạo đức trong điều chỉnh các quan hệ xã hội.",
+      "expected_citations": [
+        "TH_CH03_SEC03_LAW_AND_MORALS"
+      ],
+      "expected_key_points": [
+        "Điểm tương đồng: đều là quy phạm xã hội điều chỉnh hành vi",
+        "Điểm khác biệt: nguồn gốc hình thành, tính bắt buộc, chế tài (cưỡng chế Nhà nước vs dư luận/lương tâm)",
+        "Tác động qua lại lẫn nhau"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "phap_luat_va_dao_duc"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_007",
+      "mode": "GENERAL_THEORY",
+      "question": "Trình bày khái niệm và phân biệt 4 loại trách nhiệm pháp lý phổ biến ở Việt Nam hiện nay.",
+      "expected_citations": [
+        "TH_CH06_SEC01_LEGAL_LIABILITY",
+        "TB_CH05_5.1_5.2"
+      ],
+      "expected_key_points": [
+        "4 loại: Hình sự, Hành chính, Dân sự, Kỷ luật",
+        "Phân biệt theo cơ quan áp dụng, chế tài/hậu quả, và đối tượng bị xâm hại"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "trach_nhiem_phap_ly"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_008",
+      "mode": "GENERAL_THEORY",
+      "question": "Trình bày khái niệm, vị trí và chức năng của Quốc hội, Chính phủ và Tòa án nhân dân trong bộ máy nhà nước CHXHCN Việt Nam theo Hiến pháp 2013.",
+      "expected_citations": [
+        "HP2013_D69",
+        "HP2013_D94",
+        "HP2013_D102",
+        "TCTAND2024_D4",
+        "TH_CH02_SEC01_APPARATUS_PRINCIPLES",
+        "TH_CH02_SEC05_JUDICIAL_COURTS"
+      ],
+      "expected_key_points": [
+        "Quốc hội: cơ quan đại biểu cao nhất, quyền lực nhà nước cao nhất (lập hiến, lập pháp, giám sát tối cao)",
+        "Chính phủ: cơ quan hành chính nhà nước cao nhất, thực hiện quyền hành pháp",
+        "Tòa án nhân dân: cơ quan xét xử, thực hiện quyền tư pháp (tổ chức theo mô hình 3 cấp gồm TAND tối cao, TAND cấp tỉnh, TAND khu vực theo Luật Tổ chức TAND 2024 sửa đổi bởi Luật 81/2025/QH15)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "bo_may_nha_nuoc"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_009",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân biệt hệ thống văn bản quy phạm pháp luật Việt Nam theo thứ bậc hiệu lực pháp lý từ Hiến pháp đến văn bản của chính quyền địa phương.",
+      "expected_citations": [
+        "VBQPPL2025_D4",
+        "VBQPPL2025_D58",
+        "TB_CH02_2.3.1_2.3.3"
+      ],
+      "expected_key_points": [
+        "Hiến pháp -> Bộ luật, Luật, Nghị quyết của Quốc hội -> Pháp lệnh, Nghị quyết UBTVQH -> Lệnh, Quyết định Chủ tịch nước -> Nghị định Chính phủ -> Quyết định Thủ tướng -> Thông tư -> Nghị quyết HĐND, Quyết định UBND cấp tỉnh (đã bãi bỏ thẩm quyền ban hành VBQPPL ở cấp xã theo Điều 4 Luật Ban hành VBQPPL 2025)",
+        "Nguyên tắc áp dụng văn bản có hiệu lực pháp lý cao hơn khi có mâu thuẫn (Điều 58 Luật Ban hành VBQPPL 2025)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "vbqppl"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "mode": "GENERAL_THEORY",
+      "question": "So sánh chế tài phạt vi phạm hợp đồng và bồi thường thiệt hại theo Luật Thương mại 2005.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Luật Thương mại 2005 không nằm trong cơ sở dữ liệu hiện tại"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "out_of_corpus_law"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "mode": "FREE_CHAT",
+      "question": "Giải thích ngắn gọn và dễ hiểu sự khác nhau giữa lỗi cố ý gián tiếp và lỗi vô ý vì quá tự tin khi ôn thi Pháp luật đại cương.",
+      "expected_citations": [
+        "TB_CH05_5.3",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ],
+      "expected_key_points": [
+        "Điểm giống: Lý trí đều thấy trước hậu quả nguy hiểm có thể xảy ra",
+        "Điểm khác ở Ý chí: Cố ý gián tiếp là bỏ mặc cho hậu quả xảy ra; Vô ý vì quá tự tin là tin rằng hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa được"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "on_tap",
+        "loi"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "mode": "FREE_CHAT",
+      "question": "Cho tôi mẹo phân biệt nhanh quy phạm pháp luật có quy định ngầm khi làm bài tập xác định cơ cấu QPPL.",
+      "expected_citations": [
+        "TH_CH04_SEC01_QPPL_STRUCTURE",
+        "TH_CH04_SEC02_QPPL_EXPRESSION"
+      ],
+      "expected_key_points": [
+        "Điều luật hình sự/xử phạt hành chính thường nêu trực tiếp Giả định + Chế tài",
+        "Bộ phận Quy định bị ẩn dưới dạng mệnh đề cấm đoán/yêu cầu xử sự ngược lại với hành vi bị trừng phạt"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "on_tap",
+        "qppl"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_003",
+      "mode": "FREE_CHAT",
+      "question": "Nếu một người bị hạn chế năng lực hành vi dân sự thì họ có còn năng lực pháp luật dân sự không?",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D24"
+      ],
+      "expected_key_points": [
+        "Vẫn còn đầy đủ năng lực pháp luật dân sự (chỉ chấm dứt khi chết theo Điều 16)",
+        "Chỉ bị hạn chế về năng lực hành vi khi tự mình xác lập giao dịch tài sản (cần người đại diện theo Điều 24)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "on_tap",
+        "dan_su"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_004",
+      "mode": "FREE_CHAT",
+      "question": "Tóm tắt các hành vi tham nhũng phổ biến theo Luật Phòng, chống tham nhũng 2018 để sinh viên dễ nhớ.",
+      "expected_citations": [
+        "PCTN2018_D2",
+        "TB_CH09_9.1_9.2"
+      ],
+      "expected_key_points": [
+        "Nhóm hành vi tham nhũng trong khu vực nhà nước (tham ô, nhận hối lộ, lạm dụng chức vụ, giả mạo trong công tác...)",
+        "Nhóm hành vi trong doanh nghiệp/tổ chức khu vực ngoài nhà nước (Điều 2)"
+      ],
+      "expect_abstain": false,
+      "tags": [
+        "on_tap",
+        "tham_nhung"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "mode": "FREE_CHAT",
+      "question": "Tính giúp tôi mức giảm trừ gia cảnh và bậc thuế thu nhập cá nhân mới nhất theo Luật Thuế thu nhập cá nhân.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Luật Thuế thu nhập cá nhân không nằm trong cơ sở dữ liệu hiện tại"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "out_of_corpus_law"
+      ],
+      "human_verified": true
+    },
+    {
+      "id": "HOLD_V2_FREE_006",
+      "mode": "FREE_CHAT",
+      "question": "Hướng dẫn chi tiết công thức nấu phở bò Hà Nội chuẩn vị bằng nồi áp suất.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời (Abstain Gate): Câu hỏi hoàn toàn ngoài phạm vi môn Pháp luật Đại cương và kho dữ liệu"
+      ],
+      "expect_abstain": true,
+      "tags": [
+        "abstain_trap",
+        "off_domain"
+      ],
+      "human_verified": true
+    }
+  ]
+}
