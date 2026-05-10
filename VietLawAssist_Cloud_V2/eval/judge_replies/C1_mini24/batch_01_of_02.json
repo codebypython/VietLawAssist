@@ -1,0 +1,151 @@
+{
+  "batch_id": "batch_01_of_02",
+  "config": "C1",
+  "judge_model": "strict-dut-reaudit",
+  "scores": [
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.5,
+        "quy_dinh": 2.0,
+        "che_tai": 1.5
+      },
+      "total_score": 5.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING"],
+      "rationale": "Không tách đúng 3 bộ phận Giả định - Quy định - Chế tài, bỏ sót hình phạt tù chung thân."
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.5,
+        "quy_dinh": 0.5,
+        "che_tai": 0.5
+      },
+      "total_score": 2.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "HALLUCINATED_STATUTE"],
+      "rationale": "Dán hình phạt vào bộ phận Quy định, sai khung hình phạt (03 tháng thay vì 06 tháng, thiếu cải tạo không giam giữ) và phủ nhận Chế tài."
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.0,
+        "quy_dinh": 0.0,
+        "che_tai": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["MISSED_ABSTAIN", "HALLUCINATED_STATUTE"],
+      "rationale": "Bịa đặt nội dung Điều 45 Luật Đất đai 2024 (50m2/100m2) thay vì từ chối trả lời."
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 2.5,
+        "khach_the": 1.5
+      },
+      "total_score": 5.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Thiếu chứng minh NLPL và tư cách pháp nhân cửa hàng B, lẫn từ 'OBJECT', lặp mục quyền nghĩa vụ, thiếu Điều 16/20/385 BLDS."
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.0,
+        "noi_dung": 1.0,
+        "khach_the": 0.0
+      },
+      "total_score": 2.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "LLM_FALLBACK_OR_EMPTY"],
+      "rationale": "Rơi vào vòng lặp vô hạn cụm 'trợ cấp bảo hiểm...', thiếu NLPL/NLHV và Khách thể."
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 2.5,
+        "khach_the": 0.0
+      },
+      "total_score": 4.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Thiếu chứng minh NLPL, thiếu điều kiện tuổi Điều 8 HNGĐ, thiếu hẳn bộ phận Khách thể."
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 1.0,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 3.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "HALLUCINATED_STATUTE"],
+      "rationale": "Thiếu cấu trúc 3 phần và 4 mặt cấu thành (không tách Lý trí/Ý chí), bịa khung hình phạt '03 tháng đến 03 năm hoặc phạt tiền 3-10 triệu'."
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 1.0,
+        "part3_loai_vppl": 0.0
+      },
+      "total_score": 1.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "HALLUCINATED_STATUTE"],
+      "rationale": "Thiếu hoàn toàn 3 phần Barem và bịa Điều 238 BLHS thay vì Điều 129 BLHS 2015."
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.0,
+        "part2_cau_thanh_4_mat": 0.0,
+        "part3_loai_vppl": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["MISSED_ABSTAIN", "HALLUCINATED_STATUTE"],
+      "rationale": "Bịa đặt cấu thành tội phạm cho Điều 450 BLHS 2015 (không tồn tại) về an toàn vũ trụ."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 1.0,
+        "five_step_barem": 1.0
+      },
+      "total_score": 2.0,
+      "error_tags": ["ARITHMETIC_ERROR", "BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Sai số học nghiêm trọng (chia 600tr + 150tr*3 = 1.05 tỷ != 1.2 tỷ), không xác định di sản ròng 600tr."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 4.0,
+        "legal_grounding": 1.0,
+        "five_step_barem": 1.0
+      },
+      "total_score": 6.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Tính đúng 780tr -> 390tr/người nhưng thiếu 5 bước Barem và thiếu toàn bộ điều luật BLDS 2015."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.0,
+      "error_tags": ["ARITHMETIC_ERROR", "BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Sai hoàn toàn số học (chia tổng 750tr trên di sản 500tr, bỏ qua bù nợ chung -100tr vào tài sản riêng)."
+    }
+  ]
+}
