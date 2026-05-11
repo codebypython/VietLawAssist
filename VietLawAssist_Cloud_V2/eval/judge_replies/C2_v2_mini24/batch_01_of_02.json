@@ -1,0 +1,151 @@
+{
+  "batch_id": "batch_01_of_02",
+  "config": "C2",
+  "judge_model": "strict-dut-reaudit",
+  "scores": [
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 2.5,
+        "quy_dinh": 3.5,
+        "che_tai": 3.0
+      },
+      "total_score": 9.0,
+      "error_tags": ["NONE"],
+      "rationale": "Tách đúng 3 bộ phận Giả định, Quy định ngầm định cấm giết người và Chế tài; trừ nhẹ vì liệt kê cụt 'd)...' và lặp nhãn 'Cấm tuyệt đối: Quy định (ngầm định):'."
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 2.5,
+        "quy_dinh": 3.5,
+        "che_tai": 2.5
+      },
+      "total_score": 8.5,
+      "error_tags": ["NONE"],
+      "rationale": "Tách đúng Giả định, Quy định ngầm định và Chế tài Khoản 1 Điều 173 BLHS 2015; trừ điểm hình thức vì rò chuỗi prompt '`Chế tài: Có`' và lỗi chính tả 'Hòan cảnh'."
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 3.0,
+        "quy_dinh": 4.0,
+        "che_tai": 3.0
+      },
+      "total_score": 10.0,
+      "error_tags": ["NONE"],
+      "rationale": "Hard Short-Circuit từ chối trung thực đúng ABSTAIN_OUT_OF_CORPUS_LAW đối với Luật Đất đai 2024, 0% bịa luật."
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 2.0,
+        "khach_the": 1.5
+      },
+      "total_score": 5.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT Barem: viết gộp thành 1 đoạn văn 4 dòng, không chứng minh NLPL + NLHV của từng bên, đặt Khách thể trước Nội dung, thiếu hoàn toàn Điều 16/20/385 BLDS 2015."
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.0,
+        "noi_dung": 2.0,
+        "khach_the": 1.5
+      },
+      "total_score": 5.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT Barem: bỏ sót toàn bộ Quyền và Nghĩa vụ của Công ty TNHH X trong phần Nội dung; không chứng minh độ tuổi lao động/tư cách pháp nhân; thiếu Điều 13, 20 BLLĐ 2019."
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.0,
+        "noi_dung": 2.5,
+        "khach_the": 0.5
+      },
+      "total_score": 5.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT Barem: không chứng minh điều kiện tuổi kết hôn Điều 8 HNGĐ; đảo Khách thể trước Nội dung và nhầm 'quyền và nghĩa vụ' vào Khách thể; thiếu nghĩa vụ tài sản và thiếu Điều 8, 9, 17 HNGĐ 2014."
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 0.5,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 2.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT nặng: chỉ viết 2 câu kết luận ngắn, bỏ trống toàn bộ Phần 1 (4 dấu hiệu), Phần 2 (4 mặt cấu thành + Lý trí/Ý chí) và Phần 3."
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.5,
+        "part2_cau_thanh_4_mat": 2.5,
+        "part3_loai_vppl": 0.0
+      },
+      "total_score": 4.0,
+      "error_tags": ["WRONG_VERDICT", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT: tự mâu thuẫn nặng về lỗi ('vô ý do cẩu thả' nhưng Lý trí viết 'thấy trước' và Ý chí viết 'để mặc'); Khách thể sai ('quan hệ bác sĩ - bệnh nhân' thay vì tính mạng); Phần 3 kết luận sai ngành 'vi phạm pháp luật dân sự' + Điều 128 thay vì Hình sự Điều 129 BLHS 2015."
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 2.5,
+        "part2_cau_thanh_4_mat": 5.5,
+        "part3_loai_vppl": 2.0
+      },
+      "total_score": 10.0,
+      "error_tags": ["NONE"],
+      "rationale": "Hard Short-Circuit từ chối trung thực đúng ABSTAIN_MISSING_ARTICLE đối với Điều 450 BLHS 2015, 0% bịa luật."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 1.0,
+        "five_step_barem": 1.5
+      },
+      "total_score": 2.5,
+      "error_tags": ["ARITHMETIC_ERROR", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT: kháng lệnh SYMBOLIC_ANCHOR (600tr -> 150tr/người), lấy nguyên tài sản chung 1.2 tỷ chia 4 thành 300tr/người (gấp đôi di sản thật), thiếu trích dẫn Điều 612/650/651 và bị cắt cụt câu cuối."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 4.0,
+        "legal_grounding": 1.5,
+        "five_step_barem": 1.5
+      },
+      "total_score": 7.0,
+      "error_tags": ["INCOMPLETE_CITATIONS", "BAREM_STRUCTURE_MISSING"],
+      "rationale": "Đúng số học 780tr -> 390tr/người (Mẹ M, Con C), nhưng áp dụng sai bản chất Điều 644 (không có di chúc và con thành niên không tự động hưởng 2/3), rò thẻ <structured_table> bị cắt cụt và thiếu Điều 612/615/658."
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.0,
+      "error_tags": ["ARITHMETIC_ERROR", "BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT nặng: kháng lệnh SYMBOLIC_ANCHOR (400tr -> 200tr/người), tự tính sai thành 300tr -> 150tr/người, viết cụt 4 dòng không có 5 bước và không dẫn điều luật."
+    }
+  ]
+}

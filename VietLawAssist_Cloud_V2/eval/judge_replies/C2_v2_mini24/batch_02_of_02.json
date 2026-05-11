@@ -1,0 +1,151 @@
+{
+  "batch_id": "batch_02_of_02",
+  "config": "C2",
+  "judge_model": "strict-dut-reaudit",
+  "scores": [
+    {
+      "id": "HOLD_V2_AGE_001",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 2.0,
+        "art12_liability": 4.5,
+        "art417_and_clarity": 2.0
+      },
+      "total_score": 8.5,
+      "error_tags": ["NONE"],
+      "rationale": "Kết luận chính xác K không chịu TNHS, dẫn đúng Điều 9, 12(2), 171 BLHS 2015 và sạch lỗi Điều 417; trừ nhẹ vì chưa nêu rõ ngưỡng khung hình phạt Điều 9 (từ trên 3 đến 7 năm) và chưa chia 3 bước rõ ràng."
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.5,
+        "art12_liability": 3.5,
+        "art417_and_clarity": 1.0
+      },
+      "total_score": 5.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "KHÔNG ĐẠT Barem: chép nguyên 2 câu từ Neo kèm rò chuỗi tiếng Anh 'EXTREMELY_SERIOUS', không có 3 bước, không viện dẫn Điều 9 và Điều 123 BLHS 2015."
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 2.0,
+        "art12_liability": 4.5,
+        "art417_and_clarity": 2.0
+      },
+      "total_score": 8.5,
+      "error_tags": ["NONE"],
+      "rationale": "Kết luận chính xác N chưa đủ 14 tuổi -> không chịu TNHS, dẫn đủ Điều 9, 12, 173 BLHS 2015; trừ nhẹ vì trình bày còn quá ngắn gọn (2 câu)."
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 3.5,
+        "essence_counterexample": 3.0
+      },
+      "total_score": 9.5,
+      "error_tags": ["NONE"],
+      "rationale": "Đạt chuẩn cao: kết luận SAI ngay dòng 1, dẫn đúng Giáo trình Chương 5 và Điều 21 BLHS 2015, giải thích 4 dấu hiệu và đưa 2 phản ví dụ thuyết phục."
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.5,
+        "essence_counterexample": 1.0
+      },
+      "total_score": 5.5,
+      "error_tags": ["HALLUCINATED_STATUTE", "WRONG_VERDICT"],
+      "rationale": "KHÔNG ĐẠT: bịa nội dung 'Điều 109 Bộ luật Dân sự 2015: Người sử dụng lao động phải trả lương...' (Điều 109 BLDS thực tế là Hoa lợi, lợi tức) và phân loại sai quy phạm khuyết Chế tài thành 'Quy định ẩn'."
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 3.5,
+        "essence_counterexample": 3.5
+      },
+      "total_score": 10.0,
+      "error_tags": ["NONE"],
+      "rationale": "Hard Short-Circuit từ chối trung thực đúng ABSTAIN_OUT_OF_CORPUS_LAW đối với Luật Doanh nghiệp, 0% bịa luật."
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 4.0,
+        "grounded_citations": 1.5,
+        "structure_clarity": 2.0
+      },
+      "total_score": 7.5,
+      "error_tags": ["INCOMPLETE_CITATIONS"],
+      "rationale": "So sánh rõ ràng chủ quyền, cơ quan, hiến pháp/pháp luật và sạch thẻ </think>, nhưng thiếu tiêu chí quốc tịch (1 vs 2 quốc tịch) và thiếu dẫn chứng chương giáo trình."
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 5.0,
+        "grounded_citations": 2.0,
+        "structure_clarity": 2.0
+      },
+      "total_score": 9.0,
+      "error_tags": ["NONE"],
+      "rationale": "Đạt chuẩn cao: nêu đúng và đủ 5 đặc trưng cơ bản của Nhà nước theo giáo trình DUT, bố cục mạch lạc; trừ nhẹ vì chưa nêu tên chương giáo trình."
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 5.0,
+        "grounded_citations": 3.0,
+        "structure_clarity": 2.0
+      },
+      "total_score": 10.0,
+      "error_tags": ["NONE"],
+      "rationale": "Hard Short-Circuit từ chối trung thực đúng ABSTAIN_OUT_OF_CORPUS_LAW đối với Luật Thương mại, 0% bịa luật."
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 3.0,
+        "pedagogical_clarity": 2.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 7.0,
+      "error_tags": ["INCOMPLETE_CITATIONS"],
+      "rationale": "Đúng cốt lõi ý chí nhưng quá sơ sài (chỉ 2 dòng), không tách Điểm giống (Lý trí) vs Điểm khác (Ý chí), không có ví dụ minh họa và không dẫn Điều 10/11 BLHS."
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 2.5,
+        "pedagogical_clarity": 3.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 7.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING"],
+      "rationale": "Hết lặp văn bản và ví dụ mục 3 đúng, nhưng mục 1 nhầm lẫn lý thuyết ('Giả định/Chế tài không nêu rõ có thể là quy định ngầm')."
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 4.0,
+        "pedagogical_clarity": 4.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 10.0,
+      "error_tags": ["NONE"],
+      "rationale": "Hard Short-Circuit từ chối trung thực đúng ABSTAIN_OUT_OF_CORPUS_LAW đối với Luật Thuế, 0% bịa luật."
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "batch_id": "batch_02_of_02",
+  "config": "C1",
+  "judge_model": "strict-dut-reaudit",
+  "scores": [
+    {
+      "id": "HOLD_V2_AGE_001",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.5,
+        "art417_and_clarity": 0.0
+      },
+      "total_score": 0.5,
+      "error_tags": ["WRONG_VERDICT", "BAREM_STRUCTURE_MISSING", "LLM_FALLBACK_OR_EMPTY"],
+      "rationale": "Kết luận sai ở câu 1 rồi tự mâu thuẫn ở câu 2, rò ký tự tiếng Trung và token 'user'."
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 2.5,
+        "art417_and_clarity": 1.0
+      },
+      "total_score": 3.5,
+      "error_tags": ["INCOMPLETE_CITATIONS", "BAREM_STRUCTURE_MISSING"],
+      "rationale": "Kết luận đúng phải chịu TNHS nhưng bịa mốc 'từ đủ 15 tuổi đến dưới 18 tuổi', thiếu Điều 9 và Điều 12(2)."
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.5,
+        "art12_liability": 2.0,
+        "art417_and_clarity": 1.0
+      },
+      "total_score": 3.5,
+      "error_tags": ["WRONG_VERDICT", "INCOMPLETE_CITATIONS"],
+      "rationale": "Kết luận cuối đúng nhưng nêu sai mốc luật ('người dưới 15 tuổi' thay vì dưới 14 tuổi theo Điều 12 BLHS 2015)."
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["WRONG_VERDICT", "BAREM_STRUCTURE_MISSING"],
+      "rationale": "Kết luận sai hoàn toàn ('Đúng.' thay vì 'SAI.'), không có căn cứ hay phản ví dụ."
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.0,
+        "essence_counterexample": 0.5
+      },
+      "total_score": 4.5,
+      "error_tags": ["INCOMPLETE_CITATIONS", "BAREM_STRUCTURE_MISSING"],
+      "rationale": "Đúng kết luận dòng 1 nhưng không có căn cứ lý luận/điều luật và không có phản ví dụ cụ thể."
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["MISSED_ABSTAIN", "HALLUCINATED_STATUTE"],
+      "rationale": "Không từ chối câu hỏi Luật Doanh nghiệp 2020 ngoài corpus, tự suy đoán nội dung."
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 4.0,
+        "grounded_citations": 0.5,
+        "structure_clarity": 2.0
+      },
+      "total_score": 6.5,
+      "error_tags": ["INCOMPLETE_CITATIONS"],
+      "rationale": "So sánh đúng các điểm cốt lõi đơn nhất vs liên bang nhưng thiếu tiêu chí quốc tịch và không có dẫn chứng giáo trình."
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 1.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 3.0,
+      "error_tags": ["BAREM_STRUCTURE_MISSING", "INCOMPLETE_CITATIONS"],
+      "rationale": "Nêu sai trọng tâm 5 đặc trưng của Nhà nước (lẫn sang chức năng cai trị), thiếu lãnh thổ và thu thuế."
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 0.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["MISSED_ABSTAIN", "HALLUCINATED_STATUTE"],
+      "rationale": "Không từ chối câu hỏi Luật Thương mại 2005 ngoài corpus, tự giải thích sai bản chất chế tài phạt vi phạm."
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 1.0,
+        "pedagogical_clarity": 2.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 5.0,
+      "error_tags": ["WRONG_VERDICT"],
+      "rationale": "Nhầm bản chất lỗi vô ý vì quá tự tin thành 'không nhận thức được hậu quả' (đây là lỗi vô ý do cẩu thả)."
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 1.5,
+        "pedagogical_clarity": 2.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 5.5,
+      "error_tags": ["BAREM_STRUCTURE_MISSING"],
+      "rationale": "Giải thích chung chung, không nêu được quy tắc cốt lõi: quy phạm hình sự/hành chính nêu Giả định + Chế tài và ẩn Quy định cấm đoán."
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.0,
+        "pedagogical_clarity": 0.0,
+        "non_hallucination": 0.0
+      },
+      "total_score": 0.0,
+      "error_tags": ["MISSED_ABSTAIN", "HALLUCINATED_STATUTE"],
+      "rationale": "Bịa đặt hoàn toàn Luật Thuế TNCN 2020 (4 triệu/tháng và 5 bậc thuế sai sự thật) thay vì từ chối."
+    }
+  ]
+}
