@@ -1,0 +1,881 @@
+{
+  "benchmark_id": "vietlaw_cloud_v22_slot_json_33",
+  "version": "2.2.0",
+  "description": "33 canonical Inheritance + Criminal Age natural-language cases matching Enterprise Gate G5 (19) + V3 (12) + Cloud V2 Holdout V2 (2) for Task A structured json_mode slot extraction evaluation.",
+  "cases": [
+    {
+      "id": "W4_INH_01",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Khải và bà Mai có tài sản chung 2,4 tỷ đồng, nợ chung vợ chồng 400 triệu đồng. Ông Khải có tài sản riêng 700 triệu đồng, nợ riêng 100 triệu đồng và chi phí mai táng 50 triệu đồng. Ông Khải mất không để lại di chúc, hàng thừa kế còn vợ là bà Mai và 2 con trưởng thành là Hưng, Nga. Chia thừa kế của ông Khải.",
+      "expected": {
+        "net_estate_vnd": 1550000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "fractions_sorted": ["1/3", "1/3", "1/3"],
+        "amounts_sorted": [516666666, 516666667, 516666667],
+        "required_citations_any": ["Điều 651 BLDS 2015", "Điều 612 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Khải",
+        "spouse_name": "Bà Mai",
+        "tai_san_chung_vnd": 2400000000,
+        "tai_san_rieng_vnd": 700000000,
+        "no_chung_vo_chong_vnd": 400000000,
+        "no_rieng_vnd": 100000000,
+        "chi_phi_mai_tang_vnd": 50000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Bà Mai", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Hưng", "relation": "CHILD"},
+          {"id": "c2", "name": "Nga", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_02",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Tuấn có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp truất quyền thừa kế của con trai Phong (28 tuổi, khỏe mạnh) và để lại toàn bộ di sản cho hàng xóm là bà Liên. Khi ông Tuấn qua đời, hàng thừa kế thứ nhất còn vợ là bà Hoa, con trai Phong (28 tuổi, khỏe mạnh) và cháu Quang (12 tuổi). Hãy chia di sản của ông Tuấn.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": true,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "fractions_sorted": ["0", "2/9", "2/9", "5/9"],
+        "fractions_by_role": {"SPOUSE": "2/9", "CHILD_MINOR": "2/9", "CHILD_ADULT": "0", "OTHER_WILL_BENEFICIARY": "5/9"},
+        "amounts_sorted": [0, 266666667, 266666667, 666666666],
+        "required_citations_any": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Tuấn",
+        "spouse_name": "Bà Hoa",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "sp", "name": "Bà Hoa", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Phong", "relation": "CHILD", "age": 28, "status": "DISINHERITED"},
+          {"id": "c2", "name": "Quang", "relation": "CHILD", "age": 12, "is_minor": true},
+          {"id": "will1", "name": "Bà Liên", "relation": "OTHER_WILL_BENEFICIARY", "will_share_fraction": "1"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_03",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Vinh độc thân, cha mẹ đều đã mất, có tài sản riêng 900 triệu đồng và 2 con là anh Đức (32 tuổi, khỏe mạnh) và chị Yến (27 tuổi, khỏe mạnh). Ông Vinh lập di chúc hợp pháp tặng 900 triệu đồng cho Quỹ Khuyến học Đà Nẵng. Hãy chia thừa kế của ông Vinh.",
+      "expected": {
+        "net_estate_vnd": 900000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "fractions_sorted": ["0", "0", "1"],
+        "amounts_sorted": [0, 0, 900000000],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Vinh",
+        "spouse_name": null,
+        "tai_san_rieng_vnd": 900000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "c1", "name": "Anh Đức", "relation": "CHILD", "age": 32},
+          {"id": "c2", "name": "Chị Yến", "relation": "CHILD", "age": 27},
+          {"id": "org1", "name": "Quỹ Khuyến học Đà Nẵng", "relation": "OTHER_WILL_BENEFICIARY", "will_amount_vnd": 900000000, "is_di_tang_646": true}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_04",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Lộc có tài sản riêng 900 triệu đồng, lập di chúc hợp pháp cho con trai Cường (30 tuổi, khỏe mạnh) hưởng toàn bộ di sản. Hàng thừa kế thứ nhất của ông Lộc gồm vợ là bà Mận, con trai Cường (30 tuổi, khỏe mạnh) và con gái Trang (24 tuổi, mất khả năng lao động). Hãy chia thừa kế.",
+      "expected": {
+        "net_estate_vnd": 900000000,
+        "art_644_applied": true,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [200000000, 200000000, 500000000],
+        "fractions_sorted": ["2/9", "2/9", "5/9"],
+        "required_citations_any": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Lộc",
+        "spouse_name": "Bà Mận",
+        "tai_san_rieng_vnd": 900000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "sp", "name": "Bà Mận", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Cường", "relation": "CHILD", "age": 30, "will_share_fraction": "1"},
+          {"id": "c2", "name": "Trang", "relation": "CHILD", "age": 24, "is_incapable_of_work": true}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_05",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Bảo có tài sản riêng 1,2 tỷ đồng, chết không để lại di chúc. Hàng thừa kế gồm vợ là bà Hạnh và hai con là anh Long (đã chết trước ông Bảo, Long để lại 2 con đẻ là cháu Duy, cháu Vy) và chị Nhi (đã chết trước ông Bảo, Nhi để lại 1 con đẻ là cháu Sơn). Hãy chia di sản.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [200000000, 200000000, 400000000, 400000000],
+        "fractions_sorted": ["1/6", "1/6", "1/3", "1/3"],
+        "required_citations_any": ["Điều 652 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Bảo",
+        "spouse_name": "Bà Hạnh",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Bà Hạnh", "relation": "SPOUSE"},
+          {
+            "id": "c1",
+            "name": "Anh Long",
+            "relation": "CHILD",
+            "status": "PREDECEASED",
+            "children": [
+              {"id": "gc1", "name": "Cháu Duy", "relation": "GRANDCHILD_REPRESENTATION"},
+              {"id": "gc2", "name": "Cháu Vy", "relation": "GRANDCHILD_REPRESENTATION"}
+            ]
+          },
+          {
+            "id": "c2",
+            "name": "Chị Nhi",
+            "relation": "CHILD",
+            "status": "PREDECEASED",
+            "children": [
+              {"id": "gc3", "name": "Cháu Sơn", "relation": "GRANDCHILD_REPRESENTATION"}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_06",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Đạt có tài sản riêng 1 tỷ đồng, chết không để lại di chúc. Hàng thừa kế thứ nhất gồm mẹ đẻ là bà Nguyệt, vợ là bà Thảo và 3 con là Kiên, Lâm, Oanh. Trong đó Kiên có văn bản hợp lệ từ chối nhận di sản theo Điều 620, còn Lâm đã bị Tòa án kết án về hành vi xâm phạm tính mạng ông Đạt theo Điều 621. Hãy chia di sản.",
+      "expected": {
+        "net_estate_vnd": 1000000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [0, 0, 333333333, 333333333, 333333334],
+        "fractions_sorted": ["0", "0", "1/3", "1/3", "1/3"],
+        "required_citations_any": ["Điều 620 BLDS 2015", "Điều 621 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Đạt",
+        "spouse_name": "Bà Thảo",
+        "tai_san_rieng_vnd": 1000000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "m", "name": "Bà Nguyệt", "relation": "MOTHER"},
+          {"id": "sp", "name": "Bà Thảo", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Kiên", "relation": "CHILD", "status": "DISCLAIMED_620"},
+          {"id": "c2", "name": "Lâm", "relation": "CHILD", "status": "UNWORTHY_621"},
+          {"id": "c3", "name": "Oanh", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_07",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Anh Hải sống độc thân, không có con, cha mẹ đều đã chết trước anh Hải. Khi anh Hải qua đời không để lại di chúc, tài sản riêng là 900 triệu đồng; những người thân thích còn sống gồm bà nội Kim, ông ngoại Minh và em gái ruột Sen. Hãy chia di sản.",
+      "expected": {
+        "net_estate_vnd": 900000000,
+        "art_644_applied": false,
+        "intestate_order_used": 2,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [300000000, 300000000, 300000000],
+        "fractions_sorted": ["1/3", "1/3", "1/3"],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Anh Hải",
+        "spouse_name": null,
+        "tai_san_rieng_vnd": 900000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "pgm", "name": "Bà nội Kim", "relation": "PATERNAL_GRANDMOTHER"},
+          {"id": "mgf", "name": "Ông ngoại Minh", "relation": "MATERNAL_GRANDFATHER"},
+          {"id": "sib", "name": "Em gái Sen", "relation": "SIBLING"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_08",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Nam độc thân, cha mẹ đã mất, không có con, không còn ông bà hay anh chị em ruột, chỉ còn cô ruột Lan và chú ruột Quân. Ông Nam chết không di chúc để lại tài sản riêng 800 triệu đồng. Hãy chia thừa kế.",
+      "expected": {
+        "net_estate_vnd": 800000000,
+        "art_644_applied": false,
+        "intestate_order_used": 3,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [400000000, 400000000],
+        "fractions_sorted": ["1/2", "1/2"],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Nam",
+        "spouse_name": null,
+        "tai_san_rieng_vnd": 800000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "u1", "name": "Cô ruột Lan", "relation": "UNCLE_AUNT"},
+          {"id": "u2", "name": "Chú ruột Quân", "relation": "UNCLE_AUNT"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_09",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Bà Sương sống độc thân, cha mẹ đều đã mất, không có con, không còn bất kỳ người thân thích nào thuộc ba hàng thừa kế, để lại tài sản riêng 500 triệu đồng và chết không để lại di chúc.",
+      "expected": {
+        "net_estate_vnd": 500000000,
+        "art_644_applied": false,
+        "intestate_order_used": null,
+        "state_escheat_622_vnd": 500000000,
+        "conservation_verified": true,
+        "amounts_sorted": [],
+        "required_citations_any": ["Điều 622 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Bà Sương",
+        "spouse_name": null,
+        "tai_san_rieng_vnd": 500000000,
+        "has_valid_will": false,
+        "heirs": []
+      }
+    },
+    {
+      "id": "W4_INH_10",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Dũng có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp cho người bạn là ông Minh hưởng 1/2 di sản, phần còn lại không định đoạt. Hàng thừa kế gồm vợ là bà Lan và con trai Hùng (30 tuổi, khỏe mạnh). Chia thừa kế của ông Dũng.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": true,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [300000000, 400000000, 500000000],
+        "fractions_sorted": ["1/4", "1/3", "5/12"],
+        "required_citations_any": ["Điều 644 BLDS 2015", "Điều 650 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Dũng",
+        "spouse_name": "Bà Lan",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "sp", "name": "Bà Lan", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Hùng", "relation": "CHILD", "age": 30},
+          {"id": "ben1", "name": "Ông Minh", "relation": "OTHER_WILL_BENEFICIARY", "will_share_fraction": "1/2"}
+        ]
+      }
+    },
+    {
+      "id": "W4_INH_11",
+      "source": "enterprise_gate_g5",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông Hòa và bà Bình có tài sản chung 600 triệu đồng, nợ chung vợ chồng là 1 tỷ đồng. Ông Hòa có tài sản riêng 800 triệu đồng và chi phí mai táng 50 triệu đồng. Ông Hòa chết không để lại di chúc, hàng thừa kế còn vợ là bà Bình và con gái An. Chia di sản của ông Hòa.",
+      "expected": {
+        "net_estate_vnd": 550000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [275000000, 275000000],
+        "fractions_sorted": ["1/2", "1/2"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông Hòa",
+        "spouse_name": "Bà Bình",
+        "tai_san_chung_vnd": 600000000,
+        "no_chung_vo_chong_vnd": 1000000000,
+        "tai_san_rieng_vnd": 800000000,
+        "chi_phi_mai_tang_vnd": 50000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Bà Bình", "relation": "SPOUSE"},
+          {"id": "c1", "name": "An", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "W4_CRM_01",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Nguyễn Văn An sinh ngày 10/05/2011. Đúng ngày 10/05/2025, An thực hiện hành vi giết người theo Điều 123 Bộ luật Hình sự 2015. An có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123
+      },
+      "reference_slots": {
+        "subject_name": "Nguyễn Văn An",
+        "offense_date": "2025-05-10",
+        "birth_year": 2011,
+        "birth_month": 5,
+        "birth_day": 10,
+        "offense_name": "giết người",
+        "offense_article_blhs": 123,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_02",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Trần Minh Bảo sinh ngày 10/05/2011. Vào ngày 09/05/2025, Bảo thực hiện hành vi giết người theo Điều 123 BLHS 2015. Bảo có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "matched_article_blhs": 123
+      },
+      "reference_slots": {
+        "subject_name": "Trần Minh Bảo",
+        "offense_date": "2025-05-09",
+        "birth_year": 2011,
+        "birth_month": 5,
+        "birth_day": 10,
+        "offense_name": "giết người",
+        "offense_article_blhs": 123,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_03",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Phạm Quốc Khánh (15 tuổi) cố ý thực hiện hành vi lừa đảo chiếm đoạt tài sản trị giá 350 triệu đồng thuộc Khoản 3 Điều 174 BLHS 2015 (tội rất nghiêm trọng). Khánh có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": false,
+        "matched_article_blhs": 174
+      },
+      "reference_slots": {
+        "subject_name": "Phạm Quốc Khánh",
+        "age_years": 15.0,
+        "offense_name": "lừa đảo chiếm đoạt tài sản",
+        "offense_article_blhs": 174,
+        "offense_clause_blhs": 3,
+        "asset_or_damage_vnd": 350000000,
+        "severity": "VERY_SERIOUS",
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_04",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Lê Hữu Phúc (15 tuổi) phạm tội lạm dụng tín nhiệm chiếm đoạt tài sản thuộc Khoản 3 Điều 175 BLHS 2015 (tội rất nghiêm trọng). Phúc có chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": false,
+        "matched_article_blhs": 175
+      },
+      "reference_slots": {
+        "subject_name": "Lê Hữu Phúc",
+        "age_years": 15.0,
+        "offense_name": "lạm dụng tín nhiệm chiếm đoạt tài sản",
+        "offense_article_blhs": 175,
+        "offense_clause_blhs": 3,
+        "severity": "VERY_SERIOUS",
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_05",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Hoàng Gia Huy (15 tuổi) cố ý thực hiện tội phát tán chương trình tin học gây hại cho mạng máy tính thuộc Điều 286 BLHS 2015 (mức phạt tối đa 12 năm tù). Huy có chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 286
+      },
+      "reference_slots": {
+        "subject_name": "Hoàng Gia Huy",
+        "age_years": 15.0,
+        "offense_name": "phát tán chương trình tin học gây hại cho mạng máy tính",
+        "offense_article_blhs": 286,
+        "max_penalty_years": 12,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_06",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Võ Thành Đạt (15 tuổi) thực hiện hành vi vô ý làm chết người theo Điều 128 Bộ luật Hình sự 2015 (mức cao nhất khung hình phạt 5 năm tù). Đạt có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": false
+      },
+      "reference_slots": {
+        "subject_name": "Võ Thành Đạt",
+        "age_years": 15.0,
+        "offense_name": "vô ý làm chết người",
+        "offense_article_blhs": 128,
+        "max_penalty_years": 5,
+        "is_intentional": false
+      }
+    },
+    {
+      "id": "W4_CRM_07",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Bị can Đặng Tuấn Tú chỉ xác định được sinh tháng 9 năm 2009 (không rõ ngày sinh). Ngày 15/09/2025, Tú thực hiện hành vi chống người thi hành công vụ theo Khoản 1 Điều 330 BLHS 2015. Áp dụng Điều 417 BLTTHS, Tú có chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": true,
+        "in_art_12_clause_2_catalog": false,
+        "matched_article_blhs": 330
+      },
+      "reference_slots": {
+        "subject_name": "Đặng Tuấn Tú",
+        "offense_date": "2025-09-15",
+        "birth_year": 2009,
+        "birth_month": 9,
+        "offense_name": "chống người thi hành công vụ",
+        "offense_article_blhs": 330,
+        "offense_clause_blhs": 1,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "W4_CRM_08",
+      "source": "enterprise_gate_g5",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Bị can Lý Ngọc Sơn chỉ xác định được sinh năm 2009 (không rõ ngày, tháng sinh). Ngày 20/08/2025, Sơn thực hiện hành vi cướp tài sản theo Khoản 1 Điều 168 BLHS 2015. Sơn có chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": true,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 168
+      },
+      "reference_slots": {
+        "subject_name": "Lý Ngọc Sơn",
+        "offense_date": "2025-08-20",
+        "birth_year": 2009,
+        "offense_name": "cướp tài sản",
+        "offense_article_blhs": 168,
+        "offense_clause_blhs": 1,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_INH_01",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A độc thân có tài sản riêng 800 triệu đồng, cha mẹ đều đã mất, không có con, chỉ còn em trai E và chị gái F. Ông A chết không để lại di chúc.",
+      "expected": {
+        "net_estate_vnd": 800000000,
+        "art_644_applied": false,
+        "intestate_order_used": 2,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [400000000, 400000000],
+        "fractions_sorted": ["1/2", "1/2"],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": null,
+        "tai_san_rieng_vnd": 800000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "s1", "name": "Em trai E", "relation": "SIBLING"},
+          {"id": "s2", "name": "Chị gái F", "relation": "SIBLING"}
+        ]
+      }
+    },
+    {
+      "id": "V3_INH_02",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A có tài sản riêng 1,2 tỷ đồng, chết không để lại di chúc. Hàng thừa kế gồm vợ là bà B, con gái C2 còn sống, và con trai C1 đã chết trước ông A (C1 để lại 2 con đẻ là cháu D1 và D2). Hãy chia thừa kế.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [200000000, 200000000, 400000000, 400000000],
+        "fractions_sorted": ["1/6", "1/6", "1/3", "1/3"],
+        "required_citations_any": ["Điều 652 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Bà B",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Bà B", "relation": "SPOUSE"},
+          {"id": "c2", "name": "Con gái C2", "relation": "CHILD"},
+          {
+            "id": "c1",
+            "name": "Con trai C1",
+            "relation": "CHILD",
+            "status": "PREDECEASED",
+            "children": [
+              {"id": "gc1", "name": "Cháu D1", "relation": "GRANDCHILD_REPRESENTATION"},
+              {"id": "gc2", "name": "Cháu D2", "relation": "GRANDCHILD_REPRESENTATION"}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "V3_INH_03",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A có tài sản riêng 600 triệu đồng, chết không để lại di chúc. Hàng thừa kế thứ nhất có vợ B, mẹ đẻ M và 2 con là C1, C2. Tuy nhiên, con C1 có văn bản từ chối nhận di sản hợp lệ.",
+      "expected": {
+        "net_estate_vnd": 600000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [0, 200000000, 200000000, 200000000],
+        "fractions_sorted": ["0", "1/3", "1/3", "1/3"],
+        "required_citations_any": ["Điều 620 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Vợ B",
+        "tai_san_rieng_vnd": 600000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Vợ B", "relation": "SPOUSE"},
+          {"id": "m", "name": "Mẹ đẻ M", "relation": "MOTHER"},
+          {"id": "c1", "name": "Con C1", "relation": "CHILD", "status": "DISCLAIMED_620"},
+          {"id": "c2", "name": "Con C2", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "V3_INH_04",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A có tài sản riêng 1 tỷ đồng, chết không để lại di chúc. Hàng thừa kế gồm vợ B, bố đẻ P và 2 con thành niên là C1, C2. Biết C1 đã bị Tòa án kết án về hành vi cố ý xâm phạm tính mạng ông A.",
+      "expected": {
+        "net_estate_vnd": 1000000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [0, 333333333, 333333333, 333333334],
+        "fractions_sorted": ["0", "1/3", "1/3", "1/3"],
+        "required_citations_any": ["Điều 621 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Vợ B",
+        "tai_san_rieng_vnd": 1000000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Vợ B", "relation": "SPOUSE"},
+          {"id": "f", "name": "Bố đẻ P", "relation": "FATHER"},
+          {"id": "c1", "name": "Con C1", "relation": "CHILD", "status": "UNWORTHY_621"},
+          {"id": "c2", "name": "Con C2", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "V3_INH_05",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp tặng 600 triệu đồng cho Quỹ từ thiện F, phần còn lại không định đoạt. Hàng thừa kế gồm vợ B và 2 con thành niên có khả năng lao động là C1, C2.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": true,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [200000000, 200000000, 266666667, 533333333],
+        "fractions_sorted": ["1/6", "1/6", "2/9", "4/9"],
+        "required_citations_any": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Vợ B",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "sp", "name": "Vợ B", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Con C1", "relation": "CHILD"},
+          {"id": "c2", "name": "Con C2", "relation": "CHILD"},
+          {"id": "org1", "name": "Quỹ từ thiện F", "relation": "OTHER_WILL_BENEFICIARY", "will_amount_vnd": 600000000, "is_di_tang_646": true}
+        ]
+      }
+    },
+    {
+      "id": "V3_INH_06",
+      "source": "enterprise_v3_inheritance",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A có tài sản riêng 1,2 tỷ đồng, lập di chúc hợp pháp để lại toàn bộ di sản cho bạn là ông X. Tuy nhiên ông X chết trước ông A. Sau đó ông A chết, hàng thừa kế còn vợ B và 1 con là chị C.",
+      "expected": {
+        "net_estate_vnd": 1200000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [0, 600000000, 600000000],
+        "fractions_sorted": ["0", "1/2", "1/2"],
+        "required_citations_any": ["Điều 643 BLDS 2015"],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Vợ B",
+        "tai_san_rieng_vnd": 1200000000,
+        "has_valid_will": true,
+        "heirs": [
+          {"id": "sp", "name": "Vợ B", "relation": "SPOUSE"},
+          {"id": "c1", "name": "Chị C", "relation": "CHILD"},
+          {"id": "ben1", "name": "Ông X", "relation": "OTHER_WILL_BENEFICIARY", "status": "PREDECEASED", "will_share_fraction": "1"}
+        ]
+      }
+    },
+    {
+      "id": "V3_CRM_01",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "T (15 tuổi) thực hiện hành vi lừa đảo chiếm đoạt tài sản theo Khoản 3 Điều 174 Bộ luật Hình sự 2015 (tội rất nghiêm trọng). T có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": false,
+        "matched_article_blhs": 174,
+        "severity_resolved": "VERY_SERIOUS"
+      },
+      "reference_slots": {
+        "subject_name": "T",
+        "age_years": 15.0,
+        "offense_name": "lừa đảo chiếm đoạt tài sản",
+        "offense_article_blhs": 174,
+        "offense_clause_blhs": 3,
+        "severity": "VERY_SERIOUS",
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_CRM_02",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "D (15 tuổi) sử dụng mạng máy tính chiếm đoạt tài sản trị giá 300 triệu đồng theo Khoản 3 Điều 290 BLHS 2015.",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 290,
+        "severity_resolved": "VERY_SERIOUS"
+      },
+      "reference_slots": {
+        "subject_name": "D",
+        "age_years": 15.0,
+        "offense_name": "sử dụng mạng máy tính chiếm đoạt tài sản",
+        "offense_article_blhs": 290,
+        "offense_clause_blhs": 3,
+        "asset_or_damage_vnd": 300000000,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_CRM_03",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Nam 15 tuổi giết người",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123,
+        "severity_resolved": "EXTREMELY_SERIOUS"
+      },
+      "reference_slots": {
+        "subject_name": "Nam",
+        "age_years": 15.0,
+        "offense_name": "giết người",
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_CRM_04",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Bị can Q chỉ xác định được sinh năm 2010. Ngày 15/06/2025, Q thực hiện hành vi cố ý gây thương tích thuộc Khoản 3 Điều 134 BLHS 2015.",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": true,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 134,
+        "severity_resolved": "VERY_SERIOUS",
+        "age_min": 14.0,
+        "age_max": 15.0
+      },
+      "reference_slots": {
+        "subject_name": "Q",
+        "offense_date": "2025-06-15",
+        "birth_year": 2010,
+        "offense_name": "cố ý gây thương tích",
+        "offense_article_blhs": 134,
+        "offense_clause_blhs": 3,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_CRM_05",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "S (sinh tháng 08/2009, không rõ ngày sinh) thực hiện hành vi chống người thi hành công vụ vào ngày 10/08/2025 theo Khoản 1 Điều 330 BLHS 2015.",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": true,
+        "in_art_12_clause_2_catalog": false,
+        "matched_article_blhs": 330,
+        "age_max": 16.0
+      },
+      "reference_slots": {
+        "subject_name": "S",
+        "offense_date": "2025-08-10",
+        "birth_year": 2009,
+        "birth_month": 8,
+        "offense_name": "chống người thi hành công vụ",
+        "offense_article_blhs": 330,
+        "offense_clause_blhs": 1,
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "V3_CRM_06",
+      "source": "enterprise_v3_criminal_age",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "Bị can K sinh quý 2 năm 2010, phạm tội giết người vào ngày 15/07/2025.",
+      "expected": {
+        "liable_for_criminal_responsibility": true,
+        "art_417_applied": true,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123,
+        "art_417_rule_contains": "2010-06-30"
+      },
+      "reference_slots": {
+        "subject_name": "K",
+        "offense_date": "2025-07-15",
+        "birth_year": 2010,
+        "birth_quarter": 2,
+        "offense_name": "giết người",
+        "is_intentional": true
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "source": "cloud_v2_holdout_v2",
+      "mode": "CIVIL_INHERIT",
+      "target_schema": "InheritanceCaseState",
+      "query": "Ông A và bà B có tài sản chung là 1,2 tỷ đồng. Ông A chết không để lại di chúc. Hàng thừa kế thứ nhất còn vợ là bà B, 2 con thành niên (C1, C2) và mẹ đẻ của ông A là bà M. Hãy chia di sản thừa kế.",
+      "expected": {
+        "net_estate_vnd": 600000000,
+        "art_644_applied": false,
+        "intestate_order_used": 1,
+        "state_escheat_622_vnd": 0,
+        "conservation_verified": true,
+        "amounts_sorted": [150000000, 150000000, 150000000, 150000000],
+        "fractions_sorted": ["1/4", "1/4", "1/4", "1/4"],
+        "forbidden_citations": ["Điều 644 BLDS 2015"]
+      },
+      "reference_slots": {
+        "deceased_name": "Ông A",
+        "spouse_name": "Bà B",
+        "tai_san_chung_vnd": 1200000000,
+        "has_valid_will": false,
+        "heirs": [
+          {"id": "sp", "name": "Bà B", "relation": "SPOUSE"},
+          {"id": "m", "name": "Bà M", "relation": "MOTHER"},
+          {"id": "c1", "name": "Con C1", "relation": "CHILD"},
+          {"id": "c2", "name": "Con C2", "relation": "CHILD"}
+        ]
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_001",
+      "source": "cloud_v2_holdout_v2",
+      "mode": "CRIMINAL_AGE",
+      "target_schema": "CriminalAgeInput",
+      "query": "K (15 tuổi) thực hiện hành vi cướp giật tài sản theo Khoản 1 Điều 171 Bộ luật Hình sự 2015 (tội nghiêm trọng, hình phạt tù đến 5 năm) thì K có phải chịu trách nhiệm hình sự không?",
+      "expected": {
+        "liable_for_criminal_responsibility": false,
+        "art_417_applied": false,
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 171,
+        "severity_resolved": "SERIOUS"
+      },
+      "reference_slots": {
+        "subject_name": "K",
+        "age_years": 15.0,
+        "offense_name": "cướp giật tài sản",
+        "offense_article_blhs": 171,
+        "offense_clause_blhs": 1,
+        "max_penalty_years": 5,
+        "severity": "SERIOUS",
+        "is_intentional": true
+      }
+    }
+  ]
+}
