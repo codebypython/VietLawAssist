@@ -1,0 +1,57 @@
+{
+  "schema_version": "phase4-v2.1-anti-memorization",
+  "seed": 20261127,
+  "val_ratio": 0.12,
+  "max_per_family": 3,
+  "seed_files": [
+    "VietLawAssist_Cloud_V2\\training\\raw_seeds\\sample_raw_seeds.jsonl"
+  ],
+  "sft": {
+    "train_count": 42,
+    "val_count": 8,
+    "total_count": 50,
+    "unique_families": 50,
+    "modes": {
+      "CIVIL_INHERIT": 7,
+      "VPPL_ELEMENTS": 8,
+      "QHPL_STRUCTURE": 6,
+      "CRIMINAL_AGE": 6,
+      "TRUE_FALSE": 6,
+      "QPPL_STRUCTURE": 6,
+      "GENERAL_THEORY": 5,
+      "FREE_CHAT": 6
+    }
+  },
+  "dpo": {
+    "train_count": 11,
+    "val_count": 1,
+    "total_count": 12,
+    "unique_families": 12,
+    "modes": {
+      "CIVIL_INHERIT": 3,
+      "VPPL_ELEMENTS": 3,
+      "QHPL_STRUCTURE": 1,
+      "CRIMINAL_AGE": 1,
+      "TRUE_FALSE": 1,
+      "QPPL_STRUCTURE": 1,
+      "GENERAL_THEORY": 1,
+      "FREE_CHAT": 1
+    },
+    "error_categories": {
+      "ANCHOR_DEFIANCE": 1,
+      "INHERIT_ART644_MISAPPLICATION": 1,
+      "FAULT_SELF_CONTRADICTION": 1,
+      "QHPL_STRUCTURE_DEFECT": 1,
+      "ARTIFACT_AND_ENUM_LEAK": 1,
+      "THINK_DUMP_STUB_ANSWER": 1,
+      "HALLUCINATED_STATUTE": 2,
+      "QPPL_NORM_CONFUSION": 1,
+      "INCOMPLETE_CITATIONS": 2,
+      "REPETITION_LOOP": 1
+    },
+    "rejected_sources": {
+      "llm_counterfactual": 5,
+      "on_policy_c3b": 7
+    }
+  }
+}
