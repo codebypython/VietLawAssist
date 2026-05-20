@@ -1,0 +1,49 @@
+{
+  "schema_version": "phase4-v2.0",
+  "seed": 20261125,
+  "scale": 1.0,
+  "corpus_sha256": "b8e9d1f965fe760049586484d2f54cac614ed049df460e2f8aec6f8ca3f652cd",
+  "sft": {
+    "train_count": 3780,
+    "val_count": 420,
+    "total_count": 4200,
+    "modes": {
+      "QPPL_STRUCTURE": 300,
+      "VPPL_ELEMENTS": 900,
+      "QHPL_STRUCTURE": 850,
+      "TRUE_FALSE": 400,
+      "GENERAL_THEORY": 200,
+      "CIVIL_INHERIT": 950,
+      "CRIMINAL_AGE": 450,
+      "FREE_CHAT": 150
+    }
+  },
+  "dpo": {
+    "seed": 20261126,
+    "train_count": 720,
+    "val_count": 80,
+    "total_count": 800,
+    "modes": {
+      "VPPL_ELEMENTS": 180,
+      "QHPL_STRUCTURE": 160,
+      "CIVIL_INHERIT": 200,
+      "QPPL_STRUCTURE": 50,
+      "FREE_CHAT": 20,
+      "CRIMINAL_AGE": 80,
+      "TRUE_FALSE": 90,
+      "GENERAL_THEORY": 20
+    },
+    "error_categories": {
+      "REPETITION_LOOP": 95,
+      "QHPL_STRUCTURE_DEFECT": 40,
+      "INCOMPLETE_CITATIONS": 182,
+      "THINK_DUMP_STUB_ANSWER": 142,
+      "HALLUCINATED_STATUTE": 106,
+      "INHERIT_ART644_MISAPPLICATION": 34,
+      "FAULT_SELF_CONTRADICTION": 36,
+      "ANCHOR_DEFIANCE": 34,
+      "ARTIFACT_AND_ENUM_LEAK": 77,
+      "QPPL_NORM_CONFUSION": 54
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "passed": true,
+  "corpus_sha256": "b8e9d1f965fe760049586484d2f54cac614ed049df460e2f8aec6f8ca3f652cd",
+  "holdout_freeze": {
+    "matched": true,
+    "recorded_sha256": "2d044355edc1e0b5d4149def2efad9ca6e1ba732394497938f94f5bcfaeb8207",
+    "actual_sha256": "2d044355edc1e0b5d4149def2efad9ca6e1ba732394497938f94f5bcfaeb8207"
+  },
+  "counts": {
+    "sft_train": 3780,
+    "sft_val": 420,
+    "sft_total": 4200,
+    "dpo_train": 720,
+    "dpo_val": 80,
+    "dpo_total": 800,
+    "sft_modes": {
+      "QPPL_STRUCTURE": 300,
+      "VPPL_ELEMENTS": 900,
+      "QHPL_STRUCTURE": 850,
+      "TRUE_FALSE": 400,
+      "GENERAL_THEORY": 200,
+      "CIVIL_INHERIT": 950,
+      "CRIMINAL_AGE": 450,
+      "FREE_CHAT": 150
+    },
+    "dpo_modes": {
+      "VPPL_ELEMENTS": 180,
+      "QHPL_STRUCTURE": 160,
+      "CIVIL_INHERIT": 200,
+      "QPPL_STRUCTURE": 50,
+      "FREE_CHAT": 20,
+      "CRIMINAL_AGE": 80,
+      "TRUE_FALSE": 90,
+      "GENERAL_THEORY": 20
+    },
+    "dpo_error_categories": {
+      "REPETITION_LOOP": 95,
+      "QHPL_STRUCTURE_DEFECT": 40,
+      "INCOMPLETE_CITATIONS": 182,
+      "THINK_DUMP_STUB_ANSWER": 142,
+      "HALLUCINATED_STATUTE": 106,
+      "INHERIT_ART644_MISAPPLICATION": 34,
+      "FAULT_SELF_CONTRADICTION": 36,
+      "ANCHOR_DEFIANCE": 34,
+      "ARTIFACT_AND_ENUM_LEAK": 77,
+      "QPPL_NORM_CONFUSION": 54
+    },
+    "citations_checked": 22116,
+    "civil_inherit_checked": 1150,
+    "length_stats": {
+      "sft_prompt_chars": {
+        "count": 4200,
+        "p50": 3644,
+        "p95": 5340,
+        "max": 5545
+      },
+      "dpo_prompt_chars": {
+        "count": 800,
+        "p50": 3960,
+        "p95": 5377,
+        "max": 5552
+      }
+    }
+  },
+  "gates": {
+    "holdout_freeze_matched": true,
+    "holdout_leaks_count": 0,
+    "split_overlaps_count": 0,
+    "citation_errors_count": 0,
+    "inheritance_conservation_errors_count": 0,
+    "hygiene_errors_count": 0,
+    "barem_errors_count": 0,
+    "dpo_pair_errors_count": 0,
+    "length_errors_count": 0
+  },
+  "error_samples": {
+    "holdout_leaks": [],
+    "split_overlaps": [],
+    "citation_errors": [],
+    "conservation_errors": [],
+    "hygiene_errors": [],
+    "barem_errors": [],
+    "dpo_pair_errors": [],
+    "length_errors": []
+  },
+  "kaggle_package": {
+    "zip_path": "D:\\Development\\DUT\\ventures\\PBL6_VietLawAssist_Unified\\VietLawAssist_Cloud_V2\\training\\artifacts\\vietlaw_cloud_v2_phase4_kaggle.zip",
+    "sha256_path": "D:\\Development\\DUT\\ventures\\PBL6_VietLawAssist_Unified\\VietLawAssist_Cloud_V2\\training\\artifacts\\vietlaw_cloud_v2_phase4_kaggle.zip.sha256",
+    "sha256": "891ba68edc25636955b5bebf26954dbeed0f1a8b8917c6bf2508c22c43cf745a",
+    "size_mb": 5.022
+  }
+}
