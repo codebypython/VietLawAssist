@@ -1,0 +1,232 @@
+{
+  "contract_version": "2.0.0-frozen",
+  "description": "1-to-1 API compatibility mapping from V1 (19 routes in docs/contracts/openapi.json) to Cloud V2 plus 8-event SSE V2 specification.",
+  "temperature_policy": {
+    "exam_modes": [
+      "QPPL_STRUCTURE",
+      "QHPL_STRUCTURE",
+      "VPPL_ELEMENTS",
+      "CIVIL_INHERIT",
+      "CRIMINAL_AGE",
+      "TRUE_FALSE",
+      "GENERAL_THEORY"
+    ],
+    "exam_temperature": 0.05,
+    "free_chat_mode": "FREE_CHAT",
+    "free_chat_temperature": 0.4
+  },
+  "routes": [
+    {
+      "v1_path": "/health",
+      "v1_methods": ["GET"],
+      "v2_path": "/health",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Basic health status for backward-compatible UI polling."
+    },
+    {
+      "v1_path": "/api/v1/chat",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/chat",
+      "v2_methods": ["POST"],
+      "status": "UPGRADED",
+      "notes": "Supports archetype_mode (AUTO + 8 official DUT modes), deterministic temperature policy, and 8-event SSE V2 streaming."
+    },
+    {
+      "v1_path": "/api/v1/chat/session/{session_id}",
+      "v1_methods": ["DELETE"],
+      "v2_path": "/api/v1/chat/session/{session_id}",
+      "v2_methods": ["DELETE"],
+      "status": "PRESERVED",
+      "notes": "Deletes persisted session and turns from sessions.db (WAL)."
+    },
+    {
+      "v1_path": "/api/v1/model/status",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/model/status",
+      "v2_methods": ["GET"],
+      "status": "UPGRADED",
+      "notes": "Reports Cloud vLLM/llama-server endpoint health, model id, and corpus_sha256."
+    },
+    {
+      "v1_path": "/api/v1/model/switch",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/model/switch",
+      "v2_methods": ["POST"],
+      "status": "COMPAT_SHIM",
+      "notes": "Preserved for V1 UI callers; returns active Cloud profile metadata."
+    },
+    {
+      "v1_path": "/api/v1/model/wake",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/model/wake",
+      "v2_methods": ["POST"],
+      "status": "COMPAT_SHIM",
+      "notes": "Triggers readiness check against Cloud GPU inference server."
+    },
+    {
+      "v1_path": "/api/v1/model/stop",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/model/stop",
+      "v2_methods": ["POST"],
+      "status": "COMPAT_SHIM",
+      "notes": "Read-only Cloud lifecycle notice; actual GPU stop is executed via RunPod Runbook."
+    },
+    {
+      "v1_path": "/api/v1/telemetry",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/telemetry",
+      "v2_methods": ["GET"],
+      "status": "UPGRADED",
+      "notes": "Exposes vllm_ready, corpus_sha256, raw_llm_rate, ttft_p50_ms, and abstain_rate."
+    },
+    {
+      "v1_path": "/api/v1/search",
+      "v1_methods": ["GET", "POST"],
+      "v2_path": "/api/v1/search",
+      "v2_methods": ["GET", "POST"],
+      "status": "UPGRADED",
+      "notes": "Exact Article Lookup -> Escaped FTS5 -> Exact NumPy BGE-M3 -> bge-reranker-v2-m3 -> Abstain Gate."
+    },
+    {
+      "v1_path": "/api/v1/corpus/codes",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/corpus/codes",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Served from read-only vietlaw_v2.db."
+    },
+    {
+      "v1_path": "/api/v1/corpus/articles",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/corpus/articles",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Paginated statute listing from vietlaw_v2.db."
+    },
+    {
+      "v1_path": "/api/v1/corpus/articles/{article_id}",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/corpus/articles/{article_id}",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Single article lookup by canonical ID."
+    },
+    {
+      "v1_path": "/api/v1/corpus/lookup",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/corpus/lookup",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Direct lookup by article_number + optional law_code."
+    },
+    {
+      "v1_path": "/api/v1/curriculum/chapters",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/curriculum/chapters",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Curriculum chapters from vietlaw_v2.db textbook_chunks."
+    },
+    {
+      "v1_path": "/api/v1/curriculum/search",
+      "v1_methods": ["GET"],
+      "v2_path": "/api/v1/curriculum/search",
+      "v2_methods": ["GET"],
+      "status": "PRESERVED",
+      "notes": "Escaped FTS5 search over textbook_fts."
+    },
+    {
+      "v1_path": "/api/v1/verify/preprocess",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/verify/preprocess",
+      "v2_methods": ["POST"],
+      "status": "PRESERVED",
+      "notes": "OCR/abbreviation normalization and query mode detection."
+    },
+    {
+      "v1_path": "/api/v1/verify/inheritance",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/verify/inheritance",
+      "v2_methods": ["POST"],
+      "status": "UPGRADED",
+      "notes": "Accepts V2 InheritanceCaseState + PatchOperation[] while maintaining backward-compatible V1 slots_override."
+    },
+    {
+      "v1_path": "/api/v1/verify/criminal-age",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/verify/criminal-age",
+      "v2_methods": ["POST"],
+      "status": "UPGRADED",
+      "notes": "Returns CriminalAgeResult covering Art. 9, Art. 12(2) 28-crime catalog, and Art. 417 BLTTHS."
+    },
+    {
+      "v1_path": "/api/v1/verify/guardrail",
+      "v1_methods": ["POST"],
+      "v2_path": "/api/v1/verify/guardrail",
+      "v2_methods": ["POST"],
+      "status": "PRESERVED",
+      "notes": "Non-destructive citation grounding audit against vietlaw_v2.db."
+    }
+  ],
+  "v2_new_routes": [
+    {
+      "v2_path": "/health/live",
+      "v2_methods": ["GET"],
+      "notes": "Liveness probe without external GPU dependency."
+    },
+    {
+      "v2_path": "/health/ready",
+      "v2_methods": ["GET"],
+      "notes": "Readiness probe verifying vietlaw_v2.db corpus_sha256, sessions.db WAL, and Cloud vLLM/llama-server reachability."
+    },
+    {
+      "v2_path": "/api/v1/feedback",
+      "v2_methods": ["POST"],
+      "notes": "Persists user ratings and error taxonomy into sessions.db feedback_flywheel."
+    }
+  ],
+  "sse_v2_events": [
+    {
+      "type": "provenance",
+      "payload_keys": ["data"],
+      "description": "Retrieved statutory_hits, textbook_hits, detected mode, abstain status, and corpus_sha256."
+    },
+    {
+      "type": "symbolic_anchor",
+      "payload_keys": ["mode", "verdict", "structured_table", "citations"],
+      "description": "Emitted BEFORE first LLM token to lock deterministic verdict/numeric table and prevent mid-stream flipping."
+    },
+    {
+      "type": "think",
+      "payload_keys": ["content"],
+      "description": "Incremental reasoning delta extracted by ThinkStreamFSM."
+    },
+    {
+      "type": "answer",
+      "payload_keys": ["content"],
+      "description": "Incremental visible answer markdown delta."
+    },
+    {
+      "type": "answer_replace",
+      "payload_keys": ["answer", "reason"],
+      "description": "Rare (<5%) post-stream citation-repair replacement."
+    },
+    {
+      "type": "control",
+      "payload_keys": ["action", "reason"],
+      "description": "Stream control signals such as reset."
+    },
+    {
+      "type": "telemetry",
+      "payload_keys": ["data"],
+      "description": "End-of-turn metrics: raw_llm_used, ttft_ms, total_ms, prompt_tokens, completion_tokens, eval_tps."
+    },
+    {
+      "type": "error",
+      "payload_keys": ["code", "message", "retryable"],
+      "description": "Structured non-fatal or fatal stream error."
+    }
+  ],
+  "sse_terminator": "data: [DONE]"
+}
