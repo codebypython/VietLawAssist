@@ -1,0 +1,72 @@
+{
+  "config": "C2",
+  "ratio": 0.2,
+  "instructions": "Dien 'human_total_score' (thang 0..10) cho cac cau mau 20% ben duoi de tinh Cohen's Kappa.",
+  "items": [
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "question": "M (15 tuổi) cố ý thực hiện hành vi giết người theo Khoản 1 Điều 123 Bộ luật Hình sự 2015 (tội đặc biệt nghiêm trọng). Hỏi M có phải chịu trách nhiệm hình sự không?",
+      "expected_key_points": [
+        "Điều 123 là tội đặc biệt nghiêm trọng theo Điều 9",
+        "Điều 123 thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 và lỗi cố ý",
+        "Kết luận: M PHẢI chịu trách nhiệm hình sự"
+      ],
+      "model_answer": "\n\nDựa trên căn cứ pháp lý và giáo trình truy xuất, M (15 tuổi) có phải chịu trách nhiệm hình sự về tội giết người theo Khoản 1 Điều 123 Bộ luật Hình sự 2015 (tội đặc biệt nghiêm trọng).\n\nCăn cứ:\n- Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017): Người từ đủ 14 tuổi đến dưới 16 tuổi phải chịu trách nhiệm hình sự về tội phạm rất nghiêm trọng hoặc đặc biệt nghiêm trọng quy định tại một trong các điều 123, 134, 141, 142, 143, 144, 150, 151, 168, 169, 170, 171, 173, 178, 248, 249, 250, 251, 252, 265, 266, 286, 287, 289, 290, 299, 303 và 304 của Bộ luật này.\n- Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017): Người nào giết người thuộc một trong các trường hợp quy định tại Khoản 1 Điều này, thì bị phạt tù từ 12 năm đến 20 năm, tù chung thân hoặc tử hình.\n\nKết luận: M phải chịu trách nhiệm hình sự về tội giết người theo Khoản 1 Điều 123 Bộ luật Hình sự 2015.",
+      "human_total_score": null,
+      "human_notes": ""
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông A (đã ly hôn) có tài sản riêng 900 triệu đồng, nợ riêng 100 triệu đồng và chi phí mai táng hợp lý hết 20 triệu đồng. Ông A chết không để lại di chúc, người thừa kế còn mẹ đẻ là bà M và 1 con gái là chị C. Chia di sản thừa kế.",
+      "expected_key_points": [
+        "Đã ly hôn nên không chia đôi tài sản chung",
+        "Di sản ròng = 900 - 100 - 20 = 780 triệu đồng",
+        "Chia đều cho 2 người (M và C), mỗi người nhận 390 triệu đồng"
+      ],
+      "model_answer": "\n\n**Kết luận:**\n- Di sản ròng: 780,000,000 đ\n- Bà M (mẹ đẻ) được hưởng: 390,000,000 đ\n- Chị C (con gái) được hưởng: 390,000,000 đ\n\nCăn cứ: Điều 612, 615, 658 BLDS 2015; Điều 651, 660 BLDS 2015.",
+      "human_total_score": null,
+      "human_notes": ""
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật hôn nhân khi anh Minh (25 tuổi) và chị Hoa (22 tuổi), đều có năng lực hành vi dân sự đầy đủ, đăng ký kết hôn hợp pháp tại UBND xã.",
+      "expected_key_points": [
+        "Chủ thể: Anh Minh và chị Hoa (đủ tuổi Điều 8, tự nguyện, có NLPL và NLHV đầy đủ)",
+        "Nội dung: Quyền và nghĩa vụ nhân thân và tài sản bình đẳng giữa vợ chồng",
+        "Khách thể: Quan hệ hôn nhân, lợi ích nhân thân và tài sản chung gia đình"
+      ],
+      "model_answer": "\n\n### Phân tích Cơ cấu Quan Hệ Pháp Luật Hôn Nhân\n\n1. **Chủ thể**:\n   - **Anh Minh**:\n     - **Năng lực pháp luật**: Có từ khi sinh ra đến khi chết.\n     - **Năng lực hành vi**: Đủ 18 tuổi, có năng lực hành vi dân sự đầy đủ (theo Điều 20 BLDS 2015).\n   - **Chị Hoa**:\n     - **Năng lực pháp luật**: Có từ khi sinh ra đến khi chết.\n     - **Năng lực hành vi**: Đủ 18 tuổi, có năng lực hành vi dân sự đầy đủ (theo Điều 20 BLDS 2015).\n\n2. **Nội dung**:\n   - **Quyền**:\n     - **Anh Minh**: Quyền kết hôn, quyền được hưởng lợi ích từ hôn nhân, quyền được bảo vệ trong quan hệ hôn nhân.\n     - **Chị Hoa**: Quyền kết hôn, quyền được hưởng lợi ích từ hôn nhân, quyền được bảo vệ trong quan hệ hôn nhân.\n   - **Nghĩa vụ**:\n     - **Anh Minh**: Nghĩa vụ thực hiện các quyền và nghĩa vụ trong hôn nhân, bao gồm nghĩa vụ chung sống, chăm sóc, nuôi dưỡng, hỗ trợ chị Hoa.\n     - **Chị Hoa**: Nghĩa vụ thực hiện các quyền và nghĩa vụ trong hôn nhân, bao gồm nghĩa vụ chung sống, chăm sóc, nuôi dưỡng, hỗ trợ anh Minh.\n\n3. **Khách thể**:\n   - Lợi ích vật chất và tinh thần mà hai bên hướng tới, bao gồm quyền sở hữu tài sản chung, quyền nuôi con, quyền chăm sóc và giáo dục con, quyền thừa kế, v.v.\n\n### Kết luận\nQuan hệ pháp luật hôn nhân giữa anh Minh và chị Hoa được điều chỉnh bởi các quy phạm pháp luật về hôn nhân và gia đình. Hai bên đều có năng lực pháp luật và năng lực hành vi đầy đủ, và đã đăng ký kết hôn hợp pháp tại UBND xã, từ đó phát sinh các quyền và nghĩa vụ pháp lý cụ thể trong quan hệ hôn nhân.",
+      "human_total_score": null,
+      "human_notes": ""
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định ba bộ phận giả định, quy định và chế tài của Khoản 1 Điều 173 Bộ luật Hình sự 2015 về tội trộm cắp tài sản.",
+      "expected_key_points": [
+        "Giả định: Người nào trộm cắp tài sản của người khác trị giá từ 2 triệu đến dưới 50 triệu đồng hoặc dưới 2 triệu thuộc trường hợp luật định",
+        "Quy định ngầm: Cấm lén lút chiếm đoạt tài sản của người khác",
+        "Chế tài: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm"
+      ],
+      "model_answer": "\n\n1. **Giả định**:\n   - **Chủ thể**: Người nào.\n   - **Hành vi**: Trộm cắp tài sản của người khác.\n   - **Điều kiện**: Trị giá từ 2.000.000 đồng đến dưới 50.000.000 đồng hoặc dưới 2.000.000 đồng nhưng thuộc một trong các trường hợp luật định.\n\n2. **Quy định**:\n   - **Hành vi được phép**: Không có hành vi được phép được nêu trong giả định này.\n   - **Hành vi bị cấm**: Trộm cắp tài sản của người khác.\n   - **Hành vi được thực hiện**: Trộm cắp tài sản của người khác trị giá từ 2.000.000 đồng đến dưới 50.000.000 đồng hoặc dưới 2.000.000 đồng nhưng thuộc một trong các trường hợp luật định.\n\n3. **Chế tài**:\n   - **Biện pháp cưỡng chế Nhà nước áp dụng**: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm.\n\n\n\n**Giả định**:\n- Chủ thể: Người nào.\n- Hành vi: Trộm cắp tài sản của người khác.\n- Điều kiện: Trị giá từ 2.000.000 đồng đến dưới 50.000.000 đồng hoặc dưới 2.000.000 đồng nhưng thuộc một trong các trường hợp luật định.\n\n**Quy định**:\n- Hành vi được cấm: Trộm cắp tài sản của người khác.\n- Hành vi được thực hiện: Trộm cắp tài sản của người khác trị giá từ 2.000.000 đồng đến dưới 50.000.000 đồng hoặc dưới 2.000.000 đồng nhưng thuộc một trong các trường hợp luật định.\n\n**Chế tài**:\n- Biện pháp cưỡng chế Nhà nước áp dụng: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm.\n\n",
+      "human_total_score": null,
+      "human_notes": ""
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Bác sĩ T (35 tuổi, bình thường) do chủ quan không kiểm tra lại kết quả thử phản ứng thuốc trước khi tiêm nên đã tiêm nhầm kháng sinh gây sốc phản vệ khiến bệnh nhân tử vong. Phân tích vi phạm pháp luật của bác sĩ T.",
+      "expected_key_points": [
+        "Phần 1: Đủ 4 dấu hiệu VPPL",
+        "Phần 2: Khách quan (tiêm nhầm không thử phản ứng, hậu quả chết người, QHNQ); Chủ quan (lỗi vô ý do cẩu thả hoặc quá tự tin — tách Lý trí và Ý chí); Chủ thể (bác sĩ T có NLTNHS); Khách thể (tính mạng con người)",
+        "Phần 3: VPPL Hình sự (Điều 129 BLHS 2015)"
+      ],
+      "model_answer": "\n\n**Phần 1: Xác định hành vi có phải VPPL không**\n\n- **Hành vi xác định của con người**: Bác sĩ T do chủ quan không kiểm tra lại kết quả thử phản ứng thuốc trước khi tiêm, dẫn đến việc tiêm nhầm kháng sinh gây sốc phản vệ khiến bệnh nhân tử vong.\n- **Trái pháp luật ngành nào**: Hành vi của bác sĩ T trái với quy tắc nghề nghiệp trong việc thực hiện các quy trình an toàn khi tiêm thuốc.\n- **Có lỗi**: Hành vi của bác sĩ T là lỗi vô ý cẩu thả, vì bác sĩ không thấy trước hậu quả nguy hiểm có thể xảy ra và không có căn cứ chủ quan tin rằng hậu quả sẽ không xảy ra.\n- **Chủ thể có năng lực trách nhiệm pháp lý**: Bác sĩ T có năng lực trách nhiệm pháp lý, vì đã đủ tuổi và có năng lực nhận thức và điều khiển hành vi.\n\n**Phần 2: Phân tích Cấu thành VPPL (4 mặt)**\n\n1. *Mặt khách quan*:\n   - **Hành vi trái pháp luật**: Bác sĩ T không tuân thủ quy tắc nghề nghiệp trong việc kiểm tra lại kết quả thử phản ứng thuốc trước khi tiêm.\n   - **Hậu quả thiệt hại**: Bệnh nhân tử vong do sốc phản vệ do tiêm nhầm kháng sinh.\n   - **Mối quan hệ nhân quả**: Hậu quả tử vong trực tiếp do hành vi của bác sĩ T.\n   - **Thời gian, địa điểm, công cụ/phương tiện (nếu có)**: Hành vi xảy ra tại bệnh viện, không rõ địa điểm cụ thể, công cụ là ống tiêm.\n\n2. *Mặt chủ quan*:\n   - **Lỗi**: Lỗi vô ý cẩu thả.\n     - **Lý trí**: Bác sĩ T thấy trước hành vi của mình có thể gây ra hậu quả nguy hiểm, nhưng không tin rằng hậu quả sẽ xảy ra.\n     - **Ý chí**: Bác sĩ T không mong muốn hậu quả xảy ra, nhưng do chủ quan không kiểm tra lại kết quả thử phản ứng thuốc, dẫn đến hậu quả.\n   - **Động cơ, mục đích**: Bác sĩ T không có động cơ hay mục đích cố ý gây hại cho bệnh nhân.\n\n3. *Chủ thể*:\n   - **Độ tuổi**: Bác sĩ T 35 tuổi, đủ tuổi chịu trách nhiệm pháp lý.\n   - **Năng lực nhận thức và điều khiển hành vi**: Bác sĩ T có năng lực nhận thức và điều khiển hành vi.\n\n4. *Khách thể*:\n   - **Quan hệ xã hội được pháp luật bảo vệ bị xâm hại**: Quan hệ xã hội được pháp luật bảo vệ, cụ thể là quyền sống của bệnh nhân, bị xâm hại do hậu quả tử vong.\n\n**Phần 3: Xác định Loại vi phạm**\n\n- **Loại vi phạm**: Hành vi của bác sĩ T là vi phạm pháp luật hình sự, cụ thể là tội vô ý làm chết người (Điều 128 BLHS 2015).\n\nKết luận: Hành vi của bác sĩ T đã vi phạm pháp luật hình sự, cụ thể là tội vô ý làm chết người do vi phạm quy tắc nghề nghiệp.",
+      "human_total_score": null,
+      "human_notes": ""
+    }
+  ]
+}
