@@ -1,0 +1,353 @@
+"""Integration tests for VietLawAssist Cloud V2 FastAPI Backend (22 routes + SSE V2)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, List
+
+from fastapi.testclient import TestClient
+import pytest
+
+from VietLawAssist_Cloud_V2.backend.app import create_app
+from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
+from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
+from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
+from VietLawAssist_Cloud_V2.contracts.solver_models import (
+    ArchetypeMode,
+    CriminalAgeInput,
+    HeirNode,
+    HeirRelation,
+    HeirStatus,
+    InheritanceCaseState,
+    PatchOperation,
+    PatchOpType,
+)
+from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
+
+_RUNTIME_CORPUS_DB = (
+    Path(__file__).resolve().parent.parent / "runtime_data" / "vietlaw_v2.db"
+)
+
+
+class MockCloudLLMClient:
+    """Deterministic async mock for CloudLLMClient."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls: List[Dict[str, Any]] = []
+
+    async def check_ready(self) -> Dict[str, Any]:
+        return {
+            "ready": not self.fail,
+            "endpoint": "http://mock-vllm:8000/v1",
+            "model": "mock-qwen2.5-7b-awq",
+            "served_models": ["mock-qwen2.5-7b-awq"] if not self.fail else [],
+            "detail": "Mock OK" if not self.fail else "Mock Down",
+        }
+
+    async def stream_chat(
+        self,
+        *,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int = 2048,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        self.calls.append({"messages": messages, "temperature": temperature})
+        if self.fail:
+            raise CloudLLMError("LLM_UNREACHABLE", "Mock GPU offline", retryable=True)
+        for chunk in ["<thi", "nk>Phân tích nội bộ</th", "ink>", "**Kết luận:** ", "Đã kiểm chứng."]:
+            yield {"type": "delta", "content": chunk}
+        yield {"type": "usage", "prompt_tokens": 120, "completion_tokens": 24}
+
+
+def _parse_sse_lines(raw_text: str) -> tuple[list[dict], bool]:
+    events: list[dict] = []
+    done = False
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line.startswith("data: "):
+            continue
+        payload = line[6:].strip()
+        if payload == "[DONE]":
+            done = True
+            continue
+        events.append(json.loads(payload))
+    return events, done
+
+
+@pytest.fixture()
+def v2_client(tmp_path: Path):
+    if not _RUNTIME_CORPUS_DB.exists():
+        pytest.skip("vietlaw_v2.db not found in runtime_data")
+    corpus = CorpusStore(_RUNTIME_CORPUS_DB)
+    sessions = SessionStore(tmp_path / "sessions_test.db")
+    rag = RAGPipelineV2(corpus)
+    mock_llm = MockCloudLLMClient()
+    settings = CloudV2Settings(
+        corpus_db_path=_RUNTIME_CORPUS_DB,
+        sessions_db_path=tmp_path / "sessions_test.db",
+        load_neural_models=False,
+    )
+    app = create_app(
+        settings=settings,
+        corpus_store=corpus,
+        session_store=sessions,
+        rag_pipeline=rag,
+        llm_client=mock_llm,  # type: ignore[arg-type]
+    )
+    with TestClient(app) as client:
+        yield client, mock_llm, sessions
+    corpus.close()
+    sessions.close()
+
+
+def test_all_22_contract_routes_registered(v2_client):
+    client, _, _ = v2_client
+    contract_path = (
+        Path(__file__).resolve().parent.parent / "contracts" / "api_and_sse_contract.json"
+    )
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    expected_paths = {r["v2_path"] for r in contract["routes"]} | {
+        r["v2_path"] for r in contract["v2_new_routes"]
+    }
+    schema = client.get("/openapi.json").json()
+    registered_paths = set(schema["paths"].keys())
+    missing = expected_paths - registered_paths
+    assert not missing, f"Missing contract routes: {missing}"
+
+
+def test_health_and_telemetry_routes(v2_client):
+    client, _, _ = v2_client
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "healthy"
+
+    r_live = client.get("/health/live")
+    assert r_live.status_code == 200
+    assert r_live.json()["status"] == "alive"
+
+    r_ready = client.get("/health/ready")
+    assert r_ready.status_code == 200
+    ready_json = r_ready.json()
+    assert ready_json["ready"] is True
+    assert ready_json["corpus_db"]["mode"] == "ro"
+    assert ready_json["sessions_db"]["journal_mode"] == "wal"
+    assert ready_json["cloud_llm"]["ready"] is True
+
+    r_tel = client.get("/api/v1/telemetry")
+    assert r_tel.status_code == 200
+    tel = r_tel.json()
+    assert tel["vllm_ready"] is True
+    assert len(tel["corpus_sha256"]) == 64
+    assert tel["database"]["articles_count"] >= 250
+
+
+def test_model_compat_routes(v2_client):
+    client, _, _ = v2_client
+    assert client.get("/api/v1/model/status").status_code == 200
+    assert client.post("/api/v1/model/switch", json={"model_type": "7b"}).status_code == 200
+    assert client.post("/api/v1/model/wake", json={"model_type": "cloud-v2"}).json()["success"] is True
+    assert client.post("/api/v1/model/stop").status_code == 200
+
+
+def test_corpus_curriculum_and_search_routes(v2_client):
+    client, _, _ = v2_client
+    codes = client.get("/api/v1/corpus/codes").json()
+    assert codes["total_articles"] >= 250
+
+    arts = client.get("/api/v1/corpus/articles?law_code=BLDS2015&limit=5").json()
+    assert len(arts["items"]) > 0
+    art_id = arts["items"][0]["article_id"]
+
+    single = client.get(f"/api/v1/corpus/articles/{art_id}")
+    assert single.status_code == 200
+    assert single.json()["law_code"] == "BLDS2015"
+
+    lookup = client.get("/api/v1/corpus/lookup?article_number=644&law_code=BLDS2015")
+    assert lookup.status_code == 200
+    assert lookup.json()["article_number"] == 644
+
+    chapters = client.get("/api/v1/curriculum/chapters").json()
+    assert chapters["total_chapters"] >= 9
+
+    csearch = client.get("/api/v1/curriculum/search?q=vi+pham+phap+luat").json()
+    assert len(csearch["results"]) > 0
+
+    s_post = client.post("/api/v1/search", json={"query": "Điều 644 thừa kế", "top_k": 3}).json()
+    assert len(s_post["results"]) > 0
+    s_get = client.get("/api/v1/search?q=Điều+12+BLHS&top_k=3").json()
+    assert len(s_get["results"]) > 0
+
+
+def test_sse_v2_stream_symbolic_anchor_and_temperature_policy(v2_client):
+    client, mock_llm, sessions = v2_client
+
+    # 1. Exam mode CIVIL_INHERIT -> temperature=0.05, symbolic_anchor BEFORE think/answer
+    resp = client.post(
+        "/api/v1/chat",
+        json={
+            "query": "Ông An và bà Bình có tài sản chung 1,8 tỷ đồng, hai con C và D. Ông An mất để lại di chúc cho C.",
+            "session_id": "sess_inh_01",
+            "archetype_mode": "CIVIL_INHERIT",
+            "stream": True,
+        },
+    )
+    assert resp.status_code == 200
+    events, done = _parse_sse_lines(resp.text)
+    assert done is True
+    types = [e["type"] for e in events]
+    assert types[0] == "provenance"
+    assert "symbolic_anchor" in types
+    anchor_idx = types.index("symbolic_anchor")
+    first_token_idx = min(types.index("think"), types.index("answer"))
+    assert anchor_idx < first_token_idx
+    assert "telemetry" in types
+    assert mock_llm.calls[-1]["temperature"] == 0.05
+
+    # Verify session turns persisted in sessions.db WAL
+    turns = sessions.get_session_turns("sess_inh_01")
+    assert len(turns) == 2
+    assert turns[0]["role"] == "user"
+    assert turns[1]["role"] == "assistant"
+
+    # 2. FREE_CHAT -> temperature=0.4
+    resp_free = client.post(
+        "/api/v1/chat",
+        json={
+            "query": "Giải thích ngắn gọn khái niệm pháp luật",
+            "session_id": "sess_free_01",
+            "archetype_mode": "FREE_CHAT",
+            "stream": True,
+        },
+    )
+    assert resp_free.status_code == 200
+    assert mock_llm.calls[-1]["temperature"] == 0.4
+
+    # 3. Delete session
+    del_resp = client.delete("/api/v1/chat/session/sess_inh_01")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["deleted"] is True
+    assert sessions.get_session_turns("sess_inh_01") == []
+
+
+def test_sse_v2_error_event_when_llm_down(tmp_path: Path):
+    if not _RUNTIME_CORPUS_DB.exists():
+        pytest.skip("vietlaw_v2.db not found in runtime_data")
+    corpus = CorpusStore(_RUNTIME_CORPUS_DB)
+    sessions = SessionStore(tmp_path / "sessions_err.db")
+    app = create_app(
+        settings=CloudV2Settings(corpus_db_path=_RUNTIME_CORPUS_DB, sessions_db_path=tmp_path / "sessions_err.db"),
+        corpus_store=corpus,
+        session_store=sessions,
+        rag_pipeline=RAGPipelineV2(corpus),
+        llm_client=MockCloudLLMClient(fail=True),  # type: ignore[arg-type]
+    )
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/chat",
+            json={
+                "query": "Lê Văn Đức sinh ngày 20/08/2009 phạm tội Điều 134 BLHS ngày 15/08/2025.",
+                "archetype_mode": "CRIMINAL_AGE",
+                "stream": True,
+            },
+        )
+        events, done = _parse_sse_lines(resp.text)
+        assert done is True
+        err_events = [e for e in events if e["type"] == "error"]
+        assert len(err_events) == 1
+        assert err_events[0]["code"] == "LLM_UNREACHABLE"
+        assert err_events[0]["retryable"] is True
+    corpus.close()
+    sessions.close()
+
+
+def test_verifiers_v1_and_v2_plus_feedback_flywheel(v2_client):
+    client, _, sessions = v2_client
+
+    # Preprocess
+    prep = client.post("/api/v1/verify/preprocess", json={"query": "Mọi qhxh đều là qhpl theo blds."})
+    assert prep.status_code == 200
+    assert prep.json()["quantifier_polarity_flags"]["has_universal_quantifier"] is True
+
+    # Inheritance V2 (case_state + PatchOperation[])
+    case_state = InheritanceCaseState(
+        deceased_name="Ông A",
+        spouse_name="Bà B",
+        tai_san_chung_vnd=2_000_000_000,
+        tai_san_rieng_vnd=500_000_000,
+        heirs=[
+            HeirNode(id="b", name="Bà B", relation=HeirRelation.SPOUSE),
+            HeirNode(
+                id="c1",
+                name="Con C1",
+                relation=HeirRelation.CHILD,
+                status=HeirStatus.PREDECEASED,
+                children=[HeirNode(id="gc1", name="Cháu G1", relation=HeirRelation.GRANDCHILD_REPRESENTATION)],
+            ),
+        ],
+    )
+    patches = [
+        PatchOperation(op=PatchOpType.SET_FIELD, field="tai_san_rieng_vnd", value=600_000_000),
+    ]
+    inh_v2 = client.post(
+        "/api/v1/verify/inheritance",
+        json={"case_state": case_state.model_dump(mode="json"), "patches": [p.model_dump(mode="json") for p in patches]},
+    )
+    assert inh_v2.status_code == 200
+    assert inh_v2.json()["v2_result"]["net_estate_vnd"] == 1_600_000_000
+    assert inh_v2.json()["v2_result"]["conservation_verified"] is True
+
+    # Inheritance V1 backward compat
+    inh_v1 = client.post(
+        "/api/v1/verify/inheritance",
+        json={"query": "Ông An và bà Bình có tài sản chung 1,2 tỷ đồng.", "slots_override": {"tai_san_chung": 1_000_000_000}},
+    )
+    assert inh_v1.status_code == 200
+    assert inh_v1.json()["estate_conservation"]["is_conserved"] is True
+
+    # Criminal Age V2 + V1
+    age_v2 = client.post(
+        "/api/v1/verify/criminal-age",
+        json={
+            "structured_input": CriminalAgeInput(
+                subject_name="Nam",
+                age_years=14.5,
+                offense_name="Tội giết người",
+                offense_article_blhs=123,
+                max_penalty_years=20,
+            ).model_dump(mode="json")
+        },
+    )
+    assert age_v2.status_code == 200
+    assert age_v2.json()["is_liable"] is True
+
+    # Guardrail
+    guard = client.post(
+        "/api/v1/verify/guardrail",
+        json={"text": "Căn cứ Điều 644 Bộ luật Dân sự 2015 và Điều 9999 Bộ luật Dân sự 2015."},
+    )
+    assert guard.status_code == 200
+    assert guard.json()["guardrail"]["total_citations"] == 2
+    assert guard.json()["guardrail"]["verified_count"] == 1
+
+    # Feedback Flywheel
+    fb = client.post(
+        "/api/v1/feedback",
+        json={
+            "query": "Kiểm tra Điều 644",
+            "mode": ArchetypeMode.CIVIL_INHERIT.value,
+            "rating": 1,
+            "correction_note": "Chính xác",
+        },
+    )
+    assert fb.status_code == 200
+    assert fb.json()["status"] == "recorded"
+    assert sessions.get_feedback_summary()["positive"] == 1
+
+    fb_bad = client.post(
+        "/api/v1/feedback",
+        json={"query": "Test", "mode": "AUTO", "rating": 5},
+    )
+    assert fb_bad.status_code == 422
