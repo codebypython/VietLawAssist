@@ -65,3 +65,11 @@ VietLawAssist_Cloud_V2/frontend/dist/
 VietLawAssist_Cloud_V2/training/artifacts/*.jsonl
 *.db-wal
 *.db-shm
+
+# Repo governance exclusions
+*.db
+*.sqlite
+VietLawAssist_Cloud_V2/rag/corpus.db
+engine/app/data/law_corpus.db
+engine/data/db/
+.agents/teamwork/
