@@ -28,6 +28,8 @@ class RetrievedDoc(BaseModel):
     is_active: bool = True
     effective_date: Optional[str] = None
     source_doc: Optional[str] = None
+    verification_status: str = "curated_unverified"
+    verification_source: Optional[str] = None
     keywords: Optional[str] = None
     exact_match: bool = False
     fts_score: float = 0.0
@@ -105,6 +107,7 @@ class CorpusStore:
             if not is_active
             else None
         )
+        keys = set(row.keys())
         return RetrievedDoc(
             doc_id=str(row["id"]),
             doc_type="article",
@@ -117,6 +120,8 @@ class CorpusStore:
             is_active=is_active,
             effective_date=str(row["effective_date"] or ""),
             source_doc=str(row["source_doc"] or ""),
+            verification_status=str(row["verification_status"] or "curated_unverified") if "verification_status" in keys else "curated_unverified",
+            verification_source=str(row["verification_source"] or "") if "verification_source" in keys else "",
             exact_match=exact_match,
             fts_score=fts_score,
             deprecation_warning=warning,

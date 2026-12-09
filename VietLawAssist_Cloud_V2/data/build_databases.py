@@ -240,6 +240,8 @@ def _collect_articles_from_canonical(statutes_path: Path) -> List[Dict[str, Any]
                     "is_active": is_active,
                     "effective_date": effective_date,
                     "source_doc": source_doc,
+                    "verification_status": _clean_text(art.get("verification_status") or "curated_unverified"),
+                    "verification_source": _clean_text(art.get("verification_source") or ""),
                 }
 
     return sorted(by_key.values(), key=lambda x: (x["law_code"], x["article_number"]))
@@ -283,6 +285,8 @@ def _collect_articles(
                     "is_active": is_active,
                     "effective_date": effective_date,
                     "source_doc": source_doc,
+                    "verification_status": "curated_unverified",
+                    "verification_source": "",
                 }
     finally:
         src_con.close()
@@ -315,6 +319,8 @@ def _collect_articles(
                 "is_active": is_active,
                 "effective_date": effective_date,
                 "source_doc": source_doc,
+                "verification_status": "curated_unverified",
+                "verification_source": "",
             }
 
     return sorted(by_key.values(), key=lambda x: (x["law_code"], x["article_number"]))
@@ -599,10 +605,12 @@ def build_vietlaw_db(
             """
             INSERT INTO articles (
                 id, law_code, law_name, article_number, title, content,
-                content_norm, chapter, is_active, effective_date, source_doc
+                content_norm, chapter, is_active, effective_date, source_doc,
+                verification_status, verification_source
             ) VALUES (
                 :id, :law_code, :law_name, :article_number, :title, :content,
-                :content_norm, :chapter, :is_active, :effective_date, :source_doc
+                :content_norm, :chapter, :is_active, :effective_date, :source_doc,
+                :verification_status, :verification_source
             )
             """,
             articles,

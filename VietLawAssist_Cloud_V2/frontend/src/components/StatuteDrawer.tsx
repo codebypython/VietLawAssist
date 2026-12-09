@@ -216,8 +216,10 @@ export default function StatuteDrawer({
                 <span className="fm-eyebrow-rule" aria-hidden="true" />
                 <span>
                   {isTextbook
-                    ? "Đối chiếu nguyên văn học liệu giáo trình"
-                    : "Đối chiếu nguyên văn cơ sở pháp lý"}
+                    ? "Đối chiếu học liệu giáo trình"
+                    : article?.verification_status === "verified_official"
+                    ? "Đối chiếu nguyên văn đã xác minh nguồn ký"
+                    : "Đối chiếu văn bản lưu trong kho dữ liệu"}
                 </span>
               </div>
               <DialogPrimitive.Title className="text-base font-semibold text-frost-primary mt-1 break-words">
@@ -333,9 +335,22 @@ export default function StatuteDrawer({
 
                 <div className="frost-card p-5 space-y-3">
                   <div className="flex items-center justify-between border-b border-frost-border pb-2.5 gap-2">
-                    <Badge variant="success">
+                    <Badge
+                      variant={
+                        isTextbook || article.verification_status === "verified_official"
+                          ? "success"
+                          : "muted"
+                      }
+                      title={article.verification_source || undefined}
+                    >
                       <BookOpenCheck className="h-3 w-3 stroke-[1.5]" aria-hidden="true" />
-                      <span>Nội dung lưu trong kho dữ liệu</span>
+                      <span>
+                        {isTextbook
+                          ? "Học liệu giáo trình PLĐC"
+                          : article.verification_status === "verified_official"
+                          ? "Nguyên văn (đã đối chiếu nguồn ký)"
+                          : "Bản biên tập nội bộ (chưa đối chiếu PDF ký)"}
+                      </span>
                     </Badge>
                     <Button size="sm" variant="ghost" onClick={handleCopyFullText}>
                       {copied ? (

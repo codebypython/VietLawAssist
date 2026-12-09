@@ -35,3 +35,52 @@ def test_curated_criminal_code_articles_are_indexed(tmp_path):
         for number in [134, 173, 174]:
             [article] = store.exact_article_lookup("BLHS2015", number, clause_number=3)
             assert article.doc_id == f"BLHS2015_D{number}"
+            assert article.verification_status == "verified_official"
+
+        [d13] = store.exact_article_lookup("BLHS2015", 13)
+        assert "rượu, bia" in d13.title.lower()
+        assert "rượu, bia" in d13.content.lower()
+        assert d13.verification_status == "verified_official"
+
+        [d26] = store.exact_article_lookup("BLHS2015", 26)
+        assert "mệnh lệnh" in d26.title.lower()
+        assert "lực lượng vũ trang nhân dân" in d26.content.lower()
+        assert d26.verification_status == "verified_official"
+
+        [d175] = store.exact_article_lookup("BLHS2015", 175, clause_number=5)
+        assert "4.000.000 đồng" in d175.content
+        assert d175.verification_status == "verified_official"
+
+        [d250] = store.exact_article_lookup("BLHS2015", 250, clause_number=4)
+        assert "03 năm đến 07 năm" in d250.content
+        assert "20 năm hoặc tù chung thân" in d250.content
+        assert d250.verification_status == "verified_official"
+
+        [d252] = store.exact_article_lookup("BLHS2015", 252, clause_number=5)
+        assert "15 năm đến 20 năm hoặc tù chung thân" in d252.content
+        assert d252.verification_status == "verified_official"
+
+        [d287] = store.exact_article_lookup("BLHS2015", 287, clause_number=3)
+        assert "hệ thống thông tin tài chính, ngân hàng" in d287.content
+        assert d287.verification_status == "verified_official"
+
+        [d644] = store.exact_article_lookup("BLDS2015", 644)
+        assert d644.verification_status == "curated_unverified"
+
+
+def test_runtime_data_db_and_dense_index_are_synced():
+    from pathlib import Path
+    import numpy as np
+    from VietLawAssist_Cloud_V2.rag.dense_index import DenseIndex
+
+    rt = Path("VietLawAssist_Cloud_V2/runtime_data")
+    db_path = rt / "vietlaw_v2.db"
+    idx_dir = rt / "indices"
+    with sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    with CorpusStore(db_path) as store:
+        idx = DenseIndex.load(idx_dir, store.corpus_sha256)
+        assert idx.doc_count == 334
+        assert idx.embedding_dim == 1024
+        norms = np.linalg.norm(idx._embeddings, axis=1)
+        assert np.allclose(norms, 1.0, atol=1e-3)

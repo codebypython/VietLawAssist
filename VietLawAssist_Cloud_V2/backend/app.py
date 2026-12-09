@@ -700,7 +700,8 @@ def create_app(
         rows = store._conn.execute(
             f"""
             SELECT id, id AS article_id, law_code, law_name, article_number,
-                   title, content, chapter, is_active, effective_date, source_doc
+                   title, content, chapter, is_active, effective_date, source_doc,
+                   verification_status, verification_source
             FROM articles
             {where_sql}
             ORDER BY law_code ASC, article_number ASC
@@ -721,7 +722,8 @@ def create_app(
         row = store._conn.execute(
             """
             SELECT id, id AS article_id, law_code, law_name, article_number,
-                   title, content, chapter, is_active, effective_date, source_doc
+                   title, content, chapter, is_active, effective_date, source_doc,
+                   verification_status, verification_source
             FROM articles WHERE id = ?
             """,
             (article_id,),
@@ -758,6 +760,9 @@ def create_app(
                 "content": doc.content,
                 "chapter": doc.chapter,
                 "effective_date": doc.effective_date,
+                "source_doc": doc.source_doc,
+                "verification_status": doc.verification_status,
+                "verification_source": doc.verification_source,
                 "is_active": doc.is_active,
                 "deprecation_warning": doc.deprecation_warning,
             }

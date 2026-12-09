@@ -92,6 +92,9 @@ export interface StatuteArticle {
   title: string;
   chapter?: string;
   effective_date?: string;
+  source_doc?: string;
+  verification_status?: "verified_official" | "curated_unverified" | string;
+  verification_source?: string;
   section?: string;
   section_code?: string;
   is_textbook_corpus?: boolean;
