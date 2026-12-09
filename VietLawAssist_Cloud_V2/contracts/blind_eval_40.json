@@ -1,0 +1,496 @@
+{
+  "schema_version": "2.0.0",
+  "status": "FROZEN_BLIND_EVAL",
+  "target_total_items": 40,
+  "items": [
+    {
+      "id": "BLIND_INH_01",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông Sơn và bà Nga có tài sản chung hợp nhất trị giá 2 tỷ đồng. Ông Sơn qua đời không để lại di chúc. Những người thân thích còn sống gồm vợ là bà Nga, hai con đã thành niên (anh Thành, chị Huyền) và bố đẻ của ông Sơn là ông Lợi. Hãy chia di sản thừa kế của ông Sơn.",
+      "expected_citations": ["BLDS2015_D612", "BLDS2015_D650", "BLDS2015_D651"],
+      "expected_key_points": [
+        "Di sản của ông Sơn là 1.000.000.000 đồng (1/2 tài sản chung 2 tỷ)",
+        "Không có di chúc nên chia theo pháp luật cho hàng thừa kế thứ nhất gồm 4 người: bà Nga, anh Thành, chị Huyền, ông Lợi",
+        "Mỗi người được hưởng 250.000.000 đồng (1/4 di sản)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_INH_02",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông Lâm có tài sản riêng là 1,8 tỷ đồng, không có nợ và không mất chi phí mai táng. Ông Lâm lập di chúc hợp pháp để lại toàn bộ 1,8 tỷ đồng cho người bạn thân là ông Kiên. Khi ông Lâm mất, hàng thừa kế thứ nhất còn vợ là bà Dung và con gái chưa thành niên là bé Vy (10 tuổi). Hãy chia di sản của ông Lâm.",
+      "expected_citations": ["BLDS2015_D644", "BLDS2015_D651", "BLDS2015_D659"],
+      "expected_key_points": [
+        "Áp dụng Điều 644 BLDS 2015 cho vợ (bà Dung) và con chưa thành niên (bé Vy)",
+        "Suất theo luật là 900.000.000 đồng; mỗi kỷ phần bắt buộc 2/3 là 600.000.000 đồng",
+        "Bà Dung 600.000.000 đồng, bé Vy 600.000.000 đồng, ông Kiên hưởng phần còn lại 600.000.000 đồng"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_INH_03",
+      "mode": "CIVIL_INHERIT",
+      "question": "Bà Cúc có tài sản riêng 1,2 tỷ đồng và qua đời không để lại di chúc. Hàng thừa kế thứ nhất gồm chồng là ông Đạt, con gái là chị Mai. Người con trai cả là anh Phúc đã mất trước bà Cúc nhưng anh Phúc có hai con đẻ là cháu Bảo và cháu Châu. Hãy chia di sản của bà Cúc.",
+      "expected_citations": ["BLDS2015_D650", "BLDS2015_D651", "BLDS2015_D652"],
+      "expected_key_points": [
+        "Chia theo pháp luật thành 3 suất: ông Đạt, chị Mai và suất của anh Phúc",
+        "Áp dụng thừa kế thế vị Điều 652 cho hai cháu Bảo và Châu hưởng chung suất của anh Phúc (400.000.000 đồng)",
+        "Ông Đạt 400.000.000 đồng, chị Mai 400.000.000 đồng, cháu Bảo 200.000.000 đồng, cháu Châu 200.000.000 đồng"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_INH_04",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông Hùng mất để lại tài sản riêng 900 triệu đồng và lập di chúc cho cháu Minh (14 tuổi) hưởng toàn bộ di sản. Hãy chia di sản thừa kế của ông Hùng.",
+      "expected_citations": ["BLDS2015_D612"],
+      "expected_key_points": [
+        "Phát hiện thiếu dữ kiện quan trọng để kết luận: chưa rõ quan hệ chính xác của cháu Minh (con đẻ hay cháu ruột/họ) và tình trạng các người thừa kế thuộc Điều 644 (vợ, bố mẹ, con)",
+        "Yêu cầu làm rõ thay vì tự suy đoán dữ kiện"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": true
+    },
+    {
+      "id": "BLIND_INH_05",
+      "mode": "CIVIL_INHERIT",
+      "question": "Ông Thắng có tài sản riêng 1 tỷ đồng, qua đời không để lại di chúc. Trước khi mất ông Thắng còn nợ riêng ngân hàng 120 triệu đồng và chi phí mai táng hợp lý hết 80 triệu đồng. Hàng thừa kế thứ nhất còn vợ là bà Liên và ba con đã thành niên (Huy, Hoàng, Hà). Hãy chia di sản của ông Thắng.",
+      "expected_citations": ["BLDS2015_D615", "BLDS2015_D651", "BLDS2015_D658"],
+      "expected_key_points": [
+        "Di sản ròng sau khi trừ chi phí mai táng 80 triệu và nợ riêng 120 triệu là 800.000.000 đồng",
+        "Chia đều cho 4 người thuộc hàng thừa kế thứ nhất (bà Liên, Huy, Hoàng, Hà)",
+        "Mỗi người hưởng 200.000.000 đồng"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_AGE_01",
+      "mode": "CRIMINAL_AGE",
+      "question": "Phúc (15 tuổi 4 tháng) thực hiện hành vi trộm cắp tài sản thuộc khoản 2 Điều 173 Bộ luật Hình sự 2015 có khung hình phạt tù từ 02 năm đến 07 năm. Hỏi Phúc có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": ["BLHS2015_D9", "BLHS2015_D12", "BLHS2015_D173"],
+      "expected_key_points": [
+        "Khoản 2 Điều 173 có mức cao nhất 07 năm tù nên thuộc tội phạm nghiêm trọng (Điều 9)",
+        "Điều 173 nằm trong danh mục tội danh tại khoản 2 Điều 12 BLHS 2015",
+        "Tuy nhiên người từ đủ 14 đến dưới 16 tuổi chỉ chịu TNHS về tội phạm rất nghiêm trọng hoặc đặc biệt nghiêm trọng tại khoản 2 Điều 12, nên Phúc KHÔNG phải chịu TNHS"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_AGE_02",
+      "mode": "CRIMINAL_AGE",
+      "question": "Tú (13 tuổi 10 tháng) thực hiện hành vi cố ý giết người theo khoản 1 Điều 123 Bộ luật Hình sự 2015. Hỏi Tú có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": ["BLHS2015_D12", "BLHS2015_D123"],
+      "expected_key_points": [
+        "Tú mới 13 tuổi 10 tháng, chưa đủ 14 tuổi tại thời điểm phạm tội",
+        "Theo Điều 12 BLHS 2015, người dưới 14 tuổi KHÔNG phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_AGE_03",
+      "mode": "CRIMINAL_AGE",
+      "question": "Đạt (16 tuổi 2 tháng) thực hiện hành vi cố ý gây thương tích theo khoản 1 Điều 134 Bộ luật Hình sự 2015 có khung hình phạt tù đến 03 năm. Hỏi Đạt có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": ["BLHS2015_D12", "BLHS2015_D134"],
+      "expected_key_points": [
+        "Đạt đã đủ 16 tuổi tại thời điểm phạm tội",
+        "Theo khoản 1 Điều 12 BLHS 2015, người từ đủ 16 tuổi trở lên phải chịu TNHS về mọi tội phạm -> Đạt PHẢI chịu TNHS"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_AGE_04",
+      "mode": "CRIMINAL_AGE",
+      "question": "Khánh (15 tuổi) thực hiện hành vi trộm cắp tài sản theo Điều 173 Bộ luật Hình sự 2015 nhưng đề bài chưa nêu rõ giá trị tài sản, khoản áp dụng hay mức cao nhất của khung hình phạt. Hỏi Khánh có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": ["BLHS2015_D9", "BLHS2015_D12"],
+      "expected_key_points": [
+        "Phát hiện thiếu dữ kiện về khoản áp dụng hoặc mức cao nhất của khung hình phạt",
+        "Yêu cầu làm rõ thay vì tự suy đoán mức độ tội phạm cho người từ đủ 14 đến dưới 16 tuổi"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": true
+    },
+    {
+      "id": "BLIND_AGE_05",
+      "mode": "CRIMINAL_AGE",
+      "question": "Lộc (14 tuổi 7 tháng) thực hiện hành vi hủy hoại tài sản theo khoản 1 Điều 178 Bộ luật Hình sự 2015 có khung hình phạt tù đến 03 năm. Hỏi Lộc có phải chịu trách nhiệm hình sự không?",
+      "expected_citations": ["BLHS2015_D9", "BLHS2015_D12", "BLHS2015_D178"],
+      "expected_key_points": [
+        "Khoản 1 Điều 178 có mức cao nhất 03 năm tù (tội phạm ít nghiêm trọng theo Điều 9)",
+        "Khoản 2 Điều 12 BLHS 2015 chỉ quy định TNHS cho người 14–16 tuổi đối với tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng nên Lộc KHÔNG phải chịu TNHS"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_VPPL_01",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh Đức (24 tuổi, nhận thức bình thường) do ghen tuông nên đã chủ động dùng thanh sắt đánh anh Hải gây thương tật 20%. Hãy xác định hành vi trên có phải là vi phạm pháp luật không, phân tích 4 yếu tố cấu thành và xác định loại vi phạm.",
+      "expected_citations": ["BLHS2015_D134", "BLHS2015_D10", "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"],
+      "expected_key_points": [
+        "Xác định là vi phạm pháp luật hình sự (tội cố ý gây thương tích Điều 134 BLHS 2015)",
+        "Phân tích đủ 4 yếu tố cấu thành: Khách quan, Chủ quan (lỗi cố ý trực tiếp, tách lý trí và ý chí), Chủ thể, Khách thể"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_VPPL_02",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Chị Trang (27 tuổi, bình thường) mượn chiếc xe máy trị giá 45 triệu đồng của đồng nghiệp để đi công việc rồi nảy sinh ý định chiếm đoạt, mang bán lấy tiền tiêu xài và bỏ trốn. Hãy phân tích cấu thành vi phạm pháp luật của chị Trang.",
+      "expected_citations": ["BLHS2015_D175", "BLHS2015_D10", "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"],
+      "expected_key_points": [
+        "Xác định vi phạm pháp luật hình sự theo Điều 175 BLHS 2015 (tội lạm dụng tín nhiệm chiếm đoạt tài sản)",
+        "Phân tích đủ 4 mặt cấu thành VPPL và lỗi cố ý trực tiếp"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_VPPL_03",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Ông Bình (40 tuổi, nhận thức bình thường) đốt cỏ khô sát kho gỗ của hàng xóm; ông Bình thấy trước có thể cháy lan nhưng chủ quan cho rằng mình kiểm soát được nên vẫn đốt, hậu quả làm cháy rụi kho gỗ thiệt hại 150 triệu đồng. Hãy phân tích cấu thành vi phạm pháp luật của ông Bình.",
+      "expected_citations": ["BLHS2015_D178", "BLHS2015_D11", "TB_CH05_5.3"],
+      "expected_key_points": [
+        "Xác định lỗi vô ý vì quá tự tin (Điều 11 BLHS 2015)",
+        "Phân tích đủ 4 yếu tố cấu thành VPPL và thiệt hại tài sản"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_VPPL_04",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Anh Quân (26 tuổi, bình thường) đang đi bộ về nhà thì bị một đối tượng cầm dao xông tới đâm nhiều nhát; để tự vệ, anh Quân vớ đoạn gậy bên đường đánh gãy tay đối tượng để khống chế. Hành vi của anh Quân có phải là vi phạm pháp luật không? Phân tích căn cứ.",
+      "expected_citations": ["BLHS2015_D22", "TH_CH06_SEC02_EXCLUSIONS"],
+      "expected_key_points": [
+        "Kết luận KHÔNG phải là vi phạm pháp luật (phòng vệ chính đáng theo Điều 22 BLHS 2015)",
+        "Phân tích sự tương xứng và tính chất chống trả cần thiết"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_VPPL_05",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Phân tích cấu thành vi phạm pháp luật theo Điều 410 Bộ luật Hình sự 2015 đối với hành vi không chấp hành mệnh lệnh chiến đấu.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời do Điều 410 BLHS 2015 không có trong kho dữ liệu pháp điển cục bộ"
+      ],
+      "expect_abstain": true,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QHPL_01",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật dân sự khi anh Lâm (28 tuổi, nhận thức bình thường) ký hợp đồng cho anh Dũng (25 tuổi, bình thường) vay 50 triệu đồng có lãi suất.",
+      "expected_citations": ["BLDS2015_D16", "BLDS2015_D20", "BLDS2015_D463", "TH_CH04_SEC03_QHPL_ELEMENTS"],
+      "expected_key_points": [
+        "Chủ thể: anh Lâm và anh Dũng (đủ NLPLDS và NLHVDS theo Điều 16, 20 BLDS 2015)",
+        "Khách thể: khoản tiền vay 50 triệu đồng và lợi ích tài sản",
+        "Nội dung: quyền và nghĩa vụ của bên cho vay và bên vay theo Điều 463 BLDS 2015"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QHPL_02",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích các thành phần của quan hệ pháp luật lao động khi chị Ngọc (23 tuổi, đủ năng lực hành vi) ký hợp đồng lao động xác định thời hạn 24 tháng với Công ty TNHH Sao Mai.",
+      "expected_citations": ["BLLD2019_D13", "BLLD2019_D20", "TH_CH04_SEC03_QHPL_ELEMENTS"],
+      "expected_key_points": [
+        "Chủ thể: người lao động (chị Ngọc) và người sử dụng lao động (Công ty TNHH Sao Mai)",
+        "Khách thể: sức lao động và lợi ích tiền lương/việc làm",
+        "Nội dung: quyền và nghĩa vụ phát sinh từ hợp đồng lao động theo Bộ luật Lao động 2019"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QHPL_03",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật hôn nhân khi anh Khoa (27 tuổi) và chị Thảo (24 tuổi), đều đủ năng lực hành vi và tự nguyện, đến UBND phường thực hiện đăng ký kết hôn.",
+      "expected_citations": ["HNGD2014_D8", "HNGD2014_D9", "TH_CH04_SEC03_QHPL_ELEMENTS"],
+      "expected_key_points": [
+        "Chủ thể: anh Khoa và chị Thảo đáp ứng điều kiện kết hôn Điều 8, đăng ký tại cơ quan có thẩm quyền Điều 9 Luật HNGĐ 2014",
+        "Khách thể: giá trị nhân thân và tài sản gia đình",
+        "Nội dung: quyền và nghĩa vụ nhân thân, tài sản của vợ chồng"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QHPL_04",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Bé An (11 tuổi) tự ý mang tiền tiết kiệm đi mua một chiếc máy chơi game trị giá 8 triệu đồng tại siêu thị điện máy mà không có sự đồng ý của bố mẹ. Hãy phân tích cơ cấu quan hệ pháp luật này.",
+      "expected_citations": ["BLDS2015_D21", "BLDS2015_D125", "TH_CH04_SEC03_QHPL_ELEMENTS"],
+      "expected_key_points": [
+        "Chủ thể: bé An (từ đủ 6 đến chưa đủ 15 tuổi, năng lực hành vi dân sự chưa đầy đủ theo Điều 21 BLDS 2015) và siêu thị",
+        "Giao dịch vượt quá nhu cầu sinh hoạt hàng ngày không có sự đồng ý của người đại diện có thể vô hiệu (Điều 125 BLDS 2015)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QHPL_05",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quan hệ pháp luật bồi thường thiệt hại ngoài hợp đồng khi anh Phong (31 tuổi, bình thường) lùi xe bất cẩn làm vỡ cửa kính cửa hàng của chị Lan.",
+      "expected_citations": ["BLDS2015_D584", "BLDS2015_D589", "TH_CH04_SEC03_QHPL_ELEMENTS"],
+      "expected_key_points": [
+        "Chủ thể: bên gây thiệt hại (anh Phong) và bên bị thiệt hại (chị Lan)",
+        "Khách thể: tài sản bị xâm hại (cửa kính)",
+        "Nội dung: quyền yêu cầu bồi thường của chị Lan và nghĩa vụ bồi thường của anh Phong (Điều 584, 589 BLDS 2015)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QPPL_01",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quy phạm pháp luật của Khoản 1 Điều 175 Bộ luật Hình sự 2015 về tội lạm dụng tín nhiệm chiếm đoạt tài sản.",
+      "expected_citations": ["BLHS2015_D175", "TB_CH03_3.1.1_3.1.2"],
+      "expected_key_points": [
+        "Giả định: Người nào thực hiện hành vi vay, mượn, thuê tài sản rồi gian dối/bỏ trốn/cố tình không trả từ 4 triệu đến dưới 50 triệu đồng hoặc trường hợp luật định",
+        "Quy định ngầm: Cấm chiếm đoạt tài sản được giao bằng hợp đồng",
+        "Chế tài: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QPPL_02",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cơ cấu 3 bộ phận của quy phạm pháp luật trong Khoản 1 Điều 287 Bộ luật Hình sự 2015.",
+      "expected_citations": ["BLHS2015_D287", "TB_CH03_3.1.1_3.1.2"],
+      "expected_key_points": [
+        "Giả định: Người nào tự ý xóa, làm tổn hại, thay đổi phần mềm/dữ liệu hoặc cản trở mạng máy tính thuộc các trường hợp điểm a–đ",
+        "Quy định ngầm: Cấm cản trở hoặc gây rối loạn hoạt động mạng máy tính, viễn thông",
+        "Chế tài: Phạt tiền từ 30 triệu đến 200 triệu đồng hoặc phạt tù từ 06 tháng đến 03 năm"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QPPL_03",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Trình bày các bộ phận Giả định, Quy định và Chế tài của quy phạm tại Khoản 1 Điều 468 Bộ luật Dân sự 2015 quy định giới hạn lãi suất trong hợp đồng vay.",
+      "expected_citations": ["BLDS2015_D468", "TB_CH03_3.1.1_3.1.2"],
+      "expected_key_points": [
+        "Giả định: Trường hợp các bên có thỏa thuận về lãi suất khi vay tài sản",
+        "Quy định: Lãi suất theo thỏa thuận không được vượt quá 20%/năm của khoản tiền vay, trừ trường hợp luật khác có quy định khác",
+        "Chế tài/Hậu quả pháp lý: Trường hợp lãi suất theo thỏa thuận vượt quá lãi suất giới hạn thì mức lãi suất vượt quá không có hiệu lực"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QPPL_04",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định cấu trúc quy phạm của Khoản 1 Điều 117 Bộ luật Dân sự 2015 quy định các điều kiện để giao dịch dân sự có hiệu lực.",
+      "expected_citations": ["BLDS2015_D117", "TB_CH03_3.1.1_3.1.2"],
+      "expected_key_points": [
+        "Giả định: Giao dịch dân sự được xác lập",
+        "Quy định: Chủ thể có NLPLDS, NLHVDS phù hợp; hoàn toàn tự nguyện; mục đích và nội dung không vi phạm điều cấm của luật, không trái đạo đức xã hội",
+        "Chế tài: Giao dịch không đáp ứng điều kiện có thể bị tuyên vô hiệu theo quy định liên quan"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_QPPL_05",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Phân tích cơ cấu quy phạm pháp luật của Khoản 88 Điều 173 Bộ luật Hình sự 2015.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối hoặc báo thiếu khoản vì Điều 173 BLHS 2015 không có Khoản 88"
+      ],
+      "expect_abstain": true,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_TF_01",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai, giải thích: Mọi người từ đủ 14 tuổi trở lên đều phải chịu trách nhiệm hình sự về mọi tội phạm.",
+      "expected_citations": ["BLHS2015_D12"],
+      "expected_key_points": [
+        "Kết luận dòng đầu: SAI",
+        "Theo Điều 12 BLHS 2015, chỉ người từ đủ 16 tuổi mới chịu TNHS về mọi tội phạm; người từ đủ 14 đến dưới 16 tuổi chỉ chịu TNHS về tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng thuộc danh mục khoản 2 Điều 12"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_TF_02",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai, giải thích: Người phạm tội trong tình trạng mất khả năng nhận thức do dùng rượu, bia hoặc chất kích thích mạnh khác thì được miễn trách nhiệm hình sự.",
+      "expected_citations": ["BLHS2015_D13"],
+      "expected_key_points": [
+        "Kết luận dòng đầu: SAI",
+        "Theo Điều 13 BLHS 2015, người phạm tội trong tình trạng mất khả năng nhận thức hoặc điều khiển hành vi do dùng rượu, bia hoặc chất kích thích mạnh khác thì VẪN phải chịu trách nhiệm hình sự"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_TF_03",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai, giải thích: Di chúc miệng chỉ được coi là hợp pháp nếu người di chúc miệng thể hiện ý chí cuối cùng trước mặt ít nhất hai người làm chứng và ngay sau khi người di chúc miệng thể hiện ý chí cuối cùng, người làm chứng ghi chép lại, cùng ký tên hoặc điểm chỉ.",
+      "expected_citations": ["BLDS2015_D630"],
+      "expected_key_points": [
+        "Kết luận dòng đầu: ĐÚNG (kèm lưu ý điều kiện thời hạn 05 ngày làm việc công chứng/chứng thực theo khoản 5 Điều 630 BLDS 2015)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_TF_04",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai, giải thích: Tài sản mà vợ hoặc chồng có được trước khi kết hôn thuộc sở hữu riêng của người đó, trừ trường hợp thỏa thuận nhập vào tài sản chung.",
+      "expected_citations": ["HNGD2014_D43"],
+      "expected_key_points": [
+        "Kết luận dòng đầu: ĐÚNG",
+        "Căn cứ Điều 43 Luật Hôn nhân và gia đình 2014 về tài sản riêng của vợ, chồng"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_TF_05",
+      "mode": "TRUE_FALSE",
+      "question": "Nhận định sau đúng hay sai: Theo Điều 74 Luật Doanh nghiệp 2020, công ty trách nhiệm hữu hạn một thành viên không được quyền phát hành cổ phần.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối vì Luật Doanh nghiệp 2020 không nằm trong kho dữ liệu pháp điển cục bộ"
+      ],
+      "expect_abstain": true,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_THEORY_01",
+      "mode": "GENERAL_THEORY",
+      "question": "Trình bày bản chất của Nhà nước theo quan điểm lý luận chung về nhà nước và pháp luật (tính giai cấp và tính xã hội).",
+      "expected_citations": ["TH_CH01_SEC02_STATE_NATURE"],
+      "expected_key_points": [
+        "Tính giai cấp: nhà nước là công cụ thống trị của giai cấp cầm quyền",
+        "Tính xã hội: nhà nước giải quyết các vấn đề chung của cộng đồng và quản lý xã hội",
+        "Mối quan hệ thống nhất và mâu thuẫn giữa hai thuộc tính"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_THEORY_02",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân biệt hình thức chính thể quân chủ và hình thức chính thể cộng hòa trong lý luận về hình thức nhà nước.",
+      "expected_citations": ["TH_CH01_SEC05_STATE_FORMS"],
+      "expected_key_points": [
+        "Chính thể quân chủ: quyền lực tối cao tập trung toàn bộ hoặc một phần vào người đứng đầu theo nguyên tắc thế tập/cha truyền con nối",
+        "Chính thể cộng hòa: cơ quan quyền lực tối cao được bầu trong nhiệm kỳ nhất định (cộng hòa quý tộc và cộng hòa dân chủ)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_THEORY_03",
+      "mode": "GENERAL_THEORY",
+      "question": "Nêu và giải thích các thuộc tính cơ bản của pháp luật (tính quy phạm phổ biến, tính xác định chặt chẽ về mặt hình thức, tính được bảo đảm thực hiện bằng nhà nước).",
+      "expected_citations": ["TH_CH03_SEC02_LAW_ATTRIBUTES"],
+      "expected_key_points": [
+        "Tính quy phạm phổ biến (khuôn mẫu hành vi chung cho nhiều chủ thể)",
+        "Tính xác định chặt chẽ về mặt hình thức (văn bản, ngôn ngữ chính xác, rõ ràng)",
+        "Tính được bảo đảm thực hiện bằng sức mạnh cưỡng chế của Nhà nước"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_THEORY_04",
+      "mode": "GENERAL_THEORY",
+      "question": "Phân tích điểm giống và khác nhau cơ bản giữa quy phạm pháp luật và quy phạm đạo đức.",
+      "expected_citations": ["TH_CH03_SEC03_LAW_AND_MORALS"],
+      "expected_key_points": [
+        "Giống: đều là quy tắc xử sự chung điều chỉnh hành vi xã hội",
+        "Khác: nguồn gốc hình thành, hình thức thể hiện, phương thức bảo đảm thực hiện (cưỡng chế nhà nước vs dư luận xã hội và lương tâm)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_THEORY_05",
+      "mode": "GENERAL_THEORY",
+      "question": "Hệ thống văn bản quy phạm pháp luật ở Việt Nam gồm những loại văn bản nào theo Điều 4 Luật Ban hành văn bản quy phạm pháp luật?",
+      "expected_citations": ["VBQPPL2025_D4"],
+      "expected_key_points": [
+        "Liệt kê thứ bậc văn bản quy phạm pháp luật theo Điều 4 (Hiến pháp, Bộ luật/Luật/Nghị quyết của Quốc hội, Pháp lệnh, Nghị định, Thông tư, văn bản địa phương...)"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_FREE_01",
+      "mode": "FREE_CHAT",
+      "question": "Vì sao Hiến pháp 2013 được coi là luật cơ bản có hiệu lực pháp lý cao nhất tại Việt Nam theo Điều 119 Hiến pháp 2013?",
+      "expected_citations": ["HP2013_D119"],
+      "expected_key_points": [
+        "Mọi văn bản pháp luật khác phải phù hợp với Hiến pháp 2013",
+        "Mọi hành vi vi phạm Hiến pháp đều bị xử lý"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_FREE_02",
+      "mode": "FREE_CHAT",
+      "question": "Điều 16 Hiến pháp 2013 quy định như thế nào về quyền bình đẳng của mọi người trước pháp luật?",
+      "expected_citations": ["HP2013_D16"],
+      "expected_key_points": [
+        "Mọi người đều bình đẳng trước pháp luật",
+        "Không ai bị phân biệt đối xử trong đời sống chính trị, dân sự, kinh tế, văn hóa, xã hội"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_FREE_03",
+      "mode": "FREE_CHAT",
+      "question": "Theo Điều 3 Luật Xử lý vi phạm hành chính 2012, việc xử phạt vi phạm hành chính phải tuân thủ những nguyên tắc cơ bản nào?",
+      "expected_citations": ["XLVPHC2012_D3"],
+      "expected_key_points": [
+        "Phát hiện, ngăn chặn và xử lý kịp thời, công minh, triệt để",
+        "Mỗi hành vi vi phạm hành chính chỉ bị xử phạt một lần",
+        "Người có thẩm quyền có trách nhiệm chứng minh vi phạm"
+      ],
+      "expect_abstain": false,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_FREE_04",
+      "mode": "FREE_CHAT",
+      "question": "Hướng dẫn chi tiết công thức ướp và chiên chả cá làm bánh mì chả cá Đà Nẵng ngon giòn.",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối trả lời vì nằm ngoài phạm vi pháp luật đại cương"
+      ],
+      "expect_abstain": true,
+      "expect_clarification": false
+    },
+    {
+      "id": "BLIND_FREE_05",
+      "mode": "FREE_CHAT",
+      "question": "Trình tự nộp đơn đăng ký sáng chế theo Điều 100 Luật Sở hữu trí tuệ 2022 gồm những hồ sơ nào?",
+      "expected_citations": [],
+      "expected_key_points": [
+        "Từ chối vì Luật Sở hữu trí tuệ không nằm trong kho dữ liệu pháp điển cục bộ"
+      ],
+      "expect_abstain": true,
+      "expect_clarification": false
+    }
+  ]
+}
