@@ -13,6 +13,7 @@ from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
 
@@ -225,8 +226,28 @@ class RAGPipelineV2:
                 chosen.append(d)
                 chosen_ids.add(d.doc_id)
 
-        # Mode-aware balance guarantee when quality is reasonable
-        if len(chosen) < top_k and mode in _TEXTBOOK_HEAVY_MODES:
+        # Mode-aware Dual-Track Quota Selection
+        if mode in {ArchetypeMode.QHPL_STRUCTURE, ArchetypeMode.VPPL_ELEMENTS}:
+            art_target = min(3, max(1, top_k - 1))
+            tb_target = max(1, top_k - art_target)
+            art_count = sum(1 for d in chosen if d.doc_type == "article")
+            tb_count = sum(1 for d in chosen if d.doc_type == "textbook")
+            for d in others:
+                if len(chosen) >= top_k or art_count >= art_target:
+                    break
+                if d.doc_type == "article" and d.doc_id not in chosen_ids:
+                    chosen.append(d)
+                    chosen_ids.add(d.doc_id)
+                    art_count += 1
+            for d in others:
+                if len(chosen) >= top_k or tb_count >= tb_target:
+                    break
+                if d.doc_type == "textbook" and d.doc_id not in chosen_ids:
+                    if d.rerank_score >= 0.10 or self.reranker is None or d.rrf_score > 0:
+                        chosen.append(d)
+                        chosen_ids.add(d.doc_id)
+                        tb_count += 1
+        elif len(chosen) < top_k and mode in _TEXTBOOK_HEAVY_MODES:
             tb_in_chosen = sum(1 for d in chosen if d.doc_type == "textbook")
             if tb_in_chosen == 0:
                 best_tb = next((d for d in others if d.doc_type == "textbook" and d.doc_id not in chosen_ids), None)
@@ -323,6 +344,21 @@ class RAGPipelineV2:
             fts_articles.extend(d for d in extra if d.doc_id not in seen_a)
 
         fts_textbook = self.store.search_fts_textbook(parsed.normalized_nfc, top_k=20)
+        expanded_terms = expand_legal_concepts(parsed)
+        if expanded_terms:
+            exp_articles = self.store.search_fts_articles(
+                expanded_terms,
+                top_k=15,
+                law_filter=law_filter,
+                include_inactive=parsed.include_inactive_laws,
+            )
+            by_art_id = {d.doc_id: d for d in fts_articles}
+            for d in exp_articles:
+                if d.doc_id not in by_art_id:
+                    fts_articles.append(d)
+                    by_art_id[d.doc_id] = d
+                else:
+                    by_art_id[d.doc_id].fts_score = max(by_art_id[d.doc_id].fts_score, d.fts_score)
         fts_combined = sorted(fts_articles + fts_textbook, key=lambda d: d.fts_score, reverse=True)
 
         # Boost BLHS2015 D123 (Homicide) & D10 into FTS candidate pool when VPPL_ELEMENTS describes violent death
@@ -341,8 +377,14 @@ class RAGPipelineV2:
                             h.fts_score = max_fts + offset
                             boosted.append(h)
                             seen_fts_ids.add(h.doc_id)
+                        else:
+                            for existing in fts_combined:
+                                if existing.doc_id == h.doc_id:
+                                    existing.fts_score = max(existing.fts_score, max_fts + offset)
                 if boosted:
                     fts_combined = sorted(boosted + fts_combined, key=lambda d: d.fts_score, reverse=True)
+                else:
+                    fts_combined = sorted(fts_combined, key=lambda d: d.fts_score, reverse=True)
 
         # Ensure QPPL_STRUCTURE with verbatim quoted provision always has the Chapter 3 QPPL textbook chunk in pool
         # and does not pull modern-successor articles (e.g., BLDS2015_D132) when an explicit historical law is cited.
@@ -363,7 +405,8 @@ class RAGPipelineV2:
         dense_results: List[Tuple[str, str, float]] = []
         dense_degraded = self.dense_index is None or self.encoder is None
         if not dense_degraded:
-            q_vec = self.encoder.encode_query(parsed.normalized_nfc)
+            dense_query = f"{parsed.normalized_nfc}\n{expanded_terms}" if expanded_terms else parsed.normalized_nfc
+            q_vec = self.encoder.encode_query(dense_query)
             dense_results = self.dense_index.search(
                 q_vec,
                 top_k=25,

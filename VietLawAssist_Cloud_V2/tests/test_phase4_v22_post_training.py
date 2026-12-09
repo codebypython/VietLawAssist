@@ -924,6 +924,7 @@ def v22_baseline_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     res = compile_human_llm_seeds.compile_seeds_to_v22_datasets(
         seed_files=[seeds_path],
         out_dir=out_dir,
+        max_seq_len=4096,
         run_audit=True,
         package_zip=True,
     )
@@ -1119,11 +1120,13 @@ def test_v22_compiler_multitask_clause_raft_rejection_sampling_and_disjoint_spli
         compile_human_llm_seeds.compile_seeds_to_v22_datasets(
             seed_files=[bad_math_file],
             out_dir=tmp_path / "out_bad_math",
+            max_seq_len=4096,
             reject_invalid=False,
         )
     res_skip = compile_human_llm_seeds.compile_seeds_to_v22_datasets(
         seed_files=[bad_math_file],
         out_dir=tmp_path / "out_skip_math",
+        max_seq_len=4096,
         reject_invalid=True,
         run_audit=True,
     )
@@ -1143,6 +1146,7 @@ def test_v22_compiler_multitask_clause_raft_rejection_sampling_and_disjoint_spli
         compile_human_llm_seeds.compile_seeds_to_v22_datasets(
             seed_files=[bad_cit_file],
             out_dir=tmp_path / "out_bad_cit",
+            max_seq_len=4096,
             reject_invalid=False,
         )
 

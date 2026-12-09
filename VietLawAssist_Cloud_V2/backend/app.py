@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 import json
 import time
 import uuid
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -360,8 +360,42 @@ def create_app(
             raw_llm_used = False
             error = None
             guardrail = None
+            expanded_docs: List[RetrievedDoc] = []
+            self_repair_attempted = False
+            self_repair_succeeded = False
             answer_source = source
             status = "answer"
+
+            async def _collect_stream(messages_in: List[Dict[str, str]]) -> Tuple[str, Optional[Dict[str, Any]]]:
+                nonlocal ttft_ms, prompt_tokens, completion_tokens, finish_reason, upstream_done, raw_llm_used
+                finish_reason = None
+                upstream_done = False
+                fsm = ThinkStreamFSM()
+                parts: List[str] = []
+                stream_err: Optional[Dict[str, Any]] = None
+                try:
+                    async for item in llm.stream_chat(messages=messages_in, temperature=temperature):
+                        kind = item["type"]
+                        if kind == "usage":
+                            prompt_tokens += item["prompt_tokens"]
+                            completion_tokens += item["completion_tokens"]
+                        elif kind == "finish":
+                            finish_reason = item["finish_reason"]
+                            upstream_done = item["done"]
+                        elif kind == "delta" and item.get("content"):
+                            raw_llm_used = True
+                            if ttft_ms is None:
+                                ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
+                            parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
+                    parts.extend(text for channel, text in fsm.flush() if channel == "answer")
+                except CloudLLMError as exc:
+                    stream_err = {
+                        "type": "error",
+                        "code": exc.code,
+                        "message": "Mô hình chưa trả được câu trả lời. Bạn có thể thử lại.",
+                        "retryable": exc.retryable,
+                    }
+                return "".join(parts).strip(), stream_err
 
             if symbolic is not None:
                 answer = symbolic.answer
@@ -382,35 +416,11 @@ def create_app(
                     symbolic_anchor=None,
                     history=[{"role": m.role, "content": m.content} for m in req.messages],
                 )
-                fsm = ThinkStreamFSM()
-                visible_parts: List[str] = []
-                try:
-                    async for item in llm.stream_chat(messages=llm_messages, temperature=temperature):
-                        kind = item["type"]
-                        if kind == "usage":
-                            prompt_tokens = item["prompt_tokens"]
-                            completion_tokens = item["completion_tokens"]
-                        elif kind == "finish":
-                            finish_reason = item["finish_reason"]
-                            upstream_done = item["done"]
-                        elif kind == "delta" and item.get("content"):
-                            raw_llm_used = True
-                            if ttft_ms is None:
-                                ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
-                            visible_parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
-                    visible_parts.extend(text for channel, text in fsm.flush() if channel == "answer")
-                except CloudLLMError as exc:
-                    error = {
-                        "type": "error",
-                        "code": exc.code,
-                        "message": "Mô hình chưa trả được câu trả lời. Bạn có thể thử lại.",
-                        "retryable": exc.retryable,
-                    }
-                    status = "error"
+                candidate, error = await _collect_stream(llm_messages)
 
-                candidate = "".join(visible_parts).strip()
                 if error is not None:
                     answer_source = "unavailable"
+                    status = "error"
                 elif finish_reason == "length":
                     status = "truncated"
                 elif not upstream_done or finish_reason != "stop":
@@ -424,21 +434,67 @@ def create_app(
                 elif not candidate:
                     status = "empty"
                 else:
-                    guardrail = audit_citations_against_corpus(
+                    allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
+                    audit_res = audit_citations_against_corpus(
                         candidate,
                         store,
-                        allowed_doc_ids={doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"},
-                    )["guardrail"]
+                        allowed_doc_ids=allowed_ids,
+                        allow_corpus_expansion=True,
+                    )
+                    guardrail = audit_res["guardrail"]
+                    expanded_docs = audit_res.get("expanded_docs", [])
                     invalid_reference = guardrail["verified_count"] < guardrail["total_citations"]
                     missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
-                    if invalid_reference or missing_reference or guardrail.get("claim_entailment") == "CONTRADICTED":
-                        status = "fallback"
+                    contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
+
+                    if invalid_reference or missing_reference or contradicted:
+                        self_repair_attempted = True
+                        bad_refs = ", ".join(guardrail.get("unverified_citations", [])) or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
+                        allowed_titles = "; ".join(
+                            f"{d.law_code} Điều {d.article_number}"
+                            for d in bundle.evidence
+                            if d.doc_type == "article" and d.article_number
+                        ) or "chỉ dùng các điều luật có trong ngữ cảnh"
+                        repair_messages = [
+                            *llm_messages,
+                            {"role": "assistant", "content": candidate},
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Bản nháp trên có lỗi kiểm chứng căn cứ ({bad_refs}). "
+                                    f"Hãy viết lại câu trả lời ngắn gọn, chính xác, tuyệt đối không bịa điều luật ngoài danh sách: {allowed_titles}. "
+                                    "Nếu thiếu căn cứ, hãy nêu rõ phần không thể khẳng định."
+                                ),
+                            },
+                        ]
+                        repaired_candidate, repair_err = await _collect_stream(repair_messages)
+                        if repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate:
+                            repaired_audit = audit_citations_against_corpus(
+                                repaired_candidate,
+                                store,
+                                allowed_doc_ids=allowed_ids,
+                                allow_corpus_expansion=True,
+                            )
+                            guardrail = repaired_audit["guardrail"]
+                            expanded_docs = repaired_audit.get("expanded_docs", [])
+                            r_invalid = guardrail["verified_count"] < guardrail["total_citations"]
+                            r_missing = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
+                            r_contra = guardrail.get("claim_entailment") == "CONTRADICTED"
+                            if not r_invalid and not r_missing and not r_contra:
+                                self_repair_succeeded = True
+                                answer = repaired_candidate
+                                answer_source = "llm_repaired"
+                            else:
+                                status = "fallback"
+                        else:
+                            status = "fallback"
                     else:
                         answer = candidate
 
                 if status != "answer":
                     if status != "error":
                         answer_source = "evidence_only"
+                    expanded_docs = []
                     sources = [doc.title for doc in bundle.evidence[:3]]
                     answer = "Chưa kiểm chứng được câu trả lời đầy đủ."
                     if sources:
@@ -461,11 +517,21 @@ def create_app(
                 "outcome": status,
                 "finish_reason": finish_reason,
                 "extraction_missing_fields": missing_fields,
+                "self_repair_attempted": self_repair_attempted,
+                "self_repair_succeeded": self_repair_succeeded,
+                "expanded_citations_count": guardrail.get("expanded_count", 0) if guardrail else 0,
             }
             if guardrail is not None:
                 telemetry["guardrail"] = guardrail
             tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
             final_provenance = {**provenance_payload, "answer_source": answer_source}
+            if expanded_docs:
+                expanded_hits = [
+                    _doc_to_provenance_hit(d, idx)
+                    for idx, d in enumerate(expanded_docs, start=len(bundle.evidence) + 1)
+                ]
+                final_provenance["expanded_evidence"] = expanded_hits
+                telemetry["expanded_evidence"] = expanded_hits
             turn_id = s_store.append_turn(
                 session_id, "assistant", answer, mode=resolved_mode.value,
                 provenance=final_provenance, telemetry=telemetry,

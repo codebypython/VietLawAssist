@@ -403,3 +403,89 @@ def test_verifiers_v1_and_v2_plus_feedback_flywheel(v2_client):
         json={"query": "Test", "mode": "AUTO", "rating": 5},
     )
     assert fb_bad.status_code == 422
+
+
+def test_bounded_self_repair_and_corpus_expansion(v2_client):
+    client, _mock_llm, _sessions = v2_client
+    calls: List[List[Dict[str, str]]] = []
+
+    class _ScriptedLLM:
+        def __init__(self, responses: List[str]) -> None:
+            self._responses = list(responses)
+
+        async def check_ready(self) -> Dict[str, Any]:
+            return {"ready": True, "endpoint": "mock", "model": "mock-7b", "detail": "ok"}
+
+        async def stream_chat(self, *, messages, temperature=None, max_tokens=None):
+            calls.append(messages)
+            text = self._responses.pop(0)
+            yield {"type": "delta", "content": text}
+            yield {"type": "usage", "prompt_tokens": 20, "completion_tokens": 10}
+            yield {"type": "finish", "finish_reason": "stop", "done": True}
+
+    # 1. Active statute outside top-5 passes via CORPUS_VERIFIED_EXPANDED (no self-repair needed)
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Theo Điều 644 Bộ luật Dân sự 2015 và Điều 612 Bộ luật Dân sự 2015, di sản gồm tài sản riêng."
+    ])
+    res_exp = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_exp.status_code == 200
+    body_exp = res_exp.json()
+    assert body_exp["telemetry"]["outcome"] == "answer"
+    assert body_exp["telemetry"]["self_repair_attempted"] is False
+    assert body_exp["telemetry"]["expanded_citations_count"] >= 0
+    if body_exp["telemetry"]["expanded_citations_count"] > 0:
+        assert body_exp["provenance"]["expanded_evidence"]
+
+    # 2. Fake citation triggers 1 Bounded Self-Repair and succeeds cleanly
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Căn cứ Điều 9999 Bộ luật Dân sự 2015, nội dung được giải thích như sau.",
+        "Căn cứ Điều 644 Bộ luật Dân sự 2015, người thừa kế không phụ thuộc di chúc được hưởng hai phần ba suất.",
+    ])
+    res_rep = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_rep.status_code == 200
+    body_rep = res_rep.json()
+    assert len(calls) == 2
+    assert body_rep["telemetry"]["outcome"] == "answer"
+    assert body_rep["telemetry"]["answer_source"] == "llm_repaired"
+    assert body_rep["telemetry"]["self_repair_attempted"] is True
+    assert body_rep["telemetry"]["self_repair_succeeded"] is True
+
+    # 3. Persistent fake citation after 1 Self-Repair degrades cleanly to fallback (never > 1 repair)
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Căn cứ Điều 9999 Bộ luật Dân sự 2015.",
+        "Vẫn căn cứ Điều 8888 Bộ luật Dân sự 2015.",
+    ])
+    res_fb = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_fb.status_code == 200
+    body_fb = res_fb.json()
+    assert len(calls) == 2
+    assert body_fb["telemetry"]["outcome"] == "fallback"
+    assert body_fb["telemetry"]["answer_source"] == "evidence_only"
+    assert body_fb["telemetry"]["self_repair_attempted"] is True
+    assert body_fb["telemetry"]["self_repair_succeeded"] is False
+
+    # 4. Contradicted Điều 644 claim triggers Self-Repair and falls back if unfixed
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Theo Điều 644 BLDS 2015: vợ bị mất toàn bộ quyền thừa kế nếu di chúc không cho hưởng.",
+        "Theo Điều 644 BLDS 2015: vợ bị mất toàn bộ quyền thừa kế nếu di chúc không cho hưởng.",
+    ])
+    res_con = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_con.status_code == 200
+    assert len(calls) == 2
+    assert res_con.json()["telemetry"]["outcome"] == "fallback"

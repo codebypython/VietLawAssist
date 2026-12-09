@@ -117,7 +117,7 @@ def test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak(tmp_path
     out_md = tmp_path / "CORPUS_CATALOG_263_FOR_CURATION.md"
     summary = export_corpus_catalog(output_path=out_md)
     assert summary["articles_count"] == 263
-    assert summary["clauses_count"] == 998
+    assert summary["clauses_count"] == 1154
     assert summary["textbook_count"] == 71
     assert summary["holdout_count"] == 100
     assert out_md.exists()

@@ -181,3 +181,41 @@ def test_resolve_torch_device_priority_and_vram_guard(monkeypatch: pytest.Monkey
     # 5. Auto mode with CUDA unavailable
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     assert resolve_torch_device(None, "VIETLAW_EMBED_DEVICE", min_free_vram_mb=1500) == ("cpu", False)
+
+
+def test_dual_track_quota_and_legal_concept_expansion(tmp_path: Path):
+    from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+    from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+    db_path = tmp_path / "vietlaw_v2.db"
+    build_vietlaw_db(db_path)
+
+    parsed_vppl = parse_legal_query(
+        "Anh B (25 tuổi, bình thường) lén lút lấy trộm điện thoại trị giá 10 triệu đồng của bạn.",
+        mode=ArchetypeMode.VPPL_ELEMENTS,
+    )
+    expanded = expand_legal_concepts(parsed_vppl)
+    assert "trộm cắp" in expanded or "Điều 173" in expanded
+
+    with CorpusStore(db_path) as store:
+        rag = RAGPipelineV2(store)
+        bundle_vppl = rag.retrieve(
+            "Anh B (25 tuổi, bình thường) lén lút lấy trộm điện thoại trị giá 10 triệu đồng của bạn.",
+            mode=ArchetypeMode.VPPL_ELEMENTS,
+            top_k=5,
+        )
+        assert not bundle_vppl.abstain.should_abstain
+        doc_types = {d.doc_type for d in bundle_vppl.evidence}
+        assert "article" in doc_types
+        assert "textbook" in doc_types
+
+        bundle_qhpl = rag.retrieve(
+            "Phân tích cơ cấu quan hệ pháp luật khi chị Lan (24 tuổi, đủ năng lực hành vi) ký hợp đồng mua bán xe.",
+            mode=ArchetypeMode.QHPL_STRUCTURE,
+            top_k=5,
+        )
+        assert not bundle_qhpl.abstain.should_abstain
+        qhpl_types = {d.doc_type for d in bundle_qhpl.evidence}
+        assert "article" in qhpl_types
+        assert "textbook" in qhpl_types

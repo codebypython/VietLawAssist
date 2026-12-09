@@ -1003,12 +1003,16 @@ def audit_citations_against_corpus(
     store: CorpusStore,
     *,
     allowed_doc_ids: Optional[set[str]] = None,
+    allow_corpus_expansion: bool = False,
 ) -> Dict[str, Any]:
-    """Check article and clause identity in active corpus, without inferring claim support."""
+    """Check article and clause identity in active corpus, with optional bounded corpus expansion."""
     parsed = parse_legal_query(text or "")
     citations: List[Dict[str, Any]] = []
     verified_labels: List[str] = []
     unverified_labels: List[str] = []
+    expanded_docs: List[Any] = []
+    seen_expanded_ids: set[str] = set()
+    expanded_count = 0
     for cit in parsed.citations:
         label = cit.label()
         corpus_hits = []
@@ -1024,18 +1028,49 @@ def audit_citations_against_corpus(
         if len(hits) > 1:
             reason = "AMBIGUOUS_REFERENCE"
         hit = hits[0] if len(hits) == 1 else None
+        is_expanded = False
+        if (
+            hit is None
+            and allow_corpus_expansion
+            and allowed_doc_ids is not None
+            and len(corpus_hits) == 1
+            and corpus_hits[0].is_active
+            and not parsed.out_of_corpus_law_mentioned
+            and not parsed.historical_laws
+        ):
+            hit = corpus_hits[0]
+            is_expanded = True
+            expanded_count += 1
+            if hit.doc_id not in seen_expanded_ids:
+                expanded_docs.append(hit)
+                seen_expanded_ids.add(hit.doc_id)
+
         if hit is not None:
             verified_labels.append(label)
         else:
             unverified_labels.append(label)
+        cit_status = (
+            "CORPUS_VERIFIED_EXPANDED"
+            if is_expanded
+            else ("REFERENCE_EXISTS" if hit is not None else "UNSUPPORTED_REFERENCE")
+        )
+        cit_reason = "EXPANDED_FROM_CORPUS" if is_expanded else (None if hit is not None else reason)
         citations.append({
             "label": label,
-            "status": "REFERENCE_EXISTS" if hit is not None else "UNSUPPORTED_REFERENCE",
-            "reason": None if hit is not None else reason,
+            "status": cit_status,
+            "reason": cit_reason,
             "verified": hit is not None,
             "is_verified": hit is not None,
             "raw_text": cit.raw_match or label,
-            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn." if hit is not None else "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn.",
+            "details": (
+                "Xác thực bổ sung từ kho pháp điển đang hoạt động."
+                if is_expanded
+                else (
+                    "Đối chiếu mã điều, khoản và phạm vi nguồn."
+                    if hit is not None
+                    else "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn."
+                )
+            ),
             "law_code": hit.law_code if hit is not None else cit.law_code,
             "article_id": hit.doc_id if hit is not None else None,
             "article_number": cit.article_number,
@@ -1061,11 +1096,13 @@ def audit_citations_against_corpus(
         "original_text": text or "",
         "audited_text": text or "",
         "was_modified": False,
+        "expanded_docs": expanded_docs,
         "guardrail": {
             "status": status,
             "claim_entailment": "CONTRADICTED" if contradiction else "NOT_CHECKED",
             "total_citations": checked,
             "verified_count": verified,
+            "expanded_count": expanded_count,
             "precision": round(verified / checked, 4) if checked else None,
             "citations": citations,
             "verified_citations": verified_labels,
