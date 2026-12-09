@@ -1,53 +1,38 @@
-# Bài 2 · CSDL có tốt đến đâu?
+﻿# Bài 2 · CSDL Pháp luật & Độ minh bạch Nguồn
 
-**30–40 phút.** Trả lời ba câu riêng: tệp có đọc được không, nội dung có đúng nguồn không, và corpus có đủ để trả lời một nhóm đề không?
+**Thời lượng:** 10–15 phút · **Mục tiêu:** Hiểu kiến trúc Dual-DB (`?mode=ro` vs `WAL`), cơ chế khóa hash `corpus_sha256`, và tại sao phải gắn nhãn `verified_official` vs `curated_unverified`.
 
-## Ca thực tế và bài tự kiểm
+## 1. Bản chất & Sơ đồ trực quan
 
-- **Ca đạt ở lượt kiểm gốc.** Điều 644 được tra theo đúng BLDS 2015 và hiển thị nguyên văn trong Edge. [Kết quả tra cứu](../phu-luc/kiem-dinh/bang-chung/browser.json)
-- **Ca lỗi hoặc giới hạn.** Snapshot e67df632… thiếu khoản 3 ở Điều 134 và 174. Khoản 1 và điểm b khoản 3 Điều 173 có nội dung thiếu hoặc sai. [Đối chiếu bản ký](../../../VietLawAssist_Cloud_V2/data/canonical_2026/source_audit_2026-12-09.json)
-- **Lab nhanh.** Ghi hash corpus của DB bạn mở, rồi kiểm xem Khoản 3 Điều 174 có hàng tương ứng không. Đối chiếu văn bản nguồn và ghi kết quả riêng cho từng snapshot.
+Cloud V2 tách cứng kho luật bất biến khỏi DB lịch sử người dùng để không bao giờ xảy ra khóa ghi SQLite khi nhiều request đọc cùng lúc:
 
-## Dự đoán
-
-DB có hơn 250 điều và phép kiểm SQLite trả về `ok`. Bạn đã đủ bằng chứng để chấp nhận sử dụng một điều cụ thể cho kỳ thi chưa? Hãy chọn ba trường cần xem trước.
-
-## Xem mẫu và làm lab
-
-Đếm bản ghi rồi lấy Điều 644 làm mẫu. Mở với `mode=ro` để bảo vệ corpus đang dùng.
-
-```powershell
-@'
-from pathlib import Path
-import sqlite3
-
-path = Path("VietLawAssist_Cloud_V2/runtime_data/vietlaw_v2.db")
-with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) as db:
-    print("quick_check:", db.execute("PRAGMA quick_check").fetchone()[0])
-    for table in ("articles", "article_clauses", "textbook_chunks"):
-        print(table, db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
-    row = db.execute(
-        "SELECT id, title, is_active, effective_date, source_doc FROM articles "
-        "WHERE law_code = ? AND article_number = ?", ("BLDS2015", 644)
-    ).fetchone()
-    print(ascii(row))
-'@ | py -3.11 -
+```mermaid
+flowchart LR
+    C[canonical_statutes_2026.json] --> B[build_databases.py]
+    B --> DB1[(vietlaw_v2.db · ?mode=ro)]
+    B --> IDX[(embeddings_bge_m3.npy · SHA-256)]
+    API[FastAPI Backend] -->|Đọc bất biến| DB1
+    API -->|Ghi WAL| DB2[(sessions.db · WAL)]
 ```
 
-Đọc toàn văn Điều 644 trong [nguồn đầu vào của pipeline](../../../VietLawAssist_Cloud_V2/data/canonical_2026/canonical_statutes_2026.json). Đối chiếu với văn bản gốc trong [CSDL quốc gia về văn bản pháp luật](https://vbpl.vn/) bằng số hiệu `91/2015/QH13`. Ghi rõ nguồn, phiên bản và thời điểm bạn đánh giá hiệu lực. Làm tương tự với một đoạn [giáo trình](../../../VietLawAssist_Cloud_V2/data/canonical_2026/canonical_curriculum_2026.json) và tài liệu giảng dạy tương ứng. Nếu chưa có bản gốc giáo trình hoặc DB cục bộ, đánh dấu cột cần đối chiếu là **chưa kiểm**.
+- **Chống lệch chỉ mục (`CorpusSyncError`):** Mỗi lần dựng DB, `compute_corpus_sha256` băm toàn bộ nội dung bảng `articles`, `article_clauses`, `textbook_chunks`. Khi nạp `DenseIndex`, hệ thống bắt buộc `dense_index_meta.json["corpus_sha256"] == vietlaw_v2.db` — lệch 1 dấu phẩy là từ chối nạp.
+- **Minh bạch nguồn (`verification_status`):** Sau khi kiểm định M1 phát hiện Điều 13 bị gán nhầm Điều 21 và Điều 26 bị gán nhầm Điều 20 trong kho cũ, schema mới ([corpus_schema.sql](../../../VietLawAssist_Cloud_V2/contracts/corpus_schema.sql)) lưu rõ `verified_official` (đã đối chiếu PDF ký / Luật 86/2025/QH15) vs `curated_unverified`.
 
-## Đổi một biến
+## 2. Bằng chứng thật từ đợt dựng Corpus (M1)
 
-Đổi số điều từ 644 thành 651. Dùng `corpus_schema.sql` để tìm cách nối điều với các dòng khoản/điểm. Chọn ba dạng đề trong lộ trình, mỗi dạng ghi một căn cứ bạn kỳ vọng corpus có. Đánh dấu **đủ / một phần / thiếu / chưa kiểm** theo công việc câu hỏi yêu cầu.
+- **11 điều BLHS `verified_official`:** Điều 13, 20, 21, 26, 134, 173, 174, 175, 250, 252, 287 (tổng 263 điều, **1.154 khoản/điểm**, 71 đoạn giáo trình, `corpus_sha256: 3ee90b8b...`).
+- **Giới hạn hiện tại:** **252 điều còn lại** vẫn mang nhãn `curated_unverified` trên API `/api/v1/corpus/lookup` và ngăn kéo [StatuteDrawer.tsx](../../../VietLawAssist_Cloud_V2/frontend/src/components/StatuteDrawer.tsx), giúp người dùng và hội đồng thấy rõ ranh giới đã kiểm chứng.
 
-| Mục kiểm | Nguồn và phiên bản | Có đủ nội dung cần dùng? | Bằng chứng còn thiếu |
-| --- | --- | --- | --- |
-| Điều 644 | | | |
-| Điều 651 | | | |
-| Một đoạn giáo trình | | | |
+## 3. Thực hành 1 lệnh
 
-**Tự kiểm.** Giải thích vì sao giá trị `is_active` trong DB cần được đối chiếu với nguồn, và cách phân biệt thiếu toàn văn với thiếu một khoản. [Gợi ý bài 2](../phu-luc/goi-y.md#bài-2)
+```powershell
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 2
+```
 
-**Ca đạt và ca thiếu đã thấy.** Tra `BLDS2015_D644` lên hạng 1 và mở được văn bản trong Edge. Với `BLHS2015_D173`, chữ “trường hợp luật định” trong trường toàn văn thay danh sách điểm của khoản 1 ở bản ký gốc. Thêm hai hàng này vào phiếu để phân biệt kiểm cấu trúc SQLite với kiểm đủ nội dung. [Bảng chất lượng dữ liệu](../phu-luc/kiem-dinh/README.md)
+**Bài tập đổi 1 biến:** Mở [source_audit_2026-12-09.json](../../../VietLawAssist_Cloud_V2/data/canonical_2026/source_audit_2026-12-09.json), đối chiếu sự khác biệt giữa Điều 250 (Luật 86/2025/QH15, hiệu lực 01/07/2025) và bản BLHS 2015 cũ.
 
-Đọc sâu [schema](../../../VietLawAssist_Cloud_V2/contracts/corpus_schema.sql) và [bộ dựng DB](../../../VietLawAssist_Cloud_V2/data/build_databases.py). Sang [bài 3](03-retrieval.md) để xem dữ liệu đúng có được tìm thấy không.
+## 4. Câu hỏi tự vấn (Phỏng vấn & Bảo vệ PBL6)
+
+1. Vì sao kết nối `vietlaw_v2.db` bằng URI `?mode=ro` và `journal_mode=DELETE`, còn `sessions.db` lại dùng `WAL`?
+2. Nếu chỉ sửa 1 chữ trong `canonical_statutes_2026.json` mà không chạy lại `--build-dense`, điều gì xảy ra khi khởi động RAG?
+3. Khi hội đồng hỏi "263 điều đã đối chiếu 100% văn bản ký gốc chưa?", bạn trả lời trung thực thế nào dựa trên `verification_status`?

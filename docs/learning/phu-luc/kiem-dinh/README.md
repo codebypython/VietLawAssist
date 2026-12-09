@@ -1,32 +1,38 @@
-# Kiểm định VietLawAssist · 09/12/2026
+# Hồ sơ Kiểm định & Nghiệm thu Local (Cloud V2 · Qwen 7B)
 
-Cloud V2 chạy được trên máy với Qwen 2.5 7B Q4 và giao diện React. Kiểm định phát hiện sai căn cứ, sai dữ kiện nghiệp vụ và điểm mù trong phép chấm. Các ca này được dùng vào khóa học để luyện đối chiếu chứng cứ. **Chưa đủ bằng chứng để xác nhận sản phẩm đạt chất lượng câu trả lời pháp lý.**
+Tài liệu tổng hợp duy nhất về chất lượng thực tế của **VietLawAssist Cloud V2** trên nhánh `task/cloud-v2-local-acceptance` (dựa trên commit gốc `f56d5dd`), phục vụ học tập kỹ thuật và bảo vệ đồ án PBL6.
 
-[Kết quả của bản sửa](ket-qua-ban-sua.md) ghi số đo mới, ca hồi quy và các cổng còn thiếu. Các số trong trang này là baseline lịch sử.
+## 1. Dấu phiên bản & Toàn vẹn hiện vật
 
-## Bảng chất lượng
+| Thành phần | Giá trị / SHA-256 | Ghi chú |
+| :--- | :--- | :--- |
+| **Corpus Logic (`vietlaw_v2.db`)** | `3ee90b8b8033057eb45965ff51418e8ca57180034bdf677e72801387b744e16a` | 17 văn bản, 263 điều (11 `verified_official`, 252 `curated_unverified`), 1.154 khoản/điểm, 71 đoạn giáo trình, 334 vector BGE-M3 1024-d |
+| **Holdout 100 (`holdout_v2.json`)** | `1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1` | Khớp khóa freeze |
+| **Blind 40 (`blind_eval_40.json`)** | `de24b400c94127e7f9035b080d698857e7a48c0cc6ec9c83b408db5c1da21622` | 40 câu mới (5×8 modes), max 5-gram Jaccard `0.2973` vs 1.581 mẫu tham chiếu |
+| **Model GGUF (M4)** | `qwen2.5-7b-instruct-q4_k_m.gguf` (`local-7b`, `-ngl 17 -c 4096`) | BGE-M3 + `bge-reranker-v2-m3` chạy trên CPU để không tranh VRAM RTX 3050 |
 
-| Tầng | Bằng chứng | Điều rút ra |
-| --- | --- | --- |
-| CSDL Cloud V2 | **Chạy lại**, quét 263 điều, 998 khoản/điểm và 71 đoạn giáo trình. SQLite `quick_check = ok`, 0 lỗi khóa ngoại, 0 nội dung trắng, 0 nội dung lệch NFC, 0 cặp mã văn bản/số điều trùng. 334 ID dense khớp corpus và 113 ID căn cứ trong 93 câu cần trả lời có mặt. | Có thể đọc và liên kết dữ liệu. Đối chiếu bản ký Điều 173 cho thấy corpus lược bỏ các điểm của khoản 1. Việc kiểm toàn văn, phiên bản đang có hiệu lực và độ phủ theo đề cương còn mở. [Quét dữ liệu](bang-chung/data-scan.json) |
-| RAG & định tuyến | **Chạy thật**, Cloud V2 với neural tắt trên toàn bộ 100 câu holdout. Macro Recall@5 **49,37%**, MRR **0,5925** trên 93 câu có căn cứ. AUTO khớp mode **75/100**, trong đó tuổi TNHS **2/12**. Từ chối **6/7** ca cần từ chối, **0/93** ca từ chối nhầm theo nhãn. | Xếp hạng yếu nhất ở QHPL (**22,22%** Recall@5) và VPPL (**25,56%**). Định tuyến sai làm tuyến chat có thể bỏ qua solver. Đây là số của FTS và exact lookup trong pipeline thực tế. [Kết quả từng ca](bang-chung/rag-holdout-100.json) |
-| Nghiệp vụ | **Chạy lại** 33 ca theo cùng comparator. Slot chuẩn khớp **33/33**, slot LLM đã lưu khớp **23/33**, trích xuất regex từ câu hỏi khớp **8/33** gồm thừa kế **2/18**, tuổi TNHS **6/15**. **Chạy thật** qua API kiểm chứng, tái lập chia sai người và kết luận tuổi sai so với dữ kiện chuẩn. | Điểm nghẽn nằm ở bước chuyển đề thành dữ kiện. Comparator còn để lọt lỗi đổi người nhận. Giữ ba con số tách riêng khi đọc bài 4. [Replay 33 ca](bang-chung/slot-replay-33.json) · [Kết quả API](bang-chung/verification-api.json) |
-| Dữ liệu fine-tuning | **Chạy lại**, bộ audit `--strict` v2.2 qua trên bản sao 1.155 SFT và 310 DPO. Quét độc lập đủ bốn split, không thấy giao ID họ trong từng cặp train/validation hoặc trùng câu với holdout theo ngưỡng Jaccard 5-gram ≥ 0,60. | Bộ v2.2 qua các gate đã cài. Cả 310 cặp DPO là negative biên soạn off-policy. Reviewer tìm thấy lỗi nhãn có hệ thống trong bộ legacy 15K, cần đọc riêng hai dòng dữ liệu. [Kết quả audit](bang-chung/training-audit.json) |
-| Mô hình & huấn luyện | **Chạy thật**, ghép cặp 8 câu base 7B và cùng base có LoRA legacy. Cả hai cấu hình trả HTTP 200 ở 8/8, nhưng cả hai kết luận sai ca đúng/sai ngay câu đầu. 15/16 đầu ra chạm giới hạn 240 token. **Kiểm artifact**, adapter legacy dùng r=16/α=32, SFT v2.2 dùng r=8/α=16. | Bằng chứng xác nhận adapter chạy được và cho thấy lỗi cụ thể. Đánh giá lợi ích fine-tuning cần đầu ra đầy đủ và lô chấm riêng. Chưa có checkpoint v2.2 C3b/C4 hoặc kết quả trước/sau tương ứng trên máy. [So model và provenance](bao-cao-ky-thuat.md#huấn-luyện-và-hồ-sơ-chạy) |
-| Phục vụ & kiểm thử | **Chạy thật** Edge, Cloud V2 HTTP/SSE, 7B base qua llama.cpp và màn kiểm chứng có API. **Fixture** Cloud V2 **117 pass**. Engine **265 pass, 1 fail** ở bắt tay Chrome DevTools trong suite đầu. | Kiểm chứng được tra cứu, hiển thị chat và màn solver. Khi model mất kết nối, SSE báo `LLM_UNREACHABLE` nhưng readiness tổng vẫn `true`; gói response có thể gắn kết quả solver sai vào đường fallback. [Dấu vết giao diện](bang-chung/browser-detail.json) · [Thử ngắt model](bang-chung/cloud-offline.json) |
+## 2. Kết quả đo thực tế theo 5 cổng (Zero-Sycophancy)
 
-## Phát hiện ưu tiên
+| Cổng | Kết quả đo thật | Mục tiêu | Trạng thái | Bằng chứng |
+| :--- | :--- | :---: | :---: | :--- |
+| **1. Kiểm thử tự động** | `218 passed` (Cloud V2 + `test_cloud_v2_*`), `tsc` & `vite build` exit `0` | Exit `0` | **PASS** | M2 / M3 commit `73967d6`, `a065313` |
+| **2. RAG Holdout 100** | FTS Recall@5: **59,23%** · Hybrid Recall@5: **71,86%** (MRR **0,7763**, `7/7` abstain TP, `0/93` FP, `100/100` mode) | R@5 >= 70% | **PASS** | [Holdout Hybrid](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/retrieval_holdout_hybrid.json) |
+| **3. RAG Blind 40 (chưa từng thấy)** | FTS Recall@5: **65,71%** · Hybrid Recall@5: **81,90%** (MRR **0,8286**, `5/5` abstain TP, `0/35` FP, `37/40` mode) | Đo độc lập | **PASS** | [Blind40 Hybrid](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/retrieval_blind40_hybrid.json) |
+| **4. Vận hành Mini24 (Qwen 7B)** | **23/24 (95,83%)** operational pass (`18` answer, `5` abstain, `1` fallback `HOLD_V2_TF_002`), `raw_llm_rate` **91,67%**, p50 `31,0s`, p95 `95,2s` | >= 95% | **PASS** | [Mini24 meta](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/mini24/run_meta.json) |
+| **5. E2E Edge (D1–D5)** | Desktop (`1360x900`) & Mobile (`390x844`): 0 page errors; D1 150tr/người; D2 nối session; D3 404/badge chuẩn; D5 offline `/health/ready` 503 & symbolic vẫn sống | 0 lỗi UI/UX | **PASS** | [D1–D4](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/e2e/e2e-d1-d4.json) · [D5](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/e2e/e2e-d5-offline.json) |
+| **6. Chất lượng Blind 40 (Chấm tay 40/40)** | Điểm TB **8,07/10**; **28/35 (80,0%)** đạt >= 7/10; **5/5** từ chối đúng; **2 lỗi nghiêm trọng (`critical_error`)** | >= 80% >= 7/10 & **0** lỗi nghiêm trọng | **FAIL** | [Bảng chấm 40 ca](../../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/blind40_manual_audit.md) |
 
-| Mức | Phát hiện đã tái lập | Căn cứ |
-| --- | --- | --- |
-| Cao | Tra cứu nêu rõ luật nhưng thiếu điều có thể trả **cùng số điều thuộc luật khác**. Yêu cầu LĐĐ 2024 Điều 644 trả BLDS Điều 644. | [Fallback trong API](../../../../VietLawAssist_Cloud_V2/backend/app.py#L749) |
-| Cao | `W4_INH_09` nói không có người thừa kế nhưng regex tạo hai người con và chia 250 triệu/người. Slot chuẩn cho 500 triệu thuộc Nhà nước. Kết quả regex được gắn `VERIFIED`. | [Tạo người thừa kế](../../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py#L326) · [Tạo anchor](../../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py#L530) |
-| Cao | `HOLD_V2_INHERIT_001` có anchor live tính đúng tổng di sản 600 triệu và phần mỗi người 150 triệu. Phần trả lời hiển thị lại chia 1,2 tỷ và cho 300 triệu/người. | [Dấu vết anchor và answer](bang-chung/cloud-sse.jsonl) |
-| Cao | `W4_CRM_01` từ câu hỏi mặc định mức `SERIOUS` và kết luận không chịu TNHS. Cùng đề qua slot chuẩn cho kết luận ngược lại theo benchmark. `HOLD_V2_AGE_001` còn bị AUTO xếp sang `FREE_CHAT`. | [Mặc định mức độ](../../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py#L462) · [Nhận diện mode](../../../../VietLawAssist_Cloud_V2/backend/prompts.py#L74) |
-| Cao | Kiểm trích dẫn chấp nhận câu mâu thuẫn Điều 644 vì tìm thấy ID điều. Câu không dẫn điều cũng nhận precision 1,0 với mẫu số 0. Luồng SSE trả lời trực tiếp không gọi API kiểm này. | [Mã kiểm trích dẫn](../../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py#L622) · [Ghi kết quả chat](../../../../VietLawAssist_Cloud_V2/backend/app.py#L483) · [Kết quả API](bang-chung/citation-api.json) |
-| Cao | Bộ legacy 15K có **40 train + 6 validation** gán người 14–15 tuổi chịu TNHS theo Điều 174, trái danh mục khoản 2 Điều 12 trong corpus. Một khuôn khác phân loại vụ trộm 650 triệu sai mức độ, xuất hiện ở **67 train + 26 validation**. | [Khuôn sinh dữ liệu](../../../../academic_governance/scripts/generate_large_golden_dataset.py#L1328) · [Điều 12 trong corpus](../../../../VietLawAssist_Cloud_V2/data/canonical_2026/canonical_statutes_2026.json#L759) |
-| Vừa | Parser coi cả LĐĐ 2024 ngoài corpus dù DB có Điều 12 và 236. `Khoản 99 Điều 644 BLDS` vẫn được đánh dấu `PASS_EXACT` vì lookup bỏ số khoản. Truy vấn nấu phở nhận căn cứ pháp luật không liên quan khi neural tắt. | [Dấu vết API](bang-chung/rag-api-counterexamples.json) · [Alias tĩnh](../../../../VietLawAssist_Cloud_V2/rag/query_parser.py#L88) · [Lookup exact](../../../../VietLawAssist_Cloud_V2/rag/pipeline.py#L197) · [Ngưỡng giao từ](../../../../VietLawAssist_Cloud_V2/rag/abstain_gate.py#L199) |
-| Vừa | `W4_INH_10` tráo tên người hưởng 300 và 500 triệu vẫn qua comparator. `V3_CRM_06` trả hai cờ Điều 417 trái nhau ở hai cấp của cùng JSON. | [Comparator](../../../../VietLawAssist_Cloud_V2/eval/benchmark_slot_json_mode.py#L238) · [Metadata kết quả](../../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py#L522) |
-| Vừa | `full_text` Điều 173 thay các điểm khoản 1 bằng “một trong các trường hợp luật định”, trong khi UI ghi “Nguyên văn”. Tìm thấy cụm này ở 7 điều. Đã đối chiếu một điều với bản ký gốc. | [Corpus](../../../../VietLawAssist_Cloud_V2/data/canonical_2026/canonical_statutes_2026.json#L1002) · [Bản ký 100/2015/QH13, tr. 80](https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/100.signed_01.pdf#page=80) |
+## 3. Các giới hạn thực tế cần nêu thẳng khi bảo vệ PBL6
 
-Ba lượt review độc lập đã kiểm dữ liệu/RAG, nghiệp vụ/nhãn và huấn luyện. Xem [cách chạy, dấu vết và phạm vi chưa xác minh](bao-cao-ky-thuat.md).
+1. **2 lỗi nghiêm trọng trên Qwen 7B chưa fine-tune v2.2 (`blind_eval_40`):**
+   - `BLIND_VPPL_01`: Đề nêu *"chủ động dùng thanh sắt đánh gây thương tật 20%"*, model vẫn trích `Điều 138 BLHS` (*vô ý*) thay vì `Điều 134` (*cố ý*) — cho thấy guardrail danh tính điều luật không bắt được lỗi **nhầm tội danh có thật trong kho**.
+   - `BLIND_TF_03`: Model kết luận `SAI` cho nhận định đúng về di chúc miệng (`Khoản 5 Điều 630 BLDS 2015`).
+2. **Độ phủ bộ trích xuất regex thừa kế (`CIVIL_INHERIT`):** Trên 4 ca chia thừa kế cần giải của `blind_eval_40`, 3 ca (`BLIND_INH_01, 02, 05`) có cách diễn đạt mới nên regex từ chối đoán và hỏi làm rõ (`clarification`) thay vì tự tính sai; 1 ca (`BLIND_INH_03` thế vị Điều 652) giải đúng `10/10`.
+3. **Độ minh bạch Corpus:** 11 điều BLHS trọng tâm (`13, 20, 21, 26, 134, 173, 174, 175, 250, 252, 287`) đã đối chiếu văn bản chính thức (`verified_official`); 252 điều còn lại mang nhãn `curated_unverified` trên API và UI.
+4. **Hạng mục chưa chạy:** Fine-tune Kaggle `C3b`/`C4` trên GPU và pilot Cloud RunPod/Modal (đều đang chờ vòng huấn luyện/triển khai riêng).
+
+## 4. Lịch sử đối chứng (tham khảo thêm)
+
+- [Báo cáo kiểm định gốc (baseline)](bao-cao-ky-thuat.md) · [Bằng chứng gốc](bang-chung)
+- [Kiểm chứng bản sửa P0–P1](ket-qua-ban-sua.md) · [Bằng chứng bản sửa](ban-sua)
+- [Đợt đối chiếu 3 điều BLHS 134/173/174](snapshot-134-173-174/README.md)

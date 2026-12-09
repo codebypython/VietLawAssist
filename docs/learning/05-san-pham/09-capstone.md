@@ -1,31 +1,40 @@
-# Bài 9 · Điều tra một ca mới
+# Bài 9 · Capstone: Chẩn đoán Ca Lỗi Thực tế
 
-**45–60 phút.** Tự chọn ca, tìm nguyên nhân có bằng chứng và bảo vệ quyết định trong 5 phút. Tôi sẽ đóng vai người phản biện và yêu cầu một phép thử có thể bác bỏ kết luận của bạn.
+**Thời lượng:** 15 phút · **Mục tiêu:** Tự thực hành quy trình khoanh vùng lỗi của kỹ sư NLP/LLM trên 2 ca `critical_error` thật từ `blind_eval_40`, đặt giả thuyết và đề xuất bản sửa kèm phép thử hồi quy.
 
-## Ca thực tế và bài tự kiểm
+## 1. Phương pháp chẩn đoán 4 bước (5 phút trình bày)
 
-- **Ca đối chứng đạt.** Đưa case_state chuẩn của W4_INH_09 vào API, solver xác định 500 triệu thuộc Nhà nước. [Hai lượt kiểm API](../phu-luc/kiem-dinh/bang-chung/verification-api.json)
-- **Ca lỗi hoặc giới hạn.** Cùng ca trên bản kiểm gốc, câu hỏi tự nhiên sinh hai người nhận 250 triệu dù đề xác định không còn người thừa kế hợp lệ. Hai phép chia đều bảo toàn tổng. [Phân tích ca](../03-nghiep-vu-va-danh-gia/04-symbolic.md)
-- **Lab nhanh.** Lấy một câu ngoài ví dụ này. Viết hai giả thuyết, đổi đúng một thành phần và chỉ ra một dấu vết có thể bác bỏ mỗi giả thuyết.
+Khi một câu trả lời sai, **không đoán mò**. Lần ngược đúng thứ tự 4 tầng:
 
-## Chọn và đo
+```mermaid
+flowchart LR
+    T1[1. Mode Router: detected_mode có đúng không?] --> T2[2. Retrieval: retrieved_ids có điều luật đúng trong top-5 không?]
+    T2 --> T3[3. Symbolic / Guardrail: trích slot hay kiểm trích dẫn có bỏ lọt không?]
+    T3 --> T4[4. LLM Reasoning: có đủ điều đúng trong context nhưng model vẫn suy luận sai?]
+```
 
-1. Chọn một ca từ output đã lưu mà bạn chưa đọc kỹ, hoặc viết một câu mới cùng dạng với dữ kiện rõ. Ghi câu hỏi, kết quả kỳ vọng, nguồn và lý do kỳ vọng.
-2. Lập hai giả thuyết cạnh tranh. Có thể là thiếu căn cứ trong DB, RAG bỏ sót, trích sai dữ kiện, solver sai, diễn giải sai barem, nhãn mơ hồ hoặc lỗi phục vụ.
-3. Chọn một đối chứng. Ví dụ giữ nguyên câu hỏi và model, cấp căn cứ chuẩn vào prompt để xem truy xuất có phải nút thắt. Hoặc đưa slot đã duyệt vào solver và so với slot model sinh.
-4. Chạy baseline và đối chứng nếu môi trường hỗ trợ. Nếu dùng output lịch sử, ghi bước nào đã tái lập và bước nào mới là thiết kế thí nghiệm.
-5. Điền [biên bản một trang](../phu-luc/mau-nghien-cuu.md). Nêu một phép đo hoặc ca mới có thể làm bạn đổi kết luận.
+## 2. Hai ca bệnh thật từ đợt chạy M4 (`blind_eval_40`)
 
-## Barem khóa học
+1. **Ca A (`BLIND_VPPL_01` — Lỗi tầng Retrieval kéo theo LLM):**
+   - **Đề:** *"Anh Đức ... chủ động dùng thanh sắt đánh anh Hải gây thương tật 20%."*
+   - **Trace:** `detected_mode = VPPL_ELEMENTS`, `retrieved_ids = ['TH_CH05_SEC03_VPPL_FOUR_ELEMENTS', 'BLHS2015_D138', ...]`. Điều `BLHS2015_D134` (Cố ý gây thương tích) **không có trong top-5**, còn `D138` (Vô ý) lại lọt vào! Qwen 7B bám vào ngữ cảnh bị lệch nên kết luận sai sang *"vô ý theo Điều 138"*.
+2. **Ca B (`BLIND_TF_03` — Lỗi thuần suy luận của LLM):**
+   - **Đề:** Nhận định đúng về điều kiện hợp pháp của di chúc miệng (ít nhất 2 người làm chứng).
+   - **Trace:** `retrieved_ids` **đã có `BLDS2015_D630`** ở top-3! Nhưng trong `BLDS2015_D630`, Khoản 1 nói điều kiện chung, còn Khoản 5 mới nói 2 người làm chứng cho di chúc miệng. Qwen 7B chỉ đọc Khoản 1 rồi kết luận `SAI`!
 
-| Tiêu chí | Điểm tối đa | Đạt tối đa khi |
-| --- | --- | --- |
-| Đáp án kỳ vọng | 2 | Có nguồn hoặc quy tắc, chỉ rõ dữ kiện và giả định |
-| Dấu vết | 2 | Chỉ được tầng đầu tiên có bằng chứng sai |
-| Đối chứng | 2 | Có baseline, đúng một thay đổi và chỉ số hợp với giả thuyết |
-| Tái lập | 2 | Ghi đủ đầu vào, phiên bản, lệnh hoặc đường dẫn kết quả |
-| Diễn giải | 2 | Kết luận đúng phạm vi và nói được điều gì sẽ bác bỏ nó |
+## 3. Thực hành 1 lệnh
 
-Mục tiêu của buổi là 8/10, trong đó cả **Dấu vết** và **Đối chứng** phải có điểm. Sau khi trình bày, cập nhật đúng một việc cần học lại hoặc kiểm tiếp trong [nhật ký](../nhat-ky.md).
+```powershell
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 9
+```
 
-**Mẫu để tập trước.** Từ `W4_INH_09`, đổi phương thức nhập từ câu hỏi sang dữ kiện cấu trúc và kiểm phần chia. Sau đó chọn ca của riêng bạn mà bảng phát hiện chưa phân tích. Dùng ca mẫu để kiểm bố cục biên bản và giữ kết luận của ca mới độc lập. [Bảng phát hiện](../phu-luc/kiem-dinh/README.md)
+**Bài tập tổng kết (Viết 1 trang biên bản):** Chọn 1 trong 2 ca trên và trả lời đủ 3 ý:
+1. Bằng chứng nào chứng minh lỗi ở tầng RAG (`BLIND_VPPL_01`) vs tầng LLM (`BLIND_TF_03`)?
+2. Nếu sửa `BLIND_VPPL_01`, cần kiểm tra lại chỉ số nào trên `holdout_v2.json` và `rag_dev_qhpl_vppl.json` để đảm bảo không làm gãy ca vô ý (`D138`)?
+3. Với `BLIND_TF_03`, liệu sửa prompt hay DPO (nhấn mạnh đọc hết các khoản của điều luật trước khi kết luận `SAI`) phù hợp hơn? Nêu cách đo A/B.
+
+## 4. Câu hỏi tự vấn cuối khóa
+
+1. Trong hai ca lỗi ở M4, ca nào chứng minh rằng **"RAG tìm đúng điều luật chưa đủ đảm bảo câu trả lời đúng"**?
+2. Làm thế nào bạn chứng minh bản sửa của mình thực sự tổng quát chứ không chỉ "học tủ" cho `BLIND_VPPL_01`?
+3. Tóm tắt trong 60 giây toàn bộ bức tranh chất lượng thật của Cloud V2 hiện tại (điểm mạnh đã chứng minh và 2 giới hạn cần giải quyết ở giai đoạn tiếp theo).

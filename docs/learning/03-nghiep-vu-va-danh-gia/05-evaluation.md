@@ -1,38 +1,45 @@
-# Bài 5 · Đánh giá và ablation
+﻿# Bài 5 · Đánh giá Mô hình & Chống Rò rỉ (`blind_eval_40`)
 
-**35–45 phút.** Thiết kế phép so sánh trả lời được “thay đổi nào làm hệ thống tốt hơn?” và hiểu vì sao kết quả trên một bộ nhỏ có sai số.
+**Thời lượng:** 10–15 phút · **Mục tiêu:** Hiểu vì sao phải tách `holdout_v2.json` khỏi tập mù độc lập `blind_eval_40.json`, cách đo rò rỉ 5-gram Jaccard và cách chấm 3 trục không tô hồng.
 
-## Ca thực tế và bài tự kiểm
+## 1. Bản chất kỹ thuật & Sơ đồ trực quan
 
-- **Ca đạt ở mini-gate 3B.** HOLD_V2_QPPL_012 được từ chối đúng theo nhãn vì thiếu Điều 45 trong kho. [Đầu ra mini-gate](../phu-luc/kiem-dinh/ban-sua/mini24-3b/outputs.jsonl)
-- **Ca lỗi hoặc giới hạn.** HOLD_V2_QPPL_002 được runner tính là đã trả lời nhưng gọi khung hình phạt là quy định và ghi chế tài không có. Đọc Khoản 1 Điều 173 để chấm lại. [Đầu ra mini-gate](../phu-luc/kiem-dinh/ban-sua/mini24-3b/outputs.jsonl)
-- **Đối chứng ca Điều 173.** So bản sinh sai dù đã nhận đúng khoản với bản dựng trực tiếp từ nguồn đã đối chiếu. Tự chấm giả định, quy định và chế tài rồi mở ngăn căn cứ trên ảnh chạy thật để kiểm ngưỡng và khung phạt. [Bản sinh](../phu-luc/kiem-dinh/snapshot-134-173-174/clause-probe/outputs.jsonl) · [Bản dựng từ nguồn](../phu-luc/kiem-dinh/snapshot-134-173-174/qppl-reviewed/outputs.jsonl) · [Ngăn căn cứ](../phu-luc/kiem-dinh/snapshot-134-173-174/qppl-reviewed/source.png)
-- **Lab nhanh.** Từ 24 dòng, đếm 12 answer, 5 abstain và 7 fallback. Giữ mẫu số 24, rồi chấm ba cột riêng cho câu 002 gồm kết luận, căn cứ và barem.
+Trong ML/LLM, ngay khi bạn dùng một tập holdout để soi lỗi và chỉnh router/RAG (như `holdout_v2.json` 100 câu), tập đó đã trở thành **dev set**. Để đo khả năng tổng quát hóa thật, bắt buộc phải dựng tập mù hoàn toàn mới và khóa hash trước khi chạy model:
 
-## Dự đoán
-
-Hai lần chạy 24 ca có cùng tên model, điểm trung bình 2,688 và 7,000. Bạn cần kiểm những trường nào trước khi gán phần tăng cho RAG?
-
-## Xem mẫu và làm lab
-
-So sánh phần đầu của [C1](../../../VietLawAssist_Cloud_V2/eval/runs/C1_mini24/decision_gate_report.md) và [C2](../../../VietLawAssist_Cloud_V2/eval/runs/C2_v2_mini24/decision_gate_report.md). Chép hai corpus hash, holdout hash, cấu hình, điểm theo mode và số lần từ chối đúng/sai. Khoanh dòng cho thấy hai snapshot corpus khác nhau.
-
-```powershell
-py -3.11 -m pytest VietLawAssist_Cloud_V2/tests/test_eval_pipeline.py -q
+```mermaid
+flowchart LR
+    T[Train/Val v2.2 + Holdout 100 + Dev 16 = 1.581 câu] --> J{5-gram Jaccard < 0.35?}
+    B[40 câu mới · 5x8 modes] --> J
+    J -- Sạch rò rỉ --> H[Khóa SHA-256: blind_eval_40.sha256]
+    H --> Q[Chạy 1 lượt duy nhất trên Qwen 7B]
+    Q --> G[Chấm 3 trục: Kết luận · Căn cứ · Barem/10]
 ```
 
-Chọn hai câu trong output C2, tự chấm theo barem rồi tìm cùng ID trong tệp chấm. Ghi lý do nếu lệch, chẳng hạn trích dẫn tồn tại nhưng chưa đủ hỗ trợ kết luận. Bộ fixture kiểm runner và cách nhập/chấm kết quả. Chất lượng mỗi cấu hình cần được đo trên output thực. [Output C2](../../../VietLawAssist_Cloud_V2/eval/runs/C2_v2_mini24/outputs.jsonl) · [Rubric](../../../VietLawAssist_Cloud_V2/contracts/eval_rubric_schema.json) · [Điểm judge](../../../VietLawAssist_Cloud_V2/eval/judge_replies/C2_v2_mini24/)
+## 2. Bằng chứng thật từ M4 (`blind_eval_40` trên Qwen 7B)
 
-## Đổi một biến
+| Chỉ số | Kết quả thật | Ngưỡng nghiệm thu | Đạt? |
+| :--- | :---: | :---: | :---: |
+| **Điểm trung bình toàn tập (40 ca)** | **8,07 / 10** | — | — |
+| **Tỉ lệ đạt >= 7/10 (35 ca không từ chối)** | **28 / 35 (80,0%)** | >= 80% | Đạt biên |
+| **Từ chối đúng ngoài kho (5 ca bẫy)** | **5 / 5 (100%)** | 5/5 | Đạt |
+| **Lỗi nghiêm trọng (`critical_error`)** | **2 ca** (`BLIND_VPPL_01`, `BLIND_TF_03`) | **0 ca** | **CHƯA ĐẠT (FAIL)** |
 
-Thiết kế A/B dùng cùng câu hỏi, model, corpus, tham số sinh, prompt, solver và người chấm. Chỉ bật/tắt reranker. Ghi cả Recall@5, điểm barem theo dạng đề, tỉ lệ đạt, kết quả từ chối và độ trễ. Giữ câu hỏi ngoài corpus làm nhóm riêng. Khi mẫu nhỏ, ghi số đếm như `5/5` cạnh phần trăm.
+> **Nguyên tắc Zero-Sycophancy:** Dù điểm trung bình là 8,07/10 và tỉ lệ >=7/10 vừa chạm 80%, cổng chất lượng `blind_eval_40` vẫn kết luận **FAIL** vì có 2 lỗi sai pháp lý nghiêm trọng. Báo cáo đầy đủ từng ca xem tại [blind40_manual_audit.md](../../../VietLawAssist_Cloud_V2/eval/acceptance/m4_qwen7b/blind40_manual_audit.md).
 
-C1 là zero-shot, C2 dùng tuyến RAG và symbolic đầy đủ, C3a mô phỏng tuyến FTS cũ, C3b và C4 dùng tuyến đầy đủ với checkpoint tương ứng do người chạy truyền vào. Khi so sánh checkpoint, xác nhận model ID và trọng số thật sự được phục vụ. Luyện thiết kế trên bộ dev trước, sau đó đánh giá cấu hình đã chốt trên holdout cố định.
+## 3. Thực hành 1 lệnh
 
-**Tự kiểm.** Nếu 5/5 câu ngoài corpus được từ chối nhưng 8/19 câu có căn cứ cũng bị từ chối, precision và recall từ chối là bao nhiêu? [Gợi ý bài 5](../phu-luc/goi-y.md#bài-5)
+```powershell
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 5
+```
 
-**Kiểm người chấm.** Cả 33 ca slot tham chiếu qua comparator bản sửa. Ở `W4_INH_10`, tráo tên Hùng và Minh làm sai người nhận 300 và 500 triệu. Comparator trong hồ sơ cũ bỏ sót, còn bản sửa bắt được lỗi khi so theo từng người. Viết tiêu chí ghép danh tính trước khi tính sai số. [Replay gốc](../phu-luc/kiem-dinh/bang-chung/slot-replay-33.json) · [Hồ sơ bản sửa](../phu-luc/kiem-dinh/ket-qua-ban-sua.md)
+Kiểm tra lại cổng chống rò rỉ tập mù bằng lệnh:
 
-**Kiểm ngân sách sinh.** Lượt mini-gate chạy thật có 0 lỗi runner, nhưng 12/19 ca gọi model chưa có `answer` vì đã chạm giới hạn 160 token sinh. Đếm riêng request thành công, câu trả lời có nội dung và câu đã chấm được theo barem. [Mini-gate 24 ca](../phu-luc/kiem-dinh/bang-chung/c2-mini24-live.jsonl)
+```powershell
+.\.venv\Scripts\python.exe VietLawAssist_Cloud_V2/eval/verify_blind_set.py
+```
 
-Đọc sâu [runner ablation](../../../VietLawAssist_Cloud_V2/eval/run_ablation.py) và [quy trình chấm](../../../VietLawAssist_Cloud_V2/eval/PHASE_3B_MANUAL_GUIDE.md). Sang [bài 6](../04-huan-luyen/06-training-data.md).
+## 4. Câu hỏi tự vấn (Phỏng vấn & Bảo vệ PBL6)
+
+1. Tại sao `5-gram Jaccard < 0.35` được dùng để kiểm tra rò rỉ giữa tập mù và tập train/holdout?
+2. Nếu `raw_llm_rate` đạt 91,67% trên `mini24`, điều đó đã chứng minh mô hình trả lời đúng pháp lý chưa? Tại sao?
+3. Khi trình bày trước hội đồng PBL6, tại sao việc công bố thẳng `FAIL (2 critical errors)` trên tập mù lại tăng độ tin cậy kỹ thuật hơn việc giấu đi?

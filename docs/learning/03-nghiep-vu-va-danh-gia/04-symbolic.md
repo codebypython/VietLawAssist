@@ -1,38 +1,35 @@
-# Bài 4 · Trích xuất, solver và barem
+﻿# Bài 4 · Two-Pass Symbolic & Bounded Self-Repair
 
-**35–45 phút.** Theo dõi ba đầu ra riêng: dữ kiện có cấu trúc, phép giải của solver và lời giải theo barem.
+**Thời lượng:** 10–15 phút · **Mục tiêu:** Hiểu tại sao tách tính toán khỏi LLM bằng `Fraction`/Hamilton, cách thiết kế Bounded 1-Turn Self-Repair và giới hạn của regex slot extractor.
 
-## Ca thực tế và bài tự kiểm
+## 1. Bản chất kỹ thuật & Sơ đồ trực quan
 
-- **Ca đạt ở bản sửa.** HOLD_V2_AGE_001 kết luận K 15 tuổi không chịu TNHS với tình huống thuộc Khoản 1 Điều 171. Lời giải có Điều 9 và Khoản 2 Điều 12 BLHS. [Đầu ra từng ca](../phu-luc/kiem-dinh/ban-sua/mini24-3b/outputs.jsonl)
-- **Ca lỗi hoặc giới hạn.** Lượt replay của bridge cũ khớp 6/18 ca thừa kế và hỏi làm rõ 12/18. Độ phủ của bộ tính trên slot chuẩn và độ phủ khi hỏi bằng văn bản cần đo riêng. [Hồ sơ bản sửa](../phu-luc/kiem-dinh/ket-qua-ban-sua.md)
-- **Lab nhanh.** Giữ nguyên đề tuổi, bỏ khoản và khung hình phạt. Kiểm máy có hỏi đủ dữ kiện không. Với thừa kế, so phân bổ theo từng tên trước khi cộng tổng.
+LLM rất giỏi diễn đạt tiếng Việt nhưng yếu số học phân số và dễ bịa điều luật. Cloud V2 khóa hai điểm yếu này bằng 2 cơ chế:
 
-## Dự đoán
+1. **Two-Pass Symbolic (`CIVIL_INHERIT` & `CRIMINAL_AGE`):**
+   - Dùng `fractions.Fraction` (số hữu tỉ chính xác tuyệt đối, không dùng `float` tránh sai số `0.333333`) + thuật toán **Largest Remainder (Hamilton)** khi làm tròn về VNĐ để tổng các phần chia luôn bằng đúng di sản ròng $E$.
+   - Với `CRIMINAL_AGE`, kiểm tra chéo tuổi tại thời điểm phạm tội với Điều 9 (mức cao nhất của khung) và danh mục khoản 2 Điều 12 BLHS 2015. Thiếu khoản/khung → ép `clarification`.
+2. **Corpus Expansion + Bounded 1-Turn Self-Repair ([symbolic_bridge.py](../../../VietLawAssist_Cloud_V2/backend/symbolic_bridge.py), [app.py](../../../VietLawAssist_Cloud_V2/backend/app.py)):**
+   - Nếu LLM trích điều luật **có thật và đang hiệu lực trong `vietlaw_v2.db`** dù nằm ngoài top-5 → ghi nhận `CORPUS_VERIFIED_EXPANDED` và đính kèm vào `provenance.expanded_evidence`.
+   - Nếu trích điều không tồn tại / mơ hồ / mâu thuẫn Điều 644 → hệ thống ép **tối đa 1 lượt tự sửa**. Vẫn sai → hạ về `fallback` (`evidence_only`).
 
-Với bộ dữ kiện tham chiếu của bài 1, đổi rõ “Quang là con của người mất, 12 tuổi” thành “Quang là con của người mất, 19 tuổi, khỏe mạnh”. Khi mọi trường khác giữ nguyên, dự đoán ai còn thuộc diện cần kiểm theo Điều 644.
+## 2. Bằng chứng thật từ M4 (Qwen 7B)
 
-## Xem mẫu và làm lab
+- **Thành công (`BLIND_INH_03` & `BLIND_QPPL_01`):** `BLIND_INH_03` chia thế vị `400tr / 400tr / 200tr / 200tr` khớp tuyệt đối; `BLIND_QPPL_01` được Self-Repair cứu từ bản nháp lỗi sang `llm_repaired` (**9/10**). `BLIND_AGE_01..05` đạt **5/5**.
+- **Giới hạn thật:**
+  - Trên `blind_eval_40`, 3/4 ca thừa kế có thể giải (`BLIND_INH_01, 02, 05`) đi vào `clarification` vì regex trích slot chưa hiểu các cách diễn đạt mới.
+  - Guardrail chỉ kiểm **danh tính điều luật tồn tại**, chưa kiểm được lỗi **chọn nhầm tội danh có thật** (`BLIND_VPPL_01`: chọn `Điều 138` thay vì `Điều 134`).
+
+## 3. Thực hành 1 lệnh
 
 ```powershell
-py -3.11 -m pytest VietLawAssist_Cloud_V2/tests/test_inheritance_v2.py -q -k 'forced_heir or hamilton'
-py -3.11 -m pytest VietLawAssist_Cloud_V2/tests/test_criminal_age_v2.py -q
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 4
 ```
 
-Đọc đầu vào và assertion của hai test thừa kế trước khi xem số ca qua. Solver dùng phân số chính xác, sau đó dùng phương pháp phần dư lớn nhất để phân bổ đồng lẻ và bảo toàn tổng. Với tuổi chịu TNHS, lần ca biên qua tuổi, tội danh, khoản và khung hình phạt để thấy vai trò của Điều 9 và Điều 12 BLHS 2015.
+**Bài tập đổi 1 biến:** Sửa một câu hỏi thử trong `run_lab.py` (hoặc Python inline) từ `"không để lại di chúc"` thành `"lập di chúc cho bạn toàn bộ di sản"` với vợ và con chưa thành niên, rồi quan sát `art_644_applied` và `allocations`.
 
-## Đổi một biến
+## 4. Câu hỏi tự vấn (Phỏng vấn & Bảo vệ PBL6)
 
-Trong đoạn Python của bài 1, trước khi gọi `model_validate`, tạo bản sao `reference_slots` bằng `copy.deepcopy`. Sửa người có `id == "c2"` thành `age = 19` và `is_minor = False`, giữ quan hệ `CHILD` và các trường còn lại. Chạy solver với hai bản. Ghi cờ Điều 644, phần của vợ, phần Quang, phần theo di chúc và kiểm tổng. Thử bằng ca đã làm rõ quan hệ trong đề để loại bỏ điểm mơ hồ của benchmark.
-
-Để chấm lời giải, đánh dấu từng bước của barem thừa kế: di sản ròng, suất theo luật, phần bắt buộc, phân bổ theo di chúc và tổng kết. Với `VPPL_ELEMENTS`, kiểm xác định vi phạm, bốn yếu tố cấu thành và loại vi phạm. Với `TRUE_FALSE`, kiểm kết luận, căn cứ và giải thích hoặc phản ví dụ phù hợp.
-
-**Tự kiểm.** Nếu kết quả solver đúng với dữ kiện thực tế nhưng lời giải bỏ một bước barem, chỉ số nào cần giảm và phép thử nào chứng minh phần tính vẫn đúng? [Gợi ý bài 4](../phu-luc/goi-y.md#bài-4)
-
-**Ca kiểm API.** `W4_INH_09` có di sản 500 triệu và đề nói không còn người thừa kế hợp lệ. Cùng API, gửi `query` thì xuất hiện hai người nhận mỗi người 250 triệu, còn gửi `case_state` chuẩn thì toàn bộ thuộc Nhà nước theo benchmark. Cả hai phép chia đều bảo toàn tổng. So dữ kiện ở từng nhánh trước khi đọc phép tính. [Phản hồi từng ca](../phu-luc/kiem-dinh/bang-chung/verification-api.json)
-
-**Ca kiểm lời giải.** Trong `HOLD_V2_INHERIT_001`, anchor live tính 600 triệu di sản và 150 triệu mỗi người, nhưng lời giải hiển thị chia 1,2 tỷ và cho 300 triệu mỗi người. So hai trường `payloads.symbolic_anchor` và `answer` để tìm tầng đầu tiên sai về số tiền. [Trace SSE](../phu-luc/kiem-dinh/bang-chung/cloud-sse.jsonl)
-
-**Sau bản sửa.** Cùng ca trên, lời giải được dựng từ kết quả solver và cả bốn người nhận đúng 150 triệu. Hãy so với ca mà hệ thống hỏi lại vì thiếu dữ kiện để thấy hai điều kiện khác nhau của cùng đường xử lý. [Bằng chứng trước/sau](../phu-luc/kiem-dinh/ket-qua-ban-sua.md)
-
-Đọc sâu [solver thừa kế](../../../VietLawAssist_Cloud_V2/symbolic/inheritance_v2.py) và [solver tuổi chịu TNHS](../../../VietLawAssist_Cloud_V2/symbolic/criminal_age_v2.py). Sang [bài 5](05-evaluation.md).
+1. Tại sao dùng `Fraction` + Hamilton Largest Remainder thay vì `round(amount, 0)` cho từng người hưởng thừa kế?
+2. Tại sao giới hạn Self-Repair đúng **1 lượt** (bounded) thay vì vòng lặp sửa vô hạn?
+3. Nếu một bài giải trích đúng `Điều 138 BLHS` (có thật trong DB) cho hành vi cố ý gây thương tích (`Điều 134`), tầng nào bắt được và tầng nào không bắt được?

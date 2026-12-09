@@ -1,35 +1,44 @@
-# Bài 8 · Từ model server đến sản phẩm
+# Bài 8 · Serving SSE, Telemetry & Diễn tập Offline 503
 
-**30–45 phút.** Đọc một trace streaming và phân biệt độ trễ do truy xuất, model, mạng hay trạng thái hạ tầng.
+**Thời lượng:** 10–15 phút · **Mục tiêu:** Hiểu luồng Streaming SSE trong Cloud V2, cách đọc `ttft_ms` / `p50` / `p95` trên phần cứng thực tế và cơ chế tách liveness vs readiness khi model mất kết nối.
 
-## Ca thực tế và bài tự kiểm
+## 1. Bản chất kỹ thuật & Sơ đồ trực quan
 
-- **Ca đạt ở bản sửa.** Edge desktop và mobile đều nhận lời giải thừa kế qua HTTP 200, khớp bốn phần 150 triệu, không phát sinh page error trong lần kiểm đó. [Kết quả trình duyệt](../phu-luc/kiem-dinh/ban-sua/candidate-browser.json)
-- **Ca lỗi hoặc giới hạn.** Hồ sơ gốc cho thấy liveness, readiness và SSE có thể báo các trạng thái khác nhau. Bản sửa yêu cầu readiness trả 503 khi model không sẵn sàng. [Trace lỗi gốc](../phu-luc/kiem-dinh/bang-chung/cloud-offline.json) · [Kiểm bản sửa](../phu-luc/kiem-dinh/ket-qua-ban-sua.md)
-- **Lab nhanh.** Đo riêng HTTP, outcome, marker [DONE] và thời gian đến câu hiển thị. Chạy lại một câu cần model trên bản thử nghiệm trỏ đến cổng loopback đóng.
-
-## Dự đoán
-
-Giao diện chờ 15 giây mới có chữ đầu tiên. Cần mốc thời gian nào để xác định công đoạn gây chậm? Viết đường đi của một request trước khi xem code.
-
-## Xem mẫu và làm lab
-
-Lần từ `POST /api/v1/chat` qua pipeline và model client đến sự kiện SSE. SSE là luồng sự kiện do máy chủ gửi để giao diện cập nhật dần. Xác định sự kiện chứa nguồn, sự kiện chứa phần trả lời và nơi ghi telemetry. Dùng fixture để xem luồng bình thường và đường lỗi khi LLM ngừng phục vụ.
-
-```powershell
-py -3.11 -m pytest VietLawAssist_Cloud_V2/tests/test_backend_v2.py -q -k 'sse_v2'
+```mermaid
+sequenceDiagram
+    participant UI as React Frontend
+    participant API as FastAPI (:18371)
+    participant LLM as llama-server Qwen 7B (:18372)
+    UI->>API: POST /api/v1/chat (stream=true)
+    API-->>UI: event: provenance (top-5 evidence + corpus_sha256)
+    opt Tuyến Symbolic
+        API-->>UI: event: symbolic_anchor (bảng chia / tuổi)
+    end
+    API->>LLM: POST /v1/chat/completions (stream)
+    LLM-->>API: token deltas
+    Note over API: Kiểm tra Guardrail + tối đa 1 lượt Self-Repair
+    API-->>UI: event: answer (nội dung đã kiểm chứng)
+    API-->>UI: event: telemetry (ttft_ms, eval_tps, answer_source)
+    API-->>UI: data: [DONE]
 ```
 
-Đọc test trước khi chạy và ghi thứ tự sự kiện cùng điều kiện đưa ra fallback. Sau đó đọc [metadata của một lần chạy thật](../../../VietLawAssist_Cloud_V2/eval/runs/C2_v22_mini24/run_meta.json). Ghi rõ dữ liệu nào do fixture cung cấp và dữ liệu nào đã đo trên endpoint thật.
+- **Liveness vs Readiness:** `/health/live` luôn trả `200` khi tiến trình FastAPI sống; `/health/ready` trả **`503`** nếu `vietlaw_v2.db`, `sessions.db` hoặc upstream LLM mất kết nối.
+- **Graceful Degradation (D5):** Ngay cả khi LLM offline (`503`), các tuyến không cần LLM (`/api/v1/corpus/lookup`, `/api/v1/search`, và tuyến `symbolic` đủ dữ kiện) vẫn hoạt động bình thường.
 
-## Đổi một biến
+## 2. Bằng chứng thật từ M4 (RTX 3050 · Qwen 7B Q4_K_M)
 
-Khi đã có endpoint thử nghiệm sẵn, giữ câu hỏi và cấu hình cố định rồi đo cold/warm hoặc mức đồng thời 1/4. Ghi thời gian đến token đầu tiên, thời gian hoàn tất p50/p95, lỗi, fallback và điều kiện đo. Nếu chưa có endpoint, vẽ cách đặt mốc đo trên trace đã đọc và ghi phần cần đo lại khi có môi trường. Với số mẫu nhỏ, lưu từng thời gian cùng thống kê tổng hợp.
+- **Cấu hình phục vụ ổn định:** `llama-server.exe -ngl 17 -c 4096` (3.085 MiB VRAM), kết hợp BGE-M3 + Reranker chạy trên CPU để không tranh VRAM.
+- **Độ trễ thực tế (`mini24`, 24 ca):** `first_visible_p50_ms` = **31,02 giây**, `total_ms_p95` = **95,16 giây**, đạt **23/24 (95,83%)** operational pass.
+- **Diễn tập mất kết nối (D5):** Đã kiểm chứng thật khi tắt `llama-server`: `/health/live` = `200`, `/health/ready` = `503 (ready: false)`, ca thừa kế D1 vẫn trả `200 (symbolic)`, còn câu hỏi cần LLM trả SSE `error` + `[DONE]` (và JSON `503` khi `stream=false`).
 
-Đối chiếu đường phục vụ GGUF bằng llama.cpp và đường Cloud V2. Ghi backend suy luận, định dạng model, cách kiểm readiness và cách phát hiện trích dẫn sai. Nếu có chi phí, tính theo mỗi câu hoàn thành và ghi thêm số câu lỗi.
+## 3. Thực hành 1 lệnh
 
-**Tự kiểm.** Nếu phần sinh của model nhanh nhưng người dùng vẫn chờ lâu, cần kiểm công đoạn nào trước và mốc đo nào giúp xác nhận? [Gợi ý bài 8](../phu-luc/goi-y.md#bài-8)
+```powershell
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 8
+```
 
-**Đường model offline đã chạy.** HTTP readiness là 200 với `ready=true`, trong khi `cloud_llm.ready=false`. Chat phát sự kiện `LLM_UNREACHABLE` và một anchor di sản 0 đồng cho câu tóm tắt Điều 644. Đọc trace và chỉ ra endpoint kiểm sống, trạng thái model và nội dung fallback báo ba việc khác nhau thế nào. [Dấu vết SSE](../phu-luc/kiem-dinh/bang-chung/cloud-offline.json) · [Lượt giao diện có model](../phu-luc/kiem-dinh/bao-cao-ky-thuat.md)
+## 4. Câu hỏi tự vấn (Phỏng vấn & Bảo vệ PBL6)
 
-Đọc sâu [API](../../../VietLawAssist_Cloud_V2/backend/app.py), [runbook Cloud](../../../VietLawAssist_Cloud_V2/deploy/RUNPOD_RUNBOOK.md) và [engine cục bộ](../../../engine/app/main.py). Sang [bài 9](09-capstone.md).
+1. Tại sao ở M4 phải đặt `VIETLAW_EMBED_DEVICE=cpu` và `VIETLAW_RERANK_DEVICE=cpu` khi chạy cùng Qwen 7B trên RTX 3050 4GB?
+2. Khác biệt giữa `/health/live` và `/health/ready` là gì? Vì sao không để cả hai cùng trả `200` khi LLM chết?
+3. Ở luồng SSE (`stream=true`), nếu upstream LLM sập giữa chừng, tại sao HTTP status vẫn là `200` và client dựa vào đâu để biết lỗi?

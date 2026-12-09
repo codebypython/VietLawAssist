@@ -1,12 +1,13 @@
 # TIẾN ĐỘ DỰ ÁN & CHUYỂN GIAO TRẠNG THÁI (PROJECT PROGRESS)
 
 ## Handoff Anchor
-- **Active Task:** VIETLAWASSIST-ULTIMATE-LOCAL
-- **Current State:** LOCAL_ACCEPTANCE_OPEN
-- **Candidate:** `task/cloud-v2-serverless-deploy` từ `f56d5dd` và diff hiện tại. Snapshot corpus thử gồm ba điều BLHS đã đối chiếu, SHA-256 logic `ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8`. Holdout khóa khớp.
-- **Evidence:** [Đối chiếu corpus và RAG](docs/learning/phu-luc/kiem-dinh/snapshot-134-173-174/README.md) · [Hướng dẫn chạy và quay lui](VietLawAssist_Cloud_V2/deploy/LOCAL_ACCEPTANCE.md) · [Bộ demo PBL6](docs/learning/demo-pbl6/README.md) · [Khóa học](docs/learning/README.md).
-- **Last Verification:** 119 test tập trung qua sau giới hạn QPPL vào khoản đã đối chiếu. API thật và Edge xác nhận ca Điều 173 và mở được căn cứ. Mini24 trước lần siết phạm vi đạt 21/24 ca vận hành, ba fallback đều có nguồn ngoài ngữ cảnh. Recall@5 hybrid 67,20% trước sửa phạm vi khoản và FTS 56,54% sau sửa trên 100 ca khóa.
-- **Next Gate:** Xử lý ba fallback, chạy mini24 trên ứng viên sau siết phạm vi và chấm riêng kết luận, căn cứ và barem. QA độc lập cần chạy lại demo trên ứng viên định danh. Cổng local đi trước đề xuất pilot cloud.
+- **Active Task:** VIETLAWASSIST-LOCAL-ACCEPTANCE-AND-CURRICULUM
+- **Current State:** PARTIAL_PASS (RAG/Tests/Mini24/E2E PASS; Blind40 Quality Gate FAIL due to 2 critical errors on Base Qwen 7B)
+- **Active Environment:** `D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\.venv` (Python 3.11.9, PyTorch 2.11.0+cu128) on branch `task/cloud-v2-local-acceptance`
+- **Target Files:** `VietLawAssist_Cloud_V2/`, `docs/learning/`
+- **Last Verification:** `pytest VietLawAssist_Cloud_V2/tests engine/tests/test_cloud_v2_*.py -q` (`218 passed`, exit `0`); `measure_retrieval` Hybrid Holdout100 R@5 `0.7186` & Blind40 R@5 `0.8190`; `mini24` Qwen 7B `23/24` (`95.83%`); `blind40` Qwen 7B manual audit `28/35 >= 7/10` (`80.0%`), mean `8.07/10`, `5/5` abstain, `2` critical errors (`BLIND_VPPL_01`, `BLIND_TF_03`); Edge E2E D1–D5 `0` page errors; `run_lab.py --all` exit `0` + `130` Markdown links verified.
+- **Next Immediate Action:** Review [Hồ sơ Kiểm định M4](docs/learning/phu-luc/kiem-dinh/README.md) and start studying from [Bài 0 · Bản đồ Hệ thống](docs/learning/00-ban-do-he-thong.md); optionally run Kaggle `C3b`/`C4` fine-tuning later to target the 2 remaining LLM reasoning errors (`BLIND_VPPL_01`, `BLIND_TF_03`).
+- **Blockers / Risks:** Base Qwen 7B (`qwen2.5-7b-instruct-q4_k_m.gguf`) still exhibits 2 critical legal errors on `blind_eval_40`; 3/4 answerable `CIVIL_INHERIT` blind cases hit regex slot clarification safely; 252/263 corpus articles remain `curated_unverified`.
 
 ## Handoff trước đợt nghiệm thu local
 - **Active Task:** CLOUD-V2-SERVERLESS-DEPLOY

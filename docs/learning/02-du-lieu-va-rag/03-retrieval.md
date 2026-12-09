@@ -1,54 +1,49 @@
-# Bài 3 · RAG tìm đúng căn cứ không?
+﻿# Bài 3 · Hybrid RAG Tiếng Việt & Dual-Track Quota
 
-**35–45 phút.** Đo khả năng tìm đúng văn bản trước khi chấm câu trả lời. Tuyến truy xuất có tra cứu điều được gọi đích danh, FTS5 theo từ, dense BGE-M3 theo biểu diễn ngữ nghĩa, RRF hợp nhất thứ hạng và reranker xếp lại nhóm ứng viên.
+**Thời lượng:** 10–15 phút · **Mục tiêu:** Nắm vững 5 tầng truy xuất của Cloud V2, công thức hợp nhất thứ hạng RRF, Query Concept Expansion và Dual-Track Quota Selection.
 
-## Ca thực tế và bài tự kiểm
+## 1. Bản chất thuật toán & Sơ đồ trực quan
 
-- **Ca đạt ở bản sửa.** HOLD_V2_QPPL_001 truy đúng BLHS2015_D123 ở hạng 1. [Top 5 bản sửa](../phu-luc/kiem-dinh/ban-sua/rag-holdout-100.json)
-- **Ca lỗi hoặc giới hạn.** HOLD_V2_QHPL_001 hụt căn cứ dù đã qua định tuyến. Recall@5 của cả bộ FTS-only tăng từ 49,37% lên 54,39% và còn dưới mốc 70%. [Tổng hợp bản sửa](../phu-luc/kiem-dinh/ket-qua-ban-sua.md)
-- **Lab nhanh.** Tách số ID có nhãn trong corpus khỏi số ID lọt top 5. Sau đó đọc đoạn trích để xác định đoạn nào thực sự hỗ trợ kết luận.
+Tìm kiếm pháp luật tiếng Việt thất bại nếu chỉ dùng từ khóa (lệch từ đồng nghĩa trong tình huống đời thường) hoặc chỉ dùng vector (lệch số điều luật như `Điều 173` vs `Điều 174`). Cloud V2 kết hợp cả 3 tín hiệu:
 
-## Dự đoán
-
-So sánh một câu ghi rõ “Điều 644 BLDS 2015” với “Ai vẫn được hưởng một phần di sản dù di chúc bỏ họ?”. Viết trước ID căn cứ bạn mong đợi và bước nào có thể giúp khi từ ngữ của câu hỏi khác văn bản.
-
-## Xem mẫu và làm lab
-
-Chạy tuyến Cloud V2 với DB cục bộ và constructor mặc định để quan sát kết quả có thể tái lập khi chưa nạp encoder/reranker. Dùng hai câu bên dưới và tự thêm một câu có số điều trùng giữa các văn bản.
-
-```powershell
-@'
-from pathlib import Path
-from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
-from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
-
-store = CorpusStore(Path("VietLawAssist_Cloud_V2/runtime_data/vietlaw_v2.db"))
-rag = RAGPipelineV2(store)
-queries = [
-    "Dieu 644 BLDS 2015",
-    "Ai van duoc huong mot phan di san du di chuc bo ho?",
-]
-for query in queries:
-    bundle = rag.retrieve(query)
-    print(query)
-    print([(doc.doc_id, round(doc.rrf_score, 4)) for doc in bundle.evidence[:5]])
-    print(bundle.abstain.model_dump_json())
-'@ | py -3.11 -
+```mermaid
+flowchart LR
+    Q[Câu hỏi] --> S1[1. Exact Lookup: mã luật + điều + khoản]
+    Q --> EXP[Legal Concept Expansion]
+    Q --> S2[2. Escaped FTS5 BM25]
+    EXP --> S2
+    Q --> S3[3. BGE-M3 Cosine 1024-d]
+    EXP --> S3
+    S1 --> RRF[4. RRF Fusion: sum 1 / 60 + rank]
+    S2 --> RRF
+    S3 --> RRF
+    RRF --> RR[bge-reranker-v2-m3 Cross-Encoder]
+    RR --> DT[5. Dual-Track Quota: 3 Luật + 2 Giáo trình]
 ```
 
-Nếu chưa có DB hoặc dependency, đọc fixture [truy vấn có dấu, không dấu và dạng Unicode phân rã](../../../VietLawAssist_Cloud_V2/tests/test_rag_v2.py#L80). Dùng hai ví dụ ở trên để viết trước đáp án truy xuất và ghi rằng thứ hạng thực tế còn thiếu.
+- **RRF (Reciprocal Rank Fusion):** Không cộng trực tiếp điểm BM25 và cosine (khác thang đo), mà cộng $\sum \frac{1}{60 + r_i}$. Tài liệu đứng top ở cả FTS5 lẫn BGE-M3 sẽ vọt lên đầu.
+- **Dual-Track Quota (M2):** Ở `QHPL_STRUCTURE` và `VPPL_ELEMENTS`, đáp án cần **cả** điều luật nội dung lẫn khung giáo trình. Nếu xếp chung một hàng, 5 slot thường bị 1 loại nuốt hết; chia quota `3 article + 2 textbook` giữ đủ hai chân nguồn.
 
-## Đổi một biến và đo
+## 2. Bằng chứng thật từ đợt đo M4
 
-Đổi một câu giữa có dấu và không dấu, hoặc bỏ tên văn bản khỏi câu có số điều. Giữ corpus và chế độ truy xuất cố định. Ghi top 5, thứ hạng căn cứ đầu tiên, số căn cứ đã tìm được và dấu hiệu từ chối. Nếu có đủ model cục bộ, thử lại cùng bộ câu với dense rồi thêm reranker theo cấu hình backend. Ghi cấu hình nào thật sự đã nạp model.
+| Tập đo | FTS-only Recall@5 | Hybrid (BGE-M3 + Rerank) Recall@5 | MRR Hybrid | Từ chối (TP / FP) |
+| :--- | :---: | :---: | :---: | :---: |
+| `holdout_v2.json` (100 câu) | 59,23% | **71,86%** | 0,7763 | 7/7 TP · 0/93 FP |
+| `blind_eval_40.json` (40 câu mới) | 65,71% | **81,90%** | 0,8286 | 5/5 TP · 0/35 FP |
 
-- Với mỗi truy vấn có căn cứ, **Recall@5** là số căn cứ đúng có mặt trong top 5 chia cho số căn cứ đúng đã gán nhãn. **Reciprocal rank** bằng `1 / hạng căn cứ đúng đầu tiên`, bằng 0 khi vắng mặt. **MRR** là trung bình reciprocal rank trên các truy vấn.
-- Ví dụ một truy vấn cần hai căn cứ ở hạng 3 và ngoài top 5 thì Recall@5 = 1/2, reciprocal rank = 1/3. Đếm riêng truy vấn ngoài corpus để đánh giá từ chối.
+- **Điểm mạnh:** Trên `blind_eval_40`, `QHPL_STRUCTURE` đạt **76,67%** (MRR 1,00), `CRIMINAL_AGE` và `TRUE_FALSE` đạt **100%**.
+- **Giới hạn:** `VPPL_ELEMENTS` trên `blind_eval_40` vẫn ở **54,17%** — ví dụ `BLIND_VPPL_01` kéo nhầm `BLHS2015_D138` thay vì `D134`.
 
-**Tự kiểm.** Nếu căn cứ đúng có trong top 16 nhưng biến mất khỏi top 5 sau rerank, bạn cần lưu đoạn dấu vết nào để giải thích? [Gợi ý bài 3](../phu-luc/goi-y.md#bài-3)
+## 3. Thực hành 1 lệnh
 
-**Kết quả chạy thật.** Trên 100 câu holdout với neural tắt, recall trung bình của 93 câu có căn cứ là 49,37%. QPPL đạt Recall@5 100% trên 11 câu cần trả lời, còn QHPL chỉ đạt 22,22% trên 12 câu. Lọc kết quả theo hai dạng và tìm một ca khác biệt. Lượt gốc từng từ chối `Điều 12 Luật Đất đai 2024` dù corpus có căn cứ. Thử lại để so định danh văn bản trên phiên bản bạn đang dùng. [Kết quả từng câu](../phu-luc/kiem-dinh/bang-chung/rag-holdout-100.json)
+```powershell
+.\.venv\Scripts\python.exe docs/learning/scripts/run_lab.py --lab 3
+```
 
-**Đào sâu.** Lấy năm ID xuất hiện đủ ở cả ba cấu hình trong lần chạy BGE-M3 thật. Tính lại Recall@5 và MRR sau từng thay đổi. Cỡ mẫu này đủ để phân tích ca, và bạn cần lấy thêm các dạng đề để đánh giá tác động chung. [Dấu vết neural](../phu-luc/kiem-dinh/bang-chung/rag-neural-sample.jsonl)
+**Bài tập đổi 1 biến:** Đọc [query_expansion.py](../../../VietLawAssist_Cloud_V2/rag/query_expansion.py) và giải thích vì sao rule cho `người chưa thành niên` phải giới hạn ngữ cảnh dân sự (`mua/bán/giao dịch`), không kích hoạt bừa khi gặp từ `"cháu"` trong vụ án hình sự.
 
-Đọc sâu [pipeline](../../../VietLawAssist_Cloud_V2/rag/pipeline.py) và [FTS của Cloud V2](../../../VietLawAssist_Cloud_V2/rag/fts_search.py). Sang [bài 4](../03-nghiep-vu-va-danh-gia/04-symbolic.md) để tách lỗi truy xuất khỏi lỗi tính.
+## 4. Câu hỏi tự vấn (Phỏng vấn & Bảo vệ PBL6)
+
+1. Tại sao phải dùng RRF `1/(60+rank)` thay vì cộng thẳng `bm25_score + cosine_score`?
+2. Khi nào nên tắt `bge-reranker-v2-m3` hoặc chuyển BGE-M3 sang CPU? (Gợi ý: bài toán tranh VRAM RTX 3050 với Qwen 7B ở M4).
+3. Vì sao Dual-Track Quota (`3 + 2`) giúp tăng Recall@5 cho `QHPL_STRUCTURE` mà không làm tăng `false_abstain`?
