@@ -443,7 +443,8 @@ export default function SymbolicVerifiersLab({
     : [];
   const guardStatusLabel =
     guardResult?.guardrail?.status ||
-    (Number(guardResult?.guardrail?.precision ?? 1) >= 1 ? "PASSED" : "WARNING");
+    "Kết quả đối chiếu tham chiếu";
+  const guardPrecision = guardResult?.guardrail?.precision;
 
   return (
     <main className="flex-1 overflow-y-auto bg-frost-canvas">
@@ -1319,11 +1320,11 @@ export default function SymbolicVerifiersLab({
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-frost-border">
                       <Badge
                         variant={
-                          Number(guardResult.guardrail?.precision ?? 1) >= 1 ? "success" : "danger"
+                          guardPrecision === 1 && guardResult.guardrail?.claim_entailment !== "CONTRADICTED" ? "success" : "muted"
                         }
                       >
-                        {guardStatusLabel} • Độ chính xác{" "}
-                        {Math.round(Number(guardResult.guardrail?.precision ?? 1) * 100)}%
+                        {guardStatusLabel}
+                        {guardPrecision != null && ` • ${Math.round(guardPrecision * 100)}% tham chiếu khớp`}
                       </Badge>
                       {onSendToWorkspace && (
                         <Button
@@ -1336,6 +1337,9 @@ export default function SymbolicVerifiersLab({
                         </Button>
                       )}
                     </div>
+                    <p className="text-xs text-frost-muted">
+                      Kết quả đối chiếu điều và khoản trong corpus. Nội dung lập luận cần được kiểm bằng văn bản nguồn.
+                    </p>
                     <div className="space-y-2">
                       {normalizedGuardCitations.map((c, idx) => (
                         <div
@@ -1343,7 +1347,7 @@ export default function SymbolicVerifiersLab({
                           className="p-3 rounded-xl bg-frost-rail border border-frost-border flex flex-wrap items-center justify-between gap-2"
                         >
                           <Badge variant={c.is_verified ? "success" : "danger"}>
-                            {c.is_verified ? "Xác thực" : "Cảnh báo ảo giác"}
+                            {c.is_verified ? "Tìm thấy tham chiếu" : "Tham chiếu chưa khớp"}
                           </Badge>
                           <span className="font-mono text-xs text-frost-primary">{c.raw_text}</span>
                           <span className="w-full text-[11px] text-frost-muted break-words">

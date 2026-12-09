@@ -215,20 +215,30 @@ class CorpusStore:
         law_code: Optional[str],
         article_number: int,
         *,
+        clause_number: Optional[int] = None,
         include_inactive: bool = False,
     ) -> List[RetrievedDoc]:
-        """Exact SQLite index lookup on (law_code, article_number)."""
+        """Return articles matching the requested law, article and optional numbered clause."""
         active_clause = "" if include_inactive else " AND is_active = 1"
+        law_clause = " AND law_code = ?" if law_code else ""
+        params: List[object] = [article_number]
         if law_code:
-            rows = self._conn.execute(
-                f"SELECT * FROM articles WHERE law_code = ? AND article_number = ?{active_clause}",
-                (law_code, article_number),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                f"SELECT * FROM articles WHERE article_number = ?{active_clause} ORDER BY law_code",
-                (article_number,),
-            ).fetchall()
+            params.append(law_code)
+        clause_filter = ""
+        if clause_number is not None:
+            if clause_number < 1:
+                return []
+            clause_filter = """
+                AND EXISTS (
+                    SELECT 1 FROM article_clauses c
+                    WHERE c.article_id = articles.id AND c.clause_number = ?
+                )
+            """
+            params.append(clause_number)
+        rows = self._conn.execute(
+            f"SELECT * FROM articles WHERE article_number = ?{law_clause}{active_clause}{clause_filter} ORDER BY law_code",
+            params,
+        ).fetchall()
         return [self._row_to_article(r, exact_match=True) for r in rows]
 
     def search_fts_articles(

@@ -56,6 +56,13 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
         "ban hanh vbqppl",
         "vbqppl",
     ),
+    "VBQPPL2025": (
+        "luat ban hanh van ban quy pham phap luat 2025",
+        "ban hanh van ban quy pham phap luat 2025",
+        "ban hanh vbqppl 2025",
+        "vbqppl 2025",
+        "64 2025 qh15",
+    ),
     "PCTN2018": (
         "luat phong chong tham nhung",
         "phong chong tham nhung",
@@ -73,6 +80,35 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
         "ldd 2013",
         "ldd2013",
     ),
+    "LDD2024": (
+        "luat dat dai 2024",
+        "dat dai 2024",
+        "luat dat dai",
+        "ldd 2024",
+        "31 2024 qh15",
+    ),
+    "ND2822025": (
+        "nghi dinh 282 2025",
+        "nghi dinh 282",
+        "nd 282",
+        "282 2025",
+    ),
+    "TTATGTDB2024": (
+        "luat trat tu an toan giao thong duong bo",
+        "trat tu an toan giao thong duong bo",
+        "36 2024 qh15",
+    ),
+    "ND1682024": (
+        "nghi dinh 168 2024",
+        "nghi dinh 168",
+        "nd 168",
+        "168 2024",
+    ),
+    "TCTAND2024": (
+        "luat to chuc toa an nhan dan",
+        "to chuc toa an nhan dan",
+        "34 2024 qh15",
+    ),
 }
 
 OUT_OF_CORPUS_LAW_ALIASES: Tuple[Tuple[str, str], ...] = (
@@ -85,7 +121,6 @@ OUT_OF_CORPUS_LAW_ALIASES: Tuple[Tuple[str, str], ...] = (
     ("luat bao hiem xa hoi", "Luật Bảo hiểm xã hội"),
     ("luat can bo cong chuc", "Luật Cán bộ, công chức"),
     ("luat vien chuc", "Luật Viên chức"),
-    ("luat dat dai 2024", "Luật Đất đai 2024"),
     ("luat nha o", "Luật Nhà ở"),
     ("luat kinh doanh bat dong san", "Luật Kinh doanh bất động sản"),
     ("bo luat to tung dan su", "Bộ luật Tố tụng dân sự"),
@@ -95,26 +130,33 @@ OUT_OF_CORPUS_LAW_ALIASES: Tuple[Tuple[str, str], ...] = (
 )
 
 _ALIAS_PAIRS: List[Tuple[str, str]] = sorted(
-    [(alias, code) for code, aliases in LAW_ALIAS_MAP.items() for alias in aliases],
+    [(alias, code) for code, aliases in LAW_ALIAS_MAP.items() for alias in (*aliases, code.lower())],
     key=lambda x: len(x[0]),
     reverse=True,
 )
+_ALIAS_PATTERNS = [
+    (re.compile(rf"(?<= ){re.escape(alias)}(?= )"), code) for alias, code in _ALIAS_PAIRS
+]
 
 # Matches:
 #   "khoản 2 Điều 12"
 #   "Điều 12 khoản 2"
 #   "Điều 644, 651 và 652"
 #   "dieu 417"
+_NUMBER_LIST = r"\d{1,4}(?:\s*(?:,|;|và|va)\s*\d{1,4})*"
 _CLAUSE_BEFORE_ART_RE = re.compile(
-    r"(?:khoản|khoan)\s+(\d{1,2})\s+(?:điều|dieu)\s+(\d{1,3})",
+    rf"\b(?:khoản|khoan)\s+({_NUMBER_LIST})\s+(?:điều|dieu)\s+(\d{{1,4}})\b",
     flags=re.IGNORECASE,
 )
 _ART_BLOCK_RE = re.compile(
-    r"(?:điều|dieu)\s+(\d{1,3}(?:\s*(?:,|;|và|va)\s*\d{1,3})*)"
-    r"(?:\s+(?:khoản|khoan)\s+(\d{1,2}))?",
+    rf"\b(?:điều|dieu)\s+({_NUMBER_LIST})\b"
+    rf"(?:\s+(?:khoản|khoan)\s+({_NUMBER_LIST})\b)?",
     flags=re.IGNORECASE,
 )
-_SEGMENT_SPLIT_RE = re.compile(r"[.;!?]|\b(?:và|va|với|voi|cùng|cung)\b", flags=re.IGNORECASE)
+_SEGMENT_SPLIT_RE = re.compile(
+    r"[.;!?]|(?:,|\b(?:và|va|với|voi|cùng|cung)\b)\s+(?=(?:điều|dieu|khoản|khoan)\b)",
+    flags=re.IGNORECASE,
+)
 
 HISTORICAL_LAW_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:bo\s+luat\s+dan\s+su|bl\s+dan\s+su|blds)\s+(?:nam\s+)?2005\b"), "BLDS2005"),
@@ -134,9 +176,15 @@ class CitationRef(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     law_code: Optional[str] = None
-    article_number: int = Field(ge=1)
-    clause_number: Optional[int] = Field(default=None, ge=1)
+    article_number: int = Field(ge=0)
+    clause_number: Optional[int] = Field(default=None, ge=0)
     raw_match: str = ""
+
+    def label(self, law_name: Optional[str] = None) -> str:
+        law = self.law_code or law_name
+        article = f"Điều {self.article_number}"
+        reference = article if self.clause_number is None else f"Khoản {self.clause_number} {article}"
+        return f"{law} {reference}" if law else reference
 
 
 class ParsedQuery(BaseModel):
@@ -172,9 +220,12 @@ def _find_laws_in_text(ascii_text: str) -> List[str]:
     _, masked = _extract_historical_laws(ascii_text)
     found: List[str] = []
     padded = f" {masked} "
-    for alias, code in _ALIAS_PAIRS:
-        if f" {alias} " in padded and code not in found:
-            found.append(code)
+    for pattern, code in _ALIAS_PATTERNS:
+        if pattern.search(padded):
+            if code not in found:
+                found.append(code)
+            # A year-qualified or longer alias takes priority over its unqualified prefix.
+            padded = pattern.sub(lambda match: " " * len(match.group()), padded)
     return found
 
 
@@ -190,8 +241,10 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     seg_ascii = normalize_for_search(segment_nfc)
     seg_hist, _ = _extract_historical_laws(seg_ascii)
     seg_laws = _find_laws_in_text(seg_ascii)
-    if seg_laws:
-        scoped_law: Optional[str] = seg_laws[0]
+    if _find_out_of_corpus_law(seg_ascii) or len(seg_laws) + len(seg_hist) > 1:
+        scoped_law: Optional[str] = None
+    elif seg_laws:
+        scoped_law = seg_laws[0]
     elif seg_hist:
         scoped_law = seg_hist[0]
     else:
@@ -203,28 +256,10 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     # Track spans consumed by "khoản X Điều Y"
     consumed_spans: List[Tuple[int, int]] = []
     for m in _CLAUSE_BEFORE_ART_RE.finditer(segment_nfc):
-        clause_num = int(m.group(1))
         art_num = int(m.group(2))
         consumed_spans.append(m.span())
-        key = (scoped_law, art_num, clause_num)
-        if key not in seen_pairs:
-            seen_pairs.add(key)
-            refs.append(
-                CitationRef(
-                    law_code=scoped_law,
-                    article_number=art_num,
-                    clause_number=clause_num,
-                    raw_match=m.group(0),
-                )
-            )
-
-    for m in _ART_BLOCK_RE.finditer(segment_nfc):
-        start, end = m.span()
-        if any(cs <= start and end <= ce or (cs <= start < ce) for cs, ce in consumed_spans):
-            continue
-        nums = [int(n) for n in re.findall(r"\d{1,3}", m.group(1))]
-        clause_num = int(m.group(2)) if m.group(2) else None
-        for art_num in nums:
+        for clause in re.findall(r"\d+", m.group(1)):
+            clause_num = int(clause)
             key = (scoped_law, art_num, clause_num)
             if key not in seen_pairs:
                 seen_pairs.add(key)
@@ -236,6 +271,26 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
                         raw_match=m.group(0),
                     )
                 )
+
+    for m in _ART_BLOCK_RE.finditer(segment_nfc):
+        start, end = m.span()
+        if any(cs <= start and end <= ce or (cs <= start < ce) for cs, ce in consumed_spans):
+            continue
+        nums = [int(n) for n in re.findall(r"\d{1,4}", m.group(1))]
+        clause_nums = [int(n) for n in re.findall(r"\d+", m.group(2))] if m.group(2) else [None]
+        for art_num in nums:
+            for clause_num in clause_nums:
+                key = (scoped_law, art_num, clause_num)
+                if key not in seen_pairs:
+                    seen_pairs.add(key)
+                    refs.append(
+                        CitationRef(
+                            law_code=scoped_law,
+                            article_number=art_num,
+                            clause_number=clause_num,
+                            raw_match=m.group(0),
+                        )
+                    )
 
     return refs
 
@@ -252,18 +307,20 @@ def parse_legal_query(query: str, mode: ArchetypeMode = ArchetypeMode.AUTO) -> P
         global_default_law = historical_laws[0]
     else:
         global_default_law = None
-    include_inactive = "LDD2013" in mentioned_laws
+    include_inactive = any(
+        code in mentioned_laws for code in ("LDD2013", "ND1442021", "VBQPPL2015")
+    )
     out_of_corpus = _find_out_of_corpus_law(ascii_norm)
     has_quoted_provision = bool(_QUOTED_PROVISION_RE.search(nfc))
 
     # Split into clauses only when multiple laws appear, so multi-article lists like
     # "Điều 644, 651 và 652 BLDS" keep all 3 articles together with BLDS2015.
     citations: List[CitationRef] = []
-    if len(mentioned_laws) <= 1:
+    if len(mentioned_laws) + len(historical_laws) + bool(out_of_corpus) <= 1:
         citations = _extract_citations_in_segment(nfc, global_default_law)
     else:
         # Split on sentence/conjunction boundaries that separate distinct law scopes
-        raw_segments = re.split(r"[.;!?]|\b(?:và|va)\s+(?=(?:điều|dieu|khoản|khoan)\b)", nfc, flags=re.IGNORECASE)
+        raw_segments = _SEGMENT_SPLIT_RE.split(nfc)
         for seg in raw_segments:
             seg = seg.strip()
             if not seg:

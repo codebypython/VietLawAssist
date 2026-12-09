@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
 import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -19,11 +24,14 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     PatchOperation,
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
-from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     ART_12_CLAUSE_2_CATALOG,
+    match_art_12_clause_2,
     resolve_age_art_417_bltths,
+    resolve_crime_severity,
+    resolve_penalty_from_corpus,
     solve_criminal_age,
 )
 from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import apply_patches, solve_inheritance
@@ -53,8 +61,26 @@ _OCR_FIXES: Tuple[Tuple[re.Pattern[str], str], ...] = (
 )
 
 _MONEY_RE_TEMPLATE = (
-    r"(?:{label})[^\d]{{0,30}}(\d+(?:[.,]\d+)?)\s*(tỷ|ty|triệu|trieu|nghìn|nghin|ngàn|ngan|đồng|dong|đ)?"
+    r"(?:{label})(?:\s+(?:là|hết|vợ chồng|hợp lý|trị giá|phải trả))*\s*(?P<number>\d+(?:[.,]\d+)*)"
+    r"\s*(?P<unit>tỷ|ty|triệu|trieu|nghìn|nghin|ngàn|ngan|đồng|dong|đ)\b"
 )
+_VND_UNITS = {"ty": 10**9, "trieu": 10**6, "nghin": 10**3, "ngan": 10**3, "dong": 1, "d": 1}
+
+
+class IncompleteLegalFacts(ValueError):
+    """A natural-language request is missing a legally decisive fact."""
+
+    def __init__(self, *fields: str) -> None:
+        self.fields = fields
+        super().__init__("Chưa đủ dữ kiện để kết luận. Vui lòng làm rõ " + "; ".join(fields) + ".")
+
+
+@dataclass(frozen=True)
+class SymbolicReply:
+    source: str
+    answer: str
+    anchor: Optional[Dict[str, Any]] = None
+    missing_fields: Tuple[str, ...] = ()
 
 
 def _expand_legal_text(raw: str) -> str:
@@ -110,240 +136,407 @@ def preprocess_query_report(query: str) -> Dict[str, Any]:
     }
 
 
-def _parse_vnd_amount(query: str, label_pattern: str) -> int:
-    m = re.search(_MONEY_RE_TEMPLATE.format(label=label_pattern), query, flags=re.IGNORECASE)
-    if not m:
-        return 0
-    num_str = m.group(1).replace(",", ".")
-    try:
-        val = float(num_str)
-    except ValueError:
-        return 0
-    unit = (m.group(2) or "").lower()
-    if unit in ("tỷ", "ty"):
-        return int(round(val * 1_000_000_000))
-    if unit in ("triệu", "trieu"):
-        return int(round(val * 1_000_000))
-    if unit in ("nghìn", "nghin", "ngàn", "ngan"):
-        return int(round(val * 1_000))
-    if val < 1000 and ("tỷ" in query.lower() or "ty" in query.lower()):
-        return int(round(val * 1_000_000_000))
-    if val < 10000 and ("triệu" in query.lower() or "trieu" in query.lower()):
-        return int(round(val * 1_000_000))
-    return int(round(val))
+def _money_vnd(number: str, unit: str) -> int:
+    multiplier = _VND_UNITS[normalize_for_search(unit)]
+    if multiplier == 1 and re.fullmatch(r"\d{1,3}(?P<sep>[.,])\d{3}(?:(?P=sep)\d{3})*", number):
+        number = number.replace(",", "").replace(".", "")
+    number = number.replace(",", ".")
+    if not re.fullmatch(r"\d+(?:\.\d+)?", number):
+        raise IncompleteLegalFacts("cách ghi số tiền")
+    value = Decimal(number) * multiplier
+    if value != value.to_integral_value():
+        raise IncompleteLegalFacts("số tiền nguyên đồng")
+    return int(value)
+
+
+def _parse_vnd_amount(query: str, label_pattern: str) -> Optional[int]:
+    matches = list(re.finditer(_MONEY_RE_TEMPLATE.format(label=label_pattern), query, re.IGNORECASE))
+    amounts = {_money_vnd(m["number"], m["unit"]) for m in matches}
+    if len(amounts) > 1:
+        raise IncompleteLegalFacts(f"số tiền duy nhất cho {label_pattern.split('|')[0]}")
+    return next(iter(amounts), None)
+
+
+_PERSON = r"[A-ZÀ-ỸĐ][\w-]*"
+_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|thành niên|trưởng thành|chưa thành niên)"
+_CHILD_PREFIX = r"(?:anh|chị|cháu|bé)"
+_CHILD_COUNT = {"một": 1, "hai": 2, "ba": 3, "bốn": 4}
+_NAME_STOP = {"Con", "Còn", "Đã", "Và", "Là", "Phần", "Ông", "Bà", "Anh", "Chị", "Cháu"}
+_PERSON_TITLE = r"(?:(?i:ông|bà|anh|chị|cháu|bé)\s+)?"
+_CHILD_LIST_COUNT = r"\d+|một|hai|ba|bốn"
+_PARENT_CHILDREN = re.compile(
+    rf"\((?P<parent>{_PERSON})\s+(?i:có|để lại)\s+(?P<count>{_CHILD_LIST_COUNT})"
+    rf"\s+(?i:con)(?:\s+(?i:đẻ|ruột|nuôi))?\s+(?i:là)\s+(?P<children>[^()]+)\)"
+)
+_LATER_HEIR_RELATIONS = {
+    "ông nội": HeirRelation.PATERNAL_GRANDFATHER,
+    "bà nội": HeirRelation.PATERNAL_GRANDMOTHER,
+    "ông ngoại": HeirRelation.MATERNAL_GRANDFATHER,
+    "bà ngoại": HeirRelation.MATERNAL_GRANDMOTHER,
+    "anh trai": HeirRelation.SIBLING,
+    "chị gái": HeirRelation.SIBLING,
+    "em trai": HeirRelation.SIBLING,
+    "em gái": HeirRelation.SIBLING,
+    "bác ruột": HeirRelation.UNCLE_AUNT,
+    "chú ruột": HeirRelation.UNCLE_AUNT,
+    "cô ruột": HeirRelation.UNCLE_AUNT,
+    "cậu ruột": HeirRelation.UNCLE_AUNT,
+    "dì ruột": HeirRelation.UNCLE_AUNT,
+}
+_FIRST_ORDER_RELATIONS = frozenset({
+    HeirRelation.SPOUSE, HeirRelation.CHILD, HeirRelation.FATHER, HeirRelation.MOTHER,
+})
+_STATUS_STATEMENTS = {
+    HeirStatus.DISCLAIMED_620: r"có văn bản từ chối nhận di sản hợp lệ",
+    HeirStatus.UNWORTHY_621: r"thuộc trường hợp không được quyền hưởng di sản theo Điều 621(?: Bộ luật Dân sự(?: 2015)?)?",
+    HeirStatus.PREDECEASED: rf"(?:đã\s+)?chết trước\s+{_PERSON_TITLE}(?P<deceased>{_PERSON})",
+}
+_STATUS_TERMS = re.compile(
+    r"\b(?:thế vị|chết trước|chết cùng|từ chối (?:nhận|hưởng) di sản|truất quyền|"
+    r"không được quyền hưởng|đã bị tòa án kết án)\b", re.IGNORECASE,
+)
+
+
+def _named_child(text: str) -> Optional[Tuple[str, Optional[int], str]]:
+    match = re.match(
+        rf"(?:(?i:{_CHILD_PREFIX})\s+)?(?P<name>{_PERSON})"
+        r"(?:\s*\((?P<age>\d{1,2})\s*tuổi(?P<details>[^)]*)\))?",
+        text.strip(),
+    )
+    if not match or not match["name"][0].isupper() or match["name"] in _NAME_STOP:
+        return None
+    return match["name"], int(match["age"]) if match["age"] else None, match["details"] or ""
+
+
+def _children_from_text(text: str) -> List[HeirNode]:
+    # Use names within an explicitly enumerated group or immediately following a stated child relation.
+    matches: List[Tuple[str, Optional[int], str]] = []
+    count_match = re.search(
+        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+con(?:\s+{_CHILD_QUALIFIER})*"
+        r"(?:\s+là)?\s*)(?P<list>[^.;!?]+)",
+        text,
+    )
+    if count_match:
+        label = count_match["count"].lower()
+        count = int(label) if label.isdecimal() else _CHILD_COUNT[label]
+        group_text = count_match["list"].strip()
+        if re.match(r"^\([^()]+\)(?:\s|$)", group_text) and not group_text.startswith("( "):
+            group_text = group_text[1:group_text.index(")")]
+        child_parts = re.split(r"\s*(?:,|\bvà\b)\s*(?![^()]*\))", group_text)
+        for part in child_parts[:count]:
+            child = _named_child(part)
+            if child:
+                matches.append(child)
+        if len(matches) != count:
+            raise IncompleteLegalFacts("danh sách tên của từng người con")
+    else:
+        child_relation = re.compile(
+            rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+)"
+            rf"(?P<person>(?:(?i:{_CHILD_PREFIX})\s+)?{_PERSON}(?:\s*\(\d{{1,2}}\s*tuổi[^)]*\))?)"
+        )
+        for match in child_relation.finditer(text):
+            child = _named_child(match["person"])
+            if child:
+                matches.append(child)
+
+    children: Dict[str, HeirNode] = {}
+    for name, age, details in matches:
+        node = HeirNode(
+            id=f"child_{len(children) + 1}",
+            name=name,
+            relation=HeirRelation.CHILD,
+            age=age,
+            is_minor=age is not None and age < 18,
+            is_incapable_of_work="mất khả năng lao động" in details.lower()
+            or "không có khả năng lao động" in details.lower(),
+        )
+        key = name.casefold()
+        if key in children:
+            if node.age != children[key].age or node.is_incapable_of_work != children[key].is_incapable_of_work:
+                raise IncompleteLegalFacts(f"tuổi và khả năng lao động của {name}")
+        else:
+            children[key] = node
+    return list(children.values())
+
+
+def _add_will_bequest(query: str, heirs: List[HeirNode]) -> HeirNode:
+    # The beneficiary and the share must appear in the same testamentary clause.
+    recipient = (
+        rf"(?:(?:người bạn|hàng xóm|bạn)\s+là\s+|con\s+(?:trai|gái)\s+(?:là\s+)?)?"
+        rf"(?:(?:ông|bà|anh|chị|cháu)\s+)?(?P<name>{_PERSON})"
+    )
+    patterns = (
+        (rf"(?:toàn bộ (?:di sản|tài sản)\s+cho)\s+{recipient}\b", "1"),
+        (rf"\bcho\s+{recipient}(?:\s*\([^)]*\))?\s+hưởng\s+toàn bộ\b", "1"),
+        (rf"\bcho\s+{recipient}(?:\s*\([^)]*\))?\s+hưởng\s+(?P<share>\d+/\d+)\s+(?:di sản|tài sản)\b", None),
+    )
+    candidates: set[Tuple[str, Optional[Fraction], Optional[int], bool]] = set()
+    for pattern, whole in patterns:
+        for match in re.finditer(pattern, query, re.IGNORECASE):
+            try:
+                share = Fraction(whole or match["share"])
+            except (ValueError, ZeroDivisionError) as exc:
+                raise IncompleteLegalFacts("tỷ lệ theo di chúc") from exc
+            if not 0 < share <= 1:
+                raise IncompleteLegalFacts("tỷ lệ theo di chúc")
+            candidates.add((match["name"], share, None, False))
+    gift_pattern = (
+        r"\b(?i:di chúc hợp pháp)\s+"
+        + _MONEY_RE_TEMPLATE.format(label=r"(?P<verb>(?i:di tặng|tặng|để lại))")
+        + rf"(?:\s+(?i:đồng))?\s+(?i:cho)\s+{_PERSON_TITLE}"
+        + r"(?P<name>[^,.;!?()]+)(?=\s*[,.;!?()]|$)"
+    )
+    for match in re.finditer(gift_pattern, query):
+        name = match["name"].strip()
+        if re.fullmatch(_PERSON, name):
+            candidates.add((name, None, _money_vnd(match["number"], match["unit"]), match["verb"].lower() != "để lại"))
+        elif re.fullmatch(r"Quỹ(?:\s+[\w-]+)+", name) and not re.search(r"\b(?:và|hoặc)\b", name.lower()):
+            exists = re.search(
+                rf"(?<!\w){re.escape(name)}\s+vẫn tồn tại (?:vào|tại) thời điểm mở thừa kế(?=\s*[.;!?]|$)",
+                query, re.IGNORECASE,
+            )
+            if not exists:
+                raise IncompleteLegalFacts(f"{name} còn tồn tại tại thời điểm mở thừa kế")
+            candidates.add((name, None, _money_vnd(match["number"], match["unit"]), match["verb"].lower() != "để lại"))
+
+    if len(candidates) != 1:
+        raise IncompleteLegalFacts("tên người hưởng và phần tài sản được định đoạt trong di chúc")
+    name, share, amount, is_gift = candidates.pop()
+    if not name[0].isupper() or name in _NAME_STOP:
+        raise IncompleteLegalFacts("tên người hưởng theo di chúc")
+    known = [h for h in heirs if h.name.casefold() == name.casefold()]
+    if len(known) > 1:
+        raise IncompleteLegalFacts(f"người hưởng theo di chúc tên {name}")
+    if known:
+        beneficiary = known[0]
+    else:
+        beneficiary = HeirNode(id="will_beneficiary", name=name, relation=HeirRelation.OTHER_WILL_BENEFICIARY)
+        heirs.append(beneficiary)
+    beneficiary.will_share_fraction = str(share) if share is not None else None
+    beneficiary.will_amount_vnd = amount
+    beneficiary.is_di_tang_646 = is_gift
+    return beneficiary
+
+
+def _later_order_heirs(query: str) -> List[HeirNode]:
+    labels = "|".join(_LATER_HEIR_RELATIONS)
+    nodes = []
+    for match in re.finditer(
+        rf"\b(?P<relation>(?i:{labels}))\b(?:\s+(?P<biological>(?i:ruột)))?"
+        rf"(?:\s+(?i:là))?(?:\s+{_PERSON_TITLE}(?P<name>{_PERSON}))?", query,
+    ):
+        lead = query[:match.start()].lower()
+        relation = _LATER_HEIR_RELATIONS[match["relation"].lower()]
+        if (
+            not match["name"] or match["name"] in _NAME_STOP
+            or re.search(r"\b(?:không có|không còn|không phải)\s*$", lead)
+            or (relation == HeirRelation.SIBLING and not match["biological"])
+        ):
+            raise IncompleteLegalFacts("tên và quan hệ của người ở hàng thừa kế thứ hai hoặc thứ ba")
+        nodes.append(HeirNode(
+            id=f"later_{len(nodes) + 1}",
+            name=match["name"],
+            relation=relation,
+        ))
+    return nodes
+
+
+def _attach_representative_children(groups: Sequence[re.Match[str]], heirs: List[HeirNode]) -> None:
+    for group in groups:
+        parent = next((h for h in heirs if h.name == group["parent"]), None)
+        descendants = _children_from_text(f"{group['count']} con là {group['children']}")
+        if parent is None or parent.relation != HeirRelation.CHILD or parent.children:
+            raise IncompleteLegalFacts("nhánh cha hoặc mẹ của các cháu hưởng thế vị")
+        if re.search(r"\b(?:chết|mất|còn|không|cùng|đã)\b", group["children"], re.IGNORECASE):
+            raise IncompleteLegalFacts("các cháu trong nhánh thế vị còn sống tại thời điểm mở thừa kế")
+        for child in descendants:
+            child.id = f"{parent.id}_{child.id}"
+            child.relation = HeirRelation.GRANDCHILD_REPRESENTATION
+        parent.children = descendants
+
+
+def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Optional[str]) -> None:
+    people = [*heirs, *(child for heir in heirs for child in heir.children)]
+    name_index = {person.name.casefold(): person for person in people}
+    if len(name_index) != len(people):
+        raise IncompleteLegalFacts("tên riêng phân biệt cho từng người thừa kế")
+    names = "|".join(re.escape(person.name) for person in people)
+    remaining = query
+    for status, statement in _STATUS_STATEMENTS.items():
+        if not names:
+            break
+        template = (
+            rf"(?:^|[.,;:!?]\s*|\s+(?i:và)\s+|\b(?i:con trai|con gái|con)\s+)"
+            rf"{_PERSON_TITLE}(?P<heir>{names})\s+(?i:{statement})"
+            r"(?=\s*(?:[.,;!?()]|$))"
+        )
+        for match in re.finditer(template, remaining):
+            person = name_index[match["heir"].casefold()]
+            if person.status != HeirStatus.ALIVE or (
+                status == HeirStatus.PREDECEASED and (match["deceased"] != deceased or person.name == deceased)
+            ):
+                raise IncompleteLegalFacts(f"trạng thái của {person.name} khi mở thừa kế")
+            if status == HeirStatus.PREDECEASED and person.relation == HeirRelation.CHILD and not person.children:
+                raise IncompleteLegalFacts(f"{person.name} có con hưởng thế vị hay không")
+            person.status = status
+        remaining = re.sub(template, " ", remaining)
+    if _STATUS_TERMS.search(remaining) or any(h.children and h.status != HeirStatus.PREDECEASED for h in heirs):
+        raise IncompleteLegalFacts("quan hệ và trạng thái pháp lý của từng người thừa kế trong biểu mẫu kiểm chứng")
 
 
 def extract_inheritance_state_from_query(
     query: str,
     slots_override: Optional[Dict[str, Any]] = None,
 ) -> InheritanceCaseState:
-    """Deterministically parse Vietnamese inheritance problem text + optional V1 slots_override."""
+    """Parse simple Vietnamese exercises, requiring clarification for unsupported relationships."""
     clean_q = _expand_legal_text(query or "")
     low = clean_q.lower()
+    overrides = slots_override or {}
+    assets = {
+        key: _parse_vnd_amount(clean_q, labels)
+        for key, labels in {
+            "tai_san_chung": r"tài sản chung|ts chung",
+            "tai_san_rieng": r"tài sản riêng|ts riêng",
+            "no_chung": r"nợ chung",
+            "nghia_vu_tai_san": r"nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
+            "mai_tang": r"mai táng|tang lễ",
+        }.items()
+    }
+    for key in ("tai_san_chung", "tai_san_rieng", "nghia_vu_tai_san"):
+        if overrides.get(key) is not None:
+            try:
+                value = Decimal(str(overrides[key]))
+                if not value.is_finite() or value < 0 or value != value.to_integral_value():
+                    raise ValueError
+                assets[key] = int(value)
+            except (ArithmeticError, ValueError) as exc:
+                raise IncompleteLegalFacts("số tiền ghi đè theo đơn vị đồng") from exc
+    if assets["tai_san_chung"] is None and assets["tai_san_rieng"] is None:
+        raise IncompleteLegalFacts("số tiền và loại tài sản chung hoặc tài sản riêng")
 
-    ts_chung = _parse_vnd_amount(clean_q, r"tài sản chung|ts chung")
-    ts_rieng = _parse_vnd_amount(clean_q, r"tài sản riêng|ts riêng")
-    no_chung = _parse_vnd_amount(clean_q, r"nợ chung")
-    no_rieng = _parse_vnd_amount(clean_q, r"nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ")
-    mai_tang = _parse_vnd_amount(clean_q, r"mai táng|tang lễ")
+    for key, label in (
+        ("tai_san_chung", "tài sản chung|ts chung"),
+        ("tai_san_rieng", "tài sản riêng|ts riêng"),
+        ("no_chung", "nợ chung"),
+        ("nghia_vu_tai_san", "nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ"),
+        ("mai_tang", "mai táng|tang lễ"),
+    ):
+        if assets[key] is None and re.search(rf"\b(?:{label})\b", low) and not re.search(
+            rf"\bkhông (?:có )?(?:{label})\b", low
+        ):
+            raise IncompleteLegalFacts(f"số tiền {label.split('|')[0]}")
+    if re.search(r"\bnợ\s+\d+\b", low):
+        raise IncompleteLegalFacts("khoản nợ là nợ chung hay nghĩa vụ riêng")
 
-    has_spouse = bool(
-        re.search(r"\b(vợ chồng|vợ là|chồng là|bà\s+\w+\s+là vợ|ông\s+\w+\s+là chồng)\b", low)
-    ) or bool(re.search(r"\b(?:vợ|chồng)\s+[A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*\b", clean_q))
-    if re.search(r"\b(đã ly hôn|độc thân)\b", low):
-        has_spouse = False
-    has_will = bool(re.search(r"\bdi chúc\b", low)) and not bool(re.search(r"không để lại di chúc|không có di chúc", low))
+    no_will = bool(re.search(r"\bkhông(?:\s+có|\s+để lại|\s+lập)?\s+di chúc\b", low))
+    valid_will = bool(re.search(r"\bdi chúc\s+hợp pháp\b", low))
+    if overrides.get("co_di_chuc") is not None:
+        valid_will = bool(overrides["co_di_chuc"])
+        no_will = not valid_will
+    if valid_will == no_will:
+        raise IncompleteLegalFacts("người mất có để lại di chúc hợp pháp hay không")
 
-    if slots_override:
-        if "tai_san_chung" in slots_override and slots_override["tai_san_chung"] is not None:
-            ts_chung = int(round(float(slots_override["tai_san_chung"])))
-        if "tai_san_rieng" in slots_override and slots_override["tai_san_rieng"] is not None:
-            ts_rieng = int(round(float(slots_override["tai_san_rieng"])))
-        if "nghia_vu_tai_san" in slots_override and slots_override["nghia_vu_tai_san"] is not None:
-            no_rieng = int(round(float(slots_override["nghia_vu_tai_san"])))
-        if "co_vo_chong" in slots_override and slots_override["co_vo_chong"] is not None:
-            has_spouse = bool(slots_override["co_vo_chong"])
-        if "co_di_chuc" in slots_override and slots_override["co_di_chuc"] is not None:
-            has_will = bool(slots_override["co_di_chuc"])
+    no_heirs = bool(re.search(
+        r"\bkhông (?:có|còn)\s+(?:bất kỳ\s+)?(?:người thừa kế|người thân thích nào thuộc ba hàng thừa kế)\b",
+        low,
+    ))
+    first_order_absence = re.search(
+        r"\bkhông (?:có|còn) người (?:thuộc )?hàng thừa kế thứ nhất"
+        r"(?P<second>\s+và\s+(?:hàng thừa kế\s+)?thứ hai)?(?=\s*[,.;!?]|$)",
+        low,
+    )
+    second_order_absence = first_order_absence and first_order_absence["second"]
+    spouse = None
+    for match in re.finditer(rf"(?i:\b(?P<relation>vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+)?)(?P<name>{_PERSON})", clean_q):
+        if match["name"][0].isupper() and match["name"] not in _NAME_STOP:
+            spouse = match["name"]
+            break
+
+    no_spouse = bool(re.search(r"\b(đã ly hôn|độc thân|không có (?:vợ|chồng))\b", low))
+    if overrides.get("co_vo_chong") is False:
+        spouse = None
+        no_spouse = True
+    if no_spouse and spouse:
+        raise IncompleteLegalFacts("tình trạng hôn nhân và người phối ngẫu còn sống")
+    if spouse is None and not no_spouse and (assets["tai_san_chung"] or assets["no_chung"] or overrides.get("co_vo_chong")):
+        raise IncompleteLegalFacts("quan hệ sở hữu tài sản chung và người phối ngẫu khi mở thừa kế")
 
     heirs: List[HeirNode] = []
-    spouse_display: Optional[str] = None
-    if has_spouse:
-        spouse_stop = {"vợ", "chồng", "là", "của", "và", "có", "còn", "đã", "nếu"}
-        m_wife = re.search(r"\bvợ\s+(?:là\s+)?(?:bà\s+)?([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\b", clean_q)
-        m_husb = re.search(r"\bchồng\s+(?:là\s+)?(?:ông\s+)?([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\b", clean_q)
-        if m_wife and m_wife.group(1).lower() not in spouse_stop:
-            spouse_display = f"Bà {m_wife.group(1)} (Vợ)"
-        elif m_husb and m_husb.group(1).lower() not in spouse_stop:
-            spouse_display = f"Ông {m_husb.group(1)} (Chồng)"
-        else:
-            spouse_display = "Vợ/Chồng còn sống"
-        heirs.append(HeirNode(id="spouse", name=spouse_display, relation=HeirRelation.SPOUSE))
-
-    # Extract living parents (HeirRelation.PARENT)
-    parents_all_dead = bool(re.search(r"(?:cha\s+mẹ|bố\s+mẹ)\s+(?:đều\s+)?(?:đã\s+)?(?:mất|chết|qua\s+đời)", low))
-    mother_dead = parents_all_dead or bool(re.search(r"mẹ(?:\s+(?:đẻ|ruột|nuôi))?\s+(?:đã\s+)?(?:mất|chết(?:\s+trước)?|qua\s+đời)", low))
-    father_dead = parents_all_dead or bool(re.search(r"(?:cha|bố)(?:\s+(?:đẻ|ruột|nuôi))?\s+(?:đã\s+)?(?:mất|chết(?:\s+trước)?|qua\s+đời)", low))
-    parent_stop = {"là", "của", "và", "còn", "đã", "nếu", "mất"}
-
-    if not mother_dead:
-        m_mom = re.search(
-            r"(?i:\bmẹ(?:\s+(?:đẻ|ruột|nuôi))?(?:\s+của\s+[^,.;]{1,30}?)?\s+(?:là\s+)?(?:bà\s+)?)\s*([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\b",
+    if spouse:
+        heirs.append(HeirNode(id="spouse", name=spouse, relation=HeirRelation.SPOUSE))
+    for parent, relation in (("mẹ", HeirRelation.MOTHER), ("cha|bố", HeirRelation.FATHER)):
+        for match in re.finditer(
+            rf"(?i:\b(?:{parent})\s+(?:(?:đẻ|ruột|nuôi)\s+(?:của\s+(?:ông|bà)\s+\w+\s+là\s+|là\s+)?|"
+            rf"(?:của\s+(?:ông|bà)\s+\w+\s+)?là\s+)){_PERSON_TITLE}(?P<name>{_PERSON})",
             clean_q,
-        )
-        if m_mom and m_mom.group(1).lower() not in parent_stop:
-            mom_name = f"Bà {m_mom.group(1)} (Mẹ)"
-            mom_ctx = clean_q[max(0, m_mom.start() - 10) : m_mom.end() + 45].lower()
-            heirs.append(
-                HeirNode(
-                    id="parent_mother",
-                    name=mom_name,
-                    relation=HeirRelation.MOTHER,
-                    is_incapable_of_work=("mất khả năng lao động" in mom_ctx or "không có khả năng lao động" in mom_ctx),
-                )
-            )
-        elif re.search(r"\bcòn\s+(?:cả\s+)?(?:cha\s+mẹ|bố\s+mẹ|mẹ\s+đẻ|mẹ)\b", low):
-            heirs.append(HeirNode(id="parent_mother", name="Mẹ đẻ", relation=HeirRelation.MOTHER))
-
-    if not father_dead:
-        m_dad = re.search(
-            r"(?i:\b(?:cha|bố)(?:\s+(?:đẻ|ruột|nuôi))?(?:\s+của\s+[^,.;]{1,30}?)?\s+(?:là\s+)?(?:ông\s+)?)\s*([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\b",
-            clean_q,
-        )
-        if m_dad and m_dad.group(1).lower() not in parent_stop:
-            dad_name = f"Ông {m_dad.group(1)} (Cha)"
-            dad_ctx = clean_q[max(0, m_dad.start() - 10) : m_dad.end() + 45].lower()
-            heirs.append(
-                HeirNode(
-                    id="parent_father",
-                    name=dad_name,
-                    relation=HeirRelation.FATHER,
-                    is_incapable_of_work=("mất khả năng lao động" in dad_ctx or "không có khả năng lao động" in dad_ctx),
-                )
-            )
-        elif re.search(r"\bcòn\s+(?:cả\s+)?(?:cha\s+mẹ|bố\s+mẹ|cha\s+đẻ|bố\s+đẻ)\b", low):
-            heirs.append(HeirNode(id="parent_father", name="Cha đẻ", relation=HeirRelation.FATHER))
-
-    # Extract children: explicit age -> parenthesized names -> 'con là ...' -> named list -> generic count
-    child_matches = re.findall(
-        r"(?:anh|chị|cháu|con|bé)\s+([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\s*\((\d{1,2})\s*tuổi",
+        ):
+            heirs.append(HeirNode(id=f"{relation.value.lower()}_{len(heirs) + 1}", name=match["name"], relation=relation))
+    descendant_groups = list(_PARENT_CHILDREN.finditer(clean_q))
+    direct_children = _children_from_text(_PARENT_CHILDREN.sub(" ", clean_q))
+    heirs.extend(direct_children)
+    _attach_representative_children(descendant_groups, heirs)
+    named_children = {child.name.casefold() for child in direct_children}
+    named_children.update(child.name.casefold() for parent in direct_children for child in parent.children)
+    for raw_name in re.findall(rf"(?i:\bcháu\s+)({_PERSON})", clean_q):
+        if raw_name.casefold() not in named_children:
+            raise IncompleteLegalFacts(f"quan hệ giữa {raw_name} và người để lại di sản")
+    later_heirs = _later_order_heirs(clean_q)
+    heirs.extend(later_heirs)
+    if no_heirs and heirs:
+        raise IncompleteLegalFacts("đề vừa có người thừa kế vừa ghi không còn người thừa kế")
+    has_statutory_heirs = bool(heirs)
+    beneficiary = _add_will_bequest(clean_q, heirs) if valid_will else None
+    deceased_names = set(re.findall(
+        rf"(?i:\b(?:ông|bà|anh|chị)\s+)(?P<name>{_PERSON})\s+"
+        r"(?i:có tài sản|qua đời|(?:đã\s+)?chết)(?!\s+(?i:trước|cùng))",
         clean_q,
-    )
-    m_paren_children = re.search(
-        r"(?i:\b(?:hai|một|ba|bốn|\d+)\s+con(?:\s+(?:chung|riêng|thành\s+niên|chưa\s+thành\s+niên|gái|trai))?\s*)\(([^)]+)\)",
-        clean_q,
-    )
-    la_child_matches = [
-        (h, n)
-        for h, n in re.findall(
-            r"(?i:\b(?:\d+|một|hai|ba)\s+con(?:\s+(?:gái|trai|đẻ|nuôi))?\s+là\s+)(?:(?i:(anh|chị|cháu|bé))\s+)?([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)\b",
-            clean_q,
-        )
-    ]
+    ))
+    deceased = next(iter(deceased_names)) if len(deceased_names) == 1 else None
+    _apply_named_heir_statuses(clean_q, heirs, deceased)
+    if any(h.name == deceased for h in heirs):
+        raise IncompleteLegalFacts("người để lại di sản và từng người hưởng di sản")
+    def can_inherit(node: HeirNode) -> bool:
+        return node.status == HeirStatus.ALIVE or any(c.status == HeirStatus.ALIVE for c in node.children)
 
-    if child_matches:
-        for idx, (cname, cage_s) in enumerate(child_matches, start=1):
-            cage = int(cage_s)
-            is_minor = cage < 18
-            will_share = "1" if (has_will and idx == 1 and re.search(rf"{re.escape(cname)}.*toàn bộ", clean_q, re.IGNORECASE)) else None
-            heirs.append(
-                HeirNode(
-                    id=f"child_{idx}",
-                    name=f"Con {cname} ({cage} tuổi)",
-                    relation=HeirRelation.CHILD,
-                    age=cage,
-                    is_minor=is_minor,
-                    will_share_fraction=will_share,
-                )
-            )
-    elif m_paren_children:
-        raw_names = [
-            tok.strip()
-            for tok in re.split(r"[,;]|\bvà\b", m_paren_children.group(1))
-            if tok.strip()
-        ]
-        is_minor_grp = bool(re.search(r"chưa\s+thành\s+niên", m_paren_children.group(0), re.IGNORECASE))
-        for idx, cname in enumerate(raw_names, start=1):
-            will_share = "1" if (has_will and idx == 1 and re.search(rf"{re.escape(cname)}.*toàn bộ", clean_q, re.IGNORECASE)) else None
-            heirs.append(
-                HeirNode(
-                    id=f"child_{idx}",
-                    name=f"Con {cname}",
-                    relation=HeirRelation.CHILD,
-                    is_minor=is_minor_grp,
-                    will_share_fraction=will_share,
-                )
-            )
-    elif la_child_matches:
-        for idx, (hon, cname) in enumerate(la_child_matches, start=1):
-            display = f"{hon.capitalize()} {cname} (Con)" if hon else f"Con {cname}"
-            will_share = "1" if (has_will and idx == 1 and re.search(rf"{re.escape(cname)}.*toàn bộ", clean_q, re.IGNORECASE)) else None
-            heirs.append(
-                HeirNode(
-                    id=f"child_{idx}",
-                    name=display,
-                    relation=HeirRelation.CHILD,
-                    will_share_fraction=will_share,
-                )
-            )
-    else:
-        m_named_list = re.search(
-            r"(?i:\b(?:hai|ba|\d+)\s+con(?:\s+(?:chung|riêng|thành\s+niên))?\s+(?:là\s+)?)"
-            r"([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*(?:\s*(?:,|và)\s*[A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9]*)+)",
-            clean_q,
-        )
-        if m_named_list:
-            raw_names = [
-                tok.strip()
-                for tok in re.split(r",|\bvà\b", m_named_list.group(1))
-                if tok.strip()
-            ]
-            for idx, cname in enumerate(raw_names, start=1):
-                will_share = "1" if (has_will and idx == 1 and re.search(rf"{re.escape(cname)}.*toàn bộ", clean_q, re.IGNORECASE)) else None
-                heirs.append(
-                    HeirNode(
-                        id=f"child_{idx}",
-                        name=f"Con {cname}",
-                        relation=HeirRelation.CHILD,
-                        will_share_fraction=will_share,
-                    )
-                )
-        else:
-            num_children = (
-                3 if re.search(r"\b(ba|3)\s+con\b", low)
-                else (2 if re.search(r"\b(hai|2)\s+con\b", low) else (1 if re.search(r"\b(một|1)\s+con\b", low) else 0))
-            )
-            for idx in range(1, num_children + 1):
-                heirs.append(
-                    HeirNode(
-                        id=f"child_{idx}",
-                        name=f"Con thứ {idx}",
-                        relation=HeirRelation.CHILD,
-                        will_share_fraction="1" if (has_will and idx == 1) else None,
-                    )
-                )
-
-    if not heirs:
-        heirs = [
-            HeirNode(id="heir_1", name="Người thừa kế 1", relation=HeirRelation.CHILD, will_share_fraction="1" if has_will else None),
-            HeirNode(id="heir_2", name="Người thừa kế 2", relation=HeirRelation.CHILD),
-        ]
-    elif has_will and not any(h.will_share_fraction or h.will_amount_vnd for h in heirs):
-        # Default first child as will beneficiary when a will is mentioned without explicit fractions
-        first_child = next((h for h in heirs if h.relation == HeirRelation.CHILD), heirs[0])
-        first_child.will_share_fraction = "1"
-
-    return InheritanceCaseState(
-        deceased_name="Người để lại di sản",
-        spouse_name=spouse_display if has_spouse else None,
-        tai_san_chung_vnd=ts_chung,
-        tai_san_rieng_vnd=ts_rieng,
-        no_chung_vo_chong_vnd=no_chung,
-        no_rieng_vnd=no_rieng,
-        chi_phi_mai_tang_vnd=mai_tang,
-        has_valid_will=has_will,
+    first_order_eligible = any(can_inherit(h) for h in heirs if h.relation in _FIRST_ORDER_RELATIONS)
+    second_order_eligible = any(can_inherit(h) for h in later_heirs if h.relation != HeirRelation.UNCLE_AUNT)
+    if first_order_absence and first_order_eligible:
+        raise IncompleteLegalFacts("đề vừa nêu vừa loại trừ người thừa kế hàng thứ nhất")
+    if second_order_absence and second_order_eligible:
+        raise IncompleteLegalFacts("đề vừa nêu vừa loại trừ người thừa kế hàng thứ hai")
+    if later_heirs and not first_order_eligible and (
+        not first_order_absence or (not second_order_eligible and not second_order_absence)
+    ):
+        raise IncompleteLegalFacts("người thừa kế ở các hàng được ưu tiên trước theo Điều 651")
+    if beneficiary and beneficiary.status == HeirStatus.ALIVE and any(
+        child.status == HeirStatus.ALIVE and child.age is None for child in direct_children
+    ):
+        raise IncompleteLegalFacts("tuổi và khả năng lao động của từng người con")
+    state = InheritanceCaseState(
+        deceased_name=deceased or "Người để lại di sản",
+        spouse_name=spouse,
+        tai_san_chung_vnd=assets["tai_san_chung"] or 0,
+        tai_san_rieng_vnd=assets["tai_san_rieng"] or 0,
+        no_chung_vo_chong_vnd=assets["no_chung"] or 0,
+        no_rieng_vnd=assets["nghia_vu_tai_san"] or 0,
+        chi_phi_mai_tang_vnd=assets["mai_tang"] or 0,
+        has_valid_will=valid_will,
         heirs=heirs,
     )
+    if not has_statutory_heirs and not no_heirs:
+        no_first_order_family = (
+            no_spouse and re.search(r"\bkhông có con\b", low)
+            and re.search(r"\bcha mẹ đều đã mất\b", low)
+        )
+        if not (
+            no_first_order_family and beneficiary and beneficiary.status == HeirStatus.ALIVE
+            and (beneficiary.will_share_fraction == "1" or
+                 beneficiary.will_amount_vnd == state.compute_net_estate_fraction())
+        ):
+            raise IncompleteLegalFacts("danh sách người thừa kế còn sống hoặc xác nhận không có người thừa kế")
+    if has_statutory_heirs and not any(can_inherit(h) for h in heirs if h.relation != HeirRelation.OTHER_WILL_BENEFICIARY):
+        raise IncompleteLegalFacts("người thừa kế còn đủ điều kiện ở các hàng tiếp theo theo Điều 651")
+    return state
 
 
 def run_inheritance_verification(
@@ -362,7 +555,7 @@ def run_inheritance_verification(
     result = solve_inheritance(state)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
-    total_distributed = sum(a.amount_vnd for a in result.allocations)
+    total_distributed = sum(a.amount_vnd for a in result.allocations) + result.state_escheat_622_vnd
     delta = abs(result.net_estate_vnd - total_distributed)
     solution_lines = [
         f"Di sản ròng: {result.net_estate_vnd:,} đồng",
@@ -372,9 +565,9 @@ def run_inheritance_verification(
         "Bảng phân bổ chi tiết:",
     ]
     for a in result.allocations:
-        solution_lines.append(
-            f"- {a.heir_name} ({a.relation.value}): {a.amount_vnd:,} đ (Tỷ lệ: {a.exact_fraction})"
-        )
+        solution_lines.append(f"- {a.heir_name}: {a.amount_vnd:,} đ (tỷ lệ: {a.exact_fraction})")
+    if result.state_escheat_622_vnd:
+        solution_lines.append(f"- Phần thuộc về Nhà nước theo Điều 622 BLDS 2015: {result.state_escheat_622_vnd:,} đ.")
 
     return {
         "normalized_query": clean_q,
@@ -396,6 +589,7 @@ def run_inheritance_verification(
         "estate_conservation": {
             "net_estate_vnd": result.net_estate_vnd,
             "total_distributed_vnd": total_distributed,
+            "state_escheat_622_vnd": result.state_escheat_622_vnd,
             "delta_vnd": delta,
             "is_conserved": result.conservation_verified,
         },
@@ -417,93 +611,171 @@ def _parse_vn_date(text: str) -> Optional[date]:
 def extract_criminal_age_from_query(
     query: str,
 ) -> Tuple[CriminalAgeInput, bool, Optional[str], Optional[str]]:
-    """Extract CriminalAgeInput from natural language Vietnamese legal question."""
+    """Extract the stated age facts and statutory references, without guessed defaults."""
     clean_q = _expand_legal_text(query or "")
     low = clean_q.lower()
+    dob_match = re.search(r"\bsinh\s+(?:ngày\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})\b", low)
+    dob = _parse_vn_date(dob_match[1]) if dob_match else None
+    if dob_match and dob is None:
+        raise IncompleteLegalFacts("ngày sinh hợp lệ")
+    crime_dates = {
+        _parse_vn_date(match[0])
+        for match in re.finditer(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", low)
+        if dob_match is None or match.start() != dob_match.start(1)
+    }
+    if None in crime_dates or len(crime_dates) > 1:
+        raise IncompleteLegalFacts("ngày thực hiện hành vi")
+    crime_date = next(iter(crime_dates), None)
 
-    dob_match = re.search(r"sinh\s+(?:ngày\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})", clean_q, flags=re.IGNORECASE)
-    dob = _parse_vn_date(dob_match.group(1)) if dob_match else None
+    birth: Dict[str, Any] = {}
+    month = re.search(r"\bsinh\s+tháng\s+(\d{1,2})(?:\s+năm\s+|/)(\d{4})\b", low)
+    quarter = re.search(r"\bsinh\s+quý\s+([1-4])\s+năm\s+(\d{4})\b", low)
+    half = re.search(r"\bsinh\s+nửa\s+(đầu|cuối)\s+năm\s+(\d{4})\b", low)
+    year = re.search(r"\bsinh\s+năm\s+(\d{4})\b", low)
+    if dob is not None:
+        birth = {"birth_year": dob.year, "birth_month": dob.month, "birth_day": dob.day}
+    elif month:
+        birth = {"birth_year": int(month[2]), "birth_month": int(month[1])}
+    elif quarter:
+        birth = {"birth_year": int(quarter[2]), "birth_quarter": int(quarter[1])}
+    elif half:
+        birth = {"birth_year": int(half[2]), "birth_half": 1 if half[1] == "đầu" else 2}
+    elif year:
+        birth = {"birth_year": int(year[1])}
+    forensic = re.search(r"\bgiám định[^.]{0,50}?(\d{1,2})\s*(?:đến|[-–])\s*(\d{1,2})\s*tuổi\b", low)
+    if forensic:
+        if birth or int(forensic[2]) < int(forensic[1]):
+            raise IncompleteLegalFacts("kết quả xác định tuổi thống nhất")
+        birth = {"forensic_age_min": int(forensic[1]), "forensic_age_max": int(forensic[2])}
 
-    all_dates = re.findall(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", clean_q)
-    crime_date: Optional[date] = None
-    for ds in all_dates:
-        parsed = _parse_vn_date(ds)
-        if parsed and (dob is None or parsed != dob):
-            crime_date = parsed
-            break
+    # Remove citation scope and a forensic range before looking for one age of the subject.
+    age_text = re.sub(r"tội hiếp dâm người dưới 16 tuổi", "", low)
+    if forensic:
+        age_text = age_text.replace(forensic[0], "")
+    explicit_ages = []
+    for match in re.finditer(r"(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s*tuổi(?:\s+(\d{1,2})\s*tháng)?\b", age_text):
+        if re.search(r"\b(?:dưới|đủ|từ)\s+$", age_text[:match.start()]):
+            continue
+        months = int(match[2] or "0")
+        if months >= 12:
+            raise IncompleteLegalFacts("số tháng tuổi")
+        explicit_ages.append(float(match[1].replace(",", ".")) + months / 12)
+    if len(explicit_ages) > 1:
+        raise IncompleteLegalFacts("tuổi của người thực hiện hành vi, tách riêng tuổi của người khác")
+    explicit_age = explicit_ages[0] if explicit_ages else None
+    if not birth and explicit_age is None:
+        raise IncompleteLegalFacts("tuổi tại thời điểm thực hiện hành vi hoặc ngày sinh và ngày thực hiện hành vi")
+    if "birth_year" in birth and crime_date is None:
+        raise IncompleteLegalFacts("ngày thực hiện hành vi để tính tuổi từ ngày sinh")
 
     art_417_applied = False
-    if dob is not None and crime_date is not None:
-        age_years = resolve_age_art_417_bltths(
-            crime_date,
-            birth_year=dob.year,
-            birth_month=dob.month,
-            birth_day=dob.day,
-        ).age_years
-    else:
-        m_age = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*tuổi", low)
-        age_years = float(m_age.group(1).replace(",", ".")) if m_age else 15.0
+    if birth:
+        if forensic:
+            resolved_age = float(birth["forensic_age_min"])
+            art_417_applied = True
+        else:
+            try:
+                age_result = resolve_age_art_417_bltths(crime_date, **birth)
+            except (ValueError, OverflowError) as exc:
+                raise IncompleteLegalFacts("thông tin sinh và ngày thực hiện hành vi hợp lệ") from exc
+            resolved_age = age_result.age_years
+            art_417_applied = age_result.art_417_applied
+        if explicit_age is not None and abs(explicit_age - resolved_age) >= 1 / 12:
+            raise IncompleteLegalFacts("tuổi và ngày sinh mâu thuẫn")
 
-    m_art = re.search(r"điều\s+(\d{1,3})\s*(?:bộ luật hình sự|blhs)", low)
-    offense_article = int(m_art.group(1)) if m_art else None
+    if re.search(r"\b(?:blhs|bộ luật hình sự)\s+(?:1985|1999)\b", low):
+        raise IncompleteLegalFacts("phiên bản điều luật áp dụng trong phạm vi Bộ luật Hình sự 2015")
+    article_matches = {
+        (int(m["article"]), int(m["clause"]) if m["clause"] else None)
+        for m in re.finditer(
+            r"(?:khoản\s+(?P<clause>\d{1,2})\s+)?điều\s+(?P<article>\d{1,3})"
+            r"\s*(?:bộ luật hình sự|blhs)\b",
+            low,
+        )
+        if int(m["article"]) not in (9, 12)
+    }
+    articles = {article for article, _ in article_matches}
+    clauses = {clause for _, clause in article_matches if clause is not None}
+    if len(articles) > 1 or len(clauses) > 1:
+        raise IncompleteLegalFacts("một tội danh và một khoản áp dụng")
+    offense_article = next(iter(articles), None)
+    offense_clause = next(iter(clauses), None)
+    offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name if offense_article in ART_12_CLAUSE_2_CATALOG else ""
+    if not offense_name:
+        clause_match = re.search(
+            r"(?:hành vi|phạm tội|thực hiện tội)\s+([^.,;()]+?)(?=\s+(?:theo|thuộc|vào ngày)\b|[.,;()]|$)",
+            clean_q,
+            flags=re.IGNORECASE,
+        )
+        offense_name = clause_match[1].strip() if clause_match else clean_q
+        _, alias_article = match_art_12_clause_2(offense_name, None, is_intentional=True)
+        if offense_article is None and alias_article is not None:
+            offense_article = alias_article
+            offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
+    if offense_article is None and offense_name == clean_q:
+        raise IncompleteLegalFacts("tội danh và điều khoản Bộ luật Hình sự áp dụng")
 
-    severity: Optional[CrimeSeverity] = None
-    if "đặc biệt nghiêm trọng" in low:
-        severity = CrimeSeverity.EXTREMELY_SERIOUS
-    elif "rất nghiêm trọng" in low:
-        severity = CrimeSeverity.VERY_SERIOUS
-    elif "ít nghiêm trọng" in low:
-        severity = CrimeSeverity.LESS_SERIOUS
-    elif "nghiêm trọng" in low:
-        severity = CrimeSeverity.SERIOUS
-
-    m_pen = re.search(r"đến\s+(\d{1,2})\s*năm\s*tù", low)
-    max_penalty = int(m_pen.group(1)) if m_pen else None
-    if severity is None and max_penalty is None:
-        severity = CrimeSeverity.SERIOUS
-
-    is_intentional = "vô ý" not in low
-    offense_name = "Hành vi phạm tội"
-    if offense_article and offense_article in ART_12_CLAUSE_2_CATALOG:
-        offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
-    else:
-        m_off = re.search(r"(?:hành vi|tội)\s+([^.,;(\n]{4,60})", clean_q, flags=re.IGNORECASE)
-        if m_off:
-            offense_name = m_off.group(1).strip()
+    severity = next(
+        (label for phrase, label in (
+            ("đặc biệt nghiêm trọng", CrimeSeverity.EXTREMELY_SERIOUS),
+            ("rất nghiêm trọng", CrimeSeverity.VERY_SERIOUS),
+            ("ít nghiêm trọng", CrimeSeverity.LESS_SERIOUS),
+            ("nghiêm trọng", CrimeSeverity.SERIOUS),
+        ) if re.search(rf"\b{phrase}\b", low)),
+        None,
+    )
+    penalty = re.search(r"(?:đến|tối đa|mức cao nhất(?: của)?(?: khung hình phạt)?)\s+(\d{1,2})\s+năm(?:\s+tù)?\b", low)
+    max_years = int(penalty[1]) if penalty else None
+    if max_years is not None and severity is not None and resolve_crime_severity(None, max_years) != severity:
+        raise IncompleteLegalFacts("mức độ tội phạm và mức cao nhất của khung hình phạt mâu thuẫn")
 
     inp = CriminalAgeInput(
-        subject_name="Chủ thể",
-        age_years=age_years,
+        age_years=explicit_age if not birth else None,
+        offense_date=crime_date,
         offense_name=offense_name,
         offense_article_blhs=offense_article,
-        max_penalty_years=max_penalty,
+        offense_clause_blhs=offense_clause,
+        max_penalty_years=max_years,
         severity=severity,
-        is_intentional=is_intentional,
+        is_intentional="vô ý" not in low,
+        **birth,
     )
-    return (
-        inp,
-        art_417_applied,
-        dob.isoformat() if dob else None,
-        crime_date.isoformat() if crime_date else None,
-    )
+    return inp, art_417_applied, dob.isoformat() if dob else None, crime_date.isoformat() if crime_date else None
 
 
 def run_criminal_age_verification(
     *,
     query: Optional[str] = None,
     structured_input: Optional[CriminalAgeInput] = None,
+    db_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run Criminal Age V2 solver and return V2 + V1-compatible fields."""
     clean_q = _expand_legal_text(query or "")
     dob_iso: Optional[str] = None
     crime_iso: Optional[str] = None
     art_417 = False
+    penalty = None
     if structured_input is not None:
         inp = structured_input
     else:
         inp, art_417, dob_iso, crime_iso = extract_criminal_age_from_query(clean_q)
 
-    res = solve_criminal_age(inp, art_417_applied=art_417)
+        if inp.offense_clause_blhs is None and inp.max_penalty_years is None and inp.severity is None:
+            # Both completed-offense penalty brackets for Article 123 meet the Article 12 threshold.
+            if inp.offense_article_blhs != 123 or "chuẩn bị" in clean_q.lower():
+                raise IncompleteLegalFacts("khoản hoặc mức cao nhất của khung hình phạt áp dụng")
+        if inp.offense_article_blhs is not None:
+            penalty = resolve_penalty_from_corpus(
+                inp.model_copy(update={"severity": None, "max_penalty_years": None}), db_path=db_path
+            )
+            if inp.offense_clause_blhs is not None and penalty.clause_number != inp.offense_clause_blhs:
+                raise IncompleteLegalFacts("khoản áp dụng có thể xác nhận trong kho căn cứ")
+            if inp.offense_clause_blhs is not None and penalty.max_penalty_years is not None:
+                if inp.max_penalty_years is not None and inp.max_penalty_years != penalty.max_penalty_years:
+                    raise IncompleteLegalFacts("mức cao nhất của khung hình phạt khớp với khoản đã nêu")
+                if inp.severity is not None and resolve_crime_severity(None, penalty.max_penalty_years) != inp.severity:
+                    raise IncompleteLegalFacts("mức độ tội phạm khớp với khoản đã nêu")
+    res = solve_criminal_age(inp, art_417_applied=art_417, db_penalty=penalty, db_path=db_path)
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]
@@ -519,7 +791,7 @@ def run_criminal_age_verification(
         "conclusion": "PHẢI chịu trách nhiệm hình sự" if res.liable_for_criminal_responsibility else "KHÔNG phải chịu trách nhiệm hình sự",
         "citation": "; ".join(res.applicable_articles),
         "in_art_12_clause_2_catalog": res.in_art_12_clause_2_catalog,
-        "art_417_applied": art_417,
+        "art_417_applied": res.art_417_applied,
         "applicable_articles": res.applicable_articles,
         "clause_2_article_12_catalog": catalog_labels,
         "solution_text": res.reasoning_summary,
@@ -527,117 +799,275 @@ def run_criminal_age_verification(
     }
 
 
-def build_symbolic_anchor(mode: ArchetypeMode, query: str) -> Optional[Dict[str, Any]]:
-    """Build deterministic symbolic_anchor payload emitted before first LLM token."""
-    if mode == ArchetypeMode.CIVIL_INHERIT:
-        data = run_inheritance_verification(query=query)
-        v2 = data["v2_result"]
-        has_valid_will = bool((data.get("case_state") or {}).get("has_valid_will", False))
-        arithmetic_steps = [
-            (
-                "Bước 4 (Kỷ phần bắt buộc): Không phát sinh kỷ phần bắt buộc (chia thuần theo pháp luật)."
-                if (not has_valid_will and step.startswith("Bước 4"))
-                else step
-            )
-            for step in v2["steps"]
-        ]
-        return {
-            "mode": mode.value,
-            "status": "VERIFIED",
-            "verdict": (
-                f"Di sản ròng: {v2['net_estate_vnd']:,} đ | "
-                f"Bảo toàn di sản: {'ĐẠT' if v2['conservation_verified'] else 'KIỂM TRA LẠI'}"
-            ),
-            "arithmetic_steps": arithmetic_steps,
-            "structured_table": [
-                {
-                    "heir_name": a["heir_name"],
-                    "relation": a["relation"],
-                    "exact_fraction": a["exact_fraction"],
-                    "amount_vnd": a["amount_vnd"],
-                    "forced_heir_644_topup_vnd": a["forced_heir_644_topup_vnd"],
-                }
-                for a in v2["allocations"]
-            ],
-            "citations": v2["citations"] or ["Điều 612 BLDS 2015", "Điều 615 BLDS 2015", "Điều 651 BLDS 2015"],
-        }
+def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    outcome = data["v2_result"]
+    steps = {}
+    for step in outcome["steps"]:
+        match = re.match(r"Bước ([1-5]) \([^)]*\): (.*)", step)
+        if match:
+            steps[int(match[1])] = match[2]
+    sections = (
+        ("Di sản ròng", steps.get(1, "")),
+        ("Suất thừa kế theo luật", steps.get(2, "")),
+        ("Kỷ phần bắt buộc", steps.get(4, "Di sản ròng bằng 0 đồng nên không phát sinh kỷ phần.")),
+        ("Phân chia theo di chúc", steps.get(3, "Di sản ròng bằng 0 đồng nên không phát sinh phân chia.")),
+        ("Tổng kết", steps.get(5, "Tổng phân bổ: 0 đồng.")),
+    )
+    arithmetic_steps = [f"Bước {i}. {title}: {description}" for i, (title, description) in enumerate(sections, 1)]
+    rows = outcome["allocations"]
+    lines = [f"**{step.partition(':')[0]}:**{step.partition(':')[2]}" for step in arithmetic_steps]
+    lines.extend(f"- {row['heir_name']}: {row['amount_vnd']:,} đồng ({row['exact_fraction']} di sản)." for row in rows)
+    if outcome["state_escheat_622_vnd"]:
+        lines.append(f"- Thuộc về Nhà nước theo Điều 622 BLDS 2015: {outcome['state_escheat_622_vnd']:,} đồng.")
+    citations = outcome["citations"]
+    lines.append("**Căn cứ:** " + "; ".join(citations) + ".")
+    return "\n\n".join(lines), {
+        "mode": ArchetypeMode.CIVIL_INHERIT.value,
+        "status": "VERIFIED",
+        "verdict": f"Di sản ròng: {outcome['net_estate_vnd']:,} đồng",
+        "arithmetic_steps": arithmetic_steps,
+        "structured_table": rows,
+        "state_escheat_622_vnd": outcome["state_escheat_622_vnd"],
+        "citations": citations,
+    }
 
-    if mode == ArchetypeMode.CRIMINAL_AGE:
-        data = run_criminal_age_verification(query=query)
-        v2 = data["v2_result"]
-        art_417_applied = bool(
-            data.get("art_417_applied")
-            or any("417" in art for art in v2["applicable_articles"])
-        )
-        return {
-            "mode": mode.value,
-            "status": "VERIFIED",
-            "subject_name": v2["subject_name"],
-            "age_years": v2["age_years"],
-            "verdict": data["conclusion"],
-            "liable_for_criminal_responsibility": v2["liable_for_criminal_responsibility"],
-            "severity_resolved": v2["severity_resolved"],
-            "in_art_12_clause_2_catalog": v2["in_art_12_clause_2_catalog"],
-            "art_417_applied": art_417_applied,
-            "applicable_articles": v2["applicable_articles"],
-            "structured_table": [
-                {
-                    "subject_name": v2["subject_name"],
-                    "age_years": v2["age_years"],
-                    "severity_resolved": v2["severity_resolved"],
-                    "in_art_12_clause_2_catalog": v2["in_art_12_clause_2_catalog"],
-                    "art_417_applied": art_417_applied,
-                    "liable_for_criminal_responsibility": v2["liable_for_criminal_responsibility"],
-                }
-            ],
-            "citations": v2["applicable_articles"],
-        }
 
-    if mode == ArchetypeMode.TRUE_FALSE:
-        norm = normalize_for_search(query)
-        if re.search(r"\b(moi|tat ca)\b", norm) and any(
-            kw in norm for kw in ("vi pham phap luat", "trach nhiem phap ly", "giao dich dan su")
+_SEVERITY_VI = {
+    "LESS_SERIOUS": "ít nghiêm trọng",
+    "SERIOUS": "nghiêm trọng",
+    "VERY_SERIOUS": "rất nghiêm trọng",
+    "EXTREMELY_SERIOUS": "đặc biệt nghiêm trọng",
+}
+
+
+def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    outcome = data["v2_result"]
+    severity = _SEVERITY_VI[outcome["severity_resolved"]]
+    citations = outcome["applicable_articles"]
+    age_fact = f"{outcome['age_years']:g} tuổi tại thời điểm thực hiện hành vi."
+    if outcome["art_417_applied"]:
+        age_fact += f" {outcome['art_417_rule']}."
+    lines = [
+        f"**Tuổi:** {age_fact}",
+        f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}.",
+        f"**Đối chiếu Điều 12 BLHS 2015:** {outcome['reasoning_summary']}",
+        "**Căn cứ:** " + "; ".join(citations) + ".",
+    ]
+    return "\n\n".join(lines), {
+        "mode": ArchetypeMode.CRIMINAL_AGE.value,
+        "status": "VERIFIED",
+        "subject_name": outcome["subject_name"],
+        "age_years": outcome["age_years"],
+        "verdict": data["conclusion"],
+        "liable_for_criminal_responsibility": outcome["liable_for_criminal_responsibility"],
+        "severity_resolved": outcome["severity_resolved"],
+        "in_art_12_clause_2_catalog": outcome["in_art_12_clause_2_catalog"],
+        "art_417_applied": outcome["art_417_applied"],
+        "applicable_articles": citations,
+        "structured_table": [{
+            "subject_name": outcome["subject_name"],
+            "age_years": outcome["age_years"],
+            "severity_resolved": outcome["severity_resolved"],
+            "in_art_12_clause_2_catalog": outcome["in_art_12_clause_2_catalog"],
+            "art_417_applied": outcome["art_417_applied"],
+            "liable_for_criminal_responsibility": outcome["liable_for_criminal_responsibility"],
+        }],
+        "citations": citations,
+    }
+
+
+# Reviewed against the signed statutes in data/canonical_2026/source_audit_2026-12-09.json.
+# Pin the title and exact clause so an edited or older snapshot requires another review.
+_REVIEWED_CRIMINAL_NORMS = {
+    (134, 1): "b4f8d9c493ab031d65f3cb1b88a660ad059690f9fb770b392e3960b83ca77bfe",
+    (173, 1): "c7bee7b8a9d1a94ce8f978377965ce9042e55345d5b0c7426e381aa1bd34f21c",
+    (174, 1): "3a235d47e2194ec8b8ef9d29f3b69d473d6b0bda28b4cd84ecbe73a85e549502",
+}
+
+
+def _render_criminal_norm(
+    query: str, evidence: Sequence[RetrievedDoc],
+) -> Optional[SymbolicReply]:
+    """Explain a single criminal provision when the scoped text has an explicit sanction."""
+    citations = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE).citations
+    if len(citations) != 1:
+        return None
+    citation = citations[0]
+    if citation.law_code != "BLHS2015":
+        return None
+    normalized = normalize_for_search(query)
+    if re.search(r"\b(?:ban goc|ban cu|ban truoc|truoc (?:ngay|nam|khi|sua doi)|tai thoi diem)\b", normalized):
+        raise IncompleteLegalFacts("văn bản và nguyên văn điều khoản ở thời điểm cần phân tích")
+    if re.search(r"\bdiem [a-z] (?:cua )?khoan\b", normalized):
+        raise IncompleteLegalFacts("nguyên văn điểm cần phân tích để xác định đúng phạm vi")
+    if citation.clause_number is None or re.search(
+        r"\b(?:va (?:phan tich|giai thich|xac dinh|so sanh|doi chieu|cho biet|neu)|hinh phat bo sung)\b",
+        normalized,
+    ):
+        return None
+    reviewed_sha = _REVIEWED_CRIMINAL_NORMS.get((citation.article_number, citation.clause_number))
+    if reviewed_sha is None:
+        return None
+    document = next((doc for doc in evidence if (
+        doc.exact_match and doc.is_active and doc.law_code == citation.law_code
+        and doc.article_number == citation.article_number
+    )), None)
+    if document is None or sha256(f"{document.title}\n{document.content}".encode("utf-8")).hexdigest() != reviewed_sha:
+        return None
+
+    lead, _, conditions = document.content.partition("\n")
+    parts = re.fullmatch(
+        rf"Khoản {citation.clause_number}\. (Người nào .+?),? thì bị (phạt .+)[.:]",
+        lead,
+    )
+    title = re.fullmatch(rf"Điều {citation.article_number}\. Tội (.+)", document.title)
+    if parts is None or title is None:
+        return None
+    assumption, sanction = parts.groups()
+    if "trường hợp luật định" in assumption:
+        return None
+    if conditions:
+        if not lead.endswith(":") or not all(
+            re.match(r"[a-zđ]\) ", line) for line in conditions.splitlines() if line.strip()
         ):
-            return {
-                "mode": mode.value,
-                "status": "VERIFIED",
-                "verdict": "SAI.",
-                "structured_table": [],
-                "citations": [
-                    "Giáo trình Pháp luật Đại cương — Chương 5 (4 dấu hiệu của Vi phạm pháp luật: hành vi xác định, trái pháp luật, có lỗi, do chủ thể có năng lực trách nhiệm pháp lý thực hiện)",
-                    "Điều 21 Bộ luật Hình sự 2015 (Tình trạng không có năng lực trách nhiệm hình sự — người mắc bệnh tâm thần không phải chịu TNHS)",
-                ],
-            }
-    return None
+            return None
+        assumption = assumption + ":\n\n" + "\n".join(
+            f"- {line}" for line in conditions.splitlines() if line.strip()
+        )
+    elif lead.endswith(":"):
+        return None
+    else:
+        assumption += "."
+
+    reference = f"Khoản {citation.clause_number} Điều {citation.article_number} BLHS 2015"
+    answer = "\n\n".join((
+        f"**Giả định**\n\n{assumption}",
+        f"**Quy định (ngầm định)**\n\nCấm {title.group(1)} trong các trường hợp nêu ở phần giả định.",
+        f"**Chế tài**\n\n{sanction[0].upper()}{sanction[1:]}.",
+        f"**Căn cứ:** {reference}.",
+    ))
+    return SymbolicReply(source="symbolic", answer=answer, anchor={
+        "mode": ArchetypeMode.QPPL_STRUCTURE.value,
+        "status": "VERIFIED",
+        "verdict": f"Phân tích theo văn bản của {reference}.",
+        "citations": [reference],
+    })
 
 
-def audit_citations_against_corpus(text: str, store: CorpusStore) -> Dict[str, Any]:
-    """Verify citations mentioned in `text` against read-only vietlaw_v2.db."""
+def resolve_symbolic_reply(
+    mode: ArchetypeMode,
+    query: str,
+    *,
+    db_path: Optional[Path] = None,
+    evidence: Sequence[RetrievedDoc] = (),
+) -> Optional[SymbolicReply]:
+    """Return a deterministic solution or request the missing facts for solver modes."""
+    try:
+        if mode == ArchetypeMode.CIVIL_INHERIT:
+            answer, anchor = _render_inheritance(run_inheritance_verification(query=query))
+        elif mode == ArchetypeMode.CRIMINAL_AGE:
+            answer, anchor = _render_criminal_age(run_criminal_age_verification(query=query, db_path=db_path))
+        elif mode == ArchetypeMode.QPPL_STRUCTURE:
+            return _render_criminal_norm(query, evidence)
+        else:
+            return None
+        return SymbolicReply(source="symbolic", answer=answer, anchor=anchor)
+    except IncompleteLegalFacts as exc:
+        return SymbolicReply(source="clarification", answer=str(exc), missing_fields=exc.fields)
+    except ValueError:
+        missing = IncompleteLegalFacts("dữ kiện về người, thời điểm và căn cứ trong biểu mẫu kiểm chứng")
+        return SymbolicReply(source="clarification", answer=str(missing), missing_fields=missing.fields)
+
+
+def build_symbolic_anchor(
+    mode: ArchetypeMode,
+    query: str,
+    *,
+    db_path: Optional[Path] = None,
+) -> Optional[Dict[str, Any]]:
+    """Return a verified arithmetic anchor for callers that only need the prompt payload."""
+    reply = resolve_symbolic_reply(mode, query, db_path=db_path)
+    return reply.anchor if reply else None
+
+
+# Explicit claim in the audited incident: no entitlement for a surviving spouse solely because
+# the will excludes them. Phrase match is limited to direct assertions and skips quoted cases.
+_ART_644_SPOUSE_CONTRADICTION = re.compile(
+    r"^(?:(?:theo|can cu) )?dieu 644 (?:blds 2015|bo luat dan su 2015) "
+    r"(?:vo|chong|vo chong) (?:bi )?mat toan bo quyen thua ke neu di chuc khong cho huong$"
+)
+
+
+def audit_citations_against_corpus(
+    text: str,
+    store: CorpusStore,
+    *,
+    allowed_doc_ids: Optional[set[str]] = None,
+) -> Dict[str, Any]:
+    """Check article and clause identity in active corpus, without inferring claim support."""
     parsed = parse_legal_query(text or "")
-    checked = 0
-    verified = 0
-    unverified_labels: List[str] = []
+    citations: List[Dict[str, Any]] = []
     verified_labels: List[str] = []
-
+    unverified_labels: List[str] = []
     for cit in parsed.citations:
-        checked += 1
-        label = f"{cit.law_code} Điều {cit.article_number}" if cit.law_code else f"Điều {cit.article_number}"
-        hits = store.exact_article_lookup(cit.law_code, cit.article_number, include_inactive=True)
-        if hits:
-            verified += 1
+        label = cit.label()
+        corpus_hits = []
+        reason = "UNRESOLVED_LAW"
+        if cit.law_code is not None or (allowed_doc_ids is not None and not parsed.out_of_corpus_law_mentioned):
+            corpus_hits = store.exact_article_lookup(
+                cit.law_code, cit.article_number, clause_number=cit.clause_number
+            )
+            reason = "MISSING_IN_CORPUS" if not corpus_hits else "OUTSIDE_CONTEXT"
+        hits = corpus_hits if allowed_doc_ids is None else [
+            hit for hit in corpus_hits if hit.doc_id in allowed_doc_ids
+        ]
+        if len(hits) > 1:
+            reason = "AMBIGUOUS_REFERENCE"
+        hit = hits[0] if len(hits) == 1 else None
+        if hit is not None:
             verified_labels.append(label)
         else:
             unverified_labels.append(label)
+        citations.append({
+            "label": label,
+            "status": "REFERENCE_EXISTS" if hit is not None else "UNSUPPORTED_REFERENCE",
+            "reason": None if hit is not None else reason,
+            "verified": hit is not None,
+            "is_verified": hit is not None,
+            "raw_text": cit.raw_match or label,
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn." if hit is not None else "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn.",
+            "law_code": hit.law_code if hit is not None else cit.law_code,
+            "article_id": hit.doc_id if hit is not None else None,
+            "article_number": cit.article_number,
+            "clause_number": cit.clause_number,
+        })
 
-    precision = (verified / checked) if checked > 0 else 1.0
+    checked = len(citations)
+    verified = len(verified_labels)
+    active_644 = any(citation["article_id"] == "BLDS2015_D644" for citation in citations)
+    contradiction = active_644 and any(
+        _ART_644_SPOUSE_CONTRADICTION.fullmatch(normalize_for_search(sentence))
+        for sentence in re.split(r"[\n.!?]", text)
+        if not re.search(r'["“”]', sentence)
+        and (":" in sentence or re.match(r"^\s*(?:theo|căn cứ)\s+", sentence, re.IGNORECASE))
+    )
+    if not checked:
+        status = "NO_CITATIONS"
+    elif verified != checked:
+        status = "UNSUPPORTED_REFERENCE"
+    else:
+        status = "REFERENCE_EXISTS"
     return {
         "original_text": text or "",
         "audited_text": text or "",
         "was_modified": False,
         "guardrail": {
+            "status": status,
+            "claim_entailment": "CONTRADICTED" if contradiction else "NOT_CHECKED",
             "total_citations": checked,
             "verified_count": verified,
-            "precision": round(precision, 4),
+            "precision": round(verified / checked, 4) if checked else None,
+            "citations": citations,
             "verified_citations": verified_labels,
             "unverified_citations": unverified_labels,
         },

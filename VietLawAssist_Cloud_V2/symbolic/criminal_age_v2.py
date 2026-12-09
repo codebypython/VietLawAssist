@@ -215,7 +215,7 @@ def _exact_age_years(dob: date, on_date: date) -> float:
 
 
 def resolve_age_art_417_bltths(
-    offense_date: date,
+    offense_date: Optional[date],
     *,
     birth_year: Optional[int] = None,
     birth_month: Optional[int] = None,
@@ -237,8 +237,8 @@ def resolve_age_art_417_bltths(
             legal_basis="Điều 417 Khoản 2 Điểm đ Bộ luật Tố tụng hình sự 2015",
         )
 
-    if birth_year is None:
-        raise ValueError("Provide birth_year or forensic_age_range")
+    if birth_year is None or offense_date is None:
+        raise ValueError("Cần năm sinh và ngày thực hiện hành vi, hoặc kết quả giám định tuổi.")
 
     if birth_month is not None and birth_day is not None:
         dob = date(birth_year, birth_month, birth_day)
@@ -484,7 +484,7 @@ def solve_criminal_age(
     elif inp.forensic_age_min is not None:
         max_a = inp.forensic_age_max if inp.forensic_age_max is not None else inp.forensic_age_min
         res_417 = resolve_age_art_417_bltths(
-            inp.offense_date or date.today(),
+            inp.offense_date,
             forensic_age_range=(inp.forensic_age_min, max_a),
         )
         age = res_417.age_years
@@ -492,7 +492,7 @@ def solve_criminal_age(
         art_417_rule = res_417.rule_applied
     elif inp.birth_year is not None:
         res_417 = resolve_age_art_417_bltths(
-            inp.offense_date or date.today(),
+            inp.offense_date,
             birth_year=inp.birth_year,
             birth_month=inp.birth_month,
             birth_day=inp.birth_day,

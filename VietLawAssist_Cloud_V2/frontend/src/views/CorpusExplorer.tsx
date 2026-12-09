@@ -440,7 +440,7 @@ export default function CorpusExplorer({
                               }
                             >
                               <BookOpen className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                              <span>{item.article_number > 0 ? "Nguyên văn" : "Xem giáo trình"}</span>
+                              <span>{item.article_number > 0 ? "Xem nội dung điều luật" : "Xem giáo trình"}</span>
                             </Button>
                             <Button
                               size="sm"

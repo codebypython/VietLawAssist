@@ -154,9 +154,13 @@ class SessionStore:
             return [dict(r) for r in rows]
 
     def delete_session(self, session_id: str) -> bool:
-        with self._lock:
+        with self._lock, self._conn:
+            self._conn.execute(
+                """DELETE FROM feedback_flywheel
+                   WHERE session_id = ? OR turn_id IN (SELECT id FROM turns WHERE session_id = ?)""",
+                (session_id, session_id),
+            )
             cur = self._conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
-            self._conn.commit()
             return cur.rowcount > 0
 
     def insert_feedback(

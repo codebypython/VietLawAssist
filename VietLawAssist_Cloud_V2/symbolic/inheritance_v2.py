@@ -300,6 +300,8 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
 
     all_nodes = _flatten_all_nodes(state.heirs)
     node_by_id: Dict[str, HeirNode] = {n.id: n for n in all_nodes}
+    if len(node_by_id) != len(all_nodes) or "__STATE_622__" in node_by_id:
+        raise ValueError("Mã từng người thừa kế phải duy nhất và không trùng mã nội bộ.")
     legal_basis_map: Dict[str, List[str]] = {n.id: [] for n in all_nodes}
 
     for n in all_nodes:
@@ -370,9 +372,10 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     else:
         order_desc = "Không còn người thừa kế theo pháp luật ở cả 3 hàng (N = 0)"
 
+    statutory_share = f" Một suất theo luật bằng {E / N} đ trước khi làm tròn." if N else ""
     steps.append(
         f"Bước 2 (Hàng thừa kế & Thế vị): {order_desc} "
-        f"(thế vị Điều 652: {'Có' if rep_used else 'Không'})."
+        f"(thế vị Điều 652: {'Có' if rep_used else 'Không'}).{statutory_share}"
     )
 
     # Trivial zero-estate fast path
@@ -404,7 +407,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     # Step 3: Will, Ineffective Bequest (Art. 643/646), & Intestate Remainder (Art. 650/660/622)
     will_shares: Dict[str, Fraction] = {n.id: Fraction(0, 1) for n in all_nodes}
     intestate_shares: Dict[str, Fraction] = {n.id: Fraction(0, 1) for n in all_nodes}
-    ineffective_will_found = False
+    redirected_will_found = False
 
     if state.has_valid_will:
         citations.append("Điều 626 BLDS 2015")
@@ -417,11 +420,17 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
             if not has_bequest:
                 continue
             if n.status != HeirStatus.ALIVE:
-                ineffective_will_found = True
-                citations.append("Điều 643 BLDS 2015")
-                legal_basis_map[n.id].append(
-                    "Điều 643 BLDS 2015 (Phần di chúc không có hiệu lực do người hưởng chết trước/từ chối/không được quyền hưởng)"
-                )
+                redirected_will_found = True
+                basis = {
+                    HeirStatus.PREDECEASED: ("Điều 643 BLDS 2015", "Người hưởng chết trước/cùng thời điểm"),
+                    HeirStatus.DISCLAIMED_620: ("Điều 620 BLDS 2015", "Từ chối nhận di sản"),
+                    HeirStatus.UNWORTHY_621: ("Điều 621 BLDS 2015", "Không được quyền hưởng di sản"),
+                }.get(n.status)
+                if basis is None:
+                    raise ValueError("Cùng một người vừa được định đoạt phần hưởng vừa bị truất quyền trong di chúc.")
+                citation, reason = basis
+                citations.append(citation)
+                legal_basis_map[n.id].append(f"{citation} ({reason})")
                 continue
 
             amt = Fraction(0, 1)
@@ -438,21 +447,17 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
                     legal_basis_map[n.id].append("Điều 659 BLDS 2015 (Hưởng theo di chúc)")
 
         total_raw_will = sum(raw_will.values(), Fraction(0, 1))
-        if total_raw_will > E and total_raw_will > 0:
-            scale = E / total_raw_will
-            for hid, amt in raw_will.items():
-                will_shares[hid] = amt * scale
-        else:
-            for hid, amt in raw_will.items():
-                will_shares[hid] = amt
+        if total_raw_will > E:
+            raise ValueError("Tổng phần định đoạt vượt di sản ròng. Cần làm rõ cách xử lý các phần vượt.")
+        will_shares.update(raw_will)
 
         total_will_used = sum(will_shares.values(), Fraction(0, 1))
         remainder = max(Fraction(0, 1), E - total_will_used)
         if remainder > 0:
             citations.append("Điều 650 BLDS 2015")
         ineff_note = (
-            " (bao gồm phần di chúc không hiệu lực theo Điều 643 chuyển sang chia theo pháp luật)"
-            if ineffective_will_found
+            " (bao gồm phần được chuyển sang thừa kế theo pháp luật theo Điều 650)"
+            if redirected_will_found
             else ""
         )
         steps.append(

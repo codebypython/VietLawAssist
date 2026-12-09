@@ -53,6 +53,7 @@ class _FakeOnlineLLMClient:
         yield {"type": "delta", "content": "<think>Kiểm tra căn cứ.</think>\n"}
         yield {"type": "delta", "content": f"Bài giải chuẩn Barem (temp={temperature})."}
         yield {"type": "usage", "prompt_tokens": 100, "completion_tokens": 25}
+        yield {"type": "finish", "finish_reason": "stop", "done": True}
 
 
 def test_select_holdout_items_mini_gate_24_and_full_100() -> None:

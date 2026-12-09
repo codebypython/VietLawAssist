@@ -46,7 +46,15 @@ class CloudV2Settings(BaseModel):
         default_factory=lambda: os.getenv("VIETLAW_LOAD_NEURAL_MODELS", "0") == "1"
     )
     thread_pool_workers: int = 2
-    request_timeout_sec: float = 120.0
+    request_timeout_sec: float = Field(
+        default_factory=lambda: float(os.getenv("VLLM_REQUEST_TIMEOUT_SEC", "120.0"))
+    )
+    ready_timeout_sec: float = Field(
+        default_factory=lambda: float(os.getenv("VLLM_READY_TIMEOUT_SEC", "2.5"))
+    )
+    wake_timeout_sec: float = Field(
+        default_factory=lambda: float(os.getenv("VLLM_WAKE_TIMEOUT_SEC", "120.0"))
+    )
     allowed_origins: List[str] = Field(
         default_factory=lambda: _build_allowed_origins()
     )

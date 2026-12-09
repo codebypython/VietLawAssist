@@ -1,0 +1,146 @@
+{
+  "purpose": "Tập phát triển truy xuất QHPL/VPPL. Nhãn là các tài liệu đích để chấm Recall, biểu thị khung giáo trình/căn cứ liên quan. Còn cần đối chiếu chuyên môn trước khi dùng chấm nghiệp vụ.",
+  "items": [
+    {
+      "id": "Q01",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Tiệm Ngọc giao máy in đã bán, khách trả đủ tiền theo thỏa thuận. Phân tích chủ thể, khách thể và nội dung của quan hệ pháp luật phát sinh.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D385"
+      ]
+    },
+    {
+      "id": "Q02",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Bà Trúc cho bạn vay không lãi 36 triệu đồng, tám tháng sau phải hoàn lại đủ tiền. Phân tích cơ cấu quan hệ pháp luật của hai bên.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D463"
+      ]
+    },
+    {
+      "id": "Q03",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Đội bảo trì thuê Mai trực tại xưởng, trả tiền hằng tháng và quyết định ca trực. Dù giấy thỏa thuận ghi cộng tác viên, hãy phân tích quan hệ pháp luật giữa hai bên.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLLD2019_D13"
+      ]
+    },
+    {
+      "id": "Q04",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Sau khi trả hàng, hai bên ký biên bản chấm dứt hợp đồng. Đó là sự kiện pháp lý nào? Xác định quan hệ pháp luật bị chấm dứt.",
+      "expected_citations": [
+        "TH_CH04_SEC04_LEGAL_EVENTS",
+        "BLDS2015_D385"
+      ]
+    },
+    {
+      "id": "Q05",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Vật từ mái nhà rơi xuống làm hỏng xe của hàng xóm. Hãy phân tích cơ cấu quan hệ pháp luật bồi thường thiệt hại, giả định đã xác định trách nhiệm bên quản lý nhà.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D584"
+      ]
+    },
+    {
+      "id": "Q06",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Hai vợ chồng đã đăng ký kết hôn và cùng mua một căn hộ bằng thu nhập trong thời kỳ hôn nhân. Phân tích quan hệ pháp luật về tài sản chung của vợ chồng.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "HNGD2014_D33"
+      ]
+    },
+    {
+      "id": "Q07",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Xác định chủ thể, khách thể và nội dung quan hệ pháp luật khi người mười lăm tuổi tự mua sách giáo khoa bằng tiền được cha mẹ cho.",
+      "expected_citations": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D21"
+      ]
+    },
+    {
+      "id": "Q08",
+      "mode": "QHPL_STRUCTURE",
+      "question": "Gió bão làm sập kho và có thể kích hoạt điều khoản bảo hiểm. Phân biệt sự biến pháp lý với hành vi pháp lý trong quan hệ pháp luật của các bên.",
+      "expected_citations": [
+        "TH_CH04_SEC04_LEGAL_EVENTS"
+      ]
+    },
+    {
+      "id": "V01",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Để trả đũa người hàng xóm, Huy cố ý làm hư hỏng tài sản của họ. Hãy phân tích bốn yếu tố cấu thành vi phạm pháp luật, nêu dữ kiện còn thiếu để xác định loại trách nhiệm.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D178"
+      ]
+    },
+    {
+      "id": "V02",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Do không chú ý, chị Mơ làm hỏng hàng mẫu của người khác và phát sinh thiệt hại đã xác định. Hãy phân tích cấu thành vi phạm pháp luật dân sự.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLDS2015_D584"
+      ]
+    },
+    {
+      "id": "V03",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Một chủ quán biết rõ quy định nhưng vẫn giữ bản chính căn cước của nhân viên khi giao kết hợp đồng. Phân tích hành vi này theo bốn mặt cấu thành vi phạm pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLLD2019_D17"
+      ]
+    },
+    {
+      "id": "V04",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Một người lén lấy tài sản của khách rồi đem về dùng. Phân tích cấu thành vi phạm pháp luật, ghi rõ cần thêm dữ kiện gì trước khi kết luận có phải tội trộm cắp tài sản.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D173"
+      ]
+    },
+    {
+      "id": "V05",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Khi trực kho, Phúc thấy trước khả năng gây thiệt hại nhưng tin chắc mình ngăn được. Phân tích riêng lý trí, ý chí và dạng lỗi vô ý trong cấu thành vi phạm pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ]
+    },
+    {
+      "id": "V06",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Trận dông tự nhiên làm cột gỗ đổ, theo đề không có hành vi hay thiếu sót của cá nhân nào. Phân tích liệu có đủ dấu hiệu của vi phạm pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC02_VPPL_SIGNS"
+      ]
+    },
+    {
+      "id": "V07",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Tòa xác định tại thời điểm thực hiện hành vi, người đó mắc bệnh làm mất khả năng nhận thức hoặc điều khiển hành vi. Phân tích mặt chủ thể của cấu thành vi phạm pháp luật hình sự.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D21"
+      ]
+    },
+    {
+      "id": "V08",
+      "mode": "VPPL_ELEMENTS",
+      "question": "Thủ quỹ có nghĩa vụ gửi báo cáo theo quy định nhưng cố tình không gửi. Hãy phân tích mặt khách quan của vi phạm pháp luật, nêu yếu tố chưa rõ khiến việc xác định trách nhiệm cần thêm dữ kiện.",
+      "expected_citations": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TB_CH05_5.4"
+      ]
+    }
+  ]
+}

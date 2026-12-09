@@ -178,7 +178,7 @@
     {
       "v2_path": "/health/ready",
       "v2_methods": ["GET"],
-      "notes": "Readiness probe verifying vietlaw_v2.db corpus_sha256, sessions.db WAL, and Cloud vLLM/llama-server reachability."
+      "notes": "Returns 200 when corpus, session WAL and configured model are ready, or 503 with the same JSON fields."
     },
     {
       "v2_path": "/api/v1/feedback",
@@ -195,17 +195,17 @@
     {
       "type": "symbolic_anchor",
       "payload_keys": ["mode", "verdict", "structured_table", "citations"],
-      "description": "Emitted BEFORE first LLM token to lock deterministic verdict/numeric table and prevent mid-stream flipping."
+      "description": "Verified deterministic verdict and table emitted before the solver-rendered answer."
     },
     {
       "type": "think",
       "payload_keys": ["content"],
-      "description": "Incremental reasoning delta extracted by ThinkStreamFSM."
+      "description": "Legacy client event. Cloud V2 does not expose model reasoning deltas."
     },
     {
       "type": "answer",
       "payload_keys": ["content"],
-      "description": "Incremental visible answer markdown delta."
+      "description": "Visible Markdown, emitted after deterministic rendering or validation of the complete draft."
     },
     {
       "type": "answer_replace",
@@ -220,7 +220,7 @@
     {
       "type": "telemetry",
       "payload_keys": ["data"],
-      "description": "End-of-turn metrics: raw_llm_used, ttft_ms, total_ms, prompt_tokens, completion_tokens, eval_tps."
+      "description": "End-of-turn metrics with outcome, answer_source, finish_reason and first_answer_ms. A model token alone does not indicate a completed answer."
     },
     {
       "type": "error",

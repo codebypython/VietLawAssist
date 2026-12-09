@@ -54,55 +54,46 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         return _V1_MODE_ALIAS_MAP[req_key]
 
     norm = normalize_for_search(query or "")
-    if any(k in norm for k in ("thua ke", "di san", "di chuc", "ky phan", "644", "651", "652", "the vi")):
-        return ArchetypeMode.CIVIL_INHERIT
-    if any(
-        k in norm
-        for k in (
-            "gia dinh",
-            "quy dinh",
-            "che tai",
-            "bo phan cua quy pham",
-            "co cau qppl",
-            "cau truc qppl",
-            "co cau quy pham",
-            "cau truc quy pham",
-            "quy pham phap luat",
-        )
+    if re.search(r"\b(nhan dinh|dung hay sai|dung sai|khang dinh sau day)\b", norm):
+        return ArchetypeMode.TRUE_FALSE
+    if re.search(r"\b(cho toi meo|giai thich ngan gon|tom tat)\b", norm):
+        return ArchetypeMode.FREE_CHAT
+    structure = r"(?:co cau|cau truc|cau thanh|thanh phan|cac yeu to|(?:\d+|cac) bo phan)"
+    if re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or all(
+        re.search(rf"\b{part}\b", norm) for part in ("gia dinh", "quy dinh", "che tai")
     ):
         return ArchetypeMode.QPPL_STRUCTURE
-    if bool(re.search(r"\bdieu\s+12\b", norm)) or any(
-        k in norm
-        for k in (
-            "tuoi chiu trach nhiem hinh su",
-            "chiu tnhs",
-            "sinh ngay",
-            "du 14 tuoi",
-            "du 16 tuoi",
-            "duoi 16 tuoi",
-            "duoi 14 tuoi",
-        )
+    qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)
+    qhpl_components = qhpl and all(
+        re.search(rf"\b{part}\b", norm) for part in ("chu the", "khach the", "noi dung")
+    )
+    legal_event = qhpl and re.search(r"\b(?:su kien|su bien|hanh vi) phap ly\b", norm)
+    if re.search(rf"\b(?:{structure} (?:cua )?|phan tich )(?:quan he phap luat|qhpl)\b", norm) or (
+        (qhpl_components or legal_event) and re.search(r"\b(?:phan tich|xac dinh|phan biet)\b", norm)
     ):
-        return ArchetypeMode.CRIMINAL_AGE
-    if any(k in norm for k in ("nhan dinh", "dung hay sai", "dung/sai", "dung sai", "khanh dinh sau day")):
-        return ArchetypeMode.TRUE_FALSE
-    if any(k in norm for k in ("quan he phap luat", "qhpl", "nang luc chu the", "nang luc phap luat", "nang luc hanh vi")):
         return ArchetypeMode.QHPL_STRUCTURE
-    if any(
-        k in norm
-        for k in (
-            "cau thanh vi pham",
-            "vi pham phap luat",
-            "vppl",
-            "mat khach quan",
-            "mat chu quan",
-            "ly tri",
-            "y chi",
-            "loai vi pham",
-        )
+    if re.search(r"\b(?:chia|phan chia) (?:di san|thua ke)\b", norm) or (
+        re.search(r"\b(?:di chuc|hang thua ke|nguoi thua ke)\b", norm)
+        and re.search(r"\b(?:tai san rieng|tai san chung|qua doi|chet|mat)\b", norm)
+    ):
+        return ArchetypeMode.CIVIL_INHERIT
+    age_question = r"\b(?:co (?:phai )?chiu|chua du tuoi chiu) (?:trach nhiem hinh su|tnhs)\b"
+    if re.search(age_question, norm):
+        return ArchetypeMode.CRIMINAL_AGE
+    if re.search(r"\b(?:phan tich|xac dinh) (?:cau thanh )?(?:vi pham phap luat|vppl)\b", norm) or re.search(
+        r"\b(?:cau thanh vi pham phap luat|cau thanh vppl|loai vi pham|co phai la vi pham phap luat)\b", norm
+    ) or re.search(
+        r"\b(?:du dau hieu|phan tich mat (?:khach|chu) quan) (?:cua )?(?:vi pham phap luat|vppl)\b", norm
     ):
         return ArchetypeMode.VPPL_ELEMENTS
-    if re.search(r"\b(so sanh|phan biet|khai niem|dac diem|nguyen tac|ban chat|vai tro)\b", norm):
+    age_fact = r"\b(?:\d{1,2} tuoi|sinh (?:ngay|thang|nam|quy|nua))\b"
+    offense_fact = r"\b(?:pham toi|giet nguoi|thuc hien (?:hanh vi|toi)|(?:dieu \d+ )?(?:blhs|bo luat hinh su))\b"
+    if re.search(age_fact, norm) and re.search(offense_fact, norm):
+        return ArchetypeMode.CRIMINAL_AGE
+    if re.search(
+        r"\b(so sanh|phan biet|khai niem|dac diem|nguyen tac|ban chat|vai tro|dac trung|thuoc tinh|moi quan he giua)\b",
+        norm,
+    ):
         return ArchetypeMode.GENERAL_THEORY
     return ArchetypeMode.FREE_CHAT
 
@@ -155,11 +146,13 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.TRUE_FALSE: (
         "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
         "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
-        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ."
+        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
+        "- Nếu đề hỏi dấu hiệu lý luận, dựa trên định nghĩa trong giáo trình và dùng ví dụ giả định. Chỉ dẫn điều luật khi nội dung của điều đó có trong căn cứ và trực tiếp minh họa lập luận."
     ),
     ArchetypeMode.GENERAL_THEORY: (
         "CHẾ ĐỘ GENERAL_THEORY (Lý luận chung Nhà nước & Pháp luật):\n"
-        "- Trình bày có hệ thống theo giáo trình Pháp luật Đại cương (khái niệm, đặc điểm, phân loại, bảng so sánh khi được yêu cầu), trích dẫn đúng điều luật thực định nếu liên quan."
+        "- Trình bày có hệ thống theo các đoạn giáo trình được cung cấp (khái niệm, đặc điểm, phân loại, bảng so sánh khi được yêu cầu).\n"
+        "- Với câu hỏi thuần lý luận, dẫn tên mục giáo trình làm căn cứ. Chỉ nêu điều luật nếu đề yêu cầu hoặc điều luật trong ngữ cảnh trực tiếp giải thích nội dung đang hỏi."
     ),
     ArchetypeMode.FREE_CHAT: (
         "CHẾ ĐỘ FREE_CHAT (Hỏi đáp & Ôn tập Pháp luật Đại cương):\n"

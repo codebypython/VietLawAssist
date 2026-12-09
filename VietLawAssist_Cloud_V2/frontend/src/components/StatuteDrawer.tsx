@@ -99,6 +99,7 @@ export default function StatuteDrawer({
     if (!request) return;
     setLoading(true);
     setError(null);
+    setAllMatches([]);
     try {
       if (request.articleId) {
         const data = await apiClient.getArticleById(request.articleId);
@@ -250,6 +251,17 @@ export default function StatuteDrawer({
               />
             )}
 
+            {!loading && !error && !article && allMatches.length > 1 && (
+              <section className="space-y-2" aria-label="Chọn văn bản">
+                <p className="text-sm text-frost-secondary">Số điều này có ở nhiều văn bản. Chọn văn bản cần đối chiếu.</p>
+                {allMatches.map((match) => (
+                  <Button key={match.article_id} variant="subtle" onClick={() => handleSelectAlternative(match.article_id)}>
+                    {match.law_name || match.law_code} · {match.title}
+                  </Button>
+                ))}
+              </section>
+            )}
+
             {!loading && article && (
               <>
                 <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +335,7 @@ export default function StatuteDrawer({
                   <div className="flex items-center justify-between border-b border-frost-border pb-2.5 gap-2">
                     <Badge variant="success">
                       <BookOpenCheck className="h-3 w-3 stroke-[1.5]" aria-hidden="true" />
-                      <span>Nguyên văn trong CSDL SQLite RO</span>
+                      <span>Nội dung lưu trong kho dữ liệu</span>
                     </Badge>
                     <Button size="sm" variant="ghost" onClick={handleCopyFullText}>
                       {copied ? (

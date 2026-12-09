@@ -99,7 +99,13 @@ export interface StreamChatParams {
 export const apiClient = {
   getHealth: () => requestJson("/health"),
   getHealthLive: () => requestJson("/health/live"),
-  getHealthReady: () => requestJson<HealthReadyResponse>("/health/ready"),
+  getHealthReady: () => requestJson<HealthReadyResponse>("/health/ready").catch((error: ApiError) => {
+    const health = error.payload as HealthReadyResponse | undefined;
+    if (error.status === 503 && health?.ready === false) {
+      return health;
+    }
+    throw error;
+  }),
   getModelStatus: () => requestJson<ModelStatusResponse>("/api/v1/model/status"),
   switchModel: (modelType: string) =>
     requestJson<{ active_model?: string; message: string }>("/api/v1/model/switch", {
@@ -231,10 +237,8 @@ export const apiClient = {
         const { value, done } = await reader.read();
         if (done) {
           sseBuffer += decoder.decode();
-          if (sseBuffer.trim()) {
-            dispatchLine(sseBuffer);
-          }
-          break;
+          if (dispatchLine(sseBuffer)) return;
+          throw new Error("Luồng trả lời bị ngắt trước khi nhận tín hiệu hoàn tất.");
         }
 
         sseBuffer += decoder.decode(value, { stream: true });

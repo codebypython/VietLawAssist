@@ -83,6 +83,7 @@ def _render_markdown_report(
             "| Chỉ số | Giá trị |",
             "| :--- | :---: |",
             f"| Tổng số câu | {overall['total_items']} |",
+            f"| Điểm 0 do lỗi phân phối câu trả lời | {overall.get('automatic_zero_count', 0)} |",
             f"| Mean Score (/10) | **{overall['mean_score']:.3f}** |",
             f"| Median Score (/10) | {overall['median_score']:.3f} |",
             f"| Pass@7.0 | {overall['pass_at_7_count']}/{overall['total_items']} ({overall['pass_at_7_rate']*100:.1f}%) |",
@@ -176,23 +177,44 @@ def import_judge_scores(
     run_meta = json.loads(meta_path.read_text(encoding="utf-8"))
     rubric = load_rubric(rubric_path)
     expected_by_id = {row["id"]: row for row in outputs}
+    if len(expected_by_id) != len(outputs) or run_meta.get("total_items", len(outputs)) != len(outputs):
+        raise ValueError("Run outputs have duplicate or missing rows.")
+    fingerprint = run_meta.get("run_fingerprint")
+    if fingerprint and any(row.get("run_fingerprint") != fingerprint for row in outputs):
+        raise ValueError("Run outputs contain mismatched fingerprints.")
 
-    if not replies_dir.exists():
+    automatic_scores = {
+        row["id"]: {
+            "id": row["id"],
+            "mode": row["mode"],
+            "criteria_scores": {
+                criterion["id"]: 0.0
+                for criterion in rubric["mode_rubrics"][row["mode"]]["criteria"]
+            },
+            "total_score": 0.0,
+            "error_tags": ["FALSE_ABSTAIN" if row.get("actual_abstain") else "LLM_FALLBACK_OR_EMPTY"],
+            "rationale": f"No graded answer for delivery outcome: {row.get('outcome', 'unknown')}.",
+        }
+        for row in outputs
+        if row.get("quality_scorable") is False
+    }
+    needs_review = len(automatic_scores) != len(outputs)
+    if needs_review and not replies_dir.exists():
         raise FileNotFoundError(f"Replies directory not found: {replies_dir}")
 
     reply_files = sorted(
         p
-        for p in replies_dir.iterdir()
+        for p in (replies_dir.iterdir() if replies_dir.exists() else ())
         if p.is_file()
         and p.suffix.lower() in (".json", ".md", ".txt")
         and "manifest" not in p.name.lower()
         and "template" not in p.name.lower()
         and "report" not in p.name.lower()
     )
-    if not reply_files:
+    if needs_review and not reply_files:
         raise ValueError(f"No judge reply files (.json/.md/.txt) found in {replies_dir}")
 
-    scores_by_id: Dict[str, Dict[str, Any]] = {}
+    scores_by_id = dict(automatic_scores)
     validation_errors: List[str] = []
 
     for rf in reply_files:
@@ -231,6 +253,7 @@ def import_judge_scores(
         rubric,
         human_scores_by_id=human_scores or None,
     )
+    report["overall"]["automatic_zero_count"] = len(automatic_scores)
 
     compare_report = (
         json.loads(compare_with_path.read_text(encoding="utf-8"))

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
@@ -29,6 +31,68 @@ _STATUTE_HEAVY_MODES = frozenset(
         ArchetypeMode.CRIMINAL_AGE,
     }
 )
+
+_NARRATIVE_ARTICLES = (
+    ("BLDS2015_D463", ("vay tien", "vay tai san", "vay khong lai")),
+    ("BLLD2019_D17", ("giu ban chinh giay to", "giu ban chinh can cuoc", "giu ban chinh cccd")),
+    ("BLDS2015_D584", ("boi thuong thiet hai",)),
+    ("HNGD2014_D33", ("tai san chung cua vo chong", "tai san chung vo chong")),
+)
+
+
+def _inheritance_partition_articles(query: str) -> list[int]:
+    """Select supporting BLDS provisions from explicit issues in a partition question."""
+    if not re.search(r"\bchia (?:phan )?(?:di san|thua ke)\b", query):
+        return []
+
+    articles = [612]
+    if re.search(r"\b(?:no rieng|no chung|khoan no|nghia vu tai san|chi phi mai tang)\b", query):
+        articles.extend((615, 658))
+    if re.search(r"\b(?:khong (?:co|lap|de lai) di chuc|theo phap luat|hang thua ke|the vi)\b", query):
+        articles.append(651)
+    if re.search(r"\b(?:thua ke )?the vi\b", query):
+        articles.append(652)
+    return articles
+
+
+def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
+    """Select sources for recognized doctrinal issues without deciding the answer."""
+    if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
+        return ()
+    query = parsed.normalized_ascii
+    if (
+        parsed.mode == ArchetypeMode.VPPL_ELEMENTS
+        and re.search(r"\bgay (?:thuong tich|ton hai (?:cho )?suc khoe)\b", query)
+        and re.search(r"\b(?:co y|chu dong)\b", query)
+        and not re.search(r"\b(?:vo y|khong co y|khong chu dong)\b", query)
+    ):
+        return (("BLHS2015_D134", "article"), ("BLHS2015_D10", "article"))
+    if (
+        parsed.mode == ArchetypeMode.TRUE_FALSE
+        and re.search(r"\bvi pham phap luat\b", query)
+        and re.search(r"\b(?:hanh vi trai phap luat|dau hieu|nang luc trach nhiem phap ly)\b", query)
+    ):
+        return (("TH_CH05_SEC02_VPPL_SIGNS", "textbook"),)
+    if (
+        parsed.mode == ArchetypeMode.GENERAL_THEORY
+        and re.search(r"\bnha nuoc\b", query)
+        and re.search(r"\b(?:dac trung|dau hieu|to chuc xa hoi)\b", query)
+    ):
+        return (("TH_CH01_SEC03_STATE_CHARACTERISTICS", "textbook"),)
+    return ()
+
+
+def _selected_clauses(content: str, numbers: set[int]) -> str:
+    matches = list(CLAUSE_LINE_RE.finditer(content))
+    excerpts = []
+    found = set()
+    for index, match in enumerate(matches):
+        number = int(match.group(1))
+        if number in numbers:
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
+            excerpts.append(f"Khoản {number}. {content[match.end():end].strip()}")
+            found.add(number)
+    return "\n\n".join(excerpts) if found == numbers else ""
 
 
 class EvidenceBundle(BaseModel):
@@ -90,9 +154,11 @@ class RAGPipelineV2:
         self,
         candidates: List[RetrievedDoc],
         mode: ArchetypeMode,
+        rubric_ids: set[str],
     ) -> List[RetrievedDoc]:
         """Select up to rerank_pool_size docs while pinning exact hits and balancing sources."""
         pinned = [d for d in candidates if d.exact_match]
+        pinned.extend(d for d in candidates if not d.exact_match and d.doc_id in rubric_ids)
         pinned_ids = {d.doc_id for d in pinned}
         rest = [d for d in candidates if d.doc_id not in pinned_ids]
         rest.sort(key=lambda d: d.rrf_score, reverse=True)
@@ -135,6 +201,7 @@ class RAGPipelineV2:
         mode: ArchetypeMode,
         *,
         top_k: int,
+        rubric_ids: set[str],
     ) -> List[RetrievedDoc]:
         """Select final top_k documents respecting exact pinning, mode balance, and char budget."""
         pinned = [d for d in pool if d.exact_match]
@@ -148,6 +215,13 @@ class RAGPipelineV2:
             if len(chosen) >= top_k:
                 break
             if d.doc_id not in chosen_ids:
+                chosen.append(d)
+                chosen_ids.add(d.doc_id)
+
+        for d in others:
+            if len(chosen) >= top_k:
+                break
+            if d.doc_id in rubric_ids:
                 chosen.append(d)
                 chosen_ids.add(d.doc_id)
 
@@ -192,23 +266,40 @@ class RAGPipelineV2:
         t_stage1 = time.perf_counter()
         parsed: ParsedQuery = parse_legal_query(query, mode=mode)
         exact_docs: Dict[str, RetrievedDoc] = {}
+        exact_references: Dict[str, List[str]] = {}
+        exact_clauses: Dict[str, set[Optional[int]]] = {}
         missing_citations: List[str] = []
 
         for cit in parsed.citations:
             if cit.law_code is None and parsed.out_of_corpus_law_mentioned is not None:
-                missing_citations.append(f"{parsed.out_of_corpus_law_mentioned} Điều {cit.article_number}")
+                missing_citations.append(cit.label(parsed.out_of_corpus_law_mentioned))
                 continue
             hits = self.store.exact_article_lookup(
                 cit.law_code,
                 cit.article_number,
+                clause_number=cit.clause_number,
                 include_inactive=parsed.include_inactive_laws,
             )
             if not hits:
-                label = f"{cit.law_code} Điều {cit.article_number}" if cit.law_code else f"Điều {cit.article_number}"
-                missing_citations.append(label)
+                missing_citations.append(cit.label())
+            elif len(hits) != 1:
+                missing_citations.append(f"{cit.label()} (chưa xác định duy nhất văn bản)")
             else:
-                for h in hits:
-                    exact_docs[h.doc_id] = h
+                hit = hits[0]
+                exact_docs[hit.doc_id] = hit
+                exact_references.setdefault(hit.doc_id, []).append(cit.label())
+                if mode == ArchetypeMode.QPPL_STRUCTURE:
+                    exact_clauses.setdefault(hit.doc_id, set()).add(cit.clause_number)
+        for doc_id, scopes in exact_clauses.items():
+            if None in scopes:
+                continue
+            doc = exact_docs[doc_id]
+            excerpt = _selected_clauses(doc.content, {number for number in scopes if number is not None})
+            if excerpt:
+                exact_docs[doc_id] = doc.model_copy(update={"content": excerpt})
+            else:
+                missing_citations.extend(exact_references[doc_id])
+                del exact_docs[doc_id]
         exact_ms = (time.perf_counter() - t_stage1) * 1000.0
 
         # Stage 2: Escaped FTS5 Search (articles + textbook)
@@ -308,7 +399,72 @@ class RAGPipelineV2:
             candidates[doc_id].dense_score = dense_score
             candidates[doc_id].rrf_score += 1.0 / (self.rrf_k + rank)
 
-        pool = self._reserve_rerank_pool(list(candidates.values()), mode)
+        rubric_ids: set[str] = set()
+        course_docs = _course_topic_documents(parsed)
+        for doc_id, doc_type in course_docs:
+            doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
+            if doc is not None and doc.is_active:
+                candidates[doc_id] = doc
+                rubric_ids.add(doc_id)
+        if (
+            mode == ArchetypeMode.CIVIL_INHERIT
+            and not missing_citations
+            and not parsed.out_of_corpus_law_mentioned
+            and not parsed.historical_laws
+            and set(parsed.mentioned_laws) <= {"BLDS2015"}
+        ):
+            for number in _inheritance_partition_articles(parsed.normalized_ascii):
+                article_id = f"BLDS2015_D{number}"
+                article = candidates.get(article_id) or self.store.get_doc_by_id(article_id, doc_type="article")
+                if article is not None and article.is_active:
+                    candidates[article_id] = article
+                    rubric_ids.add(article_id)
+
+        if mode in {ArchetypeMode.QHPL_STRUCTURE, ArchetypeMode.VPPL_ELEMENTS}:
+            scoped_text = f" {parsed.normalized_ascii} "
+            if mode == ArchetypeMode.VPPL_ELEMENTS:
+                # Reserve room for the full statute by using the shorter four-element guide.
+                guide_id = "PR_GT_PLDC_VPPL_ELEMENTS" if course_docs else "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+            elif any(phrase in scoped_text for phrase in (" su kien phap ly ", " su bien phap ly ")):
+                guide_id = "TH_CH04_SEC04_LEGAL_EVENTS"
+            else:
+                guide_id = "TH_CH04_SEC03_QHPL_ELEMENTS"
+
+            if not missing_citations and not parsed.out_of_corpus_law_mentioned and not parsed.historical_laws:
+                for article_id, phrases in _NARRATIVE_ARTICLES:
+                    law_code = article_id.rsplit("_D", 1)[0]
+                    if parsed.mentioned_laws and law_code not in parsed.mentioned_laws:
+                        continue
+                    if not any(f" {phrase} " in scoped_text for phrase in phrases):
+                        continue
+                    article = candidates.get(article_id) or self.store.get_doc_by_id(article_id, doc_type="article")
+                    if article is not None and article.is_active:
+                        candidates[article_id] = article
+                        rubric_ids.add(article_id)
+
+                guide = candidates.get(guide_id) or self.store.get_doc_by_id(guide_id, doc_type="textbook")
+                if guide is not None and any(doc.doc_type == "article" for doc in candidates.values()):
+                    candidates[guide_id] = guide
+                    rubric_ids.add(guide_id)
+
+        if (
+            mode == ArchetypeMode.CRIMINAL_AGE
+            and not parsed.out_of_corpus_law_mentioned
+            and not parsed.historical_laws
+            and set(parsed.mentioned_laws) <= {"BLHS2015", "BLTTHS2015"}
+            and any(
+                f" {phrase} " in f" {parsed.normalized_ascii} "
+                for phrase in ("trach nhiem hinh su", "tnhs")
+            )
+        ):
+            # The age rubric depends on both offense severity (Điều 9) and age (Điều 12).
+            for doc_id in ("BLHS2015_D9", "BLHS2015_D12"):
+                doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type="article")
+                if doc is not None and doc.is_active:
+                    candidates[doc_id] = doc
+                    rubric_ids.add(doc_id)
+
+        pool = self._reserve_rerank_pool(list(candidates.values()), mode, rubric_ids)
         reranker_available = self.reranker is not None and len(pool) > 0
         if reranker_available:
             passages = [d.passage_text() for d in pool]
@@ -316,10 +472,17 @@ class RAGPipelineV2:
             for doc, sc in zip(pool, scores):
                 doc.rerank_score = float(sc)
 
-        final_evidence = self._select_final_evidence(pool, mode, top_k=k)
+        final_evidence = self._select_final_evidence(pool, mode, top_k=k, rubric_ids=rubric_ids)
         rerank_ms = (time.perf_counter() - t_stage4) * 1000.0
 
         # Stage 5: Abstain Gate & Context Formatting
+        evidence_ids = {doc.doc_id for doc in final_evidence}
+        missing_citations.extend(
+            f"{label} (vượt giới hạn ngữ cảnh)"
+            for doc_id, labels in exact_references.items()
+            if doc_id not in evidence_ids
+            for label in labels
+        )
         abstain = self.abstain_gate.evaluate(
             parsed,
             final_evidence,
@@ -335,6 +498,7 @@ class RAGPipelineV2:
             "dense_candidates": len(dense_results),
             "rerank_pool": len(pool),
             "final_count": len(final_evidence),
+            "rubric_context_ids": [d.doc_id for d in final_evidence if d.doc_id in rubric_ids],
             "dense_degraded": dense_degraded,
             "reranker_degraded": self.reranker is None,
             "latency_ms": {

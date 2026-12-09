@@ -270,11 +270,11 @@ def test_tunnel_lora_lookup_and_5config_ablation_summary(tmp_path: Path) -> None
             mini_gate=True,
             dry_run=True,
             adapter_tag="vietlaw_c4_lora_7b",
-            adapter_sha256="abc123",
+            adapter_sha256="a" * 64,
         )
     )
     assert meta["adapter_tag"] == "vietlaw_c4_lora_7b"
-    assert meta["adapter_sha256"] == "abc123"
+    assert meta["adapter_sha256"] == "a" * 64
 
     meta = asyncio.run(
         run_ablation_suite(
@@ -285,8 +285,8 @@ def test_tunnel_lora_lookup_and_5config_ablation_summary(tmp_path: Path) -> None
             mini_gate=True,
             dry_run=True,
             adapter_tag="vietlaw_c4_lora_7b",
-            adapter_sha256="deadbeef",
+            adapter_sha256="b" * 64,
         )
     )
     assert meta["adapter_tag"] == "vietlaw_c4_lora_7b"
-    assert meta["adapter_sha256"] == "deadbeef"
+    assert meta["adapter_sha256"] == "b" * 64

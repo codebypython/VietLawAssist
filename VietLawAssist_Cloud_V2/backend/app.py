@@ -27,8 +27,8 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     audit_citations_against_corpus,
-    build_symbolic_anchor,
     preprocess_query_report,
+    resolve_symbolic_reply,
     run_criminal_age_verification,
     run_inheritance_verification,
 )
@@ -40,7 +40,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     PatchOperation,
 )
 from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query
-from VietLawAssist_Cloud_V2.rag.abstain_gate import format_abstain_response
+from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainReason, format_abstain_response
 from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
@@ -182,6 +182,8 @@ def create_app(
             cfg.vllm_model,
             api_key=cfg.vllm_api_key,
             timeout=cfg.request_timeout_sec,
+            ready_timeout=cfg.ready_timeout_sec,
+            wake_timeout=cfg.wake_timeout_sec,
         )
 
         app_instance.state.settings = cfg
@@ -243,7 +245,7 @@ def create_app(
         return {"status": "alive", "service": "VietLawAssist Cloud V2", "version": "2.0.0"}
 
     @app.get("/health/ready", tags=["Health"])
-    async def health_ready() -> Dict[str, Any]:
+    async def health_ready(response: Response) -> Dict[str, Any]:
         store: CorpusStore = app.state.corpus_store
         s_store: SessionStore = app.state.session_store
         llm: CloudLLMClient = app.state.llm_client
@@ -257,7 +259,9 @@ def create_app(
 
         wal_ok, wal_mode = s_store.check_wal_ready()
         llm_status = await llm.check_ready()
-        ready = corpus_ok and wal_ok
+        ready = corpus_ok and wal_ok and bool(llm_status["ready"])
+        if not ready:
+            response.status_code = 503
         return {
             "ready": ready,
             "corpus_db": {"ok": corpus_ok, "mode": "ro", "corpus_sha256": corpus_sha},
@@ -276,6 +280,7 @@ def create_app(
         rag: RAGPipelineV2 = app.state.rag_pipeline
         llm: CloudLLMClient = app.state.llm_client
         tracker: TelemetryTracker = app.state.metrics
+        started = time.perf_counter()
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
@@ -283,229 +288,217 @@ def create_app(
 
         prep_report = preprocess_query_report(req.query)
         bundle: EvidenceBundle = await _run_blocking(rag.retrieve, req.query, mode=resolved_mode)
-        anchor = None if bundle.abstain.should_abstain else build_symbolic_anchor(resolved_mode, req.query)
+        explicit_missing = bundle.abstain.should_abstain and (
+            bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
+        )
+        symbolic = None if explicit_missing else await _run_blocking(
+            resolve_symbolic_reply, resolved_mode, req.query, db_path=store.db_path, evidence=bundle.evidence
+        )
+        anchor = symbolic.anchor if symbolic is not None else None
+        missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
+        if anchor is not None:
+            anchor_refs = audit_citations_against_corpus(" và ".join(anchor["citations"]), store)["guardrail"]
+            if not anchor_refs["total_citations"] or anchor_refs["verified_count"] != anchor_refs["total_citations"]:
+                symbolic = None
+                anchor = None
+                missing_fields = []
+                explicit_missing = True
 
+        abstained = symbolic is None and (explicit_missing or bundle.abstain.should_abstain)
+        if symbolic is not None:
+            source = symbolic.source
+        elif abstained:
+            source = "retrieval_abstain"
+        else:
+            source = "llm"
+
+        evidence = list(bundle.evidence)
+        if anchor is not None:
+            seen = {doc.doc_id for doc in evidence}
+            for citation in anchor_refs["citations"]:
+                article_id = citation.get("article_id")
+                if article_id and article_id not in seen:
+                    refs = store.exact_article_lookup(citation["law_code"], citation["article_number"])
+                    evidence.extend(doc for doc in refs if doc.doc_id == article_id)
+                    seen.add(article_id)
         statutory_hits = [
             _doc_to_provenance_hit(d, idx)
-            for idx, d in enumerate(bundle.evidence, start=1)
+            for idx, d in enumerate(evidence, start=1)
             if d.doc_type == "article"
         ]
         textbook_hits = [
             _doc_to_provenance_hit(d, idx)
-            for idx, d in enumerate(bundle.evidence, start=1)
+            for idx, d in enumerate(evidence, start=1)
             if d.doc_type == "textbook"
         ]
+        retrieval_decision = bundle.abstain.model_dump(mode="json")
         provenance_payload = {
             "session_id": session_id,
             "mode": resolved_mode.value,
             "temperature": temperature,
             "corpus_sha256": bundle.corpus_sha256,
-            "abstain": bundle.abstain.model_dump(mode="json"),
+            "abstain": {**retrieval_decision, "should_abstain": abstained},
+            "retrieval_decision": retrieval_decision,
             "missing_citations": bundle.missing_citations,
             "preprocessing": prep_report,
             "statutory_hits": statutory_hits,
             "textbook_hits": textbook_hits,
             "retrieval_telemetry": bundle.telemetry,
+            "answer_source": source,
+            "extraction_missing_fields": missing_fields,
         }
-
-        history = [{"role": m.role, "content": m.content} for m in req.messages]
-        llm_messages = build_messages(
-            query=req.query,
-            mode=resolved_mode,
-            evidence_bundle=bundle,
-            symbolic_anchor=anchor,
-            history=history,
-        )
 
         s_store.append_turn(session_id, "user", req.query, mode=resolved_mode.value)
 
-        if not req.stream:
-            t0 = time.perf_counter()
-            if bundle.abstain.should_abstain:
-                refusal_text = _build_abstain_response(bundle)
-                total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-                tel = {
-                    "raw_llm_used": False,
-                    "abstain_short_circuited": True,
-                    "ttft_ms": 0.0,
-                    "total_ms": total_ms,
-                    "prompt_tokens": 0,
-                    "completion_tokens": 0,
-                    "eval_tps": 0.0,
-                    "temperature": temperature,
-                    "mode": resolved_mode.value,
-                }
-                tracker.record_chat(raw_llm_used=False, ttft_ms=None, abstained=True)
-                turn_id = s_store.append_turn(
-                    session_id,
-                    "assistant",
-                    refusal_text,
-                    mode=resolved_mode.value,
-                    provenance=provenance_payload,
-                    telemetry=tel,
-                )
-                return {
-                    "session_id": session_id,
-                    "turn_id": turn_id,
-                    "mode": resolved_mode.value,
-                    "provenance": provenance_payload,
-                    "symbolic_anchor": None,
-                    "think": "",
-                    "answer": refusal_text,
-                    "telemetry": tel,
-                }
-
-            raw_parts: List[str] = []
+        async def finish_reply():
+            ttft_ms = None
+            answer = ""
             prompt_tokens = 0
             completion_tokens = 0
-            raw_llm_used = True
-            try:
-                async for item in llm.stream_chat(messages=llm_messages, temperature=temperature):
-                    if item["type"] == "delta":
-                        raw_parts.append(item["content"])
-                    elif item["type"] == "usage":
-                        prompt_tokens = item["prompt_tokens"]
-                        completion_tokens = item["completion_tokens"]
-            except CloudLLMError as exc:
-                raw_llm_used = False
-                if anchor is None:
-                    raise HTTPException(status_code=503, detail=exc.message) from exc
-                raw_parts.append(f"**Kết luận tất định:** {anchor['verdict']}")
+            finish_reason = None
+            upstream_done = False
+            raw_llm_used = False
+            error = None
+            guardrail = None
+            answer_source = source
+            status = "answer"
 
-            full_text = "".join(raw_parts)
-            fsm = ThinkStreamFSM()
-            think_parts: List[str] = []
-            answer_parts: List[str] = []
-            for ch, text in fsm.feed(full_text) + fsm.flush():
-                (think_parts if ch == "think" else answer_parts).append(text)
-            total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            tel = {
+            if symbolic is not None:
+                answer = symbolic.answer
+                if source == "clarification":
+                    status = "clarification"
+            elif abstained:
+                answer = (
+                    _build_abstain_response(bundle)
+                    if bundle.abstain.should_abstain
+                    else "Chưa xác minh được căn cứ cần thiết để kết luận."
+                )
+                status = "abstain"
+            else:
+                llm_messages = build_messages(
+                    query=req.query,
+                    mode=resolved_mode,
+                    evidence_bundle=bundle,
+                    symbolic_anchor=None,
+                    history=[{"role": m.role, "content": m.content} for m in req.messages],
+                )
+                fsm = ThinkStreamFSM()
+                visible_parts: List[str] = []
+                try:
+                    async for item in llm.stream_chat(messages=llm_messages, temperature=temperature):
+                        kind = item["type"]
+                        if kind == "usage":
+                            prompt_tokens = item["prompt_tokens"]
+                            completion_tokens = item["completion_tokens"]
+                        elif kind == "finish":
+                            finish_reason = item["finish_reason"]
+                            upstream_done = item["done"]
+                        elif kind == "delta" and item.get("content"):
+                            raw_llm_used = True
+                            if ttft_ms is None:
+                                ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
+                            visible_parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
+                    visible_parts.extend(text for channel, text in fsm.flush() if channel == "answer")
+                except CloudLLMError as exc:
+                    error = {
+                        "type": "error",
+                        "code": exc.code,
+                        "message": "Mô hình chưa trả được câu trả lời. Bạn có thể thử lại.",
+                        "retryable": exc.retryable,
+                    }
+                    status = "error"
+
+                candidate = "".join(visible_parts).strip()
+                if error is not None:
+                    answer_source = "unavailable"
+                elif finish_reason == "length":
+                    status = "truncated"
+                elif not upstream_done or finish_reason != "stop":
+                    status = "error"
+                    error = {
+                        "type": "error",
+                        "code": "LLM_INCOMPLETE_STREAM",
+                        "message": "Luồng câu trả lời kết thúc trước khi được xác nhận.",
+                        "retryable": True,
+                    }
+                elif not candidate:
+                    status = "empty"
+                else:
+                    guardrail = audit_citations_against_corpus(
+                        candidate,
+                        store,
+                        allowed_doc_ids={doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"},
+                    )["guardrail"]
+                    invalid_reference = guardrail["verified_count"] < guardrail["total_citations"]
+                    missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
+                    if invalid_reference or missing_reference or guardrail.get("claim_entailment") == "CONTRADICTED":
+                        status = "fallback"
+                    else:
+                        answer = candidate
+
+                if status != "answer":
+                    if status != "error":
+                        answer_source = "evidence_only"
+                    sources = [doc.title for doc in bundle.evidence[:3]]
+                    answer = "Chưa kiểm chứng được câu trả lời đầy đủ."
+                    if sources:
+                        answer += "\n\nNguồn có thể đối chiếu:\n" + "\n".join(f"- {title}" for title in sources)
+
+            total_ms = round((time.perf_counter() - started) * 1000.0, 2)
+            generated_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
+            telemetry = {
                 "raw_llm_used": raw_llm_used,
-                "abstain_short_circuited": False,
-                "ttft_ms": total_ms,
+                "abstain_short_circuited": abstained,
+                "ttft_ms": ttft_ms or 0.0,
+                "first_answer_ms": total_ms,
                 "total_ms": total_ms,
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
-                "eval_tps": round(completion_tokens / max(total_ms / 1000.0, 0.001), 2),
+                "eval_tps": round(completion_tokens / generated_sec, 2),
                 "temperature": temperature,
                 "mode": resolved_mode.value,
+                "answer_source": answer_source,
+                "outcome": status,
+                "finish_reason": finish_reason,
+                "extraction_missing_fields": missing_fields,
             }
-            tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=total_ms, abstained=bundle.abstain.should_abstain)
+            if guardrail is not None:
+                telemetry["guardrail"] = guardrail
+            tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
+            final_provenance = {**provenance_payload, "answer_source": answer_source}
             turn_id = s_store.append_turn(
-                session_id,
-                "assistant",
-                "".join(answer_parts),
-                mode=resolved_mode.value,
-                provenance=provenance_payload,
-                telemetry=tel,
+                session_id, "assistant", answer, mode=resolved_mode.value,
+                provenance=final_provenance, telemetry=telemetry,
             )
+            telemetry["turn_id"] = turn_id
             return {
                 "session_id": session_id,
                 "turn_id": turn_id,
                 "mode": resolved_mode.value,
-                "provenance": provenance_payload,
+                "provenance": final_provenance,
                 "symbolic_anchor": anchor,
-                "think": "".join(think_parts),
-                "answer": "".join(answer_parts),
-                "telemetry": tel,
-            }
+                "think": "",
+                "answer": answer,
+                "telemetry": telemetry,
+            }, error
+
+        if not req.stream:
+            payload, error = await finish_reply()
+            if error is not None:
+                response.status_code = 503
+                payload["error"] = error
+                payload["detail"] = error["message"]
+            return payload
 
         async def event_stream() -> AsyncIterator[str]:
-            t_start = time.perf_counter()
-            ttft_ms: Optional[float] = None
-            fsm = ThinkStreamFSM()
-            think_acc: List[str] = []
-            answer_acc: List[str] = []
-            prompt_tokens = 0
-            completion_tokens = 0
-            raw_llm_used = False
-            abstain_short_circuited = False
-
-            # 1. Provenance
             yield _sse_line({"type": "provenance", "data": provenance_payload})
-
-            if bundle.abstain.should_abstain:
-                abstain_short_circuited = True
-                refusal_text = _build_abstain_response(bundle)
-                answer_acc.append(refusal_text)
-                ttft_ms = 0.0
-                yield _sse_line({"type": "answer", "content": refusal_text})
-            else:
-                # 2. Optimistic Symbolic Anchor BEFORE first LLM token
-                if anchor is not None:
-                    yield _sse_line({"type": "symbolic_anchor", **anchor})
-
-                # 3. Stream Cloud LLM through ThinkStreamFSM
-                try:
-                    async for item in llm.stream_chat(messages=llm_messages, temperature=temperature):
-                        if item["type"] == "usage":
-                            prompt_tokens = item["prompt_tokens"]
-                            completion_tokens = item["completion_tokens"]
-                            continue
-                        delta = item.get("content", "")
-                        if not delta:
-                            continue
-                        raw_llm_used = True
-                        if ttft_ms is None:
-                            ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-                        for ch, seg in fsm.feed(delta):
-                            if ch == "think":
-                                think_acc.append(seg)
-                                yield _sse_line({"type": "think", "content": seg})
-                            else:
-                                answer_acc.append(seg)
-                                yield _sse_line({"type": "answer", "content": seg})
-
-                    for ch, seg in fsm.flush():
-                        if ch == "think":
-                            think_acc.append(seg)
-                            yield _sse_line({"type": "think", "content": seg})
-                        else:
-                            answer_acc.append(seg)
-                            yield _sse_line({"type": "answer", "content": seg})
-
-                except CloudLLMError as exc:
-                    yield _sse_line(
-                        {
-                            "type": "error",
-                            "code": exc.code,
-                            "message": exc.message,
-                            "retryable": exc.retryable,
-                        }
-                    )
-                    if anchor is not None and not answer_acc:
-                        fallback = f"**Kết luận tất định (Symbolic Anchor):** {anchor['verdict']}"
-                        answer_acc.append(fallback)
-                        yield _sse_line({"type": "answer", "content": fallback})
-
-            total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-            gen_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
-            tel_payload = {
-                "raw_llm_used": raw_llm_used,
-                "abstain_short_circuited": abstain_short_circuited,
-                "ttft_ms": ttft_ms if ttft_ms is not None else total_ms,
-                "total_ms": total_ms,
-                "prompt_tokens": prompt_tokens,
-                "completion_tokens": completion_tokens,
-                "eval_tps": round(completion_tokens / gen_sec, 2) if completion_tokens else 0.0,
-                "temperature": temperature,
-                "mode": resolved_mode.value,
-            }
-            tracker.record_chat(
-                raw_llm_used=raw_llm_used,
-                ttft_ms=None if abstain_short_circuited else ttft_ms,
-                abstained=bundle.abstain.should_abstain,
-            )
-            turn_id = s_store.append_turn(
-                session_id,
-                "assistant",
-                "".join(answer_acc),
-                mode=resolved_mode.value,
-                provenance=provenance_payload,
-                telemetry=tel_payload,
-            )
-            tel_payload["turn_id"] = turn_id
-            yield _sse_line({"type": "telemetry", "data": tel_payload})
+            if anchor is not None:
+                yield _sse_line({"type": "symbolic_anchor", **anchor})
+            payload, error = await finish_reply()
+            if error is not None:
+                yield _sse_line(error)
+            yield _sse_line({"type": "answer", "content": payload["answer"]})
+            yield _sse_line({"type": "telemetry", "data": payload["telemetry"]})
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(
@@ -556,13 +549,18 @@ def create_app(
     @app.post("/api/v1/model/wake", tags=["Model"])
     async def wake_model_compat(req: WakeModelRequest) -> Dict[str, Any]:
         llm: CloudLLMClient = app.state.llm_client
-        ready_info = await llm.check_ready()
-        return {
+        ready_info = await llm.wake() if hasattr(llm, "wake") else await llm.check_ready()
+        payload: Dict[str, Any] = {
             "success": ready_info["ready"],
             "endpoint": cfg.vllm_base_url,
             "active_model": cfg.vllm_model,
             "message": ready_info["detail"],
         }
+        if "attempts" in ready_info:
+            payload["attempts"] = ready_info["attempts"]
+        if "elapsed_ms" in ready_info:
+            payload["elapsed_ms"] = ready_info["elapsed_ms"]
+        return payload
 
     @app.post("/api/v1/model/stop", tags=["Model"])
     async def stop_model_compat() -> Dict[str, Any]:
@@ -736,28 +734,37 @@ def create_app(
     async def corpus_lookup(
         article_number: int = Query(..., ge=1, le=2500),
         law_code: Optional[str] = Query(None),
+        clause_number: Optional[int] = Query(None, ge=1),
         context: Optional[str] = Query(None),
     ) -> Dict[str, Any]:
         store: CorpusStore = app.state.corpus_store
         lc = law_code.strip().upper() if law_code and law_code.strip() else None
-        hits = store.exact_article_lookup(lc, article_number, include_inactive=True)
-        if not hits and lc is not None:
-            hits = store.exact_article_lookup(None, article_number, include_inactive=True)
+        hits = store.exact_article_lookup(
+            lc, article_number, clause_number=clause_number, include_inactive=lc is not None
+        )
         if not hits:
-            raise HTTPException(status_code=404, detail=f"Điều {article_number} không tồn tại trong kho dữ liệu.")
-        top = hits[0]
-        return {
-            "article_id": top.doc_id,
-            "law_code": top.law_code,
-            "law_name": top.law_name,
-            "article_number": top.article_number,
-            "title": top.title,
-            "content": top.content,
-            "chapter": top.chapter,
-            "effective_date": top.effective_date,
-            "is_active": top.is_active,
-            "deprecation_warning": top.deprecation_warning,
-        }
+            label = f"Điều {article_number}" + (f" ({lc})" if lc else "")
+            if clause_number is not None:
+                label = f"Khoản {clause_number} {label}"
+            raise HTTPException(status_code=404, detail=f"{label} không có trong kho dữ liệu.")
+
+        def as_article(doc: RetrievedDoc) -> Dict[str, Any]:
+            return {
+                "article_id": doc.doc_id,
+                "law_code": doc.law_code,
+                "law_name": doc.law_name,
+                "article_number": doc.article_number,
+                "title": doc.title,
+                "content": doc.content,
+                "chapter": doc.chapter,
+                "effective_date": doc.effective_date,
+                "is_active": doc.is_active,
+                "deprecation_warning": doc.deprecation_warning,
+            }
+
+        if len(hits) > 1:
+            return {"article": None, "alternatives": [as_article(doc) for doc in hits]}
+        return as_article(hits[0])
 
     # -----------------------------------------------------------------------
     # Curriculum Routes (2)
@@ -853,6 +860,7 @@ def create_app(
             return run_criminal_age_verification(
                 query=req.query,
                 structured_input=req.structured_input,
+                db_path=app.state.corpus_store.db_path,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

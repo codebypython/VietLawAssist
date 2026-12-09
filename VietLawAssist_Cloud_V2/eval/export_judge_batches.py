@@ -46,18 +46,20 @@ def export_judge_batches(
     if not outputs_path.exists():
         raise FileNotFoundError(f"Missing outputs.jsonl in {run_dir}")
 
-    rows = [
+    outputs = [
         json.loads(line)
         for line in outputs_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+    rows = [row for row in outputs if row.get("quality_scorable") is not False]
+    auto_failed_ids = [row["id"] for row in outputs if row.get("quality_scorable") is False]
     run_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     rubric = load_rubric(rubric_path)
 
     target_dir = out_dir or (run_dir / "judge_batches")
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    total_batches = max(1, (len(rows) + batch_size - 1) // batch_size)
+    total_batches = (len(rows) + batch_size - 1) // batch_size
     batch_files: List[str] = []
 
     for b_idx in range(total_batches):
@@ -171,7 +173,9 @@ def export_judge_batches(
     manifest = {
         "run_dir": str(run_dir),
         "config": run_meta.get("config", "UNKNOWN"),
-        "total_items": len(rows),
+        "total_items": len(outputs),
+        "scoreable_items": len(rows),
+        "automatic_zero_ids": auto_failed_ids,
         "batch_size": batch_size,
         "total_batches": total_batches,
         "batch_files": batch_files,

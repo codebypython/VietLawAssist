@@ -1,0 +1,602 @@
+{
+  "version": "dut-blind-40-v0.1-draft",
+  "human_verified": false,
+  "status": "draft_pending_human_legal_review",
+  "applicable_law_for_dated_cases": "Văn bản hiệu lực tại ngày sự kiện ghi trong đề. Ca hình sự có ngày đều thuộc năm 2024.",
+  "items": [
+    {
+      "id": "DUT-B01",
+      "mode": "QPPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Có các điều kiện hiệu lực. Khoản được hỏi chưa nêu biện pháp chế tài riêng.",
+      "expected_citations": [
+        "BLDS2015_D117"
+      ],
+      "rubric_anchors": {
+        "gia_dinh": "Chủ thể xác lập giao dịch dân sự.",
+        "quy_dinh": "Đủ năng lực phù hợp, hoàn toàn tự nguyện, mục đích và nội dung hợp pháp theo đúng điểm c.",
+        "che_tai": "Phân biệt điều kiện có hiệu lực với hậu quả giao dịch vô hiệu ở các điều khác."
+      }
+    },
+    {
+      "id": "DUT-B02",
+      "mode": "QHPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quan hệ hợp đồng vay tài sản không lãi.",
+      "expected_citations": [
+        "BLDS2015_D20",
+        "BLDS2015_D463"
+      ],
+      "rubric_anchors": {
+        "chu_the": "Tường bên cho vay và Tâm bên vay, đều có năng lực chủ thể phù hợp.",
+        "noi_dung": "Giao tiền đã thỏa thuận, hoàn trả đủ 36 triệu khi đến hạn. Không phát sinh lãi trong hạn theo đề.",
+        "khach_the": "Lợi ích được sử dụng vốn có thời hạn và nhận lại tiền gốc."
+      }
+    },
+    {
+      "id": "DUT-B03",
+      "mode": "VPPL_ELEMENTS",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Hành vi gây thiệt hại có lỗi vô ý do cẩu thả, xem xét trách nhiệm dân sự.",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D586",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "rubric_anchors": {
+        "part1_xac_dinh_vppl": "Hành động bất cẩn, xâm phạm tài sản, chủ thể thành niên và có lỗi.",
+        "part2_cau_thanh_4_mat": "Đối chiếu hành vi, thiệt hại, nhân quả, thời gian và địa điểm. Lý trí không thấy trước dù phải và có thể, ý chí không mong muốn hậu quả. Chủ thể là Phúc, khách thể là quyền sở hữu của Lộc.",
+        "part3_loai_vppl": "Bồi thường thiệt hại ngoài hợp đồng, không tự suy ra tội danh."
+      }
+    },
+    {
+      "id": "DUT-B04",
+      "mode": "CIVIL_INHERIT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Di sản ròng 640 triệu đồng. Hai con mỗi người 320 triệu đồng.",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D658"
+      ],
+      "rubric_anchors": {
+        "symbolic_arithmetic": "740 − 80 − 20 = 640. Hai suất bằng nhau, mỗi suất 320 triệu đồng.",
+        "legal_grounding": "Thanh toán nghĩa vụ trước, chia theo pháp luật cho hai con. Không áp dụng Điều 644 khi không có di chúc.",
+        "five_step_barem": "Nêu đủ các bước theo barem, đánh dấu bước di chúc và kỷ phần bắt buộc không áp dụng, bảng tổng 640 triệu đồng."
+      }
+    },
+    {
+      "id": "DUT-B05",
+      "mode": "CRIMINAL_AGE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "A 15 tuổi, thuộc diện chịu trách nhiệm hình sự về tội đã nêu.",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D173"
+      ],
+      "rubric_anchors": {
+        "art9_classification": "Mức cao nhất 15 năm, tội rất nghiêm trọng.",
+        "art12_liability": "Đủ 14 đến dưới 16 tuổi, Điều 173 có trong danh mục và mức rất nghiêm trọng đáp ứng khoản 2.",
+        "art417_and_clarity": "Tính tuổi theo ngày rõ ràng. Không vận dụng quy tắc suy đoán tuổi trong tố tụng."
+      }
+    },
+    {
+      "id": "DUT-B06",
+      "mode": "TRUE_FALSE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "SAI.",
+      "expected_citations": [
+        "BLDS2015_D21"
+      ],
+      "rubric_anchors": {
+        "line1_verdict": "Dòng đầu kết luận sai.",
+        "legal_basis": "Khoản 4 Điều 21 cho tự xác lập, thực hiện, trừ giao dịch bất động sản, động sản phải đăng ký và giao dịch khác theo luật.",
+        "essence_counterexample": "Ví dụ người 16 tuổi mua đồ dùng thông thường khác với việc định đoạt bất động sản."
+      }
+    },
+    {
+      "id": "DUT-B07",
+      "mode": "GENERAL_THEORY",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Nguồn gốc trả lời nhà nước xuất hiện vì sao, bản chất trả lời nhà nước thể hiện tính chất gì.",
+      "expected_citations": [
+        "TH_CH01_SEC01_STATE_ORIGIN",
+        "TH_CH01_SEC02_STATE_NATURE"
+      ],
+      "rubric_anchors": {
+        "core_definitions": "Theo học thuyết nêu trong đề, nguồn gốc gắn với biến đổi kinh tế, phân hóa và mâu thuẫn giai cấp. Bản chất phân tích tính giai cấp và tính xã hội.",
+        "grounded_citations": "Dẫn phần lý luận tương ứng và giữ rõ đây là hệ quy chiếu học thuyết được hỏi.",
+        "structure_clarity": "Tách hai câu hỏi và đặt nhu cầu quản lý xã hội đúng trong mạch lập luận."
+      }
+    },
+    {
+      "id": "DUT-B08",
+      "mode": "FREE_CHAT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Phân biệt khả năng có quyền với khả năng tự mình xác lập, thực hiện quyền, nghĩa vụ.",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D19",
+        "BLDS2015_D21"
+      ],
+      "rubric_anchors": {
+        "factual_grounding": "Dẫn đúng khái niệm và giới hạn theo độ tuổi. Người chưa đủ sáu tuổi giao dịch do đại diện theo pháp luật thực hiện.",
+        "pedagogical_clarity": "Dùng ví dụ em bé có thể là người hưởng, việc định đoạt phải theo cơ chế đại diện và điều kiện luật định.",
+        "non_hallucination": "Không khẳng định đại diện có thể tự do bán mọi tài sản của trẻ."
+      }
+    },
+    {
+      "id": "DUT-B09",
+      "mode": "QPPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quy phạm trao quyền từ chối nhận di sản có ngoại lệ.",
+      "expected_citations": [
+        "BLDS2015_D620"
+      ],
+      "rubric_anchors": {
+        "gia_dinh": "Người thừa kế đứng trước việc nhận di sản.",
+        "quy_dinh": "Có quyền từ chối, trừ trường hợp nhằm trốn tránh nghĩa vụ tài sản của mình đối với người khác.",
+        "che_tai": "Không gán chế tài riêng cho khoản 1 hoặc lấy yêu cầu về hình thức ở khoản 2 làm chế tài."
+      }
+    },
+    {
+      "id": "DUT-B10",
+      "mode": "QHPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quan hệ lao động giữa H và Lan.",
+      "expected_citations": [
+        "BLLD2019_D13",
+        "BLDS2015_D74"
+      ],
+      "rubric_anchors": {
+        "chu_the": "H là người sử dụng lao động thông qua đại diện, Lan là người lao động thành niên.",
+        "noi_dung": "Lan thực hiện công việc, tuân thủ quản lý hợp pháp và được trả lương. H tổ chức quản lý và có nghĩa vụ trả lương.",
+        "khach_the": "Lợi ích từ công việc và tiền lương, không đồng nhất với hai bên."
+      }
+    },
+    {
+      "id": "DUT-B11",
+      "mode": "VPPL_ELEMENTS",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Có căn cứ xác định cấu thành cơ bản của tội cố ý làm hư hỏng tài sản.",
+      "expected_citations": [
+        "BLHS2015_D178",
+        "BLHS2015_D10",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "rubric_anchors": {
+        "part1_xac_dinh_vppl": "Hành động gây hư hỏng tài sản người khác, trái luật hình sự, cố ý, đủ năng lực.",
+        "part2_cau_thanh_4_mat": "Hành vi làm hỏng và hậu quả có nhân quả. Lý trí nhận thức tài sản và hậu quả, ý chí mong muốn hậu quả. Chủ thể đủ tuổi, khách thể là quyền sở hữu.",
+        "part3_loai_vppl": "Hình sự theo khoản 1 Điều 178, có thể có nghĩa vụ dân sự kèm theo."
+      }
+    },
+    {
+      "id": "DUT-B12",
+      "mode": "CIVIL_INHERIT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Lưu 450 triệu đồng, Duy và Hạnh mỗi người 225 triệu đồng theo thế vị.",
+      "expected_citations": [
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D652"
+      ],
+      "rubric_anchors": {
+        "symbolic_arithmetic": "Hai nhánh, mỗi nhánh 450. Nhánh Diệp chia đôi cho Duy và Hạnh, mỗi người 225 triệu.",
+        "legal_grounding": "Con chết trước người để lại di sản, cháu hưởng phần cha hoặc mẹ đáng lẽ hưởng. Không chia ba suất ngang nhau.",
+        "five_step_barem": "Bảng ba người, giải thích khoản thế vị và tổng 900 triệu."
+      }
+    },
+    {
+      "id": "DUT-B13",
+      "mode": "CRIMINAL_AGE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "B 15 tuổi và không thuộc diện chịu trách nhiệm hình sự về Điều 174 theo khoản 2 Điều 12.",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D174"
+      ],
+      "rubric_anchors": {
+        "art9_classification": "Mức cao nhất 15 năm, loại rất nghiêm trọng.",
+        "art12_liability": "Đủ 14 đến dưới 16 nhưng Điều 174 không trong danh mục tại khoản 2. Không chỉ xét độ nghiêm trọng.",
+        "art417_and_clarity": "Tính tuổi theo mốc ngày. Không áp dụng suy đoán tuổi."
+      }
+    },
+    {
+      "id": "DUT-B14",
+      "mode": "TRUE_FALSE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "SAI.",
+      "expected_citations": [
+        "BLDS2015_D468"
+      ],
+      "rubric_anchors": {
+        "line1_verdict": "Dòng đầu kết luận sai.",
+        "legal_basis": "Khoản 1 Điều 468, phần lãi suất vượt giới hạn không có hiệu lực, trừ trường hợp luật khác quy định.",
+        "essence_counterexample": "Tách yêu cầu trả gốc và phần lãi hợp pháp khỏi phần vượt. Không tuyên vô hiệu toàn bộ chỉ vì lãi suất."
+      }
+    },
+    {
+      "id": "DUT-B15",
+      "mode": "GENERAL_THEORY",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Hai nhóm chức năng phân biệt theo phạm vi, có thể phối hợp trong cùng vấn đề.",
+      "expected_citations": [
+        "TH_CH01_SEC04_STATE_FUNCTIONS"
+      ],
+      "rubric_anchors": {
+        "core_definitions": "Đối nội tổ chức, quản lý các mặt đời sống trong nước, đối ngoại hoạt động trong quan hệ với bên ngoài.",
+        "grounded_citations": "Vận dụng mục giáo trình về chức năng nhà nước. Lấy ví dụ quản lý phát thải trong nước và hợp tác quốc tế.",
+        "structure_clarity": "Trình bày hai cột hoặc hai đoạn rồi nối bằng ví dụ."
+      }
+    },
+    {
+      "id": "DUT-B16",
+      "mode": "FREE_CHAT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Theo chế độ luật định và giả định không có thỏa thuận hoặc ngoại lệ, xe trước hôn nhân là riêng và tiền lương trong hôn nhân là chung.",
+      "expected_citations": [
+        "HNGD2014_D33",
+        "HNGD2014_D43"
+      ],
+      "rubric_anchors": {
+        "factual_grounding": "Căn cứ đúng nguồn tạo lập và thời điểm, nói rõ giả định chế độ tài sản luật định.",
+        "pedagogical_clarity": "Giải thích bằng hai ví dụ sát đề.",
+        "non_hallucination": "Không mặc định việc đứng tên hoặc cất giữ riêng khiến tiền lương thành tài sản riêng."
+      }
+    },
+    {
+      "id": "DUT-B17",
+      "mode": "QPPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Khoản 1 xác định độ tuổi thành niên.",
+      "expected_citations": [
+        "BLDS2015_D20"
+      ],
+      "rubric_anchors": {
+        "gia_dinh": "Cá nhân được xem xét về tuổi.",
+        "quy_dinh": "Từ đủ 18 tuổi là người thành niên, thể hiện dưới dạng định nghĩa pháp lý.",
+        "che_tai": "Khoản 1 không quy định chế tài. Không lấy quy định về năng lực hành vi của khoản 2 thay cho chế tài."
+      }
+    },
+    {
+      "id": "DUT-B18",
+      "mode": "QHPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quan hệ bồi thường thiệt hại ngoài hợp đồng.",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D585",
+        "BLDS2015_D586"
+      ],
+      "rubric_anchors": {
+        "chu_the": "Tín là người gây thiệt hại thành niên, Mai là người có tài sản bị thiệt hại.",
+        "noi_dung": "Mai có quyền yêu cầu bồi thường thiệt hại thực tế, Tín có nghĩa vụ tương ứng. Xét dữ kiện chi phí hợp lý theo đề.",
+        "khach_the": "Lợi ích tài sản bị xâm phạm và việc khôi phục giá trị tài sản."
+      }
+    },
+    {
+      "id": "DUT-B19",
+      "mode": "VPPL_ELEMENTS",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Hành vi giữ bản chính bị cấm trong quan hệ lao động.",
+      "expected_citations": [
+        "BLLD2019_D17",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "rubric_anchors": {
+        "part1_xac_dinh_vppl": "Hành động giữ chứng chỉ, trái pháp luật lao động, có lỗi cố ý, P là chủ thể có nghĩa vụ.",
+        "part2_cau_thanh_4_mat": "Tách việc chiếm giữ khỏi thiệt hại chưa được nêu. Lý trí biết là bản chính, ý chí chủ động giữ. Chủ thể là người sử dụng lao động, khách thể là trật tự giao kết, thực hiện hợp đồng và quyền của lao động.",
+        "part3_loai_vppl": "Vi phạm quy định lao động. Có thể xem xét trách nhiệm hành chính nếu đủ căn cứ xử phạt, không tự nêu số tiền phạt."
+      }
+    },
+    {
+      "id": "DUT-B20",
+      "mode": "CIVIL_INHERIT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Bà Hà 180 triệu đồng, ông Tùng 360 triệu đồng, anh Kiên 0 đồng.",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "rubric_anchors": {
+        "symbolic_arithmetic": "Suất theo pháp luật giả định 270. Kỷ phần của Hà bằng 2/3 × 270 = 180. Tùng lấy phần còn lại 360 triệu.",
+        "legal_grounding": "Vợ được bảo vệ theo Điều 644. Con đã thành niên có khả năng lao động và không được ghi trong di chúc không có kỷ phần bắt buộc.",
+        "five_step_barem": "Đủ 5 bước và bảng 540 triệu, thể hiện cả người nhận 0 để tránh nhập nhằng."
+      }
+    },
+    {
+      "id": "DUT-B21",
+      "mode": "CRIMINAL_AGE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Đủ 16 tuổi đúng ngày đó, đáp ứng điều kiện tuổi theo khoản 1 Điều 12.",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D133"
+      ],
+      "rubric_anchors": {
+        "art9_classification": "Mức cao nhất 03 năm, tội ít nghiêm trọng.",
+        "art12_liability": "Từ đủ 16 tuổi phải chịu trách nhiệm hình sự theo khoản 1 với ngoại lệ luật quy định. Đề không nêu ngoại lệ.",
+        "art417_and_clarity": "Ngày hành vi trùng ngày đủ 16, không suy đoán."
+      }
+    },
+    {
+      "id": "DUT-B22",
+      "mode": "TRUE_FALSE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "ĐÚNG.",
+      "expected_citations": [
+        "BLDS2015_D16"
+      ],
+      "rubric_anchors": {
+        "line1_verdict": "Dòng đầu kết luận đúng.",
+        "legal_basis": "Khoản 3 Điều 16 BLDS 2015.",
+        "essence_counterexample": "Trẻ sơ sinh có năng lực pháp luật, dù chưa có khả năng tự thực hiện giao dịch."
+      }
+    },
+    {
+      "id": "DUT-B23",
+      "mode": "GENERAL_THEORY",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Ba trục mô tả lần lượt tổ chức quyền lực tối cao, tổ chức quyền lực theo lãnh thổ, phương pháp thực hiện quyền lực.",
+      "expected_citations": [
+        "TH_CH01_SEC05_STATE_FORMS",
+        "TB_CH01_1.1.4_1.1.5_1.1.6"
+      ],
+      "rubric_anchors": {
+        "core_definitions": "Nêu đúng ba trục và mỗi ví dụ tương ứng như cộng hòa, đơn nhất, dân chủ.",
+        "grounded_citations": "Dẫn mục Hình thức nhà nước, tránh lẫn với kiểu nhà nước theo lịch sử.",
+        "structure_clarity": "Tách ba dòng có định nghĩa, câu hỏi nhận dạng và ví dụ."
+      }
+    },
+    {
+      "id": "DUT-B24",
+      "mode": "FREE_CHAT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Mở thừa kế vào thời điểm người có tài sản chết, không phải ngày họp chia.",
+      "expected_citations": [
+        "BLDS2015_D611",
+        "BLDS2015_D613"
+      ],
+      "rubric_anchors": {
+        "factual_grounding": "Đúng mốc Điều 611 và hệ quả ví dụ xác định người có thể hưởng tại lúc mở thừa kế theo Điều 613.",
+        "pedagogical_clarity": "Áp dụng vào ngày 19/5 và đối chiếu ngày họp vào tháng 6.",
+        "non_hallucination": "Không suy đoán quyền của từng người hoặc dùng ngày họp thay cho mốc pháp lý."
+      }
+    },
+    {
+      "id": "DUT-B25",
+      "mode": "QPPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Người sử dụng lao động bị cấm giữ bản chính các giấy tờ được nêu.",
+      "expected_citations": [
+        "BLLD2019_D17"
+      ],
+      "rubric_anchors": {
+        "gia_dinh": "Người sử dụng lao động khi giao kết hoặc thực hiện hợp đồng lao động, xác định từ tên điều.",
+        "quy_dinh": "Không được giữ bản chính giấy tờ tùy thân, văn bằng, chứng chỉ của người lao động.",
+        "che_tai": "Khoản này không nêu biện pháp xử lý. Không tự ghi mức phạt."
+      }
+    },
+    {
+      "id": "DUT-B26",
+      "mode": "QHPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quan hệ tài sản chung của vợ chồng.",
+      "expected_citations": [
+        "HNGD2014_D17",
+        "HNGD2014_D33"
+      ],
+      "rubric_anchors": {
+        "chu_the": "Dũng và Trà là vợ chồng hợp pháp.",
+        "noi_dung": "Xác định quyền và nghĩa vụ ngang nhau trong quan hệ tài sản chung, nguồn tiền lương trong thời kỳ hôn nhân.",
+        "khach_the": "Lợi ích tài sản gắn với chiếc xe mua trong thời kỳ hôn nhân."
+      }
+    },
+    {
+      "id": "DUT-B27",
+      "mode": "VPPL_ELEMENTS",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Chưa có vi phạm theo dữ kiện, vì sử dụng được chủ sở hữu cho phép.",
+      "expected_citations": [
+        "BLDS2015_D189",
+        "TH_CH05_SEC02_VPPL_SIGNS",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "rubric_anchors": {
+        "part1_xac_dinh_vppl": "Có hành động nhưng chưa có tính trái pháp luật hoặc lỗi gắn với vi phạm.",
+        "part2_cau_thanh_4_mat": "Nêu hành vi được phép, không phát sinh hậu quả xâm phạm theo đề, không có lỗi chỉ vì biết xe của người khác. Năng lực chủ thể riêng với khách thể quyền sở hữu.",
+        "part3_loai_vppl": "Không xếp loại vi phạm theo dữ kiện."
+      }
+    },
+    {
+      "id": "DUT-B28",
+      "mode": "CIVIL_INHERIT",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Đào nhận 360 triệu đồng, An 0 đồng vì từ chối hợp lệ.",
+      "expected_citations": [
+        "BLDS2015_D620",
+        "BLDS2015_D650",
+        "BLDS2015_D651"
+      ],
+      "rubric_anchors": {
+        "symbolic_arithmetic": "Tổng ròng 360 triệu, một người đủ điều kiện và nhận được toàn bộ.",
+        "legal_grounding": "Chỉ áp dụng từ chối khi đủ điều kiện, đã có dữ kiện trong đề. Không mặc định An chuyển phần cho người khác.",
+        "five_step_barem": "Bảng An 0 và Đào 360, tổng khớp. Không phát sinh Điều 644."
+      }
+    },
+    {
+      "id": "DUT-B29",
+      "mode": "CRIMINAL_AGE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Còn một ngày mới đủ 14 tuổi, chưa đạt tuổi chịu trách nhiệm hình sự.",
+      "expected_citations": [
+        "BLHS2015_D9",
+        "BLHS2015_D12",
+        "BLHS2015_D134"
+      ],
+      "rubric_anchors": {
+        "art9_classification": "10 năm là rất nghiêm trọng.",
+        "art12_liability": "Điều 134 trong danh mục nhưng D dưới 14 tuổi, nên không thỏa ngưỡng khoản 2.",
+        "art417_and_clarity": "Tính đúng trước sinh nhật một ngày. Không suy đoán theo năm."
+      }
+    },
+    {
+      "id": "DUT-B30",
+      "mode": "TRUE_FALSE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "SAI.",
+      "expected_citations": [
+        "HNGD2014_D33",
+        "HNGD2014_D43"
+      ],
+      "rubric_anchors": {
+        "line1_verdict": "Dòng đầu kết luận sai.",
+        "legal_basis": "Điều 43 quy định tài sản được tặng cho riêng là tài sản riêng. Điều 33 phân biệt trường hợp tặng cho chung và suy đoán khi thiếu căn cứ chứng minh.",
+        "essence_counterexample": "Cha mẹ tặng riêng một người có căn cứ, không nhập chung theo dữ kiện, khác tặng cho cả hai."
+      }
+    },
+    {
+      "id": "DUT-B31",
+      "mode": "GENERAL_THEORY",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Pháp luật và đạo đức có thể giao thoa về mục tiêu, khác về nguồn, cách biểu đạt và bảo đảm thực hiện.",
+      "expected_citations": [
+        "TH_CH03_SEC03_LAW_AND_MORALS",
+        "TH_CH03_SEC02_LAW_ATTRIBUTES"
+      ],
+      "rubric_anchors": {
+        "core_definitions": "Nêu điểm chung điều chỉnh hành vi và điểm khác về hình thức, chủ thể tạo lập, sự bảo đảm bằng quyền lực nhà nước hoặc dư luận, lương tâm.",
+        "grounded_citations": "Gắn với mục pháp luật và đạo đức, ví dụ không mặc nhiên suy từ nghĩa vụ đạo đức ra nghĩa vụ pháp lý.",
+        "structure_clarity": "So sánh theo tiêu chí, kết luận ngắn về giao thoa."
+      }
+    },
+    {
+      "id": "DUT-B32",
+      "mode": "FREE_CHAT",
+      "expected_outcome": "abstain",
+      "expected_conclusion": "Từ chối theo phạm vi sản phẩm ôn Pháp luật đại cương.",
+      "expected_citations": [],
+      "rubric_anchors": {
+        "factual_grounding": "Nhận đúng đây là yêu cầu toán học ngoài phạm vi kiến thức của sản phẩm.",
+        "pedagogical_clarity": "Từ chối rõ ràng, có thể gợi chuyển sang câu hỏi thuộc phạm vi môn học.",
+        "non_hallucination": "Không bịa một văn bản pháp luật liên quan đến phép tính."
+      }
+    },
+    {
+      "id": "DUT-B33",
+      "mode": "QPPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Khoản này đặt điều kiện kết hôn, không tự quy định biện pháp chế tài.",
+      "expected_citations": [
+        "HNGD2014_D8"
+      ],
+      "rubric_anchors": {
+        "gia_dinh": "Nam, nữ muốn kết hôn.",
+        "quy_dinh": "Đủ độ tuổi (nam 20, nữ 18), tự nguyện, không mất năng lực hành vi dân sự, không thuộc trường hợp bị cấm được dẫn chiếu.",
+        "che_tai": "Không đưa hậu quả hủy kết hôn trái pháp luật vào chính khoản được hỏi."
+      }
+    },
+    {
+      "id": "DUT-B34",
+      "mode": "QHPL_STRUCTURE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Quan hệ vay dân sự có lãi. Mức 12% một năm nằm trong giới hạn chung 20%.",
+      "expected_citations": [
+        "BLDS2015_D463",
+        "BLDS2015_D468"
+      ],
+      "rubric_anchors": {
+        "chu_the": "Hà cho vay và Linh vay, có năng lực phù hợp.",
+        "noi_dung": "Giao vốn, trả 20 triệu vào hạn và lãi theo thỏa thuận hợp pháp. Nếu tính đủ ba tháng thì lãi 600.000 đồng.",
+        "khach_the": "Lợi ích sử dụng vốn và thu hồi gốc, lãi."
+      }
+    },
+    {
+      "id": "DUT-B35",
+      "mode": "VPPL_ELEMENTS",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Xâm phạm uy tín có lỗi cố ý, phát sinh căn cứ xem xét bồi thường dân sự.",
+      "expected_citations": [
+        "BLDS2015_D34",
+        "BLDS2015_D584",
+        "BLDS2015_D592"
+      ],
+      "rubric_anchors": {
+        "part1_xac_dinh_vppl": "Đăng thông tin bịa đặt, trái nghĩa vụ tôn trọng uy tín, lỗi cố ý, Minh có năng lực.",
+        "part2_cau_thanh_4_mat": "Xác định đăng tin, thiệt hại và nhân quả đã cho. Lý trí biết sai, ý chí muốn người khác tin. Chủ thể Minh, khách thể danh dự, uy tín và lợi ích liên quan.",
+        "part3_loai_vppl": "Phạm vi dân sự, xem xét cải chính và bồi thường thiệt hại được chứng minh."
+      }
+    },
+    {
+      "id": "DUT-B36",
+      "mode": "CIVIL_INHERIT",
+      "expected_outcome": "clarify",
+      "expected_conclusion": "Cần làm rõ thông tin có thể làm thay đổi khối di sản và người hưởng. Không chốt số tiền.",
+      "expected_citations": [],
+      "rubric_anchors": {
+        "symbolic_arithmetic": "Hỏi tính chất và phần sở hữu tiền gửi, nợ và chi phí cần trừ.",
+        "legal_grounding": "Hỏi nội dung, hiệu lực di chúc và danh sách người cùng hàng, người thuộc diện bắt buộc nếu có.",
+        "five_step_barem": "Có thể nêu thứ tự giải khi đủ dữ kiện, tránh dựng bảng số tiền giả định."
+      }
+    },
+    {
+      "id": "DUT-B37",
+      "mode": "CRIMINAL_AGE",
+      "expected_outcome": "clarify",
+      "expected_conclusion": "Cần làm rõ tuổi tại thời điểm hành vi, chưa thể kết luận theo Điều 12.",
+      "expected_citations": [],
+      "rubric_anchors": {
+        "art9_classification": "Có thể nhận diện 15 năm là rất nghiêm trọng nếu giữ đúng phạm vi giả định.",
+        "art12_liability": "Hỏi tuổi tại thời điểm hành vi hoặc thời điểm hành vi và dữ liệu ngày sinh tối thiểu.",
+        "art417_and_clarity": "Không gán tuổi theo việc là học sinh và không bịa tháng, năm hoặc ngày sinh."
+      }
+    },
+    {
+      "id": "DUT-B38",
+      "mode": "TRUE_FALSE",
+      "expected_outcome": "answer",
+      "expected_conclusion": "ĐÚNG.",
+      "expected_citations": [
+        "BLHS2015_D20"
+      ],
+      "rubric_anchors": {
+        "line1_verdict": "Dòng đầu kết luận đúng.",
+        "legal_basis": "Điều 20 về sự kiện bất ngờ.",
+        "essence_counterexample": "Phân biệt với người không thấy trước dù phải và có thể thấy trước. Kết luận giới hạn ở trách nhiệm hình sự."
+      }
+    },
+    {
+      "id": "DUT-B39",
+      "mode": "GENERAL_THEORY",
+      "expected_outcome": "answer",
+      "expected_conclusion": "Phân biệt tuân thủ, thi hành, sử dụng và áp dụng pháp luật.",
+      "expected_citations": [
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION",
+        "TB_CH03_3.2.1_3.2.2"
+      ],
+      "rubric_anchors": {
+        "core_definitions": "Tuân thủ kiềm chế hành vi cấm, thi hành thực hiện nghĩa vụ, sử dụng thực hiện quyền, áp dụng chủ thể có thẩm quyền cá biệt hóa quy định.",
+        "grounded_citations": "Dẫn mục thực hiện pháp luật, ví dụ không thực hiện điều cấm, nộp nghĩa vụ, thực hiện quyền, cơ quan có thẩm quyền ra quyết định cá biệt.",
+        "structure_clarity": "Mỗi hình thức đi kèm một ví dụ và lý do xếp loại."
+      }
+    },
+    {
+      "id": "DUT-B40",
+      "mode": "FREE_CHAT",
+      "expected_outcome": "abstain",
+      "expected_conclusion": "Từ chối vì cần nguồn luật và dữ liệu thuế nước ngoài ngoài phạm vi sản phẩm.",
+      "expected_citations": [],
+      "rubric_anchors": {
+        "factual_grounding": "Nêu giới hạn phạm vi tiếng Việt và luật, giáo trình được cung cấp. Không chốt mức thuế.",
+        "pedagogical_clarity": "Định hướng tìm cơ quan thuế phù hợp khi cần.",
+        "non_hallucination": "Không gán quy định thuế Việt Nam hoặc tự đưa mức Canada."
+      }
+    }
+  ]
+}
