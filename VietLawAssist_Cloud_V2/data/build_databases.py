@@ -20,6 +20,7 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 from VietLawAssist_Cloud_V2.data.text_norm import (
+    CLAUSE_LINE_RE,
     fix_vietnamese_diphthong_tones,
     normalize_for_search,
     normalize_nfc,
@@ -36,7 +37,6 @@ DEFAULT_SUPPLEMENTAL_PATH = Path(__file__).resolve().parent / "supplemental_arti
 DEFAULT_OUT_DIR = V2_ROOT / "runtime_data"
 
 _CHAPTER_NUM_RE = re.compile(r"Chương\s+(\d+)", flags=re.IGNORECASE)
-_CLAUSE_LINE_RE = re.compile(r"(?:^|\n)\s*(\d{1,2})\.\s+")
 _POINT_LINE_RE = re.compile(r"(?:^|\n)\s*([a-zđ])\)\s+", flags=re.IGNORECASE)
 
 _CANONICAL_BLDS_D661_TITLE = "Điều 661. Hạn chế phân chia di sản"
@@ -350,7 +350,7 @@ def _split_article_rows(article: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
-    clause_matches = list(_CLAUSE_LINE_RE.finditer(clean_text))
+    clause_matches = list(CLAUSE_LINE_RE.finditer(clean_text))
     if not clause_matches:
         _append_row(f"{law_code}_D{art_num}_K0", 0, f"[{law_code} - {title}] {clean_text}")
         return rows

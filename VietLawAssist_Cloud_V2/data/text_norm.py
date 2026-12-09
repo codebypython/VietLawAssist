@@ -6,6 +6,8 @@ import re
 import unicodedata
 from typing import Literal
 
+CLAUSE_LINE_RE = re.compile(r"(?:^|\n)\s*(\d{1,2})\.\s+")
+
 _OLD_NEW_TONE_MAP: tuple[tuple[str, str], ...] = (
     ("hoà", "hòa"),
     ("hoá", "hóa"),
