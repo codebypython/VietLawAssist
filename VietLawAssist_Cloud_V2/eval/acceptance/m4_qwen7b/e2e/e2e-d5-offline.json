@@ -1,0 +1,22 @@
+{
+  "health_live": 200,
+  "health_ready": {
+    "status": 503,
+    "ready": false
+  },
+  "d1_symbolic_offline": {
+    "status": 200,
+    "source": "symbolic"
+  },
+  "d5_json_offline": 503,
+  "d5_sse_offline": {
+    "status": 200,
+    "events": [
+      "provenance",
+      "error",
+      "answer",
+      "telemetry"
+    ],
+    "done": true
+  }
+}

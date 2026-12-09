@@ -174,6 +174,7 @@ async def run_chat_quality(
     mini_gate: bool = False,
     timeout: float = 120.0,
     is_mock: bool = False,
+    resume: bool = False,
 ) -> dict[str, Any]:
     """Write per-case outcomes and coverage. Legal scoring is a separate step."""
     freeze = verify_freeze(holdout_path, sha_path)
@@ -189,7 +190,16 @@ async def run_chat_quality(
         raise ValueError("Benchmark requires unique IDs, valid modes and one expected outcome per case.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    rows = []
+    outputs_file = output_dir / "outputs.jsonl"
+    rows: list[dict[str, Any]] = []
+    done_ids: set[str] = set()
+    if resume and outputs_file.exists():
+        for line in outputs_file.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                rows.append(row)
+                done_ids.add(row["id"])
+
     ready: dict[str, Any] = {}
     try:
         async with asyncio.timeout(timeout):
@@ -200,8 +210,11 @@ async def run_chat_quality(
                     ready = payload
     except (TimeoutError, httpx.HTTPError, ValueError):
         pass
-    with (output_dir / "outputs.jsonl").open("x", encoding="utf-8", newline="\n") as output:
+    file_mode = "a" if resume else "x"
+    with outputs_file.open(file_mode, encoding="utf-8", newline="\n") as output:
         for item in items:
+            if item["id"] in done_ids:
+                continue
             row = await probe_chat(client, item, timeout=timeout)
             rows.append(row)
             output.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -257,13 +270,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8012")
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--holdout", type=Path, default=DEFAULT_HOLDOUT_PATH)
-    parser.add_argument("--sha-file", type=Path, default=DEFAULT_SHA_PATH)
+    parser.add_argument("--holdout", "--cases", dest="holdout", type=Path, default=DEFAULT_HOLDOUT_PATH)
+    parser.add_argument("--sha-file", type=Path, default=None)
     parser.add_argument("--mini-gate", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--timeout", type=float, default=120.0)
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
+    sha_file = args.sha_file or args.holdout.with_suffix(".sha256")
 
     async def run() -> dict[str, Any]:
         async with httpx.AsyncClient(base_url=args.base_url, timeout=args.timeout) as client:
@@ -271,9 +286,10 @@ def main() -> int:
                 client=client,
                 output_dir=args.output_dir,
                 holdout_path=args.holdout,
-                sha_path=args.sha_file,
+                sha_path=sha_file,
                 mini_gate=args.mini_gate,
                 timeout=args.timeout,
+                resume=args.resume,
             )
 
     report = asyncio.run(run())
