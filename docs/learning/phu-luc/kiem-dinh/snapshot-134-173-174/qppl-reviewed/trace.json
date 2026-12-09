@@ -1,0 +1,35 @@
+{
+  "browser": "Edg/158.0.4370.61",
+  "viewport": [
+    1360,
+    900
+  ],
+  "question": "Xác định ba bộ phận giả định, quy định và chế tài của Khoản 1 Điều 173 Bộ luật Hình sự 2015 về tội trộm cắp tài sản.",
+  "observed_text": [
+    "Giả định",
+    "Quy định (ngầm định)",
+    "Chế tài",
+    "2.000.000 đồng đến dưới 50.000.000 đồng",
+    "06 tháng đến 03 năm"
+  ],
+  "drawer_title_verified": true,
+  "drawer_penalty_verified": true,
+  "requests": [
+    {
+      "path": "/api/v1/corpus/codes",
+      "status": 200,
+      "mime": "application/json"
+    },
+    {
+      "path": "/api/v1/chat",
+      "status": 200,
+      "mime": "text/event-stream"
+    },
+    {
+      "path": "/api/v1/corpus/lookup",
+      "status": 200,
+      "mime": "application/json"
+    }
+  ],
+  "javascript_exceptions": 0
+}

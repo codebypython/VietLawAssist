@@ -1,0 +1,395 @@
+[
+  {
+    "id": "W4_INH_09-raw",
+    "http": 200,
+    "data": {
+      "normalized_query": "Bà Sương sống độc thân, cha mẹ đều đã mất, không có con, không còn bất kỳ người thân thích nào thuộc ba hàng thừa kế, để lại tài sản riêng 500 triệu đồng và chết không để lại di chúc.",
+      "ast_latency_ms": 30.575,
+      "case_state": {
+        "deceased_name": "Người để lại di sản",
+        "spouse_name": null,
+        "tai_san_chung_vnd": 0,
+        "tai_san_rieng_vnd": 500000000,
+        "no_chung_vo_chong_vnd": 0,
+        "no_rieng_vnd": 0,
+        "chi_phi_mai_tang_vnd": 0,
+        "has_valid_will": false,
+        "heirs": [
+          {
+            "id": "heir_1",
+            "name": "Người thừa kế 1",
+            "relation": "CHILD",
+            "age": null,
+            "is_minor": false,
+            "is_incapable_of_work": false,
+            "status": "ALIVE",
+            "will_share_fraction": null,
+            "will_amount_vnd": null,
+            "is_di_tang_646": false,
+            "children": []
+          },
+          {
+            "id": "heir_2",
+            "name": "Người thừa kế 2",
+            "relation": "CHILD",
+            "age": null,
+            "is_minor": false,
+            "is_incapable_of_work": false,
+            "status": "ALIVE",
+            "will_share_fraction": null,
+            "will_amount_vnd": null,
+            "is_di_tang_646": false,
+            "children": []
+          }
+        ]
+      },
+      "v2_result": {
+        "net_estate_vnd": 500000000,
+        "intestate_order_used": 1,
+        "art_644_applied": false,
+        "state_escheat_622_vnd": 0,
+        "allocations": [
+          {
+            "heir_id": "heir_1",
+            "heir_name": "Người thừa kế 1",
+            "relation": "CHILD",
+            "exact_fraction": "1/2",
+            "amount_vnd": 250000000,
+            "forced_heir_644_topup_vnd": 0,
+            "legal_basis": [
+              "Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)"
+            ]
+          },
+          {
+            "heir_id": "heir_2",
+            "heir_name": "Người thừa kế 2",
+            "relation": "CHILD",
+            "exact_fraction": "1/2",
+            "amount_vnd": 250000000,
+            "forced_heir_644_topup_vnd": 0,
+            "legal_basis": [
+              "Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)"
+            ]
+          }
+        ],
+        "conservation_verified": true,
+        "steps": [
+          "Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [(0 - 0) (độc thân/ly hôn, không chia đôi tài sản chung)] + Tài sản riêng 500,000,000 đ - Nợ riêng 0 đ - Chi phí mai táng 0 đ => Di sản ròng E = 500,000,000 đ.",
+          "Bước 2 (Hàng thừa kế & Thế vị): Hàng thừa kế thứ nhất gồm N = 2 suất (thế vị Điều 652: Không).",
+          "Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).",
+          "Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.",
+          "Bước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = 500,000,000 đ / 500,000,000 đ (Bảo toàn di sản: ĐẠT)."
+        ],
+        "citations": [
+          "Điều 612 BLDS 2015",
+          "Điều 615 BLDS 2015",
+          "Điều 658 BLDS 2015",
+          "Điều 651 BLDS 2015",
+          "Điều 650 BLDS 2015",
+          "Điều 660 BLDS 2015"
+        ]
+      },
+      "slots": {
+        "tai_san_chung": 0,
+        "tai_san_rieng": 500000000,
+        "nghia_vu_tai_san": 0,
+        "co_vo_chong": false,
+        "co_di_chuc": false,
+        "hang_1_so_nguoi": 2
+      },
+      "computed_vars": {
+        "di_san": 500000000,
+        "phan_chia_chi_tiet": {
+          "Người thừa kế 1": 250000000,
+          "Người thừa kế 2": 250000000
+        }
+      },
+      "estate_conservation": {
+        "net_estate_vnd": 500000000,
+        "total_distributed_vnd": 500000000,
+        "delta_vnd": 0,
+        "is_conserved": true
+      },
+      "solution_text": "Di sản ròng: 500,000,000 đồng\n\nBước 1 (Xác định di sản ròng): Phần từ tài sản chung [(0 - 0) (độc thân/ly hôn, không chia đôi tài sản chung)] + Tài sản riêng 500,000,000 đ - Nợ riêng 0 đ - Chi phí mai táng 0 đ => Di sản ròng E = 500,000,000 đ.\nBước 2 (Hàng thừa kế & Thế vị): Hàng thừa kế thứ nhất gồm N = 2 suất (thế vị Điều 652: Không).\nBước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).\nBước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.\nBước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = 500,000,000 đ / 500,000,000 đ (Bảo toàn di sản: ĐẠT).\n\nBảng phân bổ chi tiết:\n- Người thừa kế 1 (CHILD): 250,000,000 đ (Tỷ lệ: 1/2)\n- Người thừa kế 2 (CHILD): 250,000,000 đ (Tỷ lệ: 1/2)"
+    }
+  },
+  {
+    "id": "W4_INH_09-reference",
+    "http": 200,
+    "data": {
+      "normalized_query": "",
+      "ast_latency_ms": 0.533,
+      "case_state": {
+        "deceased_name": "Bà Sương",
+        "spouse_name": null,
+        "tai_san_chung_vnd": 0,
+        "tai_san_rieng_vnd": 500000000,
+        "no_chung_vo_chong_vnd": 0,
+        "no_rieng_vnd": 0,
+        "chi_phi_mai_tang_vnd": 0,
+        "has_valid_will": false,
+        "heirs": []
+      },
+      "v2_result": {
+        "net_estate_vnd": 500000000,
+        "intestate_order_used": null,
+        "art_644_applied": false,
+        "state_escheat_622_vnd": 500000000,
+        "allocations": [],
+        "conservation_verified": true,
+        "steps": [
+          "Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [(0 - 0) (độc thân/ly hôn, không chia đôi tài sản chung)] + Tài sản riêng 500,000,000 đ - Nợ riêng 0 đ - Chi phí mai táng 0 đ => Di sản ròng E = 500,000,000 đ.",
+          "Bước 2 (Hàng thừa kế & Thế vị): Không còn người thừa kế theo pháp luật ở cả 3 hàng (N = 0) (thế vị Điều 652: Không).",
+          "Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).",
+          "Lưu ý Điều 622 BLDS 2015: Không còn người thừa kế thuộc 3 hàng nên phần còn lại 500,000,000 đ thuộc về Nhà nước.",
+          "Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.",
+          "Bước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = 500,000,000 đ / 500,000,000 đ (Bảo toàn di sản: ĐẠT)."
+        ],
+        "citations": [
+          "Điều 612 BLDS 2015",
+          "Điều 615 BLDS 2015",
+          "Điều 658 BLDS 2015",
+          "Điều 650 BLDS 2015",
+          "Điều 622 BLDS 2015"
+        ]
+      },
+      "slots": {
+        "tai_san_chung": 0,
+        "tai_san_rieng": 500000000,
+        "nghia_vu_tai_san": 0,
+        "co_vo_chong": false,
+        "co_di_chuc": false,
+        "hang_1_so_nguoi": 0
+      },
+      "computed_vars": {
+        "di_san": 500000000,
+        "phan_chia_chi_tiet": {}
+      },
+      "estate_conservation": {
+        "net_estate_vnd": 500000000,
+        "total_distributed_vnd": 0,
+        "delta_vnd": 500000000,
+        "is_conserved": true
+      },
+      "solution_text": "Di sản ròng: 500,000,000 đồng\n\nBước 1 (Xác định di sản ròng): Phần từ tài sản chung [(0 - 0) (độc thân/ly hôn, không chia đôi tài sản chung)] + Tài sản riêng 500,000,000 đ - Nợ riêng 0 đ - Chi phí mai táng 0 đ => Di sản ròng E = 500,000,000 đ.\nBước 2 (Hàng thừa kế & Thế vị): Không còn người thừa kế theo pháp luật ở cả 3 hàng (N = 0) (thế vị Điều 652: Không).\nBước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).\nLưu ý Điều 622 BLDS 2015: Không còn người thừa kế thuộc 3 hàng nên phần còn lại 500,000,000 đ thuộc về Nhà nước.\nBước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.\nBước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = 500,000,000 đ / 500,000,000 đ (Bảo toàn di sản: ĐẠT).\n\nBảng phân bổ chi tiết:"
+    }
+  },
+  {
+    "id": "W4_CRM_01-raw",
+    "http": 200,
+    "data": {
+      "normalized_query": "Nguyễn Văn An sinh ngày 10/05/2011. Đúng ngày 10/05/2025, An thực hiện hành vi giết người theo Điều 123 Bộ luật Hình sự 2015. An có phải chịu trách nhiệm hình sự không?",
+      "extracted_dob": "2011-05-10",
+      "extracted_crime_date": "2025-05-10",
+      "age_str": "14.0 tuổi",
+      "age_years": 14,
+      "age_months": 168,
+      "severity": "SERIOUS",
+      "is_liable": false,
+      "conclusion": "KHÔNG phải chịu trách nhiệm hình sự",
+      "citation": "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+      "in_art_12_clause_2_catalog": true,
+      "art_417_applied": false,
+      "applicable_articles": [
+        "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"
+      ],
+      "clause_2_article_12_catalog": [
+        "Điều 123 (Tội giết người)",
+        "Điều 134 (Tội cố ý gây thương tích hoặc gây tổn hại cho sức khỏe của người khác)",
+        "Điều 141 (Tội hiếp dâm)",
+        "Điều 142 (Tội hiếp dâm người dưới 16 tuổi)",
+        "Điều 143 (Tội cưỡng dâm)",
+        "Điều 144 (Tội cưỡng dâm người từ đủ 13 tuổi đến dưới 16 tuổi)",
+        "Điều 150 (Tội mua bán người)",
+        "Điều 151 (Tội mua bán người dưới 16 tuổi)",
+        "Điều 168 (Tội cướp tài sản)",
+        "Điều 169 (Tội bắt cóc nhằm chiếm đoạt tài sản)",
+        "Điều 170 (Tội cưỡng đoạt tài sản)",
+        "Điều 171 (Tội cướp giật tài sản)",
+        "Điều 173 (Tội trộm cắp tài sản)",
+        "Điều 178 (Tội hủy hoại hoặc cố ý làm hư hỏng tài sản)",
+        "Điều 248 (Tội sản xuất trái phép chất ma túy)",
+        "Điều 249 (Tội tàng trữ trái phép chất ma túy)",
+        "Điều 250 (Tội vận chuyển trái phép chất ma túy)",
+        "Điều 251 (Tội mua bán trái phép chất ma túy)",
+        "Điều 252 (Tội chiếm đoạt chất ma túy)",
+        "Điều 265 (Tội tổ chức đua xe trái phép)",
+        "Điều 266 (Tội đua xe trái phép)",
+        "Điều 286 (Tội phát tán chương trình tin học gây hại cho hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 287 (Tội cản trở hoặc gây rối loạn hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 289 (Tội xâm nhập trái phép vào mạng máy tính, mạng viễn thông hoặc phương tiện điện tử của người khác)",
+        "Điều 290 (Tội sử dụng mạng máy tính, mạng viễn thông, phương tiện điện tử thực hiện hành vi chiếm đoạt tài sản)",
+        "Điều 299 (Tội khủng bố)",
+        "Điều 303 (Tội phá hủy công trình, cơ sở, phương tiện quan trọng về an ninh quốc gia)",
+        "Điều 304 (Tội chế tạo, tàng trữ, vận chuyển, sử dụng, mua bán trái phép hoặc chiếm đoạt vũ khí quân dụng, phương tiện kỹ thuật quân sự)"
+      ],
+      "solution_text": "Chủ thể (14.0 tuổi, từ đủ 14 đến dưới 16 tuổi) thực hiện hành vi 'Tội giết người' => KHÔNG phải chịu trách nhiệm hình sự vì: mức độ tội phạm là SERIOUS (chưa đạt mức Rất nghiêm trọng hoặc Đặc biệt nghiêm trọng theo Điều 9).",
+      "v2_result": {
+        "subject_name": "Chủ thể",
+        "age_years": 14,
+        "art_417_applied": false,
+        "art_417_rule": null,
+        "liable_for_criminal_responsibility": false,
+        "severity_resolved": "SERIOUS",
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123,
+        "resolved_from_db": false,
+        "source_clause_path": null,
+        "applicable_articles": [
+          "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"
+        ],
+        "reasoning_summary": "Chủ thể (14.0 tuổi, từ đủ 14 đến dưới 16 tuổi) thực hiện hành vi 'Tội giết người' => KHÔNG phải chịu trách nhiệm hình sự vì: mức độ tội phạm là SERIOUS (chưa đạt mức Rất nghiêm trọng hoặc Đặc biệt nghiêm trọng theo Điều 9)."
+      }
+    }
+  },
+  {
+    "id": "W4_CRM_01-reference",
+    "http": 200,
+    "data": {
+      "normalized_query": "",
+      "extracted_dob": null,
+      "extracted_crime_date": null,
+      "age_str": "14.0 tuổi",
+      "age_years": 14,
+      "age_months": 168,
+      "severity": "EXTREMELY_SERIOUS",
+      "is_liable": true,
+      "conclusion": "PHẢI chịu trách nhiệm hình sự",
+      "citation": "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+      "in_art_12_clause_2_catalog": true,
+      "art_417_applied": false,
+      "applicable_articles": [
+        "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"
+      ],
+      "clause_2_article_12_catalog": [
+        "Điều 123 (Tội giết người)",
+        "Điều 134 (Tội cố ý gây thương tích hoặc gây tổn hại cho sức khỏe của người khác)",
+        "Điều 141 (Tội hiếp dâm)",
+        "Điều 142 (Tội hiếp dâm người dưới 16 tuổi)",
+        "Điều 143 (Tội cưỡng dâm)",
+        "Điều 144 (Tội cưỡng dâm người từ đủ 13 tuổi đến dưới 16 tuổi)",
+        "Điều 150 (Tội mua bán người)",
+        "Điều 151 (Tội mua bán người dưới 16 tuổi)",
+        "Điều 168 (Tội cướp tài sản)",
+        "Điều 169 (Tội bắt cóc nhằm chiếm đoạt tài sản)",
+        "Điều 170 (Tội cưỡng đoạt tài sản)",
+        "Điều 171 (Tội cướp giật tài sản)",
+        "Điều 173 (Tội trộm cắp tài sản)",
+        "Điều 178 (Tội hủy hoại hoặc cố ý làm hư hỏng tài sản)",
+        "Điều 248 (Tội sản xuất trái phép chất ma túy)",
+        "Điều 249 (Tội tàng trữ trái phép chất ma túy)",
+        "Điều 250 (Tội vận chuyển trái phép chất ma túy)",
+        "Điều 251 (Tội mua bán trái phép chất ma túy)",
+        "Điều 252 (Tội chiếm đoạt chất ma túy)",
+        "Điều 265 (Tội tổ chức đua xe trái phép)",
+        "Điều 266 (Tội đua xe trái phép)",
+        "Điều 286 (Tội phát tán chương trình tin học gây hại cho hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 287 (Tội cản trở hoặc gây rối loạn hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 289 (Tội xâm nhập trái phép vào mạng máy tính, mạng viễn thông hoặc phương tiện điện tử của người khác)",
+        "Điều 290 (Tội sử dụng mạng máy tính, mạng viễn thông, phương tiện điện tử thực hiện hành vi chiếm đoạt tài sản)",
+        "Điều 299 (Tội khủng bố)",
+        "Điều 303 (Tội phá hủy công trình, cơ sở, phương tiện quan trọng về an ninh quốc gia)",
+        "Điều 304 (Tội chế tạo, tàng trữ, vận chuyển, sử dụng, mua bán trái phép hoặc chiếm đoạt vũ khí quân dụng, phương tiện kỹ thuật quân sự)"
+      ],
+      "solution_text": "Nguyễn Văn An (14.0 tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý 'giết người' thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ EXTREMELY_SERIOUS => PHẢI chịu trách nhiệm hình sự.",
+      "v2_result": {
+        "subject_name": "Nguyễn Văn An",
+        "age_years": 14,
+        "art_417_applied": false,
+        "art_417_rule": "Khoản 1 Điều 417 BLTTHS 2015 (xác định đầy đủ ngày sinh 2011-05-10)",
+        "liable_for_criminal_responsibility": true,
+        "severity_resolved": "EXTREMELY_SERIOUS",
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123,
+        "resolved_from_db": true,
+        "source_clause_path": "BLHS2015_D123_K1",
+        "applicable_articles": [
+          "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"
+        ],
+        "reasoning_summary": "Nguyễn Văn An (14.0 tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý 'giết người' thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ EXTREMELY_SERIOUS => PHẢI chịu trách nhiệm hình sự."
+      }
+    }
+  },
+  {
+    "id": "V3_CRM_06-reference",
+    "http": 200,
+    "data": {
+      "normalized_query": "",
+      "extracted_dob": null,
+      "extracted_crime_date": null,
+      "age_str": "15.0411 tuổi",
+      "age_years": 15.0411,
+      "age_months": 180,
+      "severity": "EXTREMELY_SERIOUS",
+      "is_liable": true,
+      "conclusion": "PHẢI chịu trách nhiệm hình sự",
+      "citation": "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017); Điều 417 Bộ luật Tố tụng hình sự 2015",
+      "in_art_12_clause_2_catalog": true,
+      "art_417_applied": false,
+      "applicable_articles": [
+        "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+        "Điều 417 Bộ luật Tố tụng hình sự 2015"
+      ],
+      "clause_2_article_12_catalog": [
+        "Điều 123 (Tội giết người)",
+        "Điều 134 (Tội cố ý gây thương tích hoặc gây tổn hại cho sức khỏe của người khác)",
+        "Điều 141 (Tội hiếp dâm)",
+        "Điều 142 (Tội hiếp dâm người dưới 16 tuổi)",
+        "Điều 143 (Tội cưỡng dâm)",
+        "Điều 144 (Tội cưỡng dâm người từ đủ 13 tuổi đến dưới 16 tuổi)",
+        "Điều 150 (Tội mua bán người)",
+        "Điều 151 (Tội mua bán người dưới 16 tuổi)",
+        "Điều 168 (Tội cướp tài sản)",
+        "Điều 169 (Tội bắt cóc nhằm chiếm đoạt tài sản)",
+        "Điều 170 (Tội cưỡng đoạt tài sản)",
+        "Điều 171 (Tội cướp giật tài sản)",
+        "Điều 173 (Tội trộm cắp tài sản)",
+        "Điều 178 (Tội hủy hoại hoặc cố ý làm hư hỏng tài sản)",
+        "Điều 248 (Tội sản xuất trái phép chất ma túy)",
+        "Điều 249 (Tội tàng trữ trái phép chất ma túy)",
+        "Điều 250 (Tội vận chuyển trái phép chất ma túy)",
+        "Điều 251 (Tội mua bán trái phép chất ma túy)",
+        "Điều 252 (Tội chiếm đoạt chất ma túy)",
+        "Điều 265 (Tội tổ chức đua xe trái phép)",
+        "Điều 266 (Tội đua xe trái phép)",
+        "Điều 286 (Tội phát tán chương trình tin học gây hại cho hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 287 (Tội cản trở hoặc gây rối loạn hoạt động của mạng máy tính, mạng viễn thông, phương tiện điện tử)",
+        "Điều 289 (Tội xâm nhập trái phép vào mạng máy tính, mạng viễn thông hoặc phương tiện điện tử của người khác)",
+        "Điều 290 (Tội sử dụng mạng máy tính, mạng viễn thông, phương tiện điện tử thực hiện hành vi chiếm đoạt tài sản)",
+        "Điều 299 (Tội khủng bố)",
+        "Điều 303 (Tội phá hủy công trình, cơ sở, phương tiện quan trọng về an ninh quốc gia)",
+        "Điều 304 (Tội chế tạo, tàng trữ, vận chuyển, sử dụng, mua bán trái phép hoặc chiếm đoạt vũ khí quân dụng, phương tiện kỹ thuật quân sự)"
+      ],
+      "solution_text": "K (15.0411 tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý 'giết người' thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ EXTREMELY_SERIOUS => PHẢI chịu trách nhiệm hình sự.",
+      "v2_result": {
+        "subject_name": "K",
+        "age_years": 15.0411,
+        "art_417_applied": true,
+        "art_417_rule": "Điểm b Khoản 2 Điều 417 BLTTHS 2015 (biết quý 2/2010 -> lấy ngày 2010-06-30)",
+        "liable_for_criminal_responsibility": true,
+        "severity_resolved": "EXTREMELY_SERIOUS",
+        "in_art_12_clause_2_catalog": true,
+        "matched_article_blhs": 123,
+        "resolved_from_db": true,
+        "source_clause_path": "BLHS2015_D123_K1",
+        "applicable_articles": [
+          "Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 123 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)",
+          "Điều 417 Bộ luật Tố tụng hình sự 2015"
+        ],
+        "reasoning_summary": "K (15.0411 tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý 'giết người' thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ EXTREMELY_SERIOUS => PHẢI chịu trách nhiệm hình sự."
+      }
+    }
+  }
+]

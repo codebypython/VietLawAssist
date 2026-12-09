@@ -1,0 +1,78 @@
+VietLawAssist
+ĐHBK Đà Nẵng • Cloud V2
+Phiên hỏi đáp mới
+Hỏi đáp & Giải đề
+Alt+1
+Tra cứu Pháp điển
+Giáo trình & Barem
+Phòng Kiểm chứng
+Giám sát Hệ thống
+Phiên gần đây (1/15)
+Phân tích cơ cấu quan hệ pháp luật khi anh...
+3B Local
+7B Cloud
+Cloud V2 Online
+30/30
+Phân tích cơ cấu quan hệ pháp luật khi anh...
+Tìm nhanh
+Ctrl K
+3B
+Chế độ Hội đồng
+X-Ray
+Phân tích cơ cấu quan hệ pháp luật khi anh A (22 tuổi, nhận thức bình thường) ký hợp đồng mua một chiếc xe máy với cửa hàng B.
+17:58:49
+Sao chép đề
+Sửa & nạp lại
+Đã hoàn tất 5 chặng • 46.5s • Xác thực 0%
+Xem suy luận
+Nguồn đối chiếu (3 điều luật • 1 giáo trình)
+Chưa xác thực: Điều 138
+BLHS2015 • Điều 142
+BLHS2015 • Điều 265
+BLHS2015 • Điều 3
+Ch.5: Bốn Dạng Lỗi trong Mặt Chủ quan của Vi phạm Pháp luật
+
+Chưa kiểm chứng được câu trả lời đầy đủ.
+
+Nguồn có thể đối chiếu:
+
+•
+Bốn Dạng Lỗi trong Mặt Chủ quan của Vi phạm Pháp luật
+•
+Điều 142. Tội hiếp dâm người dưới 16 tuổi
+•
+Điều 265. Tội tổ chức đua xe trái phép
+QHPL_STRUCTURE
+Sao chép
+Xuất .md
+Chạy lại
+Đang xem X-Ray
+AUTO
+Cơ cấu QPPL
+Cơ cấu QHPL
+Cấu thành VPPL
+Thừa kế 5 bước
+Tuổi TNHS
+Đúng / Sai
+Lý luận chung
+Hỏi đáp tự do
+Chế độ định tuyến dạng đề
+AUTO (Tự động định tuyến)
+QPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật
+QHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật
+VPPL_ELEMENTS — Cấu thành Vi phạm pháp luật
+CIVIL_INHERIT — Chia thừa kế (5 bước)
+CRIMINAL_AGE — Độ tuổi chịu TNHS
+TRUE_FALSE — Nhận định Đúng / Sai
+GENERAL_THEORY — Lý luận chung
+FREE_CHAT — Hỏi đáp tự do (T=0.4)
+Chuẩn hóa OCR
+Nhấn
+/
+nhập nhanh
+Enter
+gửi
+•
+Shift+Enter
+xuống dòng
+0 ký tự • 250 điều luật • quality-3b

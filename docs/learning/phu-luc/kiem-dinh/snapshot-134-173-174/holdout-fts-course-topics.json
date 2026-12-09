@@ -1,0 +1,2871 @@
+{
+  "corpus_sha256": "ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8",
+  "cases_sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+  "pipeline_sha256": "476c8e74568a054bda3375243141271b89f9cde8cd9ed74ffd6495c008bbc778",
+  "configuration": "fts_only",
+  "routing": "AUTO",
+  "summary": {
+    "count": 100,
+    "recall_denominator": 93,
+    "recall_at_5": 0.5743727598566308,
+    "mrr": 0.6768817204301075,
+    "true_abstain": 7,
+    "false_abstain": 0,
+    "mode_match": 100
+  },
+  "by_mode": {
+    "CIVIL_INHERIT": {
+      "count": 16,
+      "recall_denominator": 16,
+      "recall_at_5": 0.65625,
+      "mrr": 0.9583333333333334,
+      "true_abstain": 0,
+      "false_abstain": 0,
+      "mode_match": 16
+    },
+    "CRIMINAL_AGE": {
+      "count": 12,
+      "recall_denominator": 12,
+      "recall_at_5": 0.8958333333333334,
+      "mrr": 1.0,
+      "true_abstain": 0,
+      "false_abstain": 0,
+      "mode_match": 12
+    },
+    "FREE_CHAT": {
+      "count": 6,
+      "recall_denominator": 4,
+      "recall_at_5": 0.5,
+      "mrr": 0.4583333333333333,
+      "true_abstain": 2,
+      "false_abstain": 0,
+      "mode_match": 6
+    },
+    "GENERAL_THEORY": {
+      "count": 10,
+      "recall_denominator": 9,
+      "recall_at_5": 0.5,
+      "mrr": 0.6111111111111112,
+      "true_abstain": 1,
+      "false_abstain": 0,
+      "mode_match": 10
+    },
+    "QHPL_STRUCTURE": {
+      "count": 12,
+      "recall_denominator": 12,
+      "recall_at_5": 0.3055555555555555,
+      "mrr": 0.3611111111111111,
+      "true_abstain": 0,
+      "false_abstain": 0,
+      "mode_match": 12
+    },
+    "QPPL_STRUCTURE": {
+      "count": 12,
+      "recall_denominator": 11,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "true_abstain": 1,
+      "false_abstain": 0,
+      "mode_match": 12
+    },
+    "TRUE_FALSE": {
+      "count": 16,
+      "recall_denominator": 14,
+      "recall_at_5": 0.5,
+      "mrr": 0.555952380952381,
+      "true_abstain": 2,
+      "false_abstain": 0,
+      "mode_match": 16
+    },
+    "VPPL_ELEMENTS": {
+      "count": 16,
+      "recall_denominator": 15,
+      "recall_at_5": 0.26666666666666666,
+      "mrr": 0.34444444444444444,
+      "true_abstain": 1,
+      "false_abstain": 0,
+      "mode_match": 16
+    }
+  },
+  "rows": [
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLHS2015_D123"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D123",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D14",
+        "BLHS2015_D12",
+        "BLHS2015_D143"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.61,
+        "fts": 7.81,
+        "dense": 0.0,
+        "rerank": 0.18,
+        "total": 11.35
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLHS2015_D173"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D173",
+        "TH_CH04_SEC02_QPPL_EXPRESSION",
+        "BLHS2015_D123",
+        "BLHS2015_D12",
+        "BLHS2015_D8"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.29,
+        "fts": 9.26,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 10.72
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_003",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "HNGD2014_D8"
+      ],
+      "retrieved_ids": [
+        "HNGD2014_D8",
+        "TH_CH02_SEC05_JUDICIAL_COURTS",
+        "HNGD2014_D10",
+        "HNGD2014_D11",
+        "HNGD2014_D2"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.12,
+        "fts": 9.6,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 12.6
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_004",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D117"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D117",
+        "TB_CH06_6.2_6.3",
+        "BLDS2015_D122",
+        "BLDS2015_D133",
+        "BLDS2015_D129"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.34,
+        "fts": 7.8,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 11.89
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_005",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLLD2019_D35"
+      ],
+      "retrieved_ids": [
+        "BLLD2019_D35",
+        "TB_CH03_3.1.1_3.1.2",
+        "BLLD2019_D188",
+        "BLLD2019_D36",
+        "BLLD2019_D20"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.49,
+        "fts": 10.54,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 12.2
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_006",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLHS2015_D168"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D168",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D14",
+        "BLHS2015_D171",
+        "TB_CH05_5.4"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.24,
+        "fts": 8.71,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 13.88
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_007",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "HP2013_D27"
+      ],
+      "retrieved_ids": [
+        "HP2013_D27",
+        "TB_CH01_1.2.1_1.2.3",
+        "HP2013_D114",
+        "HP2013_D113",
+        "HP2013_D119"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.08,
+        "fts": 7.6,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 11.13
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_008",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "ND2822025_D7"
+      ],
+      "retrieved_ids": [
+        "ND2822025_D7",
+        "TH_CH04_SEC02_QPPL_EXPRESSION",
+        "ND2822025_D5",
+        "HP2013_D14",
+        "HP2013_D12"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.08,
+        "fts": 9.16,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 10.34
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_009",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D584"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D584",
+        "TB_CH05_5.4",
+        "BLDS2015_D586",
+        "BLDS2015_D133",
+        "BLDS2015_D592"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 0.7,
+        "fts": 5.26,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 7.22
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_010",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLHS2015_D353"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D353",
+        "TH_CH05_SEC05_CASE_STUDIES",
+        "BLHS2015_D40",
+        "BLHS2015_D14",
+        "BLHS2015_D151"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 0.61,
+        "fts": 7.64,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 11.47
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_011",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [
+        "BLLD2019_D25"
+      ],
+      "retrieved_ids": [
+        "BLLD2019_D25",
+        "TH_CH04_SEC01_QPPL_STRUCTURE",
+        "BLLD2019_D26",
+        "BLLD2019_D125",
+        "BLLD2019_D20"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 0.84,
+        "fts": 8.3,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 9.29
+      }
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "TB_CH09_9.1_9.2",
+        "LDD2024_D236",
+        "LDD2024_D12",
+        "BLHS2015_D304",
+        "XLVPHC2012_D6"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_MISSING_ARTICLE",
+      "latency_ms": {
+        "exact": 1.02,
+        "fts": 11.78,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 15.1
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20",
+        "BLDS2015_D385"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLHS2015_D142",
+        "BLHS2015_D265",
+        "BLHS2015_D3"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.86,
+        "fts": 7.76,
+        "dense": 0.0,
+        "rerank": 0.09,
+        "total": 17.68
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLLD2019_D13",
+        "BLLD2019_D20",
+        "TH_CH04_SEC03_QHPL_ELEMENTS"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLLD2019_D36",
+        "BLLD2019_D20",
+        "BLLD2019_D13"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.67,
+        "fts": 10.06,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 24.93
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "HNGD2014_D17",
+        "HNGD2014_D8",
+        "HNGD2014_D9"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "HNGD2014_D9",
+        "BLDS2015_D20",
+        "HNGD2014_D8",
+        "BLDS2015_D21"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.16,
+        "fts": 11.9,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 24.86
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_004",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D20",
+        "BLDS2015_D468",
+        "TB_CH04_4.1_4.2"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D468",
+        "BLHS2015_D142",
+        "BLHS2015_D144",
+        "BLDS2015_D463"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.14,
+        "fts": 9.89,
+        "dense": 0.0,
+        "rerank": 0.32,
+        "total": 21.02
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_005",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "ND2822025_D7",
+        "XLVPHC2012_D3",
+        "XLVPHC2012_D5"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLHS2015_D142",
+        "BLHS2015_D143",
+        "BLHS2015_D144"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.08,
+        "fts": 9.59,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 25.92
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_006",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D125",
+        "BLDS2015_D16",
+        "BLDS2015_D21"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "TH_CH05_SEC05_CASE_STUDIES",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.47,
+        "fts": 12.58,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 30.47
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_007",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D586",
+        "BLDS2015_D589"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D584",
+        "BLDS2015_D586",
+        "BLHS2015_D168",
+        "BLDS2015_D659"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.25,
+        "fts": 11.49,
+        "dense": 0.0,
+        "rerank": 0.32,
+        "total": 23.75
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_008",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D192",
+        "BLDS2015_D20"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "TB_CH06_6.4_6.5",
+        "HP2013_D12",
+        "BLHS2015_D3",
+        "LDD2024_D12"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.47,
+        "fts": 11.95,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 30.47
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_009",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D20",
+        "BLDS2015_D74",
+        "HP2013_D102"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLHS2015_D142",
+        "BLHS2015_D144",
+        "BLHS2015_D143"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.04,
+        "fts": 10.93,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 28.03
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_010",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20",
+        "BLDS2015_D22"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLDS2015_D23",
+        "BLDS2015_D22",
+        "BLDS2015_D586",
+        "BLDS2015_D132"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.3,
+        "fts": 12.56,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 28.88
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_011",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLDS2015_D20",
+        "HP2013_D114",
+        "TH_CH04_SEC03_QHPL_ELEMENTS"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "TB_CH03_3.2.1_3.2.2",
+        "BLDS2015_D21",
+        "HNGD2014_D9",
+        "BLHS2015_D142"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.27,
+        "fts": 10.99,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 23.03
+      }
+    },
+    {
+      "id": "HOLD_V2_QHPL_012",
+      "mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D171",
+        "BLHS2015_D2"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC03_QHPL_ELEMENTS",
+        "BLHS2015_D171",
+        "BLHS2015_D142",
+        "BLHS2015_D168"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.67,
+        "fts": 7.92,
+        "dense": 0.0,
+        "rerank": 0.16,
+        "total": 21.51
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D10",
+        "BLHS2015_D134",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D134",
+        "BLHS2015_D10",
+        "BLHS2015_D3"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.04,
+        "fts": 10.76,
+        "dense": 0.0,
+        "rerank": 0.78,
+        "total": 22.95
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D11",
+        "BLHS2015_D129",
+        "TB_CH05_5.3"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TH_CH05_SEC05_CASE_STUDIES"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.47,
+        "fts": 12.44,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 34.11
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_003",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D10",
+        "BLHS2015_D173",
+        "PR_GT_PLDC_VPPL_ELEMENTS"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TH_CH05_SEC05_CASE_STUDIES"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.31,
+        "fts": 11.5,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 32.7
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_004",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "ND2822025_D7",
+        "XLVPHC2012_D2",
+        "XLVPHC2012_D5"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "ND2822025_D7",
+        "BLHS2015_D3",
+        "BLLD2019_D105",
+        "HP2013_D12"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.33,
+        "fts": 10.26,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 28.13
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_005",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "BLDS2015_D589",
+        "TB_CH05_5.1_5.2"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D178",
+        "BLHS2015_D123"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.73,
+        "fts": 10.88,
+        "dense": 0.0,
+        "rerank": 0.45,
+        "total": 28.0
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_006",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLLD2019_D122",
+        "BLLD2019_D125",
+        "TH_CH06_SEC01_LEGAL_LIABILITY"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLLD2019_D125",
+        "BLLD2019_D188"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.84,
+        "fts": 12.24,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 28.21
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_007",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D10",
+        "BLHS2015_D353",
+        "PCTN2018_D2"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "PCTN2018_D2",
+        "BLHS2015_D3"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.3,
+        "fts": 11.48,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 31.62
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_008",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D21",
+        "TH_CH05_SEC02_VPPL_SIGNS",
+        "TH_CH06_SEC02_EXCLUSIONS"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "XLVPHC2012_D5",
+        "BLHS2015_D21",
+        "BLHS2015_D13",
+        "BLDS2015_D22"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.49,
+        "fts": 12.18,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 32.06
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_009",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D10",
+        "BLHS2015_D123",
+        "TB_CH05_5.3"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 2.17,
+        "fts": 14.24,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 36.11
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_010",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLDS2015_D34",
+        "BLDS2015_D592",
+        "BLHS2015_D156"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D156",
+        "BLDS2015_D34",
+        "BLDS2015_D621"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.36,
+        "fts": 14.76,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 33.76
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_011",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D132",
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TTATGTDB2024_D9",
+        "ND1682024_D7",
+        "BLHS2015_D123"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.21,
+        "fts": 8.61,
+        "dense": 0.0,
+        "rerank": 0.09,
+        "total": 25.94
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_012",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D22",
+        "TH_CH06_SEC02_EXCLUSIONS"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "TH_CH05_SEC05_CASE_STUDIES"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 2.02,
+        "fts": 13.08,
+        "dense": 0.0,
+        "rerank": 0.15,
+        "total": 34.5
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_013",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "ND2822025_D5",
+        "XLVPHC2012_D2",
+        "XLVPHC2012_D5"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "HP2013_D20",
+        "BLDS2015_D592",
+        "BLHS2015_D27",
+        "BLHS2015_D8"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.28,
+        "fts": 10.29,
+        "dense": 0.0,
+        "rerank": 0.32,
+        "total": 30.97
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_014",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D10",
+        "BLHS2015_D175"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D175",
+        "BLHS2015_D168",
+        "BLHS2015_D290"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.32,
+        "fts": 11.67,
+        "dense": 0.0,
+        "rerank": 0.37,
+        "total": 27.31
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_015",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [
+        "BLHS2015_D11",
+        "BLHS2015_D178",
+        "TB_CH05_5.3"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS",
+        "BLHS2015_D3",
+        "BLHS2015_D11",
+        "BLHS2015_D168"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.91,
+        "fts": 8.85,
+        "dense": 0.0,
+        "rerank": 0.2,
+        "total": 23.1
+      }
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "TB_CH05_5.4",
+        "BLHS2015_D142",
+        "BLHS2015_D141",
+        "BLHS2015_D168"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_MISSING_ARTICLE",
+      "latency_ms": {
+        "exact": 0.77,
+        "fts": 6.6,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 9.53
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D650",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D644"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.38,
+        "fts": 10.23,
+        "dense": 0.0,
+        "rerank": 0.82,
+        "total": 28.53
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D651",
+        "BLDS2015_D658"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D658",
+        "BLDS2015_D615",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.69,
+        "fts": 11.97,
+        "dense": 0.0,
+        "rerank": 0.36,
+        "total": 26.42
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D658",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.57,
+        "fts": 9.21,
+        "dense": 0.0,
+        "rerank": 0.67,
+        "total": 22.11
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_004",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D645"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.0,
+        "fts": 10.43,
+        "dense": 0.0,
+        "rerank": 0.4,
+        "total": 29.84
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_005",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D651",
+        "BLDS2015_D652",
+        "BLDS2015_D660"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D652"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.51,
+        "fts": 10.34,
+        "dense": 0.0,
+        "rerank": 0.37,
+        "total": 29.92
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_006",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D620",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D615",
+        "BLDS2015_D612",
+        "BLDS2015_D658",
+        "PR_GT_PLDC_CIVIL_INHERITANCE"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.65,
+        "fts": 13.17,
+        "dense": 0.0,
+        "rerank": 0.61,
+        "total": 25.18
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_007",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D621",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "TB_CH06_6.4_6.5",
+        "BLDS2015_D621"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.93,
+        "fts": 14.57,
+        "dense": 0.0,
+        "rerank": 0.39,
+        "total": 32.5
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_008",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D658",
+        "BLDS2015_D615",
+        "BLDS2015_D612",
+        "PR_GT_PLDC_CIVIL_INHERITANCE"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.8,
+        "fts": 13.41,
+        "dense": 0.0,
+        "rerank": 0.44,
+        "total": 29.12
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_009",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D644",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 0.6666666666666666,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.78,
+        "fts": 13.91,
+        "dense": 0.0,
+        "rerank": 0.44,
+        "total": 36.56
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_010",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "BLDS2015_D651",
+        "BLDS2015_D644",
+        "BLDS2015_D661"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.91,
+        "fts": 12.57,
+        "dense": 0.0,
+        "rerank": 0.42,
+        "total": 28.21
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_011",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D612",
+        "BLDS2015_D615",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D615",
+        "BLDS2015_D658",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.71,
+        "fts": 11.77,
+        "dense": 0.0,
+        "rerank": 0.4,
+        "total": 28.34
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_012",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D644",
+        "BLDS2015_D650",
+        "BLDS2015_D651",
+        "BLDS2015_D659"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D644"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.48,
+        "fts": 10.74,
+        "dense": 0.0,
+        "rerank": 0.27,
+        "total": 30.36
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_013",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D22",
+        "BLDS2015_D613",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "TB_CH06_6.4_6.5",
+        "BLDS2015_D659"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.5,
+        "fts": 12.94,
+        "dense": 0.0,
+        "rerank": 0.5,
+        "total": 35.29
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_014",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D615",
+        "BLDS2015_D658"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D658",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D651",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.41,
+        "fts": 10.34,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 29.32
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_015",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D651",
+        "BLDS2015_D653"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D644"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.28,
+        "fts": 11.26,
+        "dense": 0.0,
+        "rerank": 0.35,
+        "total": 32.18
+      }
+    },
+    {
+      "id": "HOLD_V2_INHERIT_016",
+      "mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "expected_citations": [
+        "BLDS2015_D643",
+        "BLDS2015_D650",
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "BLDS2015_D612",
+        "TB_CH06_6.4_6.5",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "BLDS2015_D646"
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.52,
+        "fts": 9.59,
+        "dense": 0.0,
+        "rerank": 0.37,
+        "total": 29.35
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_001",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D171",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D171",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D123"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.39,
+        "fts": 8.01,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 11.23
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D123",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D123",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D27"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.91,
+        "fts": 9.94,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 13.57
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D173"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "BLHS2015_D173",
+        "TH_CH05_SEC05_CASE_STUDIES"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.05,
+        "fts": 9.81,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 26.79
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_004",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D173",
+        "BLHS2015_D9",
+        "BLHS2015_D91"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D173",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D27"
+      ],
+      "recall_at_5": 0.75,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 0.94,
+        "fts": 9.5,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 12.19
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_005",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D174",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D174",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D27"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.46,
+        "fts": 9.24,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 12.49
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_006",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D128",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D128",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "BLHS2015_D123",
+        "BLHS2015_D142"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.35,
+        "fts": 9.09,
+        "dense": 0.0,
+        "rerank": 0.33,
+        "total": 10.82
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_007",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D134",
+        "BLHS2015_D9",
+        "BLTTHS2015_D417"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D134",
+        "BLTTHS2015_D417",
+        "BLHS2015_D12"
+      ],
+      "recall_at_5": 0.75,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 2.44,
+        "fts": 13.66,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 16.27
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_008",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D330",
+        "BLHS2015_D9",
+        "BLTTHS2015_D417"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D330",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "BLHS2015_D27",
+        "BLHS2015_D156"
+      ],
+      "recall_at_5": 0.75,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.89,
+        "fts": 11.35,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 13.44
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_009",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D142",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D142",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D14"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.7,
+        "fts": 10.9,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 14.5
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_010",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D286",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D286",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D156"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.65,
+        "fts": 11.56,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 15.03
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_011",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D12",
+        "BLHS2015_D354",
+        "BLHS2015_D9"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D354",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "BLHS2015_D40",
+        "BLHS2015_D27"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 1.39,
+        "fts": 8.04,
+        "dense": 0.0,
+        "rerank": 0.08,
+        "total": 9.55
+      }
+    },
+    {
+      "id": "HOLD_V2_AGE_012",
+      "mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "expected_citations": [
+        "BLHS2015_D101",
+        "BLHS2015_D12",
+        "BLHS2015_D168",
+        "BLHS2015_D40"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D168",
+        "BLHS2015_D12",
+        "BLHS2015_D9",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D14"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EXACT",
+      "latency_ms": {
+        "exact": 0.94,
+        "fts": 9.55,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 11.44
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLHS2015_D21",
+        "TH_CH05_SEC02_VPPL_SIGNS"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC02_VPPL_SIGNS",
+        "PR_GT_PLDC_CH2_TRUE_FALSE",
+        "BLHS2015_D3",
+        "XLVPHC2012_D3",
+        "BLDS2015_D74"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.35,
+        "fts": 3.9,
+        "dense": 0.0,
+        "rerank": 0.22,
+        "total": 13.49
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "TH_CH04_SEC01_QPPL_STRUCTURE",
+        "TH_CH04_SEC02_QPPL_EXPRESSION"
+      ],
+      "retrieved_ids": [
+        "TH_CH04_SEC02_QPPL_EXPRESSION",
+        "PR_GT_PLDC_QPPL_STRUCTURE",
+        "BLHS2015_D24",
+        "BLDS2015_D74",
+        "PCTN2018_D2"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.61,
+        "fts": 5.02,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 15.49
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_003",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLHS2015_D12"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D12",
+        "PR_GT_PLDC_CRIMINAL_AGE_LIABILITY",
+        "BLHS2015_D27",
+        "TB_CH07_7.2"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.07,
+        "fts": 9.03,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 24.74
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_004",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLDS2015_D651"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D651",
+        "PR_GT_PLDC_CIVIL_INHERITANCE",
+        "HNGD2014_D5",
+        "TB_CH06_6.4_6.5"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.51,
+        "fts": 7.05,
+        "dense": 0.0,
+        "rerank": 0.17,
+        "total": 21.01
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_005",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D20"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D586",
+        "BLDS2015_D125",
+        "BLDS2015_D23",
+        "BLDS2015_D128",
+        "BLDS2015_D19"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.43,
+        "fts": 4.86,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 13.32
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_006",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "TB_CH02_2.3.1_2.3.3",
+        "TH_CH03_SEC04_LAW_SOURCES"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D91",
+        "HNGD2014_D59",
+        "VBQPPL2025_D4",
+        "TB_CH02_2.3.1_2.3.3",
+        "BLDS2015_D128"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.25,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.73,
+        "fts": 8.22,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 23.1
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_007",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "HP2013_D119",
+        "VBQPPL2025_D4"
+      ],
+      "retrieved_ids": [
+        "HP2013_D119",
+        "HP2013_D5",
+        "HP2013_D69",
+        "HP2013_D14",
+        "HP2013_D3"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.96,
+        "fts": 8.12,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 15.62
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_008",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLDS2015_D626",
+        "BLDS2015_D644"
+      ],
+      "retrieved_ids": [
+        "PCTN2018_D2",
+        "BLDS2015_D609",
+        "BLDS2015_D625",
+        "BLDS2015_D645",
+        "BLDS2015_D650"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.06,
+        "fts": 7.26,
+        "dense": 0.0,
+        "rerank": 0.09,
+        "total": 16.31
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_009",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLHS2015_D7",
+        "VBQPPL2025_D58"
+      ],
+      "retrieved_ids": [
+        "TB_CH02_2.3.4_2.3.5",
+        "VBQPPL2025_D58",
+        "VBQPPL2025_D53",
+        "BLDS2015_D129",
+        "HP2013_D119"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.05,
+        "fts": 8.91,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 22.08
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_010",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "TB_CH04_4.3",
+        "TH_CH04_SEC04_LEGAL_EVENTS"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D117",
+        "BLDS2015_D584",
+        "PCTN2018_D7",
+        "BLDS2015_D131",
+        "TH_CH04_SEC04_LEGAL_EVENTS"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.2,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.12,
+        "fts": 10.14,
+        "dense": 0.0,
+        "rerank": 0.14,
+        "total": 22.57
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_011",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLDS2015_D584",
+        "TH_CH06_SEC01_LEGAL_LIABILITY"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D586",
+        "BLDS2015_D584",
+        "BLDS2015_D585",
+        "BLHS2015_D24",
+        "BLDS2015_D592"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.09,
+        "fts": 9.57,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 19.39
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_012",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLLD2019_D25"
+      ],
+      "retrieved_ids": [
+        "BLLD2019_D25",
+        "BLLD2019_D26",
+        "BLLD2019_D20",
+        "BLLD2019_D36",
+        "BLLD2019_D169"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.56,
+        "fts": 5.7,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 11.87
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_013",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "TB_CH03_3.2.1_3.2.2",
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION"
+      ],
+      "retrieved_ids": [
+        "XLVPHC2012_D119",
+        "PCTN2018_D7",
+        "BLDS2015_D585",
+        "PCTN2018_D2",
+        "BLHS2015_D156"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.58,
+        "fts": 7.49,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 19.59
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_014",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [
+        "BLDS2015_D622",
+        "BLDS2015_D652"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D645",
+        "BLDS2015_D660",
+        "BLDS2015_D622",
+        "BLDS2015_D650",
+        "PR_GT_PLDC_CIVIL_INHERITANCE"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.56,
+        "fts": 5.83,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 17.64
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "BLDS2015_D129",
+        "PCTN2018_D2",
+        "HNGD2014_D59",
+        "PCTN2018_D3",
+        "XLVPHC2012_D119"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_OUT_OF_CORPUS_LAW",
+      "latency_ms": {
+        "exact": 0.48,
+        "fts": 4.73,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 5.3
+      }
+    },
+    {
+      "id": "HOLD_V2_TF_016",
+      "mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "VBQPPL2025_D4",
+        "BLDS2015_D34",
+        "HP2013_D119",
+        "BLHS2015_D3",
+        "TB_CH02_2.3.1_2.3.3"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_OUT_OF_CORPUS_LAW",
+      "latency_ms": {
+        "exact": 0.6,
+        "fts": 7.16,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 9.56
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH01_1.1.4_1.1.5_1.1.6",
+        "TH_CH01_SEC05_STATE_FORMS"
+      ],
+      "retrieved_ids": [
+        "TB_CH01_1.1.4_1.1.5_1.1.6",
+        "HP2013_D2",
+        "HP2013_D6",
+        "PCTN2018_D3"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.54,
+        "fts": 5.81,
+        "dense": 0.0,
+        "rerank": 0.29,
+        "total": 22.53
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH01_1.1.2_1.1.3",
+        "TH_CH01_SEC03_STATE_CHARACTERISTICS"
+      ],
+      "retrieved_ids": [
+        "TH_CH01_SEC03_STATE_CHARACTERISTICS",
+        "BLHS2015_D9",
+        "BLHS2015_D3",
+        "HNGD2014_D2",
+        "VBQPPL2025_D4"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.7,
+        "fts": 6.52,
+        "dense": 0.0,
+        "rerank": 0.09,
+        "total": 19.74
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_003",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH02_2.1.1_2.1.4",
+        "TH_CH03_SEC02_LAW_ATTRIBUTES"
+      ],
+      "retrieved_ids": [
+        "TB_CH01_1.1.2_1.1.3",
+        "BLHS2015_D303",
+        "XLVPHC2012_D9",
+        "BLHS2015_D9"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.54,
+        "fts": 5.25,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 14.78
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_004",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH03_3.2.1_3.2.2",
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION"
+      ],
+      "retrieved_ids": [
+        "TB_CH03_3.2.1_3.2.2",
+        "TH_CH05_SEC01_LAW_IMPLEMENTATION",
+        "HP2013_D12",
+        "PR_TMU_PLDC_CH3_QPPL",
+        "PR_GT_PLDC_CH0_GENERAL"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.88,
+        "fts": 6.88,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 19.92
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_005",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH05_5.3",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ],
+      "retrieved_ids": [
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION",
+        "BLHS2015_D11",
+        "TB_CH05_5.3"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.89,
+        "fts": 6.85,
+        "dense": 0.0,
+        "rerank": 0.08,
+        "total": 23.76
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_006",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TH_CH03_SEC03_LAW_AND_MORALS"
+      ],
+      "retrieved_ids": [
+        "TH_CH03_SEC03_LAW_AND_MORALS",
+        "BLDS2015_D123",
+        "HP2013_D14",
+        "BLDS2015_D117",
+        "BLDS2015_D630"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.61,
+        "fts": 6.57,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 16.67
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_007",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH05_5.1_5.2",
+        "TH_CH06_SEC01_LEGAL_LIABILITY"
+      ],
+      "retrieved_ids": [
+        "TB_CH02_2.1.1_2.1.4",
+        "PCTN2018_D7",
+        "BLHS2015_D8",
+        "HNGD2014_D2",
+        "BLHS2015_D352"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.68,
+        "fts": 7.48,
+        "dense": 0.0,
+        "rerank": 0.13,
+        "total": 19.38
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_008",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "HP2013_D102",
+        "HP2013_D69",
+        "HP2013_D94",
+        "TCTAND2024_D4",
+        "TH_CH02_SEC01_APPARATUS_PRINCIPLES",
+        "TH_CH02_SEC05_JUDICIAL_COURTS"
+      ],
+      "retrieved_ids": [
+        "TB_CH01_1.2.1_1.2.3",
+        "HP2013_D69",
+        "HP2013_D94",
+        "HP2013_D102",
+        "HP2013_D119"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.01,
+        "fts": 6.22,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 19.06
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_009",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [
+        "TB_CH02_2.3.1_2.3.3",
+        "VBQPPL2025_D4",
+        "VBQPPL2025_D58"
+      ],
+      "retrieved_ids": [
+        "TB_CH02_2.3.4_2.3.5",
+        "HP2013_D119",
+        "HP2013_D5",
+        "HP2013_D114",
+        "HP2013_D113"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 1.0,
+        "fts": 7.92,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 19.6
+      }
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "TB_CH07_7.2_7.3",
+        "BLHS2015_D3",
+        "BLDS2015_D585",
+        "BLDS2015_D586",
+        "BLDS2015_D592"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_OUT_OF_CORPUS_LAW",
+      "latency_ms": {
+        "exact": 0.72,
+        "fts": 8.31,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 11.73
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [
+        "TB_CH05_5.3",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+      ],
+      "retrieved_ids": [
+        "TB_CH05_5.3",
+        "BLDS2015_D127",
+        "TH_CH05_SEC04_ERROR_CLASSIFICATION",
+        "BLHS2015_D11"
+      ],
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.92,
+        "fts": 8.67,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 38.23
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [
+        "TH_CH04_SEC01_QPPL_STRUCTURE",
+        "TH_CH04_SEC02_QPPL_EXPRESSION"
+      ],
+      "retrieved_ids": [
+        "BLHS2015_D3",
+        "BLDS2015_D3",
+        "BLDS2015_D5",
+        "HP2013_D16",
+        "PR_GT_PLDC_QPPL_STRUCTURE"
+      ],
+      "recall_at_5": 0.0,
+      "rr": 0.0,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.76,
+        "fts": 7.41,
+        "dense": 0.0,
+        "rerank": 0.11,
+        "total": 16.74
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_003",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [
+        "BLDS2015_D16",
+        "BLDS2015_D24"
+      ],
+      "retrieved_ids": [
+        "BLDS2015_D125",
+        "BLDS2015_D24",
+        "BLDS2015_D132",
+        "BLDS2015_D661",
+        "BLDS2015_D586"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.5,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.78,
+        "fts": 5.22,
+        "dense": 0.0,
+        "rerank": 0.08,
+        "total": 16.0
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_004",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [
+        "PCTN2018_D2",
+        "TB_CH09_9.1_9.2"
+      ],
+      "retrieved_ids": [
+        "PCTN2018_D7",
+        "PCTN2018_D8",
+        "TB_CH09_9.1_9.2",
+        "HP2013_D8",
+        "PCTN2018_D3"
+      ],
+      "recall_at_5": 0.5,
+      "rr": 0.3333333333333333,
+      "expect_abstain": false,
+      "abstain": false,
+      "abstain_reason": "PASS_EVIDENCE",
+      "latency_ms": {
+        "exact": 0.4,
+        "fts": 7.15,
+        "dense": 0.0,
+        "rerank": 0.12,
+        "total": 25.28
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "XLVPHC2012_D23",
+        "XLVPHC2012_D6",
+        "BLDS2015_D592",
+        "HNGD2014_D59",
+        "BLHS2015_D58"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_OUT_OF_CORPUS_LAW",
+      "latency_ms": {
+        "exact": 0.82,
+        "fts": 5.37,
+        "dense": 0.0,
+        "rerank": 0.1,
+        "total": 6.32
+      }
+    },
+    {
+      "id": "HOLD_V2_FREE_006",
+      "mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "expected_citations": [],
+      "retrieved_ids": [
+        "BLDS2015_D644",
+        "BLLD2019_D125",
+        "XLVPHC2012_D22",
+        "BLDS2015_D468",
+        "BLHS2015_D24"
+      ],
+      "recall_at_5": null,
+      "rr": 0.0,
+      "expect_abstain": true,
+      "abstain": true,
+      "abstain_reason": "ABSTAIN_LOW_CONFIDENCE",
+      "latency_ms": {
+        "exact": 0.66,
+        "fts": 5.63,
+        "dense": 0.0,
+        "rerank": 0.07,
+        "total": 17.09
+      }
+    }
+  ]
+}

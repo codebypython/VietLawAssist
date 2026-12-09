@@ -1,0 +1,177 @@
+{
+  "db": {
+    "file_sha256": "0036e6715623c571e72a701167c1e0a158df89e0eb23d2edfcb98a5360ef97b9",
+    "corpus_sha256": "e67df632f17d7924e8f7840e2b1e41270e941f393a74a62a883dfc3eb609d2b9",
+    "quick_check": "ok",
+    "fk_errors": 0,
+    "counts": [
+      263,
+      998,
+      71
+    ],
+    "empty_content": {
+      "articles": [],
+      "clauses": [],
+      "chunks": []
+    },
+    "missing_source": [],
+    "missing_effective_date": [],
+    "non_nfc_count": 0,
+    "duplicate_article_identity": [],
+    "clause_identity_mismatch": 0,
+    "dense_docs": 334,
+    "dense_unique_docs": 334,
+    "dense_docs_missing": [],
+    "dense_extra_docs": [],
+    "dense_hash_matches": true,
+    "holdout_cited_ids_count": 113,
+    "holdout_missing_ids": []
+  },
+  "holdout": {
+    "sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+    "freeze_matches": true,
+    "modes": {
+      "QPPL_STRUCTURE": 12,
+      "QHPL_STRUCTURE": 12,
+      "VPPL_ELEMENTS": 16,
+      "CIVIL_INHERIT": 16,
+      "CRIMINAL_AGE": 12,
+      "TRUE_FALSE": 16,
+      "GENERAL_THEORY": 10,
+      "FREE_CHAT": 6
+    },
+    "abstain_count": 7
+  },
+  "training": {
+    "train_sft": {
+      "rows": 1020,
+      "families": 381,
+      "duplicate_query_groups": 0,
+      "bad_shape": [],
+      "holdout_exact_or_5gram_jaccard_ge_0_6": [],
+      "metadata_keys": [
+        "source",
+        "task_type",
+        "writing_style",
+        "scenario_family_id",
+        "corpus_sha256",
+        "uses_compact_text",
+        "has_distractors",
+        "oracle_doc_ids",
+        "distractor_doc_ids",
+        "age_input",
+        "art_417_applied",
+        "has_symbolic_anchor",
+        "anchor_status",
+        "expected_citations",
+        "is_abstain"
+      ]
+    },
+    "val_sft": {
+      "rows": 135,
+      "families": 52,
+      "duplicate_query_groups": 0,
+      "bad_shape": [],
+      "holdout_exact_or_5gram_jaccard_ge_0_6": [],
+      "metadata_keys": [
+        "source",
+        "task_type",
+        "writing_style",
+        "scenario_family_id",
+        "corpus_sha256",
+        "uses_compact_text",
+        "has_distractors",
+        "oracle_doc_ids",
+        "distractor_doc_ids",
+        "expected_citations",
+        "is_abstain"
+      ]
+    },
+    "train_dpo": {
+      "rows": 267,
+      "families": 99,
+      "duplicate_query_groups": 0,
+      "bad_shape": [],
+      "holdout_exact_or_5gram_jaccard_ge_0_6": [],
+      "metadata_keys": [
+        "source",
+        "task_type",
+        "writing_style",
+        "scenario_family_id",
+        "corpus_sha256",
+        "uses_compact_text",
+        "has_distractors",
+        "oracle_doc_ids",
+        "distractor_doc_ids",
+        "expected_citations",
+        "is_abstain",
+        "rejected_source"
+      ]
+    },
+    "val_dpo": {
+      "rows": 43,
+      "families": 16,
+      "duplicate_query_groups": 0,
+      "bad_shape": [],
+      "holdout_exact_or_5gram_jaccard_ge_0_6": [],
+      "metadata_keys": [
+        "source",
+        "task_type",
+        "writing_style",
+        "scenario_family_id",
+        "corpus_sha256",
+        "uses_compact_text",
+        "has_distractors",
+        "oracle_doc_ids",
+        "distractor_doc_ids",
+        "case_state",
+        "has_symbolic_anchor",
+        "anchor_status",
+        "expected_citations",
+        "is_abstain",
+        "rejected_source"
+      ]
+    }
+  },
+  "family_overlap": {
+    "sft": [],
+    "dpo": []
+  },
+  "code_ast": {
+    "VietLawAssist_Cloud_V2/backend": {
+      "files": 9,
+      "lines": 2556,
+      "functions": 77
+    },
+    "VietLawAssist_Cloud_V2/rag": {
+      "files": 7,
+      "lines": 1519,
+      "functions": 50
+    },
+    "VietLawAssist_Cloud_V2/data": {
+      "files": 3,
+      "lines": 1022,
+      "functions": 23
+    },
+    "VietLawAssist_Cloud_V2/symbolic": {
+      "files": 3,
+      "lines": 1222,
+      "functions": 20
+    },
+    "VietLawAssist_Cloud_V2/training": {
+      "files": 10,
+      "lines": 12976,
+      "functions": 314
+    },
+    "VietLawAssist_Cloud_V2/eval": {
+      "files": 7,
+      "lines": 2408,
+      "functions": 46
+    },
+    "engine/app": {
+      "files": 29,
+      "lines": 14602,
+      "functions": 213
+    }
+  }
+}

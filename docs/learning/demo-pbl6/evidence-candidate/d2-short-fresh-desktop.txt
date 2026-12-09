@@ -1,0 +1,78 @@
+VietLawAssist
+ĐHBK Đà Nẵng • Cloud V2
+Phiên hỏi đáp mới
+Hỏi đáp & Giải đề
+Alt+1
+Tra cứu Pháp điển
+Giáo trình & Barem
+Phòng Kiểm chứng
+Giám sát Hệ thống
+Phiên gần đây (1/15)
+Bà ấy nhận bao nhiêu tiền thừa kế và vì sa...
+3B Local
+7B Cloud
+Cloud V2 Online
+30/30
+Bà ấy nhận bao nhiêu tiền thừa kế và vì sa...
+Tìm nhanh
+Ctrl K
+3B
+Chế độ Hội đồng
+X-Ray
+Bà ấy nhận bao nhiêu tiền thừa kế và vì sao?
+18:02:18
+Sao chép đề
+Sửa & nạp lại
+Đã hoàn tất 5 chặng • 28.5s • Xác thực 0%
+Xem suy luận
+Nguồn đối chiếu (2 điều luật • 2 giáo trình)
+Chưa xác thực: Điều 644
+BLDS2015 • Điều 651
+HP2013 • Điều 32
+Ch.6: Tài sản, Quyền sở hữu và Thừa kế theo BLDS 2015
+Ch.4: Thuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015)
+
+Chưa kiểm chứng được câu trả lời đầy đủ.
+
+Nguồn có thể đối chiếu:
+
+•
+Điều 651. Người thừa kế theo pháp luật
+•
+Tài sản, Quyền sở hữu và Thừa kế theo BLDS 2015
+•
+Điều 32. Quyền sở hữu tư nhân và quyền thừa kế
+FREE_CHAT
+Sao chép
+Xuất .md
+Chạy lại
+Đang xem X-Ray
+AUTO
+Cơ cấu QPPL
+Cơ cấu QHPL
+Cấu thành VPPL
+Thừa kế 5 bước
+Tuổi TNHS
+Đúng / Sai
+Lý luận chung
+Hỏi đáp tự do
+Chế độ định tuyến dạng đề
+AUTO (Tự động định tuyến)
+QPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật
+QHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật
+VPPL_ELEMENTS — Cấu thành Vi phạm pháp luật
+CIVIL_INHERIT — Chia thừa kế (5 bước)
+CRIMINAL_AGE — Độ tuổi chịu TNHS
+TRUE_FALSE — Nhận định Đúng / Sai
+GENERAL_THEORY — Lý luận chung
+FREE_CHAT — Hỏi đáp tự do (T=0.4)
+Chuẩn hóa OCR
+Nhấn
+/
+nhập nhanh
+Enter
+gửi
+•
+Shift+Enter
+xuống dòng
+0 ký tự • 250 điều luật • quality-3b
