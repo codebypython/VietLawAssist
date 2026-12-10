@@ -440,6 +440,8 @@ def create_app(
                         store,
                         allowed_doc_ids=allowed_ids,
                         allow_corpus_expansion=True,
+                        query=req.query,
+                        mode=resolved_mode,
                     )
                     guardrail = audit_res["guardrail"]
                     expanded_docs = audit_res.get("expanded_docs", [])
@@ -447,9 +449,11 @@ def create_app(
                     missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
                     contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
 
-                    if invalid_reference or missing_reference or contradicted:
+                    if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
                         self_repair_attempted = True
-                        bad_refs = ", ".join(guardrail.get("unverified_citations", [])) or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
+                        bad_refs = ", ".join(guardrail.get("unverified_citations", []))
+                        repair_detail = " ".join(filter(None, (bad_refs, guardrail.get("grounding_issue"))))
+                        repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
                         allowed_titles = "; ".join(
                             f"{d.law_code} Điều {d.article_number}"
                             for d in bundle.evidence
@@ -461,7 +465,7 @@ def create_app(
                             {
                                 "role": "user",
                                 "content": (
-                                    f"Bản nháp trên có lỗi kiểm chứng căn cứ ({bad_refs}). "
+                                    f"Bản nháp trên có lỗi kiểm chứng căn cứ. {repair_detail} "
                                     f"Hãy viết lại câu trả lời ngắn gọn, chính xác, tuyệt đối không bịa điều luật ngoài danh sách: {allowed_titles}. "
                                     "Nếu thiếu căn cứ, hãy nêu rõ phần không thể khẳng định."
                                 ),
@@ -474,13 +478,15 @@ def create_app(
                                 store,
                                 allowed_doc_ids=allowed_ids,
                                 allow_corpus_expansion=True,
+                                query=req.query,
+                                mode=resolved_mode,
                             )
                             guardrail = repaired_audit["guardrail"]
                             expanded_docs = repaired_audit.get("expanded_docs", [])
                             r_invalid = guardrail["verified_count"] < guardrail["total_citations"]
                             r_missing = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
                             r_contra = guardrail.get("claim_entailment") == "CONTRADICTED"
-                            if not r_invalid and not r_missing and not r_contra:
+                            if not (r_invalid or r_missing or r_contra or guardrail.get("grounding_issue")):
                                 self_repair_succeeded = True
                                 answer = repaired_candidate
                                 answer_source = "llm_repaired"

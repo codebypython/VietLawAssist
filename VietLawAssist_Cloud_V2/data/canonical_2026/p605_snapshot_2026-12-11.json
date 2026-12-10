@@ -1,0 +1,112 @@
+{
+  "purpose": "P6-05 · snapshot LAW cho EVAL",
+  "corpus_db": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/vietlaw_v2.db",
+  "corpus_sha256": "1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd",
+  "database_file_sha256": "6da5ca0d1c654703f9dae8bd40f33285776fe7707d01d810aafe08294cb0e89d",
+  "articles": 263,
+  "clause_rows": 1160,
+  "textbook_chunks": 71,
+  "dense_index": {
+    "directory": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/indices",
+    "model": "BAAI/bge-m3",
+    "document_count": 334,
+    "dimensions": 1024,
+    "metadata_sha256": "2d54b13f830e4b85845bb1cf68a1d6a42c0edfc1e8233c1bb8cc054961f1db86",
+    "embeddings_sha256": "08737e82f51424f5d4558020b2a6801b6cc80d76951484277fd367280afa88b8"
+  },
+  "seed_sha256": "7e823976d67ff1c0829d6c920366c08bd313f9ea00d8159d15ded5cd98a878e7",
+  "source_audit_date": "2026-12-11",
+  "provisions": [
+    {
+      "article_id": "BLHS2015_D134",
+      "effective_from": "2018-01-01",
+      "official_number": "12/2017/QH14",
+      "location": "Khoản 22 Điều 1, bản ký PDF trang 8–10",
+      "source_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2017/07/12.signed.pdf",
+      "source_pdf_sha256": "c46d7309658740541c1de33771ab12c19a6a0254eebd18e788ab89b0f2e17c97",
+      "correction": "Giữ nguyên sáu khoản đã xác minh. Ưu tiên truy xuất Điều 134 và Điều 10 khi đề phân tích VPPL có dấu hiệu cố ý rõ."
+    },
+    {
+      "article_id": "BLHS2015_D138",
+      "effective_from": "2018-01-01",
+      "official_number": "100/2015/QH13",
+      "location": "Điều 138, bản ký PDF trang 56 và nguyên văn CSDL quốc gia",
+      "source_url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-hinh-su-so-100-2015-qh13--96122",
+      "source_pdf_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/100.signed_01.pdf",
+      "source_pdf_sha256": "ae9befeacaf0cb2130e9f7c3b28bb1bd6547eb8ed30b83700f67e1999a83c196",
+      "correction": "Bổ sung khoản 2–3 và sửa mức cải tạo không giam giữ tại khoản 1 từ 01 năm thành 03 năm. Ưu tiên Điều 138 và Điều 11 khi dấu hiệu vô ý rõ và chưa có tình tiết về điều khoản chuyên biệt."
+    },
+    {
+      "article_id": "BLDS2015_D630",
+      "effective_from": "2017-01-01",
+      "official_number": "91/2015/QH13",
+      "location": "Điều 630, khoản 4–5 trong toàn văn CSDL quốc gia",
+      "source_url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942",
+      "official_date_url": "https://vanban.chinhphu.vn/?pageid=27160&docid=183188",
+      "correction": "Bổ sung nguyên văn khoản 4–5. Điều kiện hai người làm chứng, ghi chép ngay và cùng ký tên hoặc điểm chỉ là điều kiện cần. Khoản 5 còn yêu cầu công chứng viên hoặc cơ quan có thẩm quyền chứng thực xác nhận chữ ký hoặc điểm chỉ của người làm chứng trong 05 ngày làm việc."
+    }
+  ],
+  "criminal_amendment_checked": {
+    "official_number": "86/2025/QH15",
+    "effective_from": "2025-07-01",
+    "source_url": "https://xaydungchinhsach.chinhphu.vn/toan-van-luat-so-86-2025-qh15-sua-doi-bo-sung-mot-so-dieu-cua-bo-luat-hinh-su-119250723084702787.htm",
+    "result": "Phạm vi sửa đổi không bao gồm Điều 134 hoặc Điều 138."
+  },
+  "verification": {
+    "pytest_p605": {
+      "suite": "engine/tests/test_cloud_v2_p605_legal_grounding.py",
+      "passed": 29,
+      "exit_code": 0
+    },
+    "pytest_related": {
+      "passed": 91,
+      "exit_code": 0,
+      "log": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/scoped-pytest-final.log"
+    },
+    "blind40_fts": {
+      "exit_code": 0,
+      "report": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/blind40-fts.json",
+      "recall_at_5": 0.6952380952380952,
+      "recall_denominator": 35
+    },
+    "known_regressions_hybrid": {
+      "exit_code": 0,
+      "report": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/known-regressions-hybrid.json",
+      "case_count": 2,
+      "decisive_article_rank": 1,
+      "reranker": "BAAI/bge-reranker-v2-m3",
+      "scope": "Truy xuất với encoder và reranker thật. Đo sinh câu trả lời 7B thuộc lượt EVAL."
+    },
+    "pytest_broad": {
+      "initial_exit_code": 1,
+      "initial_passed": 228,
+      "initial_failed": 3,
+      "initial_log": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/broad-pytest.log",
+      "retry_exit_code": -1,
+      "retry_log": "VietLawAssist_Cloud_V2/runtime_data/p605-law-20261211/broad-pytest-retry.log",
+      "note": "Lượt đầu dừng sau lỗi môi trường subprocess. Dừng lượt chạy lại để nhường RAM cho EVAL đang dùng 7B."
+    },
+    "live_7b_initial": {
+      "report": "VietLawAssist_Cloud_V2/eval/overnight_20261211/fts_candidate_originals/outputs.jsonl",
+      "decisive_article": "BLDS2015_D630",
+      "clause": 5,
+      "final_audit": "REFERENCE_EXISTS, 1/1 citation verified; claim_entailment=CONTRADICTED; self_repair_attempted=true; self_repair_succeeded=false; outcome=fallback; finish_reason=stop",
+      "follow_up": "Đã thêm chỉ dẫn điều kiện cần/đủ vào rubric TRUE_FALSE và chỉ dẫn sửa theo dạng mệnh đề. EVAL đo lại với candidate_worktree.source_sha256 ở trên."
+    }
+  },
+  "candidate_worktree": {
+    "head": "907a63458c3b6cb349ea5e6329b8ff635533d8bf",
+    "source_sha256": "ff5f58bece8570a6dbe7685d93e8ac51f121292fce445aafd931dbb21258b39c",
+    "sha256_calculation": "SHA-256 of compact JSON object of sorted path-to-file-SHA-256 entries",
+    "file_sha256": {
+      "VietLawAssist_Cloud_V2/backend/app.py": "63abab5b2d81f27f32cbab5f4a10777d42559b246cb501984c237cfec728d29f",
+      "VietLawAssist_Cloud_V2/backend/prompts.py": "1a77f1a6e4a2ce0be9b2563585590136221fcebbc3cd076bd5a7baab220d16a5",
+      "VietLawAssist_Cloud_V2/backend/symbolic_bridge.py": "d285d5e41ffa1ad287b69c00b4c4aeada97632d1f21c03780c943007d1cad5eb",
+      "VietLawAssist_Cloud_V2/data/canonical_2026/canonical_statutes_2026.json": "7e823976d67ff1c0829d6c920366c08bd313f9ea00d8159d15ded5cd98a878e7",
+      "VietLawAssist_Cloud_V2/data/canonical_2026/seed_manifest.json": "c9c2c2f8581e8df9df05321ea58502f5102605fe7db3f5d055dbbde7d9825870",
+      "VietLawAssist_Cloud_V2/rag/legal_topics.py": "0867ce2b25bb039de3fff5e48638c989b7b60af474e88848dd6df6dc55e52c34",
+      "VietLawAssist_Cloud_V2/rag/pipeline.py": "21d7b27b06093ef3f93c10fe34765ae75dfae83960d2b7a2db0b7888a89338b0",
+      "engine/tests/test_cloud_v2_p605_legal_grounding.py": "63a954feca48151a3b38a6b44e05634b077c03d8954dcab738f571dbdddbf8b9"
+    }
+  }
+}

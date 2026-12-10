@@ -25,7 +25,8 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
-from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     ART_12_CLAUSE_2_CATALOG,
     match_art_12_clause_2,
@@ -998,14 +999,100 @@ _ART_644_SPOUSE_CONTRADICTION = re.compile(
 )
 
 
+_TWO_WITNESSES = re.compile(r"\b(?:it nhat|toi thieu) (?:0?2|hai) nguoi lam chung\b")
+_FIVE_WORKING_DAYS = re.compile(r"\b(?:0?5|nam) ngay lam viec\b")
+_ORAL_WILL_CONFIRMATION = re.compile(r"\b(?:cong chung|chung thuc)\b")
+_CALENDAR_DAY_LIMIT = re.compile(
+    r"\b(?:0?5|nam) ngay (?:theo lich|duong lich|lien tuc|ke ca ngay nghi)\b"
+)
+
+
+def _oral_will_verdict(query: str) -> Optional[tuple[str, str]]:
+    """Recognize scoped witness or deadline statements and explain the rule for a repair."""
+    if (
+        _CALENDAR_DAY_LIMIT.search(query)
+        and _ORAL_WILL_CONFIRMATION.search(query)
+        and not _FIVE_WORKING_DAYS.search(query)
+        and not re.search(r"\b(?:khong|chua|phan biet|so sanh)\b", query)
+    ):
+        return "sai", "Đối chiếu 05 ngày làm việc trong khoản 5 Điều 630 BLDS với số ngày theo lịch trong đề."
+    if (
+        not _TWO_WITNESSES.search(query)
+        or not re.search(r"\bngay (?:sau|lap tuc)\b[^.!?]{0,125}\bghi (?:chep|lai)\b", query)
+        or not re.search(r"\b(?:ky ten|diem chi)\b", query)
+        or re.search(r"\b(?:cong chung|chung thuc|khong|chua|chi mot|duoi|hai lan)\b", query)
+    ):
+        return None
+    if re.search(r"\bchi (?:duoc coi la )?hop phap neu\b", query):
+        return (
+            "dung",
+            "Cụm “chỉ hợp pháp nếu” nêu điều kiện cần. Kiểm tra điều kiện về người làm chứng "
+            "theo khoản 5 Điều 630 BLDS. Nêu riêng yêu cầu xác nhận trong 05 ngày làm việc vì điều kiện cần "
+            "vẫn đúng khi điều luật còn đặt ra điều kiện khác.",
+        )
+    if re.search(r"\bchi can\b", query):
+        return (
+            "sai",
+            "Cụm “chỉ cần” khẳng định điều kiện đủ. Khoản 5 Điều 630 BLDS còn yêu cầu xác nhận "
+            "chữ ký hoặc điểm chỉ của người làm chứng trong 05 ngày làm việc.",
+        )
+    return None
+
+
+def _applies_opposite_injury_article(text: str, article: int) -> bool:
+    """Detect an express application of the competing provision to the case."""
+    applies = re.compile(
+        rf"\b(?:ap dung|cau thanh|pham toi|bi truy cuu|dinh toi)\b.{{0,110}}\bdieu {article}\b"
+    )
+    for sentence in re.split(r"[\n.!?;]", text):
+        normalized = normalize_for_search(sentence)
+        if re.search(r"\b(?:khong|neu|so sanh|phan biet|vi du)\b", normalized):
+            continue
+        if applies.search(normalized):
+            return True
+    return False
+
+
+def _grounding_issue(
+    parsed: ParsedQuery, text: str, verified_refs: set[tuple[Optional[str], Optional[int]]]
+) -> tuple[Optional[str], bool]:
+    articles = injury_articles(parsed)
+    if articles:
+        primary = articles[0]
+        opposite = 138 if primary == 134 else 134
+        contradiction = _applies_opposite_injury_article(text, opposite)
+        if contradiction or not any(article_id == f"BLHS2015_D{primary}" for article_id, _ in verified_refs):
+            return f"Đối chiếu dấu hiệu lỗi trong đề với Điều {primary} BLHS và nêu căn cứ đó.", contradiction
+    if parsed.mode != ArchetypeMode.TRUE_FALSE or not is_oral_will_question(parsed):
+        return None, False
+    rule = _oral_will_verdict(parsed.normalized_ascii)
+    if rule is None:
+        return None, False
+    expected, repair_instruction = rule
+    answer = normalize_for_search(text)
+    verdict = re.match(r"\W*(?:ket luan\W+)?(dung|sai)\b", answer)
+    if verdict is not None and verdict.group(1) != expected:
+        return repair_instruction, True
+    if verdict is None or ("BLDS2015_D630", 5) not in verified_refs:
+        return "Nêu kết luận đúng hoặc sai và dẫn khoản 5 Điều 630 BLDS.", False
+    if not _FIVE_WORKING_DAYS.search(answer) or not _ORAL_WILL_CONFIRMATION.search(answer):
+        return (
+            "Nêu điều kiện về người làm chứng và xác nhận chữ ký hoặc điểm chỉ của họ "
+            "trong 05 ngày làm việc theo khoản 5 Điều 630 BLDS.", False
+        )
+    return None, False
+
+
 def audit_citations_against_corpus(
     text: str,
     store: CorpusStore,
     *,
     allowed_doc_ids: Optional[set[str]] = None,
     allow_corpus_expansion: bool = False,
+    query: Optional[str] = None,
+    mode: ArchetypeMode = ArchetypeMode.AUTO,
 ) -> Dict[str, Any]:
-    """Check article and clause identity in active corpus, with optional bounded corpus expansion."""
+    """Verify citations and check supported topic rules when a question is supplied."""
     parsed = parse_legal_query(text or "")
     citations: List[Dict[str, Any]] = []
     verified_labels: List[str] = []
@@ -1086,6 +1173,14 @@ def audit_citations_against_corpus(
         if not re.search(r'["“”]', sentence)
         and (":" in sentence or re.match(r"^\s*(?:theo|căn cứ)\s+", sentence, re.IGNORECASE))
     )
+    grounding_issue, topic_contradiction = (
+        _grounding_issue(
+            parse_legal_query(query, mode=mode),
+            text,
+            {(cit["article_id"], cit["clause_number"]) for cit in citations if cit["verified"]},
+        )
+        if query else (None, False)
+    )
     if not checked:
         status = "NO_CITATIONS"
     elif verified != checked:
@@ -1099,7 +1194,8 @@ def audit_citations_against_corpus(
         "expanded_docs": expanded_docs,
         "guardrail": {
             "status": status,
-            "claim_entailment": "CONTRADICTED" if contradiction else "NOT_CHECKED",
+            "claim_entailment": "CONTRADICTED" if contradiction or topic_contradiction else "NOT_CHECKED",
+            **({"grounding_issue": grounding_issue} if grounding_issue else {}),
             "total_citations": checked,
             "verified_count": verified,
             "expanded_count": expanded_count,

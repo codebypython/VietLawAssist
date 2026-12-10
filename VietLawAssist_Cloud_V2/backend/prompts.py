@@ -146,6 +146,7 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.TRUE_FALSE: (
         "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
         "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
+        "- Đọc đúng quan hệ điều kiện trong mệnh đề. “P chỉ khi Q” hoặc “chỉ P nếu Q” nói Q là điều kiện cần. Nếu căn cứ xác nhận Q là điều kiện cần, mệnh đề vẫn đúng khi còn điều kiện khác. “Chỉ cần Q” khẳng định Q đã đủ.\n"
         "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
         "- Nếu đề hỏi dấu hiệu lý luận, dựa trên định nghĩa trong giáo trình và dùng ví dụ giả định. Chỉ dẫn điều luật khi nội dung của điều đó có trong căn cứ và trực tiếp minh họa lập luận."
     ),

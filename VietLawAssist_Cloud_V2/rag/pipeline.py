@@ -13,6 +13,7 @@ from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
@@ -58,16 +59,13 @@ def _inheritance_partition_articles(query: str) -> list[int]:
 
 def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     """Select sources for recognized doctrinal issues without deciding the answer."""
+    if articles := injury_articles(parsed):
+        return tuple((f"BLHS2015_D{number}", "article") for number in articles)
+    if is_oral_will_question(parsed):
+        return (("BLDS2015_D630", "article"), ("BLDS2015_D629", "article"))
     if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
         return ()
     query = parsed.normalized_ascii
-    if (
-        parsed.mode == ArchetypeMode.VPPL_ELEMENTS
-        and re.search(r"\bgay (?:thuong tich|ton hai (?:cho )?suc khoe)\b", query)
-        and re.search(r"\b(?:co y|chu dong)\b", query)
-        and not re.search(r"\b(?:vo y|khong co y|khong chu dong)\b", query)
-    ):
-        return (("BLHS2015_D134", "article"), ("BLHS2015_D10", "article"))
     if (
         parsed.mode == ArchetypeMode.TRUE_FALSE
         and re.search(r"\bvi pham phap luat\b", query)
@@ -203,6 +201,7 @@ class RAGPipelineV2:
         *,
         top_k: int,
         rubric_ids: set[str],
+        topic_article_ids: tuple[str, ...] = (),
     ) -> List[RetrievedDoc]:
         """Select final top_k documents respecting exact pinning, mode balance, and char budget."""
         pinned = [d for d in pool if d.exact_match]
@@ -219,10 +218,18 @@ class RAGPipelineV2:
                 chosen.append(d)
                 chosen_ids.add(d.doc_id)
 
+        by_id = {d.doc_id: d for d in others}
+        for doc_id in topic_article_ids:
+            if len(chosen) >= top_k:
+                break
+            if doc_id in by_id:
+                chosen.append(by_id[doc_id])
+                chosen_ids.add(doc_id)
+
         for d in others:
             if len(chosen) >= top_k:
                 break
-            if d.doc_id in rubric_ids:
+            if d.doc_id in rubric_ids and d.doc_id not in chosen_ids:
                 chosen.append(d)
                 chosen_ids.add(d.doc_id)
 
@@ -515,7 +522,16 @@ class RAGPipelineV2:
             for doc, sc in zip(pool, scores):
                 doc.rerank_score = float(sc)
 
-        final_evidence = self._select_final_evidence(pool, mode, top_k=k, rubric_ids=rubric_ids)
+        final_evidence = self._select_final_evidence(
+            pool,
+            mode,
+            top_k=k,
+            rubric_ids=rubric_ids,
+            topic_article_ids=tuple(
+                doc_id for doc_id, doc_type in course_docs
+                if doc_type == "article" and doc_id in rubric_ids
+            ),
+        )
         rerank_ms = (time.perf_counter() - t_stage4) * 1000.0
 
         # Stage 5: Abstain Gate & Context Formatting
