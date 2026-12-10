@@ -24,7 +24,22 @@ logger = logging.getLogger("VietLawAssist.DaemonManager")
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 SERVING_DIR = BASE_DIR / "serving"
 BIN_DIR = SERVING_DIR / "bin"
-MODELS_DIR = SERVING_DIR / "models"
+
+
+def _resolve_models_dir() -> Path:
+    """Resolve shared GGUF directory first, falling back to legacy engine/serving/models."""
+    env_dir = os.getenv("VIETLAW_SHARED_MODELS_DIR", "").strip()
+    if env_dir:
+        candidate = Path(env_dir)
+        if candidate.exists():
+            return candidate
+    shared_sibling = BASE_DIR.parent.parent / "_shared_models"
+    if shared_sibling.exists():
+        return shared_sibling
+    return SERVING_DIR / "models"
+
+
+MODELS_DIR = _resolve_models_dir()
 
 DEFAULT_3B_MODEL = MODELS_DIR / "qwen2.5-3b-vietlaw-q4_k_m.gguf"
 DEFAULT_7B_MODEL = MODELS_DIR / "qwen2.5-7b-vietlaw-q4_k_m.gguf"
