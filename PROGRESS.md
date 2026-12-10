@@ -1,6 +1,11 @@
 # TIẾN ĐỘ DỰ ÁN & CHUYỂN GIAO TRẠNG THÁI (PROJECT PROGRESS)
 
 ## Handoff Anchor
+
+**Ca War Room 11/12/2026 (hạn 07:00 GMT+7)** — nhánh `task/pbl6-warroom-20261211`. Mở [bảng phân công, trạng thái và bằng chứng nghiệm thu](docs/learning/demo-pbl6/WARROOM_20261211.md), sau đó đối chiếu `git status -sb`, model/corpus SHA và phiên thực tế. Tối đa 1 điều phối + 4 nhân sự hoạt động. [Lộ trình năm ngày theo rubric](docs/learning/demo-pbl6/KE_HOACH_5_NGAY.md).
+
+### Mốc đối chứng M4 trước ca War Room
+
 - **Active Task:** VIETLAWASSIST-LOCAL-ACCEPTANCE-AND-CURRICULUM
 - **Current State:** PARTIAL_PASS (RAG/Tests/Mini24/E2E PASS; Blind40 Quality Gate FAIL due to 2 critical errors on Base Qwen 7B)
 - **Active Environment:** `D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\.venv` (Python 3.11.9, PyTorch 2.11.0+cu128) on branch `task/cloud-v2-local-acceptance`
