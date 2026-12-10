@@ -1,5 +1,7 @@
 # Demo PBL6 · Kiểm tra VietLawAssist trên bản bàn giao local
 
+[Lộ trình năm ngày trước bảo vệ, rubric, thí nghiệm và điều kiện bàn giao](KE_HOACH_5_NGAY.md)
+
 **8–12 phút.** Người trình bày chạy ứng dụng và giải thích một ca đúng, một ca cần căn cứ đầy đủ và một tình huống mất model. Phiên Codex độc lập chạy lại đầy đủ các bước dưới đây và ghi biên bản. Hiện vật được dẫn là bằng chứng của các lần chạy trước trên nhánh công việc từ `f56d5dd`. Ghi xác nhận vào biên bản sau khi đã chạy trên bản bàn giao định danh được. Trạng thái hiện tại **chờ chạy độc lập trên bản bàn giao**.
 
 ## 1. Chuẩn bị người chạy và phiên bản
