@@ -45,14 +45,14 @@ RUN pip install --no-cache-dir -r /tmp/requirements-backend.txt \
 
 COPY VietLawAssist_Cloud_V2/__init__.py /app/VietLawAssist_Cloud_V2/__init__.py
 COPY VietLawAssist_Cloud_V2/contracts /app/VietLawAssist_Cloud_V2/contracts
-COPY VietLawAssist_Cloud_V2/data /app/VietLawAssist_Cloud_V2/data
+COPY VietLawAssist_Cloud_V2/data/__init__.py VietLawAssist_Cloud_V2/data/text_norm.py /app/VietLawAssist_Cloud_V2/data/
 COPY VietLawAssist_Cloud_V2/rag /app/VietLawAssist_Cloud_V2/rag
 COPY VietLawAssist_Cloud_V2/symbolic /app/VietLawAssist_Cloud_V2/symbolic
 COPY VietLawAssist_Cloud_V2/backend /app/VietLawAssist_Cloud_V2/backend
-COPY VietLawAssist_Cloud_V2/eval /app/VietLawAssist_Cloud_V2/eval
 COPY --from=frontend-builder /build/frontend/dist /app/VietLawAssist_Cloud_V2/frontend/dist
 
-RUN mkdir -p /data/corpus /data/sessions
+RUN mkdir -p /data/corpus \
+    && install -d -m 0700 -o 10001 -g 10001 /data/sessions
 
 EXPOSE 8012
 

@@ -1,0 +1,11 @@
+2026-12-11T03:34:04+07:00
+windows_kernel=10.0.26300.0
+cpu=12th Gen Intel(R) Core(TM) i5-12450H logical_processors=12
+host_gc_total_memory_bytes=16870006784
+workspace_disk_free_bytes=19328442368
+NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 3092 MiB
+nic_kind=Ethernet ipv4_gateway_count=1 link_mbps=1000
+nic_kind=Loopback ipv4_gateway_count=0 link_mbps=1074
+nic_kind=Ethernet ipv4_gateway_count=0 link_mbps=10000
+docker_server=29.4.1 os=linux docker_cpus=4 docker_memory_bytes=6215041024
+Docker Compose version v5.1.3

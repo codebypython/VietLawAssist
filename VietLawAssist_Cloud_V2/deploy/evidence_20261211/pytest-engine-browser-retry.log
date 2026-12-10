@@ -1,0 +1,12 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_headless_browser_cdp_desktop_tablet_mobile_and_drawers _________
+engine\tests\test_enterprise_webapp_services.py:979: in test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+    await wait_until("document.body && document.body.innerText.includes('VietLawAssist')")
+engine\tests\test_enterprise_webapp_services.py:967: in wait_until
+    raise AssertionError(f"Timed out waiting for JS condition: {js_predicate}")
+E   AssertionError: Timed out waiting for JS condition: document.body && document.body.innerText.includes('VietLawAssist')
+=========================== short test summary info ===========================
+FAILED engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+1 failed in 93.38s (0:01:33)
+exit_code=1

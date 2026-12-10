@@ -1,0 +1,8 @@
+services:
+  api:
+    tmpfs: !reset []
+    volumes:
+      - sessions:/data/sessions
+
+volumes:
+  sessions:

@@ -1,0 +1,61 @@
+{
+	admin off
+	skip_install_trust
+}
+
+(cloud_v2) {
+	reverse_proxy {$VIETLAW_DEMO_API} {
+		header_up -Authorization
+	}
+}
+
+https://{$VIETLAW_DEMO_HOST} {
+	route {
+		header {
+			-Server
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			>Cache-Control "no-store"
+		}
+		basic_auth bcrypt "VietLawAssist Demo" {
+			import {$VIETLAW_DEMO_AUTH_FILE}
+		}
+
+		@wrong_origin {
+			method POST DELETE
+			not header Origin https://{$VIETLAW_DEMO_HOST}
+		}
+		respond @wrong_origin 403
+
+		@read {
+			method GET HEAD
+			path / /corpus /curriculum /verifiers /assets/* /health /health/live /health/ready /api/v1/model/status /api/v1/search /api/v1/corpus/codes /api/v1/corpus/articles /api/v1/corpus/articles/* /api/v1/corpus/lookup /api/v1/curriculum/chapters /api/v1/curriculum/search
+		}
+		handle @read {
+			import cloud_v2
+		}
+
+		@submit {
+			method POST
+			path /api/v1/chat /api/v1/search /api/v1/verify/preprocess /api/v1/verify/inheritance /api/v1/verify/criminal-age /api/v1/verify/guardrail /api/v1/feedback
+		}
+		handle @submit {
+			request_body {
+				max_size 128KB
+			}
+			# Caddy flushes text/event-stream as it arrives.
+			import cloud_v2
+		}
+
+		@remove_session {
+			method DELETE
+			path /api/v1/chat/session/*
+		}
+		handle @remove_session {
+			import cloud_v2
+		}
+
+		respond 404
+	}
+}
