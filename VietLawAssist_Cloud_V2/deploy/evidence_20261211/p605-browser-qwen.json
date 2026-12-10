@@ -1,0 +1,315 @@
+{
+  "mode": "qwen",
+  "origin": "https://localhost:28544",
+  "query": "Giải thích Điều 644 BLDS 2015. Người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng tối thiểu bao nhiêu phần của suất theo pháp luật? Trả lời trong tối đa 3 câu và nêu điều luật.",
+  "browser": "Edg/158.0.4370.61",
+  "desktop": {
+    "width": 1440,
+    "height": 900,
+    "title": "VietLawAssist — Trợ lý Pháp lý & Giải đề ĐHBK Đà Nẵng",
+    "reloadHistory": true
+  },
+  "sse": {
+    "httpStatus": 200,
+    "mimeType": "text/event-stream",
+    "firstDataMs": 143,
+    "durationMs": 24949,
+    "done": true,
+    "telemetry": {
+      "raw_llm_used": true,
+      "abstain_short_circuited": false,
+      "ttft_ms": 11762.73,
+      "first_answer_ms": 24898.91,
+      "total_ms": 24898.91,
+      "prompt_tokens": 2492,
+      "completion_tokens": 115,
+      "eval_tps": 8.75,
+      "temperature": 0.4,
+      "mode": "FREE_CHAT",
+      "answer_source": "llm",
+      "outcome": "answer",
+      "finish_reason": "stop",
+      "extraction_missing_fields": [],
+      "self_repair_attempted": false,
+      "self_repair_succeeded": false,
+      "expanded_citations_count": 0,
+      "guardrail": {
+        "status": "REFERENCE_EXISTS",
+        "claim_entailment": "NOT_CHECKED",
+        "total_citations": 1,
+        "verified_count": 1,
+        "expanded_count": 0,
+        "precision": 1,
+        "citations": [
+          {
+            "label": "BLDS2015 Điều 644",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Điều 644",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLDS2015",
+            "article_id": "BLDS2015_D644",
+            "article_number": 644,
+            "clause_number": null
+          }
+        ],
+        "verified_citations": [
+          "BLDS2015 Điều 644"
+        ],
+        "unverified_citations": []
+      },
+      "turn_id": 2
+    },
+    "answer": "Theo Điều 644 BLDS 2015, người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng ít nhất 2/3 của một suất thừa kế theo pháp luật. Cụ thể, Điều 644 quy định rằng con chưa thành niên, cha, mẹ, vợ, chồng hoặc con thành niên mà không có khả năng lao động đều được hưởng phần di sản bằng 2/3 suất của một người thừa kế theo pháp luật nếu di sản được chia theo pháp luật.",
+    "events": [
+      {
+        "type": "provenance",
+        "data": {
+          "session_id": "sess_mxi2e1tx_88om",
+          "mode": "FREE_CHAT",
+          "temperature": 0.4,
+          "corpus_sha256": "1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd",
+          "abstain": {
+            "should_abstain": false,
+            "reason": "PASS_EXACT",
+            "top_rerank_score": 0,
+            "top_dense_score": 0,
+            "has_exact_hit": true,
+            "missing_citations": [],
+            "message_vi": "Đã xác thực điều luật trích dẫn trực tiếp trong kho dữ liệu."
+          },
+          "retrieval_decision": {
+            "should_abstain": false,
+            "reason": "PASS_EXACT",
+            "top_rerank_score": 0,
+            "top_dense_score": 0,
+            "has_exact_hit": true,
+            "missing_citations": [],
+            "message_vi": "Đã xác thực điều luật trích dẫn trực tiếp trong kho dữ liệu."
+          },
+          "missing_citations": [],
+          "preprocessing": {
+            "raw_query": "Giải thích Điều 644 BLDS 2015. Người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng tối thiểu bao nhiêu phần của suất theo pháp luật? Trả lời trong tối đa 3 câu và nêu điều luật.",
+            "normalized_query": "Giải thích Điều 644 Bộ luật Dân sự 2015. Người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng tối thiểu bao nhiêu phần của suất theo pháp luật? Trả lời trong tối đa 3 câu và nêu điều luật.",
+            "was_modified": true,
+            "detected_archetype": "FREE_CHAT",
+            "expanded_abbreviations": [
+              {
+                "abbr": "blds",
+                "expansion": "Bộ luật Dân sự"
+              }
+            ],
+            "quantifier_polarity_flags": {
+              "has_universal_quantifier": false,
+              "has_negation": true,
+              "has_universal_negation_trap": false
+            },
+            "sub_questions_count": 2,
+            "sub_questions": [
+              {
+                "index": 1,
+                "question": "Giải thích Điều 644 BLDS",
+                "archetype": "FREE_CHAT"
+              },
+              {
+                "index": 2,
+                "question": "2015. Người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng tối thiểu bao nhiêu phần của suất theo pháp luật? Trả lời trong tối đa 3 câu và nêu điều luật.",
+                "archetype": "FREE_CHAT"
+              }
+            ]
+          },
+          "statutory_hits": [
+            {
+              "rank": 1,
+              "doc_id": "BLDS2015_D644",
+              "doc_type": "article",
+              "article_id": "BLDS2015_D644",
+              "law_code": "BLDS2015",
+              "law_name": "Bộ luật Dân sự năm 2015",
+              "article_number": 644,
+              "chapter": "Bộ luật Dân sự 2015",
+              "chapter_number": null,
+              "title": "Điều 644. Người thừa kế không phụ thuộc vào nội dung của di chúc",
+              "content": "1. Những người sau đây vẫn được hưởng phần di sản bằng hai phần ba suất của một người thừa kế theo pháp luật nếu di sản được chia theo pháp luật, trong trường hợp họ không được người lập di chúc cho hưởng di sản hoặc chỉ cho hưởng phần di sản ít hơn hai phần ba suất đó:\na) Con chưa thành niên, cha, mẹ, vợ, chồng;\nb) Con thành niên mà không có khả năng lao động.\n2. Quy định tại khoản 1 Điều này không áp dụng đối với người từ chối nhận di sản theo quy định tại Điều 620 hoặc người không có quyền hưởng di sản theo quy định tại khoản 1 Điều 621 của Bộ luật này.",
+              "exact_match": true,
+              "fts_score": 53.5942,
+              "dense_score": 0,
+              "rrf_score": 0.016129,
+              "rerank_score": 0,
+              "deprecation_warning": null
+            },
+            {
+              "rank": 5,
+              "doc_id": "BLDS2015_D645",
+              "doc_type": "article",
+              "article_id": "BLDS2015_D645",
+              "law_code": "BLDS2015",
+              "law_name": "Bộ luật Dân sự năm 2015",
+              "article_number": 645,
+              "chapter": "Chương XXII: Thừa kế theo di chúc",
+              "chapter_number": null,
+              "title": "Điều 645. Di sản dùng vào việc thờ cúng",
+              "content": "1. Trường hợp người lập di chúc để lại một phần di sản dùng vào việc thờ cúng thì phần di sản đó không được chia thừa kế và được giao cho người đã được chỉ định trong di chúc quản lý để thực hiện việc thờ cúng; nếu người được chỉ định không thực hiện đúng di chúc hoặc không theo thỏa thuận của những người thừa kế thì những người thừa kế có quyền giao phần di sản dùng vào việc thờ cúng cho người khác quản lý để thờ cúng.\n2. Trường hợp người để lại di sản không chỉ định người quản lý di sản thờ cúng thì những người thừa kế cử người quản lý di sản thờ cúng.\n3. Trường hợp tất cả những người thừa kế theo di chúc đều đã chết thì phần di sản dùng để thờ cúng thuộc về người đang quản lý hợp pháp di sản đó trong số những người thuộc diện thừa kế theo pháp luật.\n4. Trường hợp toàn bộ di sản của người chết không đủ để thanh toán nghĩa vụ tài sản của người đó thì không được dành một phần di sản dùng vào việc thờ cúng.",
+              "exact_match": false,
+              "fts_score": 26.4009,
+              "dense_score": 0,
+              "rrf_score": 0.015385,
+              "rerank_score": 0,
+              "deprecation_warning": null
+            }
+          ],
+          "textbook_hits": [
+            {
+              "rank": 2,
+              "doc_id": "PR_GT_PLDC_CIVIL_INHERITANCE",
+              "doc_type": "textbook",
+              "article_id": "PR_GT_PLDC_CIVIL_INHERITANCE",
+              "law_code": null,
+              "law_name": null,
+              "article_number": null,
+              "chapter": "Chương 4: Luật Dân sự và Tố tụng Dân sự",
+              "chapter_number": 4,
+              "title": "Thuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015)",
+              "content": "Thuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015)\n\nQUY TRÌNH 5 BƯỚC GIẢI BÀI TOÁN THỪA KẾ:\n\nBƯỚC 1: XÁC ĐỊNH THỜI ĐIỂM, ĐỊA ĐIỂM MỞ THỪA KẾ VÀ TỔNG DI SẢN\n- Thời điểm mở thừa kế: Thời điểm người có tài sản chết.\n- Di sản thừa kế (Điều 612): Bao gồm tài sản riêng của người chết + Phần tài sản của người chết trong khối tài sản chung với người khác (VD: tài sản chung vợ chồng chia đôi).\n- Trừ các nghĩa vụ tài sản và chi phí mai táng (nếu đề bài nêu).\n\nBƯỚC 2: PHÂN CHIA THEO DI CHÚC HỢP PHÁP (NẾU CÓ)\n- Xác định hiệu lực của di chúc. Ai được hưởng theo di chúc và hưởng bao nhiêu.\n- Người từ chối nhận di sản (Điều 620) hoặc người không có quyền hưởng di sản (Điều 621) thì phần đó chia theo pháp luật.\n\nBƯỚC 3: XÁC ĐỊNH SUẤT THỪA KẾ KHÔNG PHỤ THUỘC VÀO NỘI DUNG DI CHÚC (ĐIỀU 644 BLDS 2015)\n- Đối tượng được hưởng: Con chưa thành niên, cha, mẹ, vợ, chồng; Con thành niên mà không có khả năng lao động.\n- Mức hưởng: Được hưởng phần di sản bằng 2/3 của một suất thừa kế theo pháp luật (nếu di sản được chia theo pháp luật chia đều cho tất cả những người thừa kế ở hàng thứ nhất).\n- Công thức: 1 suất thừa kế theo luật = (Tổng di sản) / (Số người thừa kế hàng thứ nhất nếu chia theo luật).\n- Suất Điều 644 = 2/3 * (1 suất thừa kế theo luật).\n- Nếu người thuộc diện Điều 644 đã được hưởng trong di chúc nhưng ít hơn 2/3 suất thì được bù phần còn thiếu từ di sản của những người khác.\n\nBƯỚC 4: XÁC ĐỊNH THỪA KẾ THẾ VỊ (ĐIỀU 652 BLDS 2015)\n- Trường hợp con của người để lại di sản chết trước hoặc cùng một thời điểm với người để lại di sản thì cháu được hưởng phần di sản mà cha hoặc mẹ của cháu được hưởng nếu còn sống; nếu cháu cũng chết trước/cùng lúc thì chắt được hưởng.\n\nBƯỚC 5: PHÂN CHIA DI SẢN CÒN LẠI THEO PHÁP LUẬT (ĐIỀU 651 BLDS 2015)\n- Hàng thừa kế thứ nhất: Vợ, chồng, cha đẻ, mẹ đẻ, cha nuôi, mẹ nuôi, con đẻ, con nuôi của người chết.\n- Những người thừa kế cùng hàng được hưởng các phần di sản bằng nhau.",
+              "exact_match": false,
+              "fts_score": 55.6119,
+              "dense_score": 0,
+              "rrf_score": 0.016393,
+              "rerank_score": 0,
+              "deprecation_warning": null
+            },
+            {
+              "rank": 3,
+              "doc_id": "PR_GT_PLDC_CH3_INHERIT",
+              "doc_type": "textbook",
+              "article_id": "PR_GT_PLDC_CH3_INHERIT",
+              "law_code": null,
+              "law_name": null,
+              "article_number": null,
+              "chapter": "Chương 3: Pháp luật Dân sự - Thừa kế",
+              "chapter_number": 3,
+              "title": "Quy trình 6 bước giải bài tập Chia di sản thừa kế",
+              "content": "Quy trình 6 bước giải bài tập Chia di sản thừa kế\n\nDi sản thừa kế gồm tài sản riêng của người chết và 1/2 tài sản chung với vợ/chồng (Điều 33 Luật HNGĐ, Điều 612 BLDS). Điều 644 bảo vệ người thân thích không phụ thuộc di chúc (được hưởng ít nhất 2/3 của một suất thừa kế theo luật).",
+              "exact_match": false,
+              "fts_score": 43.2603,
+              "dense_score": 0,
+              "rrf_score": 0.015873,
+              "rerank_score": 0,
+              "deprecation_warning": null
+            },
+            {
+              "rank": 4,
+              "doc_id": "TB_CH06_6.4_6.5",
+              "doc_type": "textbook",
+              "article_id": "TB_CH06_6.4_6.5",
+              "law_code": null,
+              "law_name": null,
+              "article_number": null,
+              "chapter": "Chương 6: Một số nội dung cơ bản của Luật Dân sự",
+              "chapter_number": 6,
+              "title": "Tài sản, Quyền sở hữu và Thừa kế theo BLDS 2015",
+              "content": "Tài sản Điều 105, 3 quyền sở hữu (Điều 158), Thừa kế theo di chúc, người thừa kế không phụ thuộc nội dung di chúc (Điều 644), 3 hàng thừa kế (Điều 651) và thừa kế thế vị (Điều 652).\n\nI. TÀI SẢN VÀ QUYỀN SỞ HỮU (BLDS 2015):\n- Tài sản (Điều 105): Gồm vật, tiền, giấy tờ có giá và quyền tài sản. Gồm bất động sản và động sản (Điều 107).\n- Quyền sở hữu (Điều 158): Gồm 3 quyền năng:\n1. Quyền chiếm hữu (Điều 179): Chiếm hữu có căn cứ pháp luật (Điều 165) và chiếm hữu không có căn cứ (ngay tình hoặc không ngay tình).\n2. Quyền sử dụng (Điều 189): Khai thác công dụng, hưởng hoa lợi, lợi tức.\n3. Quyền định đoạt (Điều 192): Định đoạt số phận thực tế (tiêu dùng, hủy bỏ) và định đoạt số phận pháp lý (bán, tặng cho, để thừa kế).\n\nII. CHẾ ĐỊNH THỪA KẾ (CHƯƠNG XXII - XXIII BLDS 2015):\n1. Di sản thừa kế (Điều 612): Tài sản riêng của người chết + phần trong khối tài sản chung.\n2. Người thừa kế không phụ thuộc vào nội dung di chúc (Điều 644):\n- Đối tượng: Cha mẹ, vợ chồng, con chưa thành niên, con đã thành niên mất khả năng lao động.\n- Suất hưởng: Được hưởng ít nhất bằng 2/3 của một suất thừa kế theo pháp luật (nếu di sản chia theo pháp luật).\n3. Hàng thừa kế theo pháp luật (Điều 651):\n- Hàng 1: Vợ, chồng, cha đẻ, mẹ đẻ, cha nuôi, mẹ nuôi, con đẻ, con nuôi.\n- Hàng 2: Ông bà nội ngoại, anh chị em ruột, cháu ruột (mà người chết là ông bà).\n- Hàng 3: Cụ nội ngoại, bác chú cậu cô dì ruột, cháu ruột, chắt ruột.\n4. Thừa kế thế vị (Điều 652): Con của người để lại di sản chết trước/cùng thời điểm thì cháu thế vị; cháu chết thì chắt thế vị.\n\nCăn cứ pháp lý: Bộ luật Dân sự 2015 (Điều 105, 158, 179, 189, 192, 612, 644, 651, 652)",
+              "exact_match": false,
+              "fts_score": 41.0238,
+              "dense_score": 0,
+              "rrf_score": 0.015625,
+              "rerank_score": 0,
+              "deprecation_warning": null
+            }
+          ],
+          "retrieval_telemetry": {
+            "exact_hits": 1,
+            "fts_candidates": 40,
+            "dense_candidates": 0,
+            "rerank_pool": 16,
+            "final_count": 5,
+            "rubric_context_ids": [],
+            "dense_degraded": true,
+            "reranker_degraded": true,
+            "latency_ms": {
+              "exact": 8.83,
+              "fts": 75.27,
+              "dense": 0,
+              "rerank": 0.18,
+              "total": 85.35
+            }
+          },
+          "answer_source": "llm",
+          "extraction_missing_fields": []
+        }
+      },
+      {
+        "type": "answer",
+        "content": "Theo Điều 644 BLDS 2015, người thuộc diện thừa kế không phụ thuộc nội dung di chúc được hưởng ít nhất 2/3 của một suất thừa kế theo pháp luật. Cụ thể, Điều 644 quy định rằng con chưa thành niên, cha, mẹ, vợ, chồng hoặc con thành niên mà không có khả năng lao động đều được hưởng phần di sản bằng 2/3 suất của một người thừa kế theo pháp luật nếu di sản được chia theo pháp luật."
+      },
+      {
+        "type": "telemetry",
+        "data": {
+          "raw_llm_used": true,
+          "abstain_short_circuited": false,
+          "ttft_ms": 11762.73,
+          "first_answer_ms": 24898.91,
+          "total_ms": 24898.91,
+          "prompt_tokens": 2492,
+          "completion_tokens": 115,
+          "eval_tps": 8.75,
+          "temperature": 0.4,
+          "mode": "FREE_CHAT",
+          "answer_source": "llm",
+          "outcome": "answer",
+          "finish_reason": "stop",
+          "extraction_missing_fields": [],
+          "self_repair_attempted": false,
+          "self_repair_succeeded": false,
+          "expanded_citations_count": 0,
+          "guardrail": {
+            "status": "REFERENCE_EXISTS",
+            "claim_entailment": "NOT_CHECKED",
+            "total_citations": 1,
+            "verified_count": 1,
+            "expanded_count": 0,
+            "precision": 1,
+            "citations": [
+              {
+                "label": "BLDS2015 Điều 644",
+                "status": "REFERENCE_EXISTS",
+                "reason": null,
+                "verified": true,
+                "is_verified": true,
+                "raw_text": "Điều 644",
+                "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+                "law_code": "BLDS2015",
+                "article_id": "BLDS2015_D644",
+                "article_number": 644,
+                "clause_number": null
+              }
+            ],
+            "verified_citations": [
+              "BLDS2015 Điều 644"
+            ],
+            "unverified_citations": []
+          },
+          "turn_id": 2
+        }
+      }
+    ]
+  },
+  "source": {
+    "articleId": "BLDS2015_D644",
+    "status": 200,
+    "drawer": true
+  },
+  "savedHistory": true,
+  "mobile": {
+    "width": 390,
+    "height": 844,
+    "scrollWidth": 390,
+    "touchPoints": 1,
+    "reloadHistory": true
+  },
+  "chatRequests": 1,
+  "pass": true,
+  "pageExceptions": []
+}

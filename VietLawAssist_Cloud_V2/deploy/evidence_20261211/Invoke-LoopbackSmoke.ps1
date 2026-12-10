@@ -6,9 +6,24 @@ param(
     [string] $Image = 'vietlaw-cloud-v2-demo:ops-20261211',
     [int] $HttpPort = 28080,
     [int] $TlsPort = 28443,
-    [switch] $Persistent
+    [switch] $Persistent,
+    [string] $BrowserExecutable,
+    [string] $BrowserEvidence,
+    [uri] $QwenLoopback,
+    [string] $QwenModel,
+    [string] $ExpectedCorpusSha
 )
 $ErrorActionPreference = 'Stop'
+if ([bool]$BrowserExecutable -ne [bool]$BrowserEvidence) {
+    throw 'Specify BrowserExecutable and BrowserEvidence together.'
+}
+if ($QwenLoopback -and (
+    -not $BrowserExecutable -or -not $QwenModel -or $ExpectedCorpusSha -notmatch '^[a-f0-9]{64}$' -or
+    -not $QwenLoopback.IsLoopback -or $QwenLoopback.Scheme -ne 'http' -or $QwenLoopback.AbsolutePath -ne '/v1' -or
+    $QwenLoopback.UserInfo -or $QwenLoopback.Query -or $QwenLoopback.Fragment
+)) {
+    throw 'The leased Qwen test requires an unauthenticated loopback /v1 URL, model, corpus SHA and browser probe.'
+}
 $deploy = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $source = (Resolve-Path -LiteralPath $CorpusFile).Path
 $fixture = Join-Path $PSScriptRoot 'smoke_demo.py'
@@ -18,8 +33,13 @@ New-Item -Path $work -ItemType Directory | Out-Null
 
 $env:VIETLAW_DEMO_HOST = "localhost:$TlsPort"
 $env:VIETLAW_DEMO_BIND_IP = '127.0.0.1'
-$env:VIETLAW_DEMO_MODEL_URL = 'http://model-fixture:8000/v1'
-$env:VIETLAW_DEMO_MODEL = 'vietlaw-ops-fixture'
+if ($QwenLoopback) {
+    $env:VIETLAW_DEMO_MODEL_URL = "http://host.docker.internal:$($QwenLoopback.Port)/v1"
+    $env:VIETLAW_DEMO_MODEL = $QwenModel
+} else {
+    $env:VIETLAW_DEMO_MODEL_URL = 'http://model-fixture:8000/v1'
+    $env:VIETLAW_DEMO_MODEL = 'vietlaw-ops-fixture'
+}
 $env:VIETLAW_DEMO_CORPUS_FILE = Join-Path $work 'corpus.db'
 $env:VIETLAW_DEMO_MODEL_KEY_FILE = Join-Path $work 'model-key'
 $env:VIETLAW_DEMO_AUTH_FILE = Join-Path $work 'demo-users'
@@ -66,6 +86,19 @@ services:
         target: /run/secrets/model_key
         read_only: true
 '@ | Set-Content -LiteralPath $overrides -Encoding utf8NoBOM
+if ($QwenLoopback) {
+    @'
+services:
+  api:
+    image: ${VIETLAW_OPS_IMAGE:?}
+    environment:
+      VLLM_REQUEST_TIMEOUT_SEC: "175"
+  proxy:
+    ports: !override
+      - "127.0.0.1:${VIETLAW_OPS_HTTP}:80"
+      - "127.0.0.1:${VIETLAW_OPS_TLS}:${VIETLAW_OPS_TLS}"
+'@ | Set-Content -LiteralPath $overrides -Encoding utf8NoBOM
+}
 New-Item -Path $emptyEnv -ItemType File | Out-Null
 $compose = @('compose', '--env-file', $emptyEnv, '-p', $project, '-f', (Join-Path $deploy 'compose.demo.yaml'))
 if ($Persistent) { $compose += @('-f', (Join-Path $deploy 'compose.demo.persistent.yaml')) }
@@ -108,6 +141,21 @@ try {
     if ($redirect -ne "redirect=308 location=$origin/") { throw "Unexpected redirect: $redirect" }
     $redirect
     if ((Read-SessionCount) -ne 0) { throw 'Expected an empty fixture session DB' }
+    if ($BrowserExecutable) {
+        $health = Invoke-Stack exec -T api curl -fsS 'http://127.0.0.1:8012/health/ready' | ConvertFrom-Json
+        if (-not $health.ready -or ($ExpectedCorpusSha -and $health.corpus_db.corpus_sha256 -ne $ExpectedCorpusSha) -or
+            $health.cloud_llm.model -ne $env:VIETLAW_DEMO_MODEL -or $health.cloud_llm.served_models -notcontains $env:VIETLAW_DEMO_MODEL) {
+            throw 'Expected model or corpus is unavailable'
+        }
+        "readiness=200 corpus_sha256=$($health.corpus_db.corpus_sha256) model=$($health.cloud_llm.model)"
+        $browserMode = if ($QwenLoopback) { 'qwen' } else { 'fixture' }
+        $browserProbe = Join-Path $PSScriptRoot 'Probe-CloudV2Browser.mjs'
+        Invoke-Checked node @($browserProbe, $BrowserExecutable, $origin, $caFile, $passwordFile, $browserMode, $BrowserEvidence)
+        $turns = Read-SessionCount
+        if ($turns -ne 2) { throw "Expected one user/assistant pair in the fresh session DB, got $turns rows" }
+        "db_turns_after_reload=$turns"
+        return
+    }
     Invoke-Probe online
     Invoke-Stack stop model-fixture
     Invoke-Probe offline

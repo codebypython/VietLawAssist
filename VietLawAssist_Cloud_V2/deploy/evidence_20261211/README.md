@@ -1,5 +1,7 @@
 # Bằng chứng OPS Cloud V2 ngày 11/12/2026 GMT+7
 
+Vòng 2 hoàn tất Edge desktop/mobile giả lập và reload qua HTTPS loopback trên corpus P6-05, với cả fixture và một lượt Qwen 7B thật. [Kết quả, dữ liệu thô và lệnh tái lập](P605_BROWSER.md)
+
 Ca thử chạy trên nhánh task/pbl6-warroom-20261211. HEAD lúc nhận việc là 07b3006239e1cca215b6068c974e9d4f01e9e79d. Các phép thử dùng bản làm việc chung, trong lúc các phần việc khác tiếp tục cập nhật. Digest image và hash từng tệp Python thực sự đóng gói nhận diện bản runtime đã đo. Hash logic corpus trong log phân biệt bản này với các snapshot cập nhật sau đó. [Danh sách thành phần image](image-manifest.txt)
 
 ## Build và gói
@@ -50,10 +52,10 @@ $python = (Resolve-Path '.venv/Scripts/python.exe').Path
 & $probe -CorpusFile $corpus -Python $python -Persistent
 ~~~
 
-Browser localStorage theo origin là lớp riêng với DB của server. Phép thử TLS đọc bundle thành công và kiểm DB trong container. Thao tác reload trong trình duyệt và trải nghiệm nhiều thiết bị vẫn cần kiểm trên bản demo được chốt. [Quy trình đích](../DEMO_RUNBOOK.md)
+Browser localStorage theo origin là lớp riêng với DB của server. Vòng này đọc bundle và kiểm DB trong container. Vòng 2 kiểm reload bằng Edge và mô phỏng viewport di động. Thử thiết bị vật lý trên đích công bố vẫn cần thực hiện. [Vòng 2](P605_BROWSER.md) · [Quy trình đích](../DEMO_RUNBOOK.md)
 
 ## Phần cứng, mạng và cổng công bố
 
 Windows build 26300, i5‑12450H với 12 luồng logic, khoảng 15,7 GiB khả dụng theo .NET, ổ D: còn khoảng 18 GiB, RTX 3050 Laptop GPU 4.096 MiB. Linux VM của Docker nhìn thấy 4 vCPU và khoảng 5,79 GiB. Ethernet có IPv4 gateway và link rate 1 Gb/s. Đây là số đo link NIC tại máy, chưa có mẫu thông lượng hay độ trễ từ mạng ngoài. Smoke dùng CPU và chỉ đo loopback. [Đầu ra máy và NIC](host.txt)
 
-Trạng thái công bố là PARTIAL_PASS. Chưa tìm thấy VM/IP/DNS demo đã được xác nhận quyền sử dụng và upstream 7B thật được phép. Chứng thư ACME công cộng, truy cập bằng mạng di động, tải và thời gian sinh của 7B thực tế còn chờ các đầu vào này. P6-03 chỉ đóng sau khi dùng URL HTTPS trên mạng ngoài để chạy bài qua model thật. Cả hai chế độ phiên cung cấp dữ liệu demo riêng và hướng dẫn vận hành cho đích đã được cấp. [Runbook](../DEMO_RUNBOOK.md)
+Trạng thái công bố là PARTIAL_PASS. Vòng 2 đã đo một câu qua upstream 7B loopback trong cửa sổ EVAL. Chứng thư ACME, mạng ngoài và phép thử tải còn chờ VM/IP/DNS demo được xác nhận quyền sử dụng. P6-03 đóng sau khi dùng URL HTTPS trên mạng ngoài để chạy bài qua model thật. [Vòng 2](P605_BROWSER.md) · [Runbook](../DEMO_RUNBOOK.md)
