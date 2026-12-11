@@ -439,6 +439,24 @@ _OPENING_PERSON = re.compile(
 )
 
 
+# Only these background phrases can carry the same subject until the
+# first property/death predicate. They cannot introduce a second person.
+_ESTATE_BACKGROUND = (
+    r"(?:sống\s+)?độc thân|(?:đã\s+)?ly hôn|cha mẹ đều\s+(?:đã\s+)?mất|không có con"
+    r"|không còn\s+(?:bất kỳ\s+)?người thân thích nào thuộc ba hàng thừa kế"
+)
+_BACKGROUND_DEATH = r"(?:đã\s+)?(?:qua đời|chết|mất|tử vong)\b(?!\s+(?:trước|cùng|sau))"
+_ESTATE_WITH_BACKGROUND = re.compile(
+    rf"(?:^|[.;!?\n]\s*)(?i:(?P<title>ông|bà|anh|chị)\s+)(?P<name>{_PERSON})\s+"
+    rf"(?i:(?:(?:{_ESTATE_BACKGROUND})\s*,\s*)+"
+    r"(?:(?:có|để lại)\s+tài sản riêng\b"
+    r"(?:\s+\d[\d,.]*\s+(?:tỷ|tỉ|triệu|nghìn|ngàn|đồng)(?:\s+đồng)?)?"
+    rf"(?:\s+và\s+(?P<property_then_death>{_BACKGROUND_DEATH}))?"
+    rf"|(?P<death>{_BACKGROUND_DEATH})))"
+)
+_BACKGROUND_WILL_LINK = re.compile(r"\s*,?\s*(?:(?:và|mà)\s+)?", re.IGNORECASE)
+
+
 _ROSTER_BY_OWNER = re.compile(
     rf"(?P<prefix>^|[.;!?]\s*)(?P<count>(?i:{_CHILD_LIST_COUNT}))\s+"
     rf"(?i:(?:người\s+)?con\s+của)\s+{_PERSON_TITLE}(?P<parent>{_PERSON})\s+"
@@ -526,7 +544,9 @@ def _opening_person_names(query: str) -> set[str]:
     # is not a separate opening event. Keep names from independent events.
     joint_spans = [match.span() for match in _JOINT_MATRIMONIAL_PROPERTY.finditer(query)]
     return {
-        match["name"] for match in _OPENING_PERSON.finditer(query)
+        match["name"]
+        for pattern in (_OPENING_PERSON, _ESTATE_WITH_BACKGROUND)
+        for match in pattern.finditer(query)
         if not any(start <= match.start("name") < end for start, end in joint_spans)
     }
 
@@ -1036,7 +1056,7 @@ def _read_will_for_estate(query: str) -> tuple[bool, bool, bool, str]:
     estate_query = _JOINT_MATRIMONIAL_PROPERTY.sub("tài sản chung hợp nhất", query)
     declared = {m["name"].casefold() for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", estate_query))}
     owner = _opening_roster_owner(estate_query, declared)
-    opening_names = {m["name"].casefold() for m in _OPENING_PERSON.finditer(estate_query)}
+    opening_names = _opening_person_names(estate_query)
     positive = []
     validity_stated = False
     invalidity_stated = False
@@ -1049,13 +1069,16 @@ def _read_will_for_estate(query: str) -> tuple[bool, bool, bool, str]:
         starts = [0, *(match.end() for match in boundaries)]
         ends = [*(match.start() for match in boundaries), len(sentence)]
         for start, end in zip(starts, ends):
-            part = sentence[start:end]
-            if not part or not part.strip():
+            part = sentence[start:end].lstrip()
+            if not part:
                 continue
             named = _WILL_SENTENCE_SUBJECT.match(part)
             pronoun = _WILL_PRONOUN.match(part)
             possessor = _WILL_POSSESSOR.match(part)
-            if possessor:
+            background = _ESTATE_WITH_BACKGROUND.match(part)
+            if background:
+                speaker = (background["name"].casefold(), background["title"].casefold())
+            elif possessor:
                 speaker = (possessor["name"].casefold(), "")
             elif named and named["name"].casefold() not in _WILL_TITLES:
                 name, title = named["name"].casefold(), (named["title"] or "").strip().casefold()
@@ -1086,6 +1109,12 @@ def _read_will_for_estate(query: str) -> tuple[bool, bool, bool, str]:
             if speaker[0] != owner:
                 saw_foreign = True
                 continue
+            if background and (
+                not (background["death"] or background["property_then_death"])
+                or len(claims) != 1
+                or not _BACKGROUND_WILL_LINK.fullmatch(part[background.end():claims[0].start()])
+            ):
+                raise IncompleteLegalFacts(_ESTATE_OWNER_FIELD)
             if _PARTIAL_INVALID_WILL.search(part):
                 raise IncompleteLegalFacts("phạm vi phần di chúc có hiệu lực và phần di chúc không có hiệu lực")
             for index, claim in enumerate(claims):
