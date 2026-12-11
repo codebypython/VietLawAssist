@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import closing
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -11,7 +13,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from VietLawAssist_Cloud_V2.eval.freeze_holdout import DEFAULT_DB_PATH, DEFAULT_HOLDOUT_PATH, DEFAULT_SHA_PATH
+from VietLawAssist_Cloud_V2.eval.freeze_holdout import DEFAULT_DB_PATH, DEFAULT_HOLDOUT_PATH, DEFAULT_SHA_PATH, verify_freeze
 from VietLawAssist_Cloud_V2.training.audit_training_data import (
     DEFAULT_ARTIFACTS_V21_DIR,
     _doc_id_mentioned_in_text,
@@ -31,6 +33,13 @@ from VietLawAssist_Cloud_V2.training import train_dpo_v2, train_raft_sft_v2
 _TRAINING_DIR = DEFAULT_CATALOG_PATH.parent.parent
 _SAMPLE_SEEDS_PATH = _TRAINING_DIR / "raw_seeds" / "sample_raw_seeds.jsonl"
 _EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+_P605_SNAPSHOT = _TRAINING_DIR.parent / "data" / "canonical_2026" / "p605_snapshot_2026-12-11.json"
+# Hash of the sorted (clause_id, clause_number, content) rows for each reviewed article.
+_P605_REVIEWED_CLAUSE_SHA = {
+    "BLHS2015_D134": "4281c88208e92b03f52483860a3b5fad6693c90bc9a0c56e4bcf8063b22484d9",
+    "BLHS2015_D138": "1c9672ff6827263cbed0833866890a22bed7671e8d4b7d7d39c20640a527fc61",
+    "BLDS2015_D630": "92273b31b77df07def1fe45e738fa7e8d8adf781afdd5871e9323adbcd853467",
+}
 
 
 def _load_jsonl(path: Path) -> List[Dict[str, Any]]:
@@ -109,37 +118,53 @@ class _DummyTokenCounterTokenizer:
 
 
 # ---------------------------------------------------------------------------
-# STEP 1: Frozen Corpus Catalog (252 Articles + 71 Textbook Chunks + Holdout Guard)
+# STEP 1: Reviewed P6-05 Corpus Catalog + Holdout Guard
 # ---------------------------------------------------------------------------
 
 
-def test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak(tmp_path: Path) -> None:
+def _assert_p605_reviewed_clauses(conn: sqlite3.Connection) -> None:
+    for article_id, expected in _P605_REVIEWED_CLAUSE_SHA.items():
+        rows = conn.execute(
+            "SELECT clause_id, clause_number, content FROM article_clauses WHERE article_id = ? ORDER BY clause_id",
+            (article_id,),
+        ).fetchall()
+        payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        assert sha256(payload).hexdigest() == expected, f"Reviewed clauses changed: {article_id}"
+
+
+def test_export_corpus_catalog_matches_p605_snapshot_without_holdout_leaks(
+    tmp_path: Path, built_dbs: dict[str, Path],
+) -> None:
+    snapshot = json.loads(_P605_SNAPSHOT.read_text(encoding="utf-8"))
+    db_path = built_dbs["vietlaw_db"]
+    freeze = verify_freeze(DEFAULT_HOLDOUT_PATH, DEFAULT_SHA_PATH)
+    assert freeze["matched"], freeze
     out_md = tmp_path / "CORPUS_CATALOG_263_FOR_CURATION.md"
-    summary = export_corpus_catalog(output_path=out_md)
-    assert summary["articles_count"] == 263
-    assert summary["clauses_count"] == 1154
-    assert summary["textbook_count"] == 71
+    summary = export_corpus_catalog(output_path=out_md, db_path=db_path)
+    assert summary["corpus_sha256"] == snapshot["corpus_sha256"]
+    assert summary["articles_count"] == snapshot["articles"]
+    assert summary["clauses_count"] == snapshot["clause_rows"]
+    assert summary["textbook_count"] == snapshot["textbook_chunks"]
     assert summary["holdout_count"] == 100
     assert out_md.exists()
 
     md_text = out_md.read_text(encoding="utf-8")
     assert not _EMOJI_RE.search(md_text), "Catalog must contain zero decorative emojis"
 
-    # Verify committed docs catalog matches and covers every doc_id in vietlaw_v2.db
+    # The historical catalog and fresh export must both cover all document IDs.
     assert DEFAULT_CATALOG_PATH.exists()
     committed_md = DEFAULT_CATALOG_PATH.read_text(encoding="utf-8")
     assert not _EMOJI_RE.search(committed_md)
 
-    conn = sqlite3.connect(f"file:{DEFAULT_DB_PATH.resolve().as_posix()}?mode=ro", uri=True)
-    try:
+    with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        _assert_p605_reviewed_clauses(conn)
         db_doc_ids = {row[0] for row in conn.execute("SELECT id FROM articles").fetchall()} | {
             row[0] for row in conn.execute("SELECT chunk_id FROM textbook_chunks").fetchall()
         }
-    finally:
-        conn.close()
     assert len(db_doc_ids) == 334
     for did in db_doc_ids:
         assert f"`{did}`" in committed_md, f"Catalog missing doc_id {did}"
+        assert f"`{did}`" in md_text, f"Fresh export missing doc_id {did}"
 
     # Verify zero verbatim holdout questions or ground-truth answers appear in catalog
     holdout_data = json.loads(DEFAULT_HOLDOUT_PATH.read_text(encoding="utf-8"))
@@ -147,10 +172,29 @@ def test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak(tmp_path
         q = str(item.get("question", "")).strip()
         if len(q) > 40:
             assert q not in committed_md, f"Holdout question leaked verbatim: {item.get('id')}"
+            assert q not in md_text, f"Holdout question leaked in export: {item.get('id')}"
         for kp in item.get("expected_key_points", []) or []:
             kp_s = str(kp).strip()
             if len(kp_s) >= 24:
                 assert kp_s not in committed_md, f"Holdout expected_key_points leaked: {item.get('id')}"
+                assert kp_s not in md_text, f"Holdout expected_key_points leaked in export: {item.get('id')}"
+
+
+def test_p605_clause_guard_rejects_content_change_with_same_row_count(
+    tmp_path: Path, built_dbs: dict[str, Path],
+) -> None:
+    broken = tmp_path / "corpus.db"
+    shutil.copy2(built_dbs["vietlaw_db"], broken)
+    with closing(sqlite3.connect(broken)) as conn:
+        before = conn.execute("SELECT COUNT(*) FROM article_clauses").fetchone()
+        updated = conn.execute(
+            "UPDATE article_clauses SET content = ? WHERE clause_id = ?",
+            ("Nội dung sai dùng để kiểm thử.", "BLDS2015_D630_K5"),
+        )
+        assert updated.rowcount == 1
+        assert conn.execute("SELECT COUNT(*) FROM article_clauses").fetchone() == before
+        with pytest.raises(AssertionError, match="Reviewed clauses changed: BLDS2015_D630"):
+            _assert_p605_reviewed_clauses(conn)
 
 
 # ---------------------------------------------------------------------------

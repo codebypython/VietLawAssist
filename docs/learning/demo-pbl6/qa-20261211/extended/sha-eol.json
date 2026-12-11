@@ -1,0 +1,112 @@
+{
+  "runtime_candidate": "ecd1136179e570e58ced6041d0536bc032d82577",
+  "files": [
+    {
+      "path": "VietLawAssist_Cloud_V2/data/canonical_2026/canonical_statutes_2026.json",
+      "worktree": {
+        "sha256": "7e823976d67ff1c0829d6c920366c08bd313f9ea00d8159d15ded5cd98a878e7",
+        "sha256_lf": "6f89628606bf59af534565b10dc4b2cd6e0a167766599e2aa86d970ae452df64",
+        "crlf": 1830,
+        "lf": 0
+      },
+      "git_blob": {
+        "sha256": "6f89628606bf59af534565b10dc4b2cd6e0a167766599e2aa86d970ae452df64",
+        "sha256_lf": "6f89628606bf59af534565b10dc4b2cd6e0a167766599e2aa86d970ae452df64",
+        "crlf": 0,
+        "lf": 1830
+      },
+      "clean_archive": {
+        "sha256": "6f89628606bf59af534565b10dc4b2cd6e0a167766599e2aa86d970ae452df64",
+        "sha256_lf": "6f89628606bf59af534565b10dc4b2cd6e0a167766599e2aa86d970ae452df64",
+        "crlf": 0,
+        "lf": 1830
+      }
+    },
+    {
+      "path": "VietLawAssist_Cloud_V2/data/canonical_2026/seed_manifest.json",
+      "worktree": {
+        "sha256": "c9c2c2f8581e8df9df05321ea58502f5102605fe7db3f5d055dbbde7d9825870",
+        "sha256_lf": "88905906bdff029ddfc8c639f8327e7455a6ac5a2db850c26ace13359437c75f",
+        "crlf": 8,
+        "lf": 0
+      },
+      "git_blob": {
+        "sha256": "88905906bdff029ddfc8c639f8327e7455a6ac5a2db850c26ace13359437c75f",
+        "sha256_lf": "88905906bdff029ddfc8c639f8327e7455a6ac5a2db850c26ace13359437c75f",
+        "crlf": 0,
+        "lf": 8
+      },
+      "clean_archive": {
+        "sha256": "88905906bdff029ddfc8c639f8327e7455a6ac5a2db850c26ace13359437c75f",
+        "sha256_lf": "88905906bdff029ddfc8c639f8327e7455a6ac5a2db850c26ace13359437c75f",
+        "crlf": 0,
+        "lf": 8
+      }
+    },
+    {
+      "path": "VietLawAssist_Cloud_V2/contracts/holdout_v2.json",
+      "worktree": {
+        "sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "sha256_lf": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "crlf": 0,
+        "lf": 1990
+      },
+      "git_blob": {
+        "sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "sha256_lf": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "crlf": 0,
+        "lf": 1990
+      },
+      "clean_archive": {
+        "sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "sha256_lf": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+        "crlf": 0,
+        "lf": 1990
+      }
+    },
+    {
+      "path": "VietLawAssist_Cloud_V2/contracts/holdout_v2.sha256",
+      "worktree": {
+        "sha256": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "sha256_lf": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "crlf": 0,
+        "lf": 1
+      },
+      "git_blob": {
+        "sha256": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "sha256_lf": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "crlf": 0,
+        "lf": 1
+      },
+      "clean_archive": {
+        "sha256": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "sha256_lf": "9276fec82fa6f26419c957cdc4b661bddf654f069550e18416c82b92134c841f",
+        "crlf": 0,
+        "lf": 1
+      }
+    },
+    {
+      "path": "VietLawAssist_Cloud_V2/training/artifacts/vietlaw_cloud_v2_phase4_kaggle.zip.sha256",
+      "worktree": {
+        "sha256": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "sha256_lf": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "crlf": 0,
+        "lf": 1
+      },
+      "git_blob": {
+        "sha256": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "sha256_lf": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "crlf": 0,
+        "lf": 1
+      },
+      "clean_archive": {
+        "sha256": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "sha256_lf": "fda9bfd9984e52c931986b2dce8c9d22aa89624a72ccde504dc1e7d751f45a10",
+        "crlf": 0,
+        "lf": 1
+      }
+    }
+  ],
+  "holdout_raw_sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+  "recorded_statutes_sha256": "7e823976d67ff1c0829d6c920366c08bd313f9ea00d8159d15ded5cd98a878e7"
+}

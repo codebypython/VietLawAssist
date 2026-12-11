@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 from typing import Any, Dict
+from zipfile import ZipFile
 
 import pytest
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.eval.freeze_holdout import DEFAULT_DB_PATH, DEFAULT_HOLDOUT_PATH, DEFAULT_SHA_PATH
+from VietLawAssist_Cloud_V2.eval.freeze_holdout import (
+    DEFAULT_DB_PATH,
+    DEFAULT_HOLDOUT_PATH,
+    DEFAULT_SHA_PATH,
+    compute_file_sha256,
+)
 from VietLawAssist_Cloud_V2.training.audit_training_data import (
     DEFAULT_ARTIFACTS_DIR,
     DEFAULT_KAGGLE_ZIP_NAME,
@@ -20,6 +27,31 @@ from VietLawAssist_Cloud_V2.training.audit_training_data import (
 )
 from VietLawAssist_Cloud_V2.training.generate_dpo_pairs import DPO_ERROR_CATEGORIES, generate_dpo_datasets
 from VietLawAssist_Cloud_V2.training.generate_raft_sft import generate_raft_sft_datasets
+
+
+_PHASE4_ARCHIVE_MEMBERS = {
+    "train_sft_v2.jsonl",
+    "val_sft_v2.jsonl",
+    "train_dpo_v2.jsonl",
+    "val_dpo_v2.jsonl",
+    "audit_report.json",
+    "dataset_manifest.json",
+    "train_raft_sft_v2.py",
+    "train_dpo_v2.py",
+    "export_gguf_awq_v2.py",
+}
+
+
+def _assert_archive_sha(zip_path: Path, sha_path: Path) -> None:
+    assert sha_path.is_file(), f"Missing frozen SHA sidecar: {sha_path}"
+    record = re.fullmatch(r"([0-9a-f]{64})[ \t]+(\S+)", sha_path.read_text(encoding="utf-8").strip())
+    assert record and record[2] == zip_path.name, f"Invalid SHA sidecar for {zip_path.name}"
+    assert zip_path.is_file(), (
+        f"Missing Phase4 archive fixture {zip_path.name}. "
+        "Stage the authorized archive matching the committed SHA for clean-checkout QA."
+    )
+    actual = compute_file_sha256(zip_path)
+    assert actual == record[1], f"Phase4 ZIP SHA-256 mismatch: expected {record[1]}, got {actual}"
 
 
 def _copy_jsonl_dir(src: Path, dst: Path) -> None:
@@ -45,8 +77,14 @@ def test_real_phase4_artifacts_audit_and_zip_sha() -> None:
 
     assert report_path.exists()
     assert manifest_path.exists()
-    assert zip_path.exists()
-    assert sha_path.exists()
+    _assert_archive_sha(zip_path, sha_path)
+    with ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        assert set(names) == _PHASE4_ARCHIVE_MEMBERS and len(names) == len(_PHASE4_ARCHIVE_MEMBERS)
+        assert archive.testzip() is None
+        assert json.loads(archive.read("dataset_manifest.json")) == json.loads(
+            manifest_path.read_text(encoding="utf-8")
+        )
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["passed"] is True
@@ -65,6 +103,22 @@ def test_real_phase4_artifacts_audit_and_zip_sha() -> None:
     assert report["counts"]["length_stats"]["dpo_prompt_chars"]["max"] <= 5600
     assert set(report["counts"]["sft_modes"].keys()) == {m.value for m in ArchetypeMode if m != ArchetypeMode.AUTO}
     assert set(report["counts"]["dpo_error_categories"].keys()) == set(DPO_ERROR_CATEGORIES)
+
+
+def test_phase4_archive_guard_rejects_tampered_bytes_even_when_zip_reads(tmp_path: Path) -> None:
+    zip_path = tmp_path / DEFAULT_KAGGLE_ZIP_NAME
+    sha_path = zip_path.with_suffix(".zip.sha256")
+    with ZipFile(zip_path, "w") as archive:
+        archive.writestr("fixture.txt", "synthetic test content")
+    sha_path.write_text(f"{compute_file_sha256(zip_path)}  {zip_path.name}\n", encoding="utf-8")
+    _assert_archive_sha(zip_path, sha_path)
+
+    with zip_path.open("ab") as stream:
+        stream.write(b"unexpected trailing bytes")
+    with ZipFile(zip_path) as archive:
+        assert archive.testzip() is None
+    with pytest.raises(AssertionError, match="Phase4 ZIP SHA-256 mismatch"):
+        _assert_archive_sha(zip_path, sha_path)
 
 
 def test_scaled_generation_and_negative_mutation_audit_gates(tmp_path: Path) -> None:
