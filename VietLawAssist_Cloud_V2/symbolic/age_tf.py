@@ -40,6 +40,11 @@ _CLAUSE1 = (
     "Khoản 1 Điều 12 BLHS quy định từ đủ 16 tuổi trở lên về mọi tội phạm, "
     "trừ những tội phạm mà Bộ luật này có quy định khác."
 )
+_TF_INSTRUCTION_LABEL = re.compile(
+    r"(?:(?:nhan dinh|menh de)(?: sau)?(?: (?:la )?(?:dung hay sai|dung sai))?"
+    r"|dung hay sai|dung sai)"
+    r"(?: (?:va )?(?:giai thich|neu ly do))?"
+)
 _AGE = re.compile(
     r"^(?:(?P<all>moi|tat ca) )?(?:mot )?nguoi (?:"
     r"tu (?:du )?(?P<first>\d+) (?:tuoi )?den duoi (?P<last>\d+) tuoi|"
@@ -174,6 +179,11 @@ def _decide_scope(scope: Scope) -> Decision:
 
 
 def assess_age_tf(raw: str) -> Decision | None:
+    # Match only an instruction label before the colon. Keep the proposition
+    # verbatim so negation and semicolon-delimited scopes are assessed as written.
+    label, separator, proposition = raw.partition(":")
+    if separator and _TF_INSTRUCTION_LABEL.fullmatch(_words(label)):
+        raw = proposition
     text = _words(raw)
     article_12 = re.search(r"\bdieu 12 (?:blhs|bo luat hinh su)\b", text)
     age_liability = "tuoi" in text and re.search(r"\b(?:trach nhiem hinh su|truy cuu hinh su)\b", text)
