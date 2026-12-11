@@ -2,7 +2,7 @@
 
 ## Handoff Anchor
 
-**Ca War Room 11/12/2026 (hạn 07:00 GMT+7)** — nhánh `task/pbl6-warroom-20261211`. Mở [bảng phân công, trạng thái và bằng chứng nghiệm thu](docs/learning/demo-pbl6/WARROOM_20261211.md), sau đó đối chiếu `git status -sb`, model/corpus SHA và phiên thực tế. Tối đa 1 điều phối + 4 nhân sự hoạt động. [Lộ trình năm ngày theo rubric](docs/learning/demo-pbl6/KE_HOACH_5_NGAY.md).
+**Ca War Room 11/12/2026 (gia hạn đến 20:00 GMT+7)** — nhánh `task/pbl6-warroom-20261211`. Mở [bảng phân công, trạng thái và bằng chứng nghiệm thu](docs/learning/demo-pbl6/WARROOM_20261211.md), sau đó đối chiếu `git status -sb`, model/corpus SHA và phiên thực tế. Tối đa 1 điều phối + 4 nhân sự hoạt động. [Lộ trình năm ngày theo rubric](docs/learning/demo-pbl6/KE_HOACH_5_NGAY.md).
 
 ### Mốc đối chứng M4 trước ca War Room
 
