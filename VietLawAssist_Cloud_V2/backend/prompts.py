@@ -178,7 +178,12 @@ def build_messages(
     if symbolic_anchor is not None:
         anchor_json = json.dumps(symbolic_anchor, ensure_ascii=False, indent=2)
         anchor_status = str(symbolic_anchor.get("status", "VERIFIED")).strip().upper()
-        if anchor_status == "PARTIAL_EXTRACTION":
+        if anchor_status == "CONDITIONAL":
+            anchor_header = (
+                "[SYMBOLIC_ANCHOR — CONDITIONAL: GIỮ SỐ TÍNH THEO GIẢ ĐỊNH ĐÃ NÊU "
+                "VÀ NÊU RÕ ĐIỀU KIỆN TRƯỚC KHI TRÌNH BÀY BẢNG CHIA]"
+            )
+        elif anchor_status == "PARTIAL_EXTRACTION":
             anchor_header = (
                 "[SYMBOLIC_ANCHOR — PARTIAL_EXTRACTION: CHỈ THAM KHẢO SỐ LIỆU KHỚP ĐỀ; "
                 "ĐỐI CHIẾU CÂU HỎI & [CĂN CỨ PHÁP LÝ] BỔ SUNG DỮ KIỆN THIẾU]"

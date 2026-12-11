@@ -154,10 +154,17 @@ _SECTION_LABEL = re.compile(
     r"[ \t]*(?:\*\*)?[ \t]*(?:(?::|[–—]|-(?=[ \t]|$|\*\*))[ \t]*(?:\*\*)?[ \t]*|(?=$))",
     re.IGNORECASE | re.MULTILINE,
 )
+_VND_SCALE_DIGITS = {"nghìn": 3, "ngàn": 3, "triệu": 6, "tỷ": 9}
+_VND_SCALE = "|".join(_VND_SCALE_DIGITS)
+_FINE_AMOUNT = (
+    rf"(?:[0-9]+(?:[. ][0-9]{{3}})*(?:,[0-9]+)? (?:{_VND_SCALE})"
+    r"|[0-9]+(?:[., ][0-9]{3})*) đồng"
+)
+_FINE_AMOUNTS = re.compile(_FINE_AMOUNT)
+_JAIL_DURATION = r"\d+(?:[., ]\d{3})* (?:tháng|năm)(?: tù)?"
 _PENAL_SCHEDULE = re.compile(
-    r"\bphạt (?:tiền|tù) (?:từ |đến |tới )?"
-    r"\d+(?: \d{3})*(?: (?:tỷ|triệu|nghìn|ngàn))? (?:đồng|tháng|năm)(?: tù)?"
-    r"(?:(?: đến| tới) \d+(?: \d{3})*(?: (?:tỷ|triệu|nghìn|ngàn))? (?:đồng|tháng|năm)(?: tù)?)?\b",
+    rf"phạt tiền (?:từ |đến |tới )?{_FINE_AMOUNT}(?:(?: đến| tới) {_FINE_AMOUNT})?"
+    rf"|phạt tù (?:từ |đến |tới )?{_JAIL_DURATION}(?:(?: đến| tới) {_JAIL_DURATION})?"
 )
 _RULE_COMMENT = re.compile(
     r"(?:cam tuyet doi )?khong co (?:quy dinh )?cam tuyet doi"
@@ -180,12 +187,34 @@ def _section_pieces(text: str):
 
 
 def _schedule_text(text: str) -> str:
-    text = re.sub(r"(?<=\d)[.,](?=\d{3}\b)", " ", _normal(text))
-    text = re.sub(r"\b(đồng|tháng|năm)\s*[-–—]\s*(?=\d)", r"\1 đến ", text)
+    text = re.sub(r"\b(đồng|tháng|năm)\s*[-–—]\s*(?=\d)", r"\1 đến ", _normal(text))
     return " ".join(text.replace(":", " ").split())
 
 
-def _penalty_signature(text: str) -> str:
+def _fine_amount_in_vnd(amount: str) -> str | None:
+    value = amount.removesuffix(" đồng")
+    number, _, unit = value.rpartition(" ")
+    display_digits = str.maketrans("", "", "., ")
+    if unit not in _VND_SCALE_DIGITS:
+        return value.translate(display_digits)
+
+    whole, _, fraction = number.partition(",")
+    fraction = fraction.rstrip("0")
+    scale = _VND_SCALE_DIGITS[unit]
+    if len(fraction) > scale:
+        return None
+    return whole.translate(display_digits) + fraction.ljust(scale, "0")
+
+
+def _penalty_signature(text: str) -> str | None:
+    if text.startswith("phạt tiền "):
+        # Replace from right to left so the original offsets stay valid.
+        for amount in reversed(list(_FINE_AMOUNTS.finditer(text))):
+            vnd = _fine_amount_in_vnd(amount[0])
+            if vnd is None:
+                return None
+            text = f"{text[:amount.start()]}{vnd} đồng{text[amount.end():]}"
+
     normalized = normalize_for_search(text).replace(" toi ", " den ")
     normalized = re.sub(r"^(phat (?:tien|tu)) tu (?=.*\bden\b)", r"\1 ", normalized)
     return re.sub(r"\b\d+\b", lambda match: match[0].lstrip("0") or "0", normalized)
@@ -196,7 +225,10 @@ def _positive_penalties(piece: str, *, allow_other: bool = False) -> set[str] | 
     for option in _PENALTY_JOIN.split(piece):
         term = _PENALTY_PREFIX.sub("", option)
         if _PENAL_SCHEDULE.fullmatch(term):
-            signatures.add(_penalty_signature(term))
+            signature = _penalty_signature(term)
+            if signature is None:
+                return None
+            signatures.add(signature)
         elif not (allow_other and _OTHER_PENALTY.fullmatch(term)):
             # One unrecognized option can set the scope for the entire list, including negation.
             return None

@@ -5,7 +5,7 @@ from enum import Enum
 from fractions import Fraction
 from typing import Any, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ArchetypeMode(str, Enum):
@@ -110,7 +110,14 @@ class InheritanceCaseState(BaseModel):
     chi_phi_mai_tang_vnd: int = Field(default=0, ge=0)
     stated_net_estate_vnd: Optional[int] = Field(default=None, ge=0, strict=True)
     has_valid_will: bool = False
+    will_is_invalid: bool = False
     heirs: List[HeirNode] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_will_status(self) -> "InheritanceCaseState":
+        if self.will_is_invalid and self.has_valid_will:
+            raise ValueError("Di chúc không thể vừa hợp pháp vừa không hợp pháp.")
+        return self
 
     def compute_net_estate_fraction(self) -> Fraction:
         """Compute exact net estate in VND using Fractions without clamping joint debt overflow.
