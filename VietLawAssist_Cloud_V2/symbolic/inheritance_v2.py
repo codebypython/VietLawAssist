@@ -267,16 +267,7 @@ def _collect_intestate_order_branches(
     return branches, rep_used, has_620, has_621
 
 
-def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
-    """Solve CIVIL_INHERIT deterministically using exact Fractions and Hamilton rounding."""
-    net_fraction = state.compute_net_estate_fraction()
-    net_estate_vnd = _round_half_up_fraction(net_fraction)
-    E = Fraction(net_estate_vnd, 1)
-
-    steps: List[str] = []
-    citations: List[str] = ["Điều 612 BLDS 2015", "Điều 615 BLDS 2015", "Điều 658 BLDS 2015"]
-
-    # Step 1 explanation
+def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, steps: List[str]) -> None:
     if state.spouse_name is not None:
         joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
         joint_half = Fraction(joint_net, 2)
@@ -297,6 +288,21 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         f"+ Tài sản riêng {state.tai_san_rieng_vnd:,} đ - Nợ riêng {state.no_rieng_vnd:,} đ "
         f"- Chi phí mai táng {state.chi_phi_mai_tang_vnd:,} đ => Di sản ròng E = {net_estate_vnd:,} đ."
     )
+
+
+def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
+    """Solve CIVIL_INHERIT deterministically using exact Fractions and Hamilton rounding."""
+    net_fraction = state.compute_net_estate_fraction()
+    net_estate_vnd = _round_half_up_fraction(net_fraction)
+    E = Fraction(net_estate_vnd, 1)
+
+    steps: List[str] = []
+    citations: List[str] = ["Điều 612 BLDS 2015", "Điều 615 BLDS 2015", "Điều 658 BLDS 2015"]
+
+    if state.stated_net_estate_vnd is not None:
+        steps.append(f"Bước 1 (Xác định di sản ròng): Đề đã xác định di sản ròng E = {net_estate_vnd:,} đ.")
+    else:
+        _explain_gross_estate(state, net_estate_vnd, steps)
 
     all_nodes = _flatten_all_nodes(state.heirs)
     node_by_id: Dict[str, HeirNode] = {n.id: n for n in all_nodes}

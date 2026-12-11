@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
@@ -12,6 +12,15 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
+    DeathOrder,
+    DeathOrderUnclear,
+    age_at_opening,
+    declares_death,
+    first_estate_only,
+    joint_death_pairs,
+    read_death_orders,
+)
 from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     ArchetypeMode,
@@ -82,6 +91,8 @@ class SymbolicReply:
     answer: str
     anchor: Optional[Dict[str, Any]] = None
     missing_fields: Tuple[str, ...] = ()
+    inheritance_state: Optional[InheritanceCaseState] = None
+    inheritance_progress: Optional[Dict[str, Any]] = None
 
 
 def _expand_legal_text(raw: str) -> str:
@@ -190,7 +201,6 @@ _FIRST_ORDER_RELATIONS = frozenset({
 _STATUS_STATEMENTS = {
     HeirStatus.DISCLAIMED_620: r"có văn bản từ chối nhận di sản hợp lệ",
     HeirStatus.UNWORTHY_621: r"thuộc trường hợp không được quyền hưởng di sản theo Điều 621(?: Bộ luật Dân sự(?: 2015)?)?",
-    HeirStatus.PREDECEASED: rf"(?:đã\s+)?chết trước\s+{_PERSON_TITLE}(?P<deceased>{_PERSON})",
 }
 _STATUS_TERMS = re.compile(
     r"\b(?:thế vị|chết trước|chết cùng|từ chối (?:nhận|hưởng) di sản|truất quyền|"
@@ -348,12 +358,267 @@ def _attach_representative_children(groups: Sequence[re.Match[str]], heirs: List
         descendants = _children_from_text(f"{group['count']} con là {group['children']}")
         if parent is None or parent.relation != HeirRelation.CHILD or parent.children:
             raise IncompleteLegalFacts("nhánh cha hoặc mẹ của các cháu hưởng thế vị")
-        if re.search(r"\b(?:chết|mất|còn|không|cùng|đã)\b", group["children"], re.IGNORECASE):
+        timing_text = re.sub(r"\bcòn sống\b", " ", group["children"], flags=re.IGNORECASE)
+        if re.search(r"\b(?:chết|mất|còn|không|cùng|đã)\b", timing_text, re.IGNORECASE):
             raise IncompleteLegalFacts("các cháu trong nhánh thế vị còn sống tại thời điểm mở thừa kế")
         for child in descendants:
             child.id = f"{parent.id}_{child.id}"
             child.relation = HeirRelation.GRANDCHILD_REPRESENTATION
         parent.children = descendants
+
+
+_DECLARED_CHILD = re.compile(
+    rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+){_PERSON_TITLE}(?P<name>{_PERSON})"
+)
+_NAMED_BRANCH_BODY = (
+    rf"(?i:có)\s+(?P<count>{_CHILD_LIST_COUNT})\s+(?i:(?:người\s+)?con"
+    r"(?:\s+(?:đẻ|ruột|nuôi))?\s+(?:là|tên\s+là|tên))\s+(?P<descendants>[^.;!?()]+)"
+)
+_CHILD_DECLARATION = rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+){_PERSON_TITLE}(?P<parent>{_PERSON})"
+_CHILD_LIFE_NOTICE = r"\s+(?i:(?:đã\s+)?(?:mất|chết|qua đời|tử vong)|(?:vẫn\s+)?còn sống)\b[^.;!?()]*?"
+_INLINE_CHILD_BRANCH = re.compile(
+    rf"(?P<declaration>{_CHILD_DECLARATION})(?P<notice>{_CHILD_LIFE_NOTICE})"
+    rf"(?:\s+(?i:và)\s+|,\s*){_NAMED_BRANCH_BODY}"
+)
+_ADJACENT_CHILD_BRANCH = re.compile(
+    rf"(?P<declaration>{_CHILD_DECLARATION})(?P<notice>{_CHILD_LIFE_NOTICE})"
+    rf"[.;]\s+(?i:người con (?:này|đó))\s+{_NAMED_BRANCH_BODY}"
+)
+_SEPARATE_CHILD_BRANCH = re.compile(
+    rf"(?P<prefix>^|[.;!?]\s*){_PERSON_TITLE}(?P<parent>{_PERSON})\s+{_NAMED_BRANCH_BODY}"
+)
+_UNRESOLVED_BRANCH_OWNER = re.compile(
+    r"\b(?:người (?:con\s+)?(?:này|đó)|(?:anh|chị|ông|bà|cô|chú) ấy)\s+có\s+"
+    rf"(?:{_CHILD_LIST_COUNT})\s+(?:người\s+)?con\b", re.IGNORECASE,
+)
+_OPENING_PERSON = re.compile(
+    rf"(?i:\b(?:ông|bà|anh|chị)\s+)(?P<name>{_PERSON})\s+"
+    r"(?i:có tài sản|(?:đã\s+)?(?:qua đời|chết|mất|tử vong))(?!\s+(?i:trước|cùng|sau))"
+)
+
+
+_ROSTER_BY_OWNER = re.compile(
+    rf"(?P<prefix>^|[.;!?]\s*)(?P<count>(?i:{_CHILD_LIST_COUNT}))\s+"
+    rf"(?i:(?:người\s+)?con\s+của)\s+{_PERSON_TITLE}(?P<parent>{_PERSON})\s+"
+    r"(?i:là)\s+(?P<descendants>[^.;!?()]+)"
+)
+_NAMES_THEN_OWNER = re.compile(
+    rf"(?P<prefix>^|[.;!?]\s*)(?P<roster>{_PERSON_TITLE}{_PERSON}"
+    rf"(?:(?:\s*,\s*(?:(?i:và)\s+)?|\s+(?i:và)\s+){_PERSON_TITLE}{_PERSON})+)"
+    rf"\s+(?i:là\s+(?:cả\s+)?(?P<count>{_CHILD_LIST_COUNT})\s+"
+    r"(?:người\s+)?con(?:\s+duy nhất)?\s+của)\s+"
+    rf"{_PERSON_TITLE}(?P<parent>{_PERSON})(?=\s*(?:[.;!?]|$))"
+)
+_LEAVES_CHILDREN = re.compile(
+    rf"(?:,\s*|\s+(?i:và)\s+)(?i:(?:để lại|có))\s+(?:(?P<count>{_CHILD_LIST_COUNT})\s+)?"
+    r"(?i:(?:người\s+)?con\s+(?:là|tên\s+là|tên))\s+(?P<descendants>[^.;!?()]+)"
+)
+_REFERENCED_CHILDREN = re.compile(
+    rf"(?i:\s*(?:người con (?:này|đó)|(?:anh|chị|cô|chú) ấy)\s+){_NAMED_BRANCH_BODY}\s*"
+)
+_ALL_ALIVE_AT_OPENING = re.compile(
+    r"\b(?:cả\s+(?:hai|ba|bốn)(?:\s+đều)?|đều|tất cả)\s+còn sống"
+    r"\s+(?:khi|lúc|vào lúc|tại thời điểm)\s+mở thừa kế\b", re.IGNORECASE,
+)
+
+
+_GROUP_AT_OPENING = re.compile(
+    rf"(?P<event>(?i:\b(?:khi|lúc|vào thời điểm|tại thời điểm)\s+)"
+    rf"{_PERSON_TITLE}(?P<parent>{_PERSON})\s+(?i:(?:đã\s+)?(?:mất|qua đời|chết|tử vong))"
+    r"(?:\s+(?i:(?:vào\s+)?ngày)\s+\d[^,.;!?]{0,28})?)"
+    rf"\s*,\s*(?i:(?:cả\s+)?(?P<count>{_CHILD_LIST_COUNT})\s+(?:người\s+)?con(?:\s+là)?\s+)"
+    r"(?P<roster>[^.;!?()]+?)\s+(?i:đều\s+(?:còn\s+)?sống)\b(?=\s*[,.;!?]|$)"
+)
+
+
+def _roster_names(text: str) -> list[str]:
+    parts = re.split(r"\s*,\s*(?:và\s+)?|\s+và\s+", text, flags=re.IGNORECASE)
+    names = []
+    for part in parts:
+        actor = re.fullmatch(rf"{_PERSON_TITLE}(?P<name>{_PERSON})", part.strip())
+        if actor is None or actor["name"] in _NAME_STOP:
+            raise IncompleteLegalFacts("tên và quan hệ của từng người trong danh sách con")
+        names.append(actor["name"])
+    if len({name.casefold() for name in names}) != len(names):
+        raise IncompleteLegalFacts("tên riêng phân biệt cho từng người con")
+    return names
+
+
+def _normalize_opening_group(query: str) -> str:
+    def render(match):
+        names = _roster_names(match["roster"])
+        token = match["count"].lower()
+        expected = int(token) if token.isdecimal() else _CHILD_COUNT[token]
+        if len(names) != expected:
+            raise IncompleteLegalFacts("số lượng và tên đầy đủ của những người con")
+        # This rewrite preserves an explicitly stated relation to the opening
+        # person and a survival fact scoped to that opening.
+        return (
+            f"{match['event']}. {match['parent']} có {expected} con là "
+            + ", ".join(names) + ", tất cả còn sống lúc mở thừa kế"
+        )
+
+    return _GROUP_AT_OPENING.sub(render, query)
+
+
+def _owned_child_lists(query: str, owner: str | None):
+    if owner:
+        yield from (m for m in _SEPARATE_CHILD_BRANCH.finditer(query) if m["parent"].casefold() == owner)
+
+
+def _root_child_names(query: str, owner: str | None) -> set[str]:
+    return {
+        child.name for m in _owned_child_lists(query, owner)
+        for child in _children_from_text(f"{m['count']} con là {m['descendants']}")
+    }
+
+
+def _opening_roster_owner(query: str, declared: set[str]) -> str | None:
+    roots = {m["name"].casefold() for m in _OPENING_PERSON.finditer(query)} - declared
+    for first, second in joint_death_pairs(query):
+        for parent, child in ((first, second), (second, first)):
+            if child.casefold() in {n.casefold() for n in _root_child_names(query, parent.casefold())}:
+                roots.add(parent.casefold())
+    if len(roots) > 1:
+        known_children = {
+            child.casefold()
+            for possible_owner in roots
+            for child in _root_child_names(query, possible_owner)
+        }
+        roots.difference_update(known_children)
+    return next(iter(roots)) if len(roots) == 1 else None
+
+
+def _bind_children_after_named_death(query: str, names: set[str], owner: str | None) -> str:
+    # Keep sentence punctuation. Only an immediately preceding named death can
+    # supply the antecedent for an adjacent demonstrative.
+    parts = re.split(r"([.!?](?=\s|$)|;)", query)
+    original = parts[:]
+    for i in range(0, len(parts), 2):
+        clause = original[i]
+        inline = _LEAVES_CHILDREN.search(clause)
+        adjacent = _REFERENCED_CHILDREN.fullmatch(clause)
+        if not (inline or adjacent):
+            continue
+        source = clause[:inline.start()] if inline else (original[i - 2] if i >= 2 else "")
+        try:
+            stated_parents = [name for name in sorted(names) if declares_death(source, name)]
+        except DeathOrderUnclear as exc:
+            raise IncompleteLegalFacts(str(exc)) from exc
+        if len(stated_parents) != 1:
+            if inline and owner and declares_death(source, owner):
+                # A list left by the person whose estate we are opening is the direct roster.
+                continue
+            raise IncompleteLegalFacts(
+                "tên cha hoặc mẹ của các cháu được nêu và quan hệ của người đó với người để lại di sản"
+            )
+        match = inline or adjacent
+        count = match["count"]
+        if count is None:
+            count = str(len(_roster_names(match["descendants"])))
+        branch = f" ({stated_parents[0]} có {count} con là {match['descendants'].strip()})"
+        parts[i] = source + "." + branch if inline else branch
+    return "".join(parts)
+
+
+def _branch_text(m) -> str:
+    return f"({m['parent']} có {m['count']} con là {m['descendants'].strip()})"
+
+
+def _normalize_named_child_branches(query: str) -> str:
+    """Bind dependent child lists to their named parent before the direct roster is read."""
+    def attached(m):
+        return f"{m['declaration']} {_branch_text(m)}. {m['parent']}{m['notice']}"
+
+    query = _normalize_opening_group(query)
+
+    def render_names_first(m):
+        names = _roster_names(m["roster"])
+        count = m["count"].lower()
+        expected = int(count) if count.isdecimal() else _CHILD_COUNT[count]
+        if len(names) != expected:
+            raise IncompleteLegalFacts("số lượng và tên đầy đủ của những người con")
+        return f"{m['prefix']}{m['parent']} có {expected} con là " + ", ".join(names)
+
+    query = _NAMES_THEN_OWNER.sub(render_names_first, query)
+    query = _ROSTER_BY_OWNER.sub(
+        lambda m: f"{m['prefix']}{m['parent']} có {m['count']} con là {m['descendants'].strip()}",
+        query,
+    )
+    query = _INLINE_CHILD_BRANCH.sub(attached, query)
+    query = _ADJACENT_CHILD_BRANCH.sub(attached, query)
+
+    declared = {
+        m["name"].casefold() for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+    }
+    opening_owner = _opening_roster_owner(query, declared)
+    context_names = _root_child_names(query, opening_owner)
+    context_names.update(
+        m["name"] for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+        if m["name"] not in _NAME_STOP and m["name"].casefold() != opening_owner
+    )
+    query = _bind_children_after_named_death(query, context_names, opening_owner)
+    if _UNRESOLVED_BRANCH_OWNER.search(query):
+        raise IncompleteLegalFacts("tên người có các con và quan hệ của người đó với người để lại di sản")
+
+    def branch(m):
+        owner = m["parent"].casefold()
+        if owner == opening_owner or m["parent"] in _NAME_STOP:
+            if m["parent"] in _NAME_STOP:
+                return m[0]
+            return f"{m['prefix']}{m['parent']} có {m['count']} con là {m['descendants'].strip()}"
+        return f"{m['prefix']}{_branch_text(m)}"
+
+    return _SEPARATE_CHILD_BRANCH.sub(branch, query)
+
+
+def _stated_alive_at_opening(query: str, name: str, deceased: str | None) -> bool:
+    if re.search(
+        rf"(?<![\w-]){re.escape(name)}(?![\w-])\s*[,(:]?\s*(?:vẫn\s+)?còn sống"
+        r"(?:\s+(?:khi|lúc|tại thời điểm)\s+mở thừa kế)?(?=\s*(?:[.,;!?()]|$))",
+        query, re.IGNORECASE,
+    ):
+        return True
+    if deceased:
+        for m in _owned_child_lists(query, deceased.casefold()):
+            if _ALL_ALIVE_AT_OPENING.search(m["descendants"]) and any(
+                h.name.casefold() == name.casefold()
+                for h in _children_from_text(f"{m['count']} con là {m['descendants']}")
+            ):
+                return True
+    return False
+
+
+def _case_death_orders(query: str, deceased: Optional[str], heirs: Sequence[HeirNode]):
+    people = [*heirs, *(child for heir in heirs for child in heir.children)]
+    try:
+        return read_death_orders(query, deceased, (h.name for h in people))
+    except DeathOrderUnclear as exc:
+        raise IncompleteLegalFacts(str(exc)) from exc
+
+
+def _reject_unmapped_child_deaths(query: str, heirs: Sequence[HeirNode]) -> None:
+    direct_names = {h.name.casefold() for h in heirs}
+    declared = {
+        m["name"] for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+        if m["name"] not in _NAME_STOP
+    }
+    try:
+        for name in sorted(declared, key=str.casefold):
+            if name.casefold() not in direct_names and declares_death(query, name):
+                raise IncompleteLegalFacts(
+                    f"quan hệ của {name} và thời điểm mất trước, cùng hay sau khi người để lại di sản qua đời"
+                )
+    except DeathOrderUnclear as exc:
+        raise IncompleteLegalFacts(str(exc)) from exc
+
+
+def _later_estate_issue(name: str) -> IncompleteLegalFacts:
+    return IncompleteLegalFacts(
+        f"phạm vi chia. {name} còn sống lúc mở thừa kế đầu theo Điều 611 và 613 BLDS 2015. "
+        f"Để chia di sản thứ hai của {name}, cần nêu riêng thời điểm qua đời, tài sản, nợ, "
+        "di chúc và người thừa kế. Nếu chỉ chia di sản đầu, hãy ghi rõ"
+    )
 
 
 def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Optional[str]) -> None:
@@ -362,7 +627,7 @@ def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Opti
     if len(name_index) != len(people):
         raise IncompleteLegalFacts("tên riêng phân biệt cho từng người thừa kế")
     names = "|".join(re.escape(person.name) for person in people)
-    remaining = query
+    orders, remaining = _case_death_orders(query, deceased, heirs)
     for status, statement in _STATUS_STATEMENTS.items():
         if not names:
             break
@@ -373,16 +638,130 @@ def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Opti
         )
         for match in re.finditer(template, remaining):
             person = name_index[match["heir"].casefold()]
-            if person.status != HeirStatus.ALIVE or (
-                status == HeirStatus.PREDECEASED and (match["deceased"] != deceased or person.name == deceased)
-            ):
+            if person.status != HeirStatus.ALIVE or person.name.casefold() in orders:
                 raise IncompleteLegalFacts(f"trạng thái của {person.name} khi mở thừa kế")
-            if status == HeirStatus.PREDECEASED and person.relation == HeirRelation.CHILD and not person.children:
-                raise IncompleteLegalFacts(f"{person.name} có con hưởng thế vị hay không")
             person.status = status
         remaining = re.sub(template, " ", remaining)
-    if _STATUS_TERMS.search(remaining) or any(h.children and h.status != HeirStatus.PREDECEASED for h in heirs):
+
+    for name, order in orders.items():
+        person = name_index[name]
+        if person.relation == HeirRelation.GRANDCHILD_REPRESENTATION:
+            raise IncompleteLegalFacts(f"nhánh thừa kế tiếp theo của {person.name} và người còn sống khi mở thừa kế")
+        if order == DeathOrder.AFTER:
+            # This heir received a share at the first opening. Their descendants
+            # cannot represent them in that estate.
+            person.children = []
+            continue
+        if _stated_alive_at_opening(query, person.name, deceased):
+            raise IncompleteLegalFacts(
+                f"{person.name} còn sống lúc mở thừa kế hay đã qua đời trước, cùng thời điểm hay sau đó"
+            )
+        if person.relation == HeirRelation.CHILD and not person.children and not re.search(
+            rf"\b{re.escape(person.name)}\s+không có con\b", query, flags=re.IGNORECASE,
+        ):
+            raise IncompleteLegalFacts(f"{person.name} có con còn sống khi mở thừa kế để hưởng thế vị hay không")
+        person.status = HeirStatus.PREDECEASED
+
+    for heir in heirs:
+        if heir.children and heir.status != HeirStatus.PREDECEASED:
+            if heir.status == HeirStatus.ALIVE and _stated_alive_at_opening(query, heir.name, deceased):
+                # The dependent list is not part of the first-order roster.
+                heir.children = []
+            else:
+                raise IncompleteLegalFacts(
+                    f"{heir.name} còn sống lúc mở thừa kế hay qua đời trước, cùng thời điểm hay sau đó"
+                )
+    if orders:
+        remaining = re.sub(r"\bthế vị\b", " ", remaining, flags=re.IGNORECASE)
+    if _STATUS_TERMS.search(remaining):
         raise IncompleteLegalFacts("quan hệ và trạng thái pháp lý của từng người thừa kế trong biểu mẫu kiểm chứng")
+
+
+_INHERITANCE_AMOUNT_LABELS = {
+    "tai_san_chung": r"tài sản chung|ts chung",
+    "tai_san_rieng": r"tài sản riêng|ts riêng",
+    "no_chung": r"nợ chung",
+    "nghia_vu_tai_san": r"nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
+    "mai_tang": r"mai táng|tang lễ",
+}
+
+
+_NET_LABEL = r"(?:khối\s+|giá trị\s+|số tiền\s+)?di sản ròng"
+_NET_MONEY = (
+    r"(?<![\d.,-])(?P<number>\d+(?:[.,]\d+)*)\s*"
+    r"(?P<unit>tỷ|triệu|nghìn|ngàn|đồng|vnđ|vnd|đ)(?:\s+đồng)?\b"
+)
+_NET_OWNERSHIP = rf"(?:\s+(?i:của)\s+{_PERSON_TITLE}(?P<estate_owner>{_PERSON}))?(?!\s+(?i:của)\b)"
+_NET_START = rf"^\s*(?:{_PERSON_TITLE}(?P<amount_owner>{_PERSON})\s+(?i:có|để lại)\s+)?"
+_NET_PATTERNS = (
+    re.compile(
+        rf"(?i:\b{_NET_LABEL}){_NET_OWNERSHIP}"
+        rf"(?i:(?:\s+(?:đã\s+(?:được\s+)?xác định|còn lại))?"
+        rf"(?:\s+(?:là|bằng))?\s*:?\s*{_NET_MONEY})",
+    ),
+    re.compile(
+        rf"(?i:{_NET_MONEY}\s+(?:(?:đã\s+)?được\s+xác\s+định\s+)?(?:là|chính là)\s+"
+        rf"{_NET_LABEL}\b){_NET_OWNERSHIP}"
+    ),
+    re.compile(rf"{_NET_START}(?i:{_NET_MONEY}(?:\s*[,–—:]\s*|\s+){_NET_LABEL}\b){_NET_OWNERSHIP}\s*$"),
+    re.compile(rf"{_NET_START}(?i:{_NET_MONEY}\s*\(\s*{_NET_LABEL}\b){_NET_OWNERSHIP}\s*\)\s*$"),
+    re.compile(rf"(?i:,\s+{_NET_MONEY}\s+{_NET_LABEL}\b){_NET_OWNERSHIP}(?=\s*(?:,|$))"),
+)
+_NET_ILLUSTRATION = re.compile(
+    r"\b(?:ví dụ|minh họa|minh hoạ|chẳng hạn|ước tính|ước chừng)\b", re.IGNORECASE,
+)
+_NET_ALTERNATIVE = re.compile(
+    r"^\s*(?:hoặc|hay(?:\s+là)?|đến|tới|/|–|-|,|rồi\s+điều\s+chỉnh(?:\s+còn|\s+thành)?)\s*\d", re.IGNORECASE,
+)
+
+
+_NET_POINTER = re.compile(
+    r"\s*(?:đây|số tiền này|số tiền đó)\s+là\s+di sản ròng(?:\s+đã\s+(?:được\s+)?xác định)?\s*",
+    re.IGNORECASE,
+)
+_NET_PRIOR_CASH = re.compile(rf"{_NET_START}(?i:{_NET_MONEY})\s*$")
+
+
+def _stated_cash_amount(match: re.Match) -> int:
+    unit = match["unit"].lower()
+    return _money_vnd(match["number"], "đồng" if unit in {"vnd", "vnđ"} else unit)
+
+
+def read_stated_net_estate(query: str) -> tuple[int, str] | None:
+    """Read a cash amount explicitly stated as net for the current estate."""
+    values: dict[int, str] = {}
+    declared = {
+        m["name"].casefold() for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+    }
+    opening_owner = _opening_roster_owner(query, declared)
+    clauses = re.split(r"[.!?](?=\s|$)|[;\n]", query)
+    for i, clause in enumerate(clauses):
+        if _NET_ILLUSTRATION.search(clause):
+            continue
+        if i and _NET_POINTER.fullmatch(clause):
+            prior = _NET_PRIOR_CASH.fullmatch(clauses[i - 1])
+            if prior and (prior["amount_owner"] is None or prior["amount_owner"].casefold() == opening_owner):
+                values.setdefault(_stated_cash_amount(prior), clauses[i - 1].strip() + ". " + clause.strip())
+        for pattern in _NET_PATTERNS:
+            for match in pattern.finditer(clause):
+                prefix, suffix = clause[:match.start()], clause[match.end():]
+                if re.search(r"\b(?:không phải|không xác định được)\s*$", prefix, re.IGNORECASE):
+                    continue
+                owner = re.search(rf"\b(?P<name>{_PERSON})\s+(?i:có|để lại)\s*$", prefix)
+                subjects = {
+                    name.casefold() for name in (
+                        match["estate_owner"], match.groupdict().get("amount_owner"),
+                        owner["name"] if owner else None,
+                    ) if name
+                }
+                if subjects and subjects != {opening_owner}:
+                    continue
+                if _NET_ALTERNATIVE.match(suffix):
+                    raise IncompleteLegalFacts("một giá trị di sản ròng duy nhất theo đề")
+                values.setdefault(_stated_cash_amount(match), match[0].lstrip(", "))
+    if len(values) > 1:
+        raise IncompleteLegalFacts("một giá trị di sản ròng duy nhất theo đề")
+    return next(iter(values.items()), None)
 
 
 def extract_inheritance_state_from_query(
@@ -390,19 +769,18 @@ def extract_inheritance_state_from_query(
     slots_override: Optional[Dict[str, Any]] = None,
 ) -> InheritanceCaseState:
     """Parse simple Vietnamese exercises, requiring clarification for unsupported relationships."""
-    clean_q = _expand_legal_text(query or "")
+    clean_q = _normalize_named_child_branches(_expand_legal_text(query or ""))
     low = clean_q.lower()
     overrides = slots_override or {}
+    stated_net = read_stated_net_estate(clean_q)
+    if stated_net is not None and any(
+        overrides.get(field) is not None for field in ("tai_san_chung", "tai_san_rieng", "nghia_vu_tai_san")
+    ):
+        raise IncompleteLegalFacts("giá trị di sản ròng mới sau khi thay đổi tài sản hoặc nghĩa vụ")
     assets = {
         key: _parse_vnd_amount(clean_q, labels)
-        for key, labels in {
-            "tai_san_chung": r"tài sản chung|ts chung",
-            "tai_san_rieng": r"tài sản riêng|ts riêng",
-            "no_chung": r"nợ chung",
-            "nghia_vu_tai_san": r"nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
-            "mai_tang": r"mai táng|tang lễ",
-        }.items()
-    }
+        for key, labels in _INHERITANCE_AMOUNT_LABELS.items()
+    } if stated_net is None else dict.fromkeys(_INHERITANCE_AMOUNT_LABELS, 0)
     for key in ("tai_san_chung", "tai_san_rieng", "nghia_vu_tai_san"):
         if overrides.get(key) is not None:
             try:
@@ -413,6 +791,8 @@ def extract_inheritance_state_from_query(
             except (ArithmeticError, ValueError) as exc:
                 raise IncompleteLegalFacts("số tiền ghi đè theo đơn vị đồng") from exc
     if assets["tai_san_chung"] is None and assets["tai_san_rieng"] is None:
+        if re.search(rf"\b{_NET_LABEL}\b", clean_q, re.IGNORECASE):
+            raise IncompleteLegalFacts("số tiền thực tế của di sản ròng theo đề")
         raise IncompleteLegalFacts("số tiền và loại tài sản chung hoặc tài sản riêng")
 
     for key, label in (
@@ -426,7 +806,7 @@ def extract_inheritance_state_from_query(
             rf"\bkhông (?:có )?(?:{label})\b", low
         ):
             raise IncompleteLegalFacts(f"số tiền {label.split('|')[0]}")
-    if re.search(r"\bnợ\s+\d+\b", low):
+    if stated_net is None and re.search(r"\bnợ\s+\d+\b", low):
         raise IncompleteLegalFacts("khoản nợ là nợ chung hay nghĩa vụ riêng")
 
     no_will = bool(re.search(r"\bkhông(?:\s+có|\s+để lại|\s+lập)?\s+di chúc\b", low))
@@ -487,13 +867,26 @@ def extract_inheritance_state_from_query(
         raise IncompleteLegalFacts("đề vừa có người thừa kế vừa ghi không còn người thừa kế")
     has_statutory_heirs = bool(heirs)
     beneficiary = _add_will_bequest(clean_q, heirs) if valid_will else None
-    deceased_names = set(re.findall(
-        rf"(?i:\b(?:ông|bà|anh|chị)\s+)(?P<name>{_PERSON})\s+"
-        r"(?i:có tài sản|qua đời|(?:đã\s+)?chết)(?!\s+(?i:trước|cùng))",
-        clean_q,
-    ))
+    named_heirs = {h.name.casefold() for h in heirs}
+    named_heirs.update(c.name.casefold() for h in heirs for c in h.children)
+    deceased_names = {
+        m["name"] for m in _OPENING_PERSON.finditer(clean_q)
+        if m["name"].casefold() not in named_heirs
+    }
     deceased = next(iter(deceased_names)) if len(deceased_names) == 1 else None
+    if deceased is None:
+        owner = _opening_roster_owner(clean_q, named_heirs)
+        if owner is not None:
+            deceased = next(
+                (name for pair in joint_death_pairs(clean_q) for name in pair if name.casefold() == owner),
+                None,
+            )
+    _reject_unmapped_child_deaths(clean_q, heirs)
     _apply_named_heir_statuses(clean_q, heirs, deceased)
+    if (assets["tai_san_chung"] or assets["no_chung"]) and any(
+        h.relation == HeirRelation.SPOUSE and h.status == HeirStatus.PREDECEASED for h in heirs
+    ):
+        raise IncompleteLegalFacts("phần sở hữu chung còn thuộc người để lại di sản sau khi phối ngẫu qua đời")
     if any(h.name == deceased for h in heirs):
         raise IncompleteLegalFacts("người để lại di sản và từng người hưởng di sản")
     def can_inherit(node: HeirNode) -> bool:
@@ -509,6 +902,19 @@ def extract_inheritance_state_from_query(
         not first_order_absence or (not second_order_eligible and not second_order_absence)
     ):
         raise IncompleteLegalFacts("người thừa kế ở các hàng được ưu tiên trước theo Điều 651")
+    for child in direct_children:
+        if child.status != HeirStatus.ALIVE:
+            continue
+        try:
+            age = age_at_opening(clean_q, deceased, child.name)
+        except DeathOrderUnclear as exc:
+            raise IncompleteLegalFacts(str(exc)) from exc
+        if age is not None:
+            if child.age is not None and child.age != age:
+                raise IncompleteLegalFacts(f"tuổi của {child.name} khi mở thừa kế vì tuổi và ngày sinh chưa khớp")
+            child.age = age
+            child.is_minor = age < 18
+
     if beneficiary and beneficiary.status == HeirStatus.ALIVE and any(
         child.status == HeirStatus.ALIVE and child.age is None for child in direct_children
     ):
@@ -521,6 +927,7 @@ def extract_inheritance_state_from_query(
         no_chung_vo_chong_vnd=assets["no_chung"] or 0,
         no_rieng_vnd=assets["nghia_vu_tai_san"] or 0,
         chi_phi_mai_tang_vnd=assets["mai_tang"] or 0,
+        stated_net_estate_vnd=stated_net[0] if stated_net is not None else None,
         has_valid_will=valid_will,
         heirs=heirs,
     )
@@ -551,9 +958,58 @@ def run_inheritance_verification(
     t0 = time.perf_counter()
     clean_q = _expand_legal_text(query or "")
     state = case_state if case_state is not None else extract_inheritance_state_from_query(clean_q, slots_override)
+    stated_net = read_stated_net_estate(clean_q)
     if patches:
+        if state.stated_net_estate_vnd is not None and any(
+            not patch.target_id and patch.field in {
+                "tai_san_rieng_vnd", "tai_san_chung_vnd", "no_rieng_vnd",
+                "no_chung_vo_chong_vnd", "chi_phi_mai_tang_vnd",
+            }
+            for patch in patches
+        ):
+            raise IncompleteLegalFacts("giá trị di sản ròng mới sau khi thay đổi tài sản hoặc nghĩa vụ")
         state = apply_patches(state, patches)
+    if stated_net is not None and stated_net[0] != state.stated_net_estate_vnd:
+        raise IncompleteLegalFacts("giá trị di sản ròng thống nhất giữa văn bản đề và dữ liệu kiểm chứng")
+    estate_input = None
+    if state.stated_net_estate_vnd is not None:
+        estate_input = {
+            "basis": "stated_net",
+            "source": "user_query" if stated_net is not None else "structured_input",
+            "amount_vnd": state.stated_net_estate_vnd,
+        }
+        if stated_net is not None:
+            estate_input["statement"] = stated_net[1]
+    _reject_unmapped_child_deaths(_normalize_named_child_branches(clean_q), state.heirs)
+    orders, _ = _case_death_orders(clean_q, state.deceased_name, state.heirs)
+    timeline_notes = []
+    pending_second_estates = []
+    has_later_death = DeathOrder.AFTER in orders.values()
+    first_only = first_estate_only(clean_q, state.deceased_name)
+    for child in (child for heir in state.heirs for child in heir.children):
+        if child.name.casefold() in orders:
+            raise IncompleteLegalFacts(f"nhánh thừa kế tiếp theo của {child.name} và người còn sống khi mở thừa kế")
+    for heir in state.heirs:
+        order = orders.get(heir.name.casefold())
+        if order is None:
+            continue
+        if order == DeathOrder.AFTER:
+            if not first_only:
+                pending_second_estates.append(heir.name)
+            if heir.status != HeirStatus.ALIVE or heir.children:
+                raise IncompleteLegalFacts(f"phần hưởng của {heir.name} tại lần mở thừa kế đầu")
+            timeline_notes.append(
+                f"{heir.name} còn sống lúc mở thừa kế đầu. Phần được hưởng của {heir.name} "
+                "thuộc di sản thứ hai và chưa được phân chia ở đây."
+            )
+        elif heir.status != HeirStatus.PREDECEASED:
+            raise IncompleteLegalFacts(f"trạng thái của {heir.name} tại thời điểm mở thừa kế")
+        else:
+            label = "trước" if order == DeathOrder.BEFORE else "cùng thời điểm với"
+            timeline_notes.append(f"{heir.name} qua đời {label} {state.deceased_name} và không nhận trực tiếp di sản.")
     result = solve_inheritance(state)
+    if timeline_notes:
+        result.citations.extend(ref for ref in ("Điều 611 BLDS 2015", "Điều 613 BLDS 2015") if ref not in result.citations)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     total_distributed = sum(a.amount_vnd for a in result.allocations) + result.state_escheat_622_vnd
@@ -562,6 +1018,7 @@ def run_inheritance_verification(
         f"Di sản ròng: {result.net_estate_vnd:,} đồng",
         "",
         *result.steps,
+        *timeline_notes,
         "",
         "Bảng phân bổ chi tiết:",
     ]
@@ -573,8 +1030,13 @@ def run_inheritance_verification(
     return {
         "normalized_query": clean_q,
         "ast_latency_ms": latency_ms,
-        "case_state": state.model_dump(mode="json"),
+        "case_state": state.model_dump(
+            mode="json", exclude={"stated_net_estate_vnd"} if estate_input is None else None,
+        ),
         "v2_result": result.model_dump(mode="json"),
+        **({"estate_input": estate_input} if estate_input is not None else {}),
+        **({"scope": "first_estate_only"} if has_later_death else {}),
+        **({"pending_second_estates": pending_second_estates} if pending_second_estates else {}),
         "slots": {
             "tai_san_chung": state.tai_san_chung_vnd,
             "tai_san_rieng": state.tai_san_rieng_vnd,
@@ -595,6 +1057,7 @@ def run_inheritance_verification(
             "is_conserved": result.conservation_verified,
         },
         "solution_text": "\n".join(solution_lines),
+        **({"opening_timeline": timeline_notes} if timeline_notes else {}),
     }
 
 
@@ -820,6 +1283,8 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     lines.extend(f"- {row['heir_name']}: {row['amount_vnd']:,} đồng ({row['exact_fraction']} di sản)." for row in rows)
     if outcome["state_escheat_622_vnd"]:
         lines.append(f"- Thuộc về Nhà nước theo Điều 622 BLDS 2015: {outcome['state_escheat_622_vnd']:,} đồng.")
+    if data.get("opening_timeline"):
+        lines.extend(data["opening_timeline"])
     citations = outcome["citations"]
     lines.append("**Căn cứ:** " + "; ".join(citations) + ".")
     return "\n\n".join(lines), {
@@ -830,6 +1295,8 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "structured_table": rows,
         "state_escheat_622_vnd": outcome["state_escheat_622_vnd"],
         "citations": citations,
+        **({"estate_input": data["estate_input"]} if "estate_input" in data else {}),
+        **({"scope": data["scope"]} if "scope" in data else {}),
     }
 
 
@@ -955,6 +1422,29 @@ def _render_criminal_norm(
     })
 
 
+def _build_inheritance_reply(data: Dict[str, Any]) -> SymbolicReply:
+    answer, anchor = _render_inheritance(data)
+    pending = data.get("pending_second_estates", [])
+    if not pending:
+        return SymbolicReply(source="symbolic", answer=answer, anchor=anchor)
+    fields = tuple(field for name in pending for field in _later_estate_issue(name).fields)
+    first_shares = [row for row in anchor["structured_table"] if row["amount_vnd"]]
+    return SymbolicReply(
+        source="clarification",
+        answer=(
+            "**Chỉ xác định phần trong di sản ở lần mở thừa kế đầu.**\n\n"
+            + answer + "\n\n" + str(IncompleteLegalFacts(*fields))
+        ),
+        missing_fields=fields,
+        inheritance_progress={
+            "scope": "first_estate_only", "pending_second_estates": pending,
+            "first_estate_shares": first_shares, "citations": anchor["citations"],
+            "net_estate_vnd": data["v2_result"]["net_estate_vnd"],
+            **({"estate_input": data["estate_input"]} if "estate_input" in data else {}),
+        },
+    )
+
+
 def resolve_symbolic_reply(
     mode: ArchetypeMode,
     query: str,
@@ -965,7 +1455,9 @@ def resolve_symbolic_reply(
     """Return a deterministic solution or request the missing facts for solver modes."""
     try:
         if mode == ArchetypeMode.CIVIL_INHERIT:
-            answer, anchor = _render_inheritance(run_inheritance_verification(query=query))
+            state = extract_inheritance_state_from_query(query)
+            reply = _build_inheritance_reply(run_inheritance_verification(query=query, case_state=state))
+            return replace(reply, inheritance_state=state)
         elif mode == ArchetypeMode.CRIMINAL_AGE:
             answer, anchor = _render_criminal_age(run_criminal_age_verification(query=query, db_path=db_path))
         elif mode == ArchetypeMode.QPPL_STRUCTURE:

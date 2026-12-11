@@ -60,6 +60,10 @@ CREATE INDEX IF NOT EXISTS IDX_feedback_mode_created
 """
 
 
+class SessionTurnConflict(RuntimeError):
+    """An expected session tail was replaced before writing a continuation."""
+
+
 class SessionStore:
     """WAL-mode SQLite persistence for conversations and feedback flywheel."""
 
@@ -115,11 +119,12 @@ class SessionStore:
         mode: Optional[str] = None,
         provenance: Optional[Dict[str, Any]] = None,
         telemetry: Optional[Dict[str, Any]] = None,
+        expected_tail_id: Optional[int] = None,
     ) -> int:
         now = _utc_now_iso()
         prov_json = json.dumps(provenance, ensure_ascii=False) if provenance is not None else None
         tel_json = json.dumps(telemetry, ensure_ascii=False) if telemetry is not None else None
-        with self._lock:
+        with self._lock, self._conn:
             self._conn.execute(
                 """
                 INSERT INTO sessions (session_id, created_at, updated_at, last_mode)
@@ -130,11 +135,13 @@ class SessionStore:
                 """,
                 (session_id, now, now, mode or "AUTO", mode),
             )
-            row = self._conn.execute(
-                "SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx FROM turns WHERE session_id = ?",
+            tail = self._conn.execute(
+                "SELECT id, turn_index FROM turns WHERE session_id = ? ORDER BY turn_index DESC, id DESC LIMIT 1",
                 (session_id,),
             ).fetchone()
-            next_idx = int(row["next_idx"]) if row else 0
+            if expected_tail_id is not None and (tail is None or tail["id"] != expected_tail_id):
+                raise SessionTurnConflict("The session has received another turn.")
+            next_idx = int(tail["turn_index"]) + 1 if tail else 0
             cur = self._conn.execute(
                 """
                 INSERT INTO turns (session_id, turn_index, role, content, mode, provenance_json, telemetry_json, created_at)
@@ -142,8 +149,23 @@ class SessionStore:
                 """,
                 (session_id, next_idx, role, content, mode, prov_json, tel_json, now),
             )
-            self._conn.commit()
             return int(cur.lastrowid)
+
+    def get_recent_turns(self, session_id: str, *, limit: int = 2) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM turns WHERE session_id = ? ORDER BY turn_index DESC, id DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_user_turn(self, session_id: str, turn_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM turns WHERE session_id = ? AND id = ? AND role = 'user'",
+                (session_id, turn_id),
+            ).fetchone()
+            return dict(row) if row is not None else None
 
     def get_session_turns(self, session_id: str) -> List[Dict[str, Any]]:
         with self._lock:

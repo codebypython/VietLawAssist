@@ -45,6 +45,9 @@ class CloudV2Settings(BaseModel):
     load_neural_models: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_LOAD_NEURAL_MODELS", "0") == "1"
     )
+    inheritance_follow_up: bool = Field(
+        default_factory=lambda: os.getenv("VIETLAW_INHERITANCE_FOLLOW_UP", "0") == "1"
+    )
     thread_pool_workers: int = 2
     request_timeout_sec: float = Field(
         default_factory=lambda: float(os.getenv("VLLM_REQUEST_TIMEOUT_SEC", "120.0"))

@@ -108,6 +108,7 @@ class InheritanceCaseState(BaseModel):
     no_chung_vo_chong_vnd: int = Field(default=0, ge=0)
     no_rieng_vnd: int = Field(default=0, ge=0)
     chi_phi_mai_tang_vnd: int = Field(default=0, ge=0)
+    stated_net_estate_vnd: Optional[int] = Field(default=None, ge=0, strict=True)
     has_valid_will: bool = False
     heirs: List[HeirNode] = Field(default_factory=list)
 
@@ -118,7 +119,10 @@ class InheritanceCaseState(BaseModel):
         belongs to the deceased; when joint debt exceeds joint assets, half of the
         unpaid joint debt naturally deducts from tai_san_rieng_vnd.
         If spouse_name is None (single or divorced), joint assets/debts are not halved.
+        A stated net estate already reflects ownership, debts and expenses.
         """
+        if self.stated_net_estate_vnd is not None:
+            return Fraction(self.stated_net_estate_vnd, 1)
         if self.spouse_name is not None:
             deceased_joint_portion = Fraction(
                 self.tai_san_chung_vnd - self.no_chung_vo_chong_vnd,

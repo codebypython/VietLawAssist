@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 import json
 import time
 import uuid
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +17,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
+from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
+    FollowUpPlan,
+    clarify_representation_timing,
+    continuation_sources,
+    normalize_explicit_assets,
+    pending_marker,
+    plan_follow_up,
+)
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
 from VietLawAssist_Cloud_V2.backend.prompts import (
@@ -24,7 +32,7 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
     detect_archetype_mode,
     resolve_temperature,
 )
-from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
+from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     audit_citations_against_corpus,
     preprocess_query_report,
@@ -59,6 +67,7 @@ class ChatMessageItem(BaseModel):
 class ChatRequest(BaseModel):
     query: str
     session_id: Optional[str] = None
+    inheritance_case_action: Literal["auto", "continue", "new"] = "auto"
     messages: List[ChatMessageItem] = Field(default_factory=list)
     model_type: Optional[str] = "cloud-v2"
     archetype_mode: Optional[str] = "AUTO"
@@ -284,23 +293,43 @@ def create_app(
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
+        follow_up = FollowUpPlan(req.query)
+        if cfg.inheritance_follow_up and (
+            req.inheritance_case_action != "auto"
+            or (
+                (req.archetype_mode or "AUTO").strip().upper() in {"AUTO", "CIVIL_INHERIT"}
+                and detect_archetype_mode(req.query, "AUTO") != ArchetypeMode.CIVIL_INHERIT
+            )
+        ):
+            follow_up = plan_follow_up(s_store, session_id, req.query, req.inheritance_case_action)
+            if follow_up.case is not None or follow_up.rejection is not None:
+                resolved_mode = ArchetypeMode.CIVIL_INHERIT
         temperature = resolve_temperature(resolved_mode)
 
+        solving_query = follow_up.query
+        if cfg.inheritance_follow_up and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
+            solving_query = normalize_explicit_assets(solving_query)
         prep_report = preprocess_query_report(req.query)
-        bundle: EvidenceBundle = await _run_blocking(rag.retrieve, req.query, mode=resolved_mode)
+        bundle: EvidenceBundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
         explicit_missing = bundle.abstain.should_abstain and (
             bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
         )
-        symbolic = None if explicit_missing else await _run_blocking(
-            resolve_symbolic_reply, resolved_mode, req.query, db_path=store.db_path, evidence=bundle.evidence
-        )
+        symbolic = follow_up.rejection
+        if symbolic is None and not explicit_missing:
+            symbolic = await _run_blocking(
+                resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path, evidence=bundle.evidence
+            )
+        if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
+            symbolic = clarify_representation_timing(symbolic, solving_query)
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
-        if anchor is not None:
-            anchor_refs = audit_citations_against_corpus(" và ".join(anchor["citations"]), store)["guardrail"]
+        verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
+        if verified_inheritance is not None:
+            anchor_refs = audit_citations_against_corpus(" và ".join(verified_inheritance["citations"]), store)["guardrail"]
             if not anchor_refs["total_citations"] or anchor_refs["verified_count"] != anchor_refs["total_citations"]:
                 symbolic = None
                 anchor = None
+                verified_inheritance = None
                 missing_fields = []
                 explicit_missing = True
 
@@ -313,7 +342,7 @@ def create_app(
             source = "llm"
 
         evidence = list(bundle.evidence)
-        if anchor is not None:
+        if verified_inheritance is not None:
             seen = {doc.doc_id for doc in evidence}
             for citation in anchor_refs["citations"]:
                 article_id = citation.get("article_id")
@@ -348,7 +377,24 @@ def create_app(
             "extraction_missing_fields": missing_fields,
         }
 
-        s_store.append_turn(session_id, "user", req.query, mode=resolved_mode.value)
+        if symbolic is not None and symbolic.inheritance_progress is not None:
+            provenance_payload["inheritance_progress"] = symbolic.inheritance_progress
+        turn_options = {"expected_tail_id": follow_up.case.assistant_turn_id} if follow_up.case else {}
+        try:
+            user_turn_id = s_store.append_turn(
+                session_id, "user", req.query, mode=resolved_mode.value, **turn_options,
+            )
+        except SessionTurnConflict as exc:
+            raise HTTPException(409, "Phiên đã có lượt mới. Vui lòng kiểm tra câu hỏi rồi gửi lại.") from exc
+        pending = None
+        if cfg.inheritance_follow_up and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
+            pending = pending_marker(
+                reply=symbolic, plan=follow_up, user_turn_id=user_turn_id, original_query=req.query,
+            )
+            if follow_up.name and symbolic is not None and symbolic.inheritance_state is not None:
+                provenance_payload["inheritance_continuation"] = continuation_sources(
+                    symbolic.inheritance_state, follow_up, user_turn_id,
+                )
 
         async def finish_reply():
             ttft_ms = None
@@ -527,6 +573,8 @@ def create_app(
                 "self_repair_succeeded": self_repair_succeeded,
                 "expanded_citations_count": guardrail.get("expanded_count", 0) if guardrail else 0,
             }
+            if pending is not None:
+                telemetry["inheritance_pending"] = pending
             if guardrail is not None:
                 telemetry["guardrail"] = guardrail
             tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
