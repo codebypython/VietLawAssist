@@ -1,8 +1,15 @@
 """Check source selection for property damage without assigning legal liability."""
+import hashlib
+import json
 from pathlib import Path
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from VietLawAssist_Cloud_V2.backend.app import create_app
+from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
+from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
 from VietLawAssist_Cloud_V2.backend.prompts import build_messages, detect_archetype_mode
 from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
@@ -65,3 +72,115 @@ def test_loss_of_money_is_not_physical_property_damage(corpus):
         bundle = RAGPipelineV2(store).retrieve(query, mode=detect_archetype_mode(query))
     assert "property_damage_scope" not in bundle.telemetry
     assert not {"BLHS2015_D178", "BLHS2015_D180"} & set(bundle.telemetry["rubric_context_ids"])
+
+
+@pytest.mark.parametrize(("query", "scope", "expected", "excluded"), [
+    pytest.param(
+        "Ông Bình (40 tuổi, nhận thức bình thường) đốt cỏ khô sát kho gỗ của hàng xóm; "
+        "ông Bình thấy trước có thể cháy lan nhưng chủ quan cho rằng mình kiểm soát được nên vẫn đốt, "
+        "hậu quả làm cháy rụi kho gỗ thiệt hại 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật của ông Bình.",
+        "negligent", (180, 11), (), id="exposed-vppl",
+    ),
+    pytest.param(
+        "Người trông coi do sơ suất khi vận hành bếp, để lửa thiêu rụi nhà kho của bên cho thuê. "
+        "Thiệt hại 530 triệu đồng. Hãy phân tích cấu thành vi phạm pháp luật.",
+        "negligent", (180, 11), (), id="different-asset-and-fault",
+    ),
+    pytest.param(
+        "Một người cố ý phóng hỏa làm cháy rụi nhà kho của người khác. Thiệt hại 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        "intentional", (178, 10), (), id="same-loss-intentional",
+    ),
+    pytest.param(
+        "Lửa thiêu rụi kho hàng của người khác, thiệt hại 150 triệu đồng. "
+        "Chưa rõ ai gây cháy và chưa xác định lỗi. Hãy phân tích cấu thành vi phạm pháp luật.",
+        "undetermined", (180, 178), (), id="same-loss-unknown",
+    ),
+    pytest.param(
+        "Một người thấy trước lửa có thể lan nhưng tin mình không kiểm soát được. "
+        "Sau đó lửa thiêu rụi kho hàng của bên khác, chưa đủ dữ kiện về ý chí của người này. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        "undetermined", (180, 178), (), id="belief-negated",
+    ),
+    pytest.param(
+        "Người trông coi sơ suất, người còn lại có hành vi chưa xác định rõ. "
+        "Sau đó lửa thiêu rụi kho hàng của người khác. Hãy phân tích cấu thành vi phạm pháp luật của từng người.",
+        "undetermined", (180, 178), (), id="multiple-parties-no-shared-fault",
+    ),
+    pytest.param(
+        "Đám cháy do sơ suất thiêu rụi kho hàng của bên cho thuê. Thiệt hại 150 triệu đồng. "
+        "Bài tập phân tích cấu thành vi phạm pháp luật này chỉ hỏi nghĩa vụ bồi thường dân sự.",
+        "civil_only", (584, 589), (178, 180), id="same-loss-civil-only",
+    ),
+    pytest.param(
+        "Một người do vô ý gây thương tích cho người khác, chi phí điều trị 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        None, (138, 11), (180,), id="same-cost-bodily-injury",
+    ),
+    pytest.param(
+        "Bên mua chậm trả tiền nên bên bán báo thiệt hại tài sản 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật và nghĩa vụ thanh toán.",
+        None, (), (180,), id="same-loss-debt-without-physical-damage",
+    ),
+])
+def test_auto_property_damage_at_http_boundary(corpus, tmp_path, query, scope, expected, excluded):
+    """Check ordered provenance and the POST body with the real client and mock transport."""
+    evidence_marker = "[CĂN CỨ PHÁP LÝ & GIÁO TRÌNH TRUY XUẤT]"
+    post_hashes = []
+    system_prompts = []
+
+    def upstream(request):
+        assert request.method == "POST" and request.url.path == "/v1/chat/completions"
+        post_hashes.append(hashlib.sha256(request.content).hexdigest())
+        system_prompt = json.loads(request.content)["messages"][0]
+        assert system_prompt["role"] == "system"
+        system_prompts.append(system_prompt["content"])
+        response_chunk = {
+            "choices": [{
+                "delta": {"content": "Phân tích tình huống cần căn cứ về hành vi, lỗi và hậu quả."},
+                "finish_reason": "stop",
+            }],
+        }
+        return httpx.Response(200, text=f"data: {json.dumps(response_chunk)}\n\ndata: [DONE]\n\n")
+
+    llm = CloudLLMClient("http://fixture.invalid/v1", "fixture", transport=httpx.MockTransport(upstream))
+    settings = CloudV2Settings(
+        corpus_db_path=corpus,
+        sessions_db_path=tmp_path / "sessions.db",
+        load_neural_models=False,
+    )
+    with TestClient(create_app(settings=settings, llm_client=llm)) as client:
+        response = client.post("/api/v1/chat", json={"query": query, "mode": "AUTO", "stream": False})
+
+    assert response.status_code == 200, response.text
+    provenance = response.json()["provenance"]
+    assert provenance["mode"] == "VPPL_ELEMENTS"
+    assert system_prompts and all(evidence_marker in prompt for prompt in system_prompts)
+    excerpts = [prompt.split(evidence_marker, 1)[1] for prompt in system_prompts]
+    hits = [hit["doc_id"] for hit in provenance["statutory_hits"]]
+    actual_scope = provenance["retrieval_telemetry"].get("property_damage_scope")
+    observed_articles = [
+        [number for number in (10, 11, 138, 178, 180, 584, 589) if f"Điều {number}." in excerpt]
+        for excerpt in excerpts
+    ]
+    print(f"scope={actual_scope!r} top={hits} post_sha256={post_hashes} excerpt_articles={observed_articles}")
+    assert actual_scope == scope
+
+    law_code = "BLDS2015" if scope == "civil_only" else "BLHS2015"
+    assert hits[:len(expected)] == [f"{law_code}_D{number}" for number in expected]
+    for number in expected:
+        assert all(f"Điều {number}." in excerpt for excerpt in excerpts)
+    for number in excluded:
+        assert f"BLHS2015_D{number}" not in hits
+        assert all(f"Điều {number}." not in excerpt for excerpt in excerpts)
+
+    if scope == "civil_only":
+        assert all(not doc_id.startswith("BLHS2015_") for doc_id in hits)
+        assert "Chỉ phân tích căn cứ bồi thường dân sự" in system_prompts[0]
+    elif scope:
+        assert "Không suy ra tội danh từ từ khóa hoặc số tiền" in system_prompts[0]
+        if 180 in expected:
+            assert all("100.000.000 đồng" in excerpt and "tài sản của người khác" in excerpt for excerpt in excerpts)
+    else:
+        assert "BLHS2015_D180" not in provenance["retrieval_telemetry"]["rubric_context_ids"]

@@ -24,11 +24,22 @@ _ORAL_WILL = re.compile(r"\bdi chuc (?:mieng|bang loi noi)\b")
 
 
 _PROPERTY_DAMAGE = re.compile(r"\b(?:hu hong|huy hoai|thiet hai nghiem trong den tai san)\b")
+_BURNED_PROPERTY = re.compile(
+    r"\b(?:chay rui|thieu rui|chay sap) (?:ca |toan bo )?"
+    r"(?:tai san|nha|kho|xuong|cua hang|thiet bi|xe|hang hoa)\b"
+)
+_PROPERTY_MULTIPLE_PARTIES = re.compile(
+    r"\b(?:nguoi con lai|nguoi thu hai|tung (?:nguoi|chu the|ca nhan)|moi nguoi)\b"
+)
 _PROPERTY_CIVIL_ONLY = re.compile(r"\b(?:chi (?:hoi|xet|yeu cau)[^.!?]{0,55}(?:boi thuong|dan su)|khong (?:hoi|xet) [^.!?]{0,25}hinh su)\b")
 _PROPERTY_CRIMINAL = re.compile(r"\b(?:hinh su|toi danh|dinh toi|phat tu)\b")
 _PROPERTY_UNCERTAIN = re.compile(r"\b(?:chua ro|chua xac dinh|chua biet)\b[^.!?]{0,55}\b(?:loi|co y|vo y)\b")
 _PROPERTY_NEGATED = re.compile(r"\b(?:khong|chua)(?: co dau hieu| co loi| phai(?: loi)?)? (?:co y|vo y|cau tha|so suat|bat can)\b")
-_PROPERTY_FORESEEN = re.compile(r"\bthay truoc\b[^.!?]{0,110}\btin\b[^.!?]{0,110}\b(?:khong xay ra|ngan (?:ngua )?duoc)\b")
+_PROPERTY_FORESEEN = re.compile(
+    r"\bthay truoc\b[^.!?;]{0,110}\b(?:tin(?: rang)?|cho rang) "
+    r"(?:(?:minh|ban than) )?(?:(?:co the|van|se) ){0,2}"
+    r"(?:khong xay ra|(?:kiem soat|ngan(?: ngua| chan)?) duoc)\b"
+)
 
 PROPERTY_DAMAGE_ARTICLES = {
     "civil_only": ("BLDS2015_D584", "BLDS2015_D589"),
@@ -49,7 +60,9 @@ def property_damage_scope(parsed: ParsedQuery) -> str | None:
     ):
         return None
     query = parsed.normalized_ascii
-    if not re.search(r"\btai san\b", query) or not _PROPERTY_DAMAGE.search(query) or _INJURY.search(query):
+    explicit_damage = re.search(r"\btai san\b", query) and _PROPERTY_DAMAGE.search(query)
+    burned_property_scenario = parsed.mode == ArchetypeMode.VPPL_ELEMENTS and _BURNED_PROPERTY.search(query)
+    if not (explicit_damage or burned_property_scenario) or _INJURY.search(query):
         return None
     civil_only = bool(
         _PROPERTY_CIVIL_ONLY.search(query) or ("boi thuong" in query and not _PROPERTY_CRIMINAL.search(query))
@@ -58,7 +71,7 @@ def property_damage_scope(parsed: ParsedQuery) -> str | None:
         return None if "BLHS2015" in parsed.mentioned_laws else "civil_only"
     if set(parsed.mentioned_laws) == {"BLDS2015"}:
         return None
-    if _PROPERTY_UNCERTAIN.search(query):
+    if _PROPERTY_UNCERTAIN.search(query) or _PROPERTY_MULTIPLE_PARTIES.search(query):
         return "undetermined"
     affirmative = _PROPERTY_NEGATED.sub(" ", query)
     intentional = bool(re.search(r"\bco y\b", affirmative))
