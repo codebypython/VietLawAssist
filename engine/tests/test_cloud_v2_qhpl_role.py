@@ -180,3 +180,11 @@ def test_illicit_goods_alone_does_not_pin_criminal_age(qhpl_db, tmp_path):
              "Phân tích cơ cấu quan hệ pháp luật chỉ về dân sự.")
     payload, _ = request(qhpl_db, tmp_path, query, "Cần đối chiếu tính hợp pháp của giao dịch.")
     assert "BLHS2015_D12" not in payload["provenance"]["retrieval_telemetry"]["rubric_context_ids"]
+
+def test_sale_direction_does_not_accept_a_location_as_a_party(qhpl_db, tmp_path):
+    query = "Tường bán chiếc loa cho Vinh tại Hải Phòng. Xác định chủ thể của giao dịch."
+    right = "Bên mua: Vinh. Bên bán: Tường."
+    payload, model = request(qhpl_db, tmp_path, query, "Bên mua: Vinh. Bên bán: Hải Phòng.", right,
+                             mode="QHPL_STRUCTURE")
+    assert payload["answer"] == right
+    assert len(model.calls) == 2

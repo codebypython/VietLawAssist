@@ -82,7 +82,7 @@ class SaleRoles:
     representative: str | None
     recipient: str | None
     consent: tuple[tuple[str | None, str], ...]
-    unconfirmed_sellers: tuple[str, ...]
+    unconfirmed_parties: tuple[str, ...]
     possible_minor_seller: bool
     mixed_legal_scope: bool
     criminal_requested: bool
@@ -171,8 +171,12 @@ def sale_roles(query: str) -> SaleRoles | None:
             )
             buyer, seller = principal, counterpart
         else:
-            counterpart, other_age = _select_unique(list(_SELL_TO.finditer(sentence, match.end())))
-            unconfirmed, possible_minor = (), False
+            buyers = list(_SELL_TO.finditer(sentence, match.end()))
+            counterpart, other_age = _select_unique(buyers)
+            references = (*buyers, *_BUY_REFERENCE.finditer(sentence, match.end()))
+            parties = {_person(name) for name in (counterpart, principal) if name}
+            unconfirmed = tuple(sorted({ref["other"] for ref in references if _person(ref["other"]) not in parties}))
+            possible_minor = False
             buyer, seller = counterpart, principal
         if counterpart is not None and _person(principal) == _person(counterpart):
             return None
@@ -242,8 +246,7 @@ def role_conflict(roles: SaleRoles, answer: str) -> str | None:
     third_parties.extend(name for name in (roles.representative, roles.recipient) if name)
     for label, opposite in (("mua", "ban"), ("ban", "mua")):
         names = set(_person(name) for name in (*third_parties, side[opposite]) if name)
-        if label == "ban":
-            names.update(_person(name) for name in roles.unconfirmed_sellers)
+        names.update(_person(name) for name in roles.unconfirmed_parties)
         if side[label]:
             names.discard(_person(side[label]))
         for match in _EXPLICIT_ROLE.finditer(answer):
