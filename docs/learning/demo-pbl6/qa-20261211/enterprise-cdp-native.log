@@ -1,0 +1,22 @@
+python -m pytest -vv --tb=short -p no:cacheprovider -p qa_observe --basetemp <scratch>/cdp-native-tmp engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e\py\python.exe
+rootdir: C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e\candidate
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.4.1.post1, cov-7.1.0, mock-3.17.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 1 item
+
+engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers FAILED [100%]
+
+================================== FAILURES ===================================
+_________ test_headless_browser_cdp_desktop_tablet_mobile_and_drawers _________
+engine\tests\test_enterprise_webapp_services.py:1136: in test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+    await wait_until(
+engine\tests\test_enterprise_webapp_services.py:967: in wait_until
+    raise AssertionError(f"Timed out waiting for JS condition: {js_predicate}")
+E   AssertionError: Timed out waiting for JS condition: document.body.innerText.includes('BÓC TÁCH CƠ CẤU 3 BỘ PHẬN') && !document.body.innerText.includes('Đang suy luận 5 chặng')
+=========================== short test summary info ===========================
+FAILED engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers - AssertionError: Timed out waiting for JS condition: document.body.innerText.includes('BÓC TÁCH CƠ CẤU 3 BỘ PHẬN') && !document.body.innerText.includes('Đang suy luận 5 chặng')
+============================= 1 failed in 28.14s ==============================
+exit=1

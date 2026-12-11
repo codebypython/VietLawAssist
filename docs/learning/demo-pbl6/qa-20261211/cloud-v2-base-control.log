@@ -1,0 +1,30 @@
+base 907a634 | python -m VietLawAssist_Cloud_V2.data.build_databases
+{
+  "corpus": {
+    "db_path": "C:\\Users\\kien1\\AppData\\Local\\Temp\\pbl6-qa-ecd1136-2bd4103e\\base-lf\\VietLawAssist_Cloud_V2\\runtime_data\\vietlaw_v2.db",
+    "corpus_sha256": "3ee90b8b8033057eb45965ff51418e8ca57180034bdf677e72801387b744e16a",
+    "document_count": 17,
+    "article_count": 263,
+    "active_article_count": 248,
+    "clause_count": 1154,
+    "textbook_chunk_count": 71
+  },
+  "sessions": {
+    "db_path": "C:\\Users\\kien1\\AppData\\Local\\Temp\\pbl6-qa-ecd1136-2bd4103e\\base-lf\\VietLawAssist_Cloud_V2\\runtime_data\\sessions.db",
+    "journal_mode": "wal",
+    "foreign_keys": 1
+  }
+}
+python -m pytest -q -ra --tb=short -p no:cacheprovider --basetemp C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e/pytest-cloud-base VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_real_phase4_artifacts_audit_and_zip_sha VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak
+F.                                                                       [100%]
+================================== FAILURES ===================================
+________________ test_real_phase4_artifacts_audit_and_zip_sha _________________
+VietLawAssist_Cloud_V2\tests\test_phase4_data_and_audit.py:48: in test_real_phase4_artifacts_audit_and_zip_sha
+    assert zip_path.exists()
+E   AssertionError: assert False
+E    +  where False = exists()
+E    +    where exists = WindowsPath('C:/Users/kien1/AppData/Local/Temp/pbl6-qa-ecd1136-2bd4103e/base-lf/VietLawAssist_Cloud_V2/training/artifacts/vietlaw_cloud_v2_phase4_kaggle.zip').exists
+=========================== short test summary info ===========================
+FAILED VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_real_phase4_artifacts_audit_and_zip_sha
+1 failed, 1 passed in 19.56s
+exit=1

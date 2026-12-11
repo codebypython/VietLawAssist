@@ -1,0 +1,18 @@
+Frozen LF SHA: 6F89628606BF59AF534565B10DC4B2CD6E0A167766599E2AA86D970AE452DF64
+{
+  "corpus": {
+    "db_path": "C:\\Users\\kien1\\AppData\\Local\\Temp\\pbl6-qa-ecd1136-2bd4103e\\candidate-lf\\VietLawAssist_Cloud_V2\\runtime_data\\vietlaw_v2.db",
+    "corpus_sha256": "1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd",
+    "document_count": 17,
+    "article_count": 263,
+    "active_article_count": 248,
+    "clause_count": 1160,
+    "textbook_chunk_count": 71
+  },
+  "sessions": {
+    "db_path": "C:\\Users\\kien1\\AppData\\Local\\Temp\\pbl6-qa-ecd1136-2bd4103e\\candidate-lf\\VietLawAssist_Cloud_V2\\runtime_data\\sessions.db",
+    "journal_mode": "wal",
+    "foreign_keys": 1
+  }
+}
+exit=0
