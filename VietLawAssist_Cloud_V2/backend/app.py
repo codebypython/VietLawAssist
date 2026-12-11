@@ -26,6 +26,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     plan_follow_up,
 )
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
+from VietLawAssist_Cloud_V2.backend.qppl_rules import inspect_qppl
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
 from VietLawAssist_Cloud_V2.backend.prompts import (
     build_messages,
@@ -34,6 +35,7 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
+    SymbolicReply,
     audit_citations_against_corpus,
     preprocess_query_report,
     resolve_symbolic_reply,
@@ -314,7 +316,10 @@ def create_app(
         explicit_missing = bundle.abstain.should_abstain and (
             bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
         )
+        qppl = inspect_qppl(solving_query, bundle.evidence) if resolved_mode == ArchetypeMode.QPPL_STRUCTURE else None
         symbolic = follow_up.rejection
+        if qppl is not None and qppl.early and not explicit_missing:
+            symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
         if symbolic is None and not explicit_missing:
             symbolic = await _run_blocking(
                 resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path, evidence=bundle.evidence
@@ -543,7 +548,21 @@ def create_app(
                     else:
                         answer = candidate
 
-                if status != "answer":
+                if status == "fallback" and qppl is not None:
+                    expanded_docs = []
+                    if qppl.outcome == "answer" and qppl.reference is not None:
+                        source_check = audit_citations_against_corpus(
+                            qppl.reference, store, allowed_doc_ids=allowed_ids,
+                        )["guardrail"]
+                        if source_check["total_citations"] and (
+                            source_check["verified_count"] == source_check["total_citations"]
+                        ):
+                            status, answer_source, answer = "answer", "evidence_rule", qppl.answer
+                    elif qppl.outcome == "clarification":
+                        status, answer_source, answer = "clarification", "clarification", qppl.answer
+                        missing_fields[:] = [qppl.reason]
+
+                if status not in {"answer", "clarification"}:
                     if status != "error":
                         answer_source = "evidence_only"
                     expanded_docs = []
@@ -571,6 +590,7 @@ def create_app(
                 "extraction_missing_fields": missing_fields,
                 "self_repair_attempted": self_repair_attempted,
                 "self_repair_succeeded": self_repair_succeeded,
+                **({"qppl_evidence_status": qppl.reason} if qppl is not None else {}),
                 "expanded_citations_count": guardrail.get("expanded_count", 0) if guardrail else 0,
             }
             if pending is not None:
