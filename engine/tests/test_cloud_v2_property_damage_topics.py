@@ -13,7 +13,9 @@ from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
 from VietLawAssist_Cloud_V2.backend.prompts import build_messages, detect_archetype_mode
 from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+from VietLawAssist_Cloud_V2.rag.legal_topics import property_damage_scope
 from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
 
 @pytest.fixture(scope="module")
@@ -104,6 +106,23 @@ def test_loss_of_money_is_not_physical_property_damage(corpus):
         "undetermined", (180, 178), (), id="belief-negated",
     ),
     pytest.param(
+        "Người trông coi thấy trước hậu quả nhưng tin rằng hậu quả sẽ không xảy ra. "
+        "Lửa thiêu rụi nhà kho, làm hư hỏng tài sản của người khác với thiệt hại 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        "negligent", (180, 11), (), id="forecast-harm-will-not-occur",
+    ),
+    pytest.param(
+        "Người trông coi thấy trước hậu quả nhưng không tin rằng mình kiểm soát được. "
+        "Lửa thiêu rụi nhà kho, làm hư hỏng tài sản của người khác với thiệt hại 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        "undetermined", (180, 178), (), id="forecast-belief-is-negated",
+    ),
+    pytest.param(
+        "Người trông coi thấy trước hậu quả nhưng tin rằng hậu quả sẽ không xảy ra. "
+        "Nhà kho đã cháy rụi. Hãy phân tích cấu thành vi phạm pháp luật.",
+        None, (), (), id="subject-first-coverage-control",
+    ),
+    pytest.param(
         "Người trông coi sơ suất, người còn lại có hành vi chưa xác định rõ. "
         "Sau đó lửa thiêu rụi kho hàng của người khác. Hãy phân tích cấu thành vi phạm pháp luật của từng người.",
         "undetermined", (180, 178), (), id="multiple-parties-no-shared-fault",
@@ -160,12 +179,15 @@ def test_auto_property_damage_at_http_boundary(corpus, tmp_path, query, scope, e
     excerpts = [prompt.split(evidence_marker, 1)[1] for prompt in system_prompts]
     hits = [hit["doc_id"] for hit in provenance["statutory_hits"]]
     actual_scope = provenance["retrieval_telemetry"].get("property_damage_scope")
+    parsed = parse_legal_query(query, mode=detect_archetype_mode(query))
+    selector_scope = property_damage_scope(parsed)
     observed_articles = [
         [number for number in (10, 11, 138, 178, 180, 584, 589) if f"Điều {number}." in excerpt]
         for excerpt in excerpts
     ]
-    print(f"scope={actual_scope!r} top={hits} post_sha256={post_hashes} excerpt_articles={observed_articles}")
-    assert actual_scope == scope
+    print(f"selector={selector_scope!r} scope={actual_scope!r} top={hits} "
+          f"post_sha256={post_hashes} excerpt_articles={observed_articles}")
+    assert selector_scope == actual_scope == scope, (selector_scope, actual_scope, scope)
 
     law_code = "BLDS2015" if scope == "civil_only" else "BLHS2015"
     assert hits[:len(expected)] == [f"{law_code}_D{number}" for number in expected]

@@ -35,10 +35,14 @@ _PROPERTY_CIVIL_ONLY = re.compile(r"\b(?:chi (?:hoi|xet|yeu cau)[^.!?]{0,55}(?:b
 _PROPERTY_CRIMINAL = re.compile(r"\b(?:hinh su|toi danh|dinh toi|phat tu)\b")
 _PROPERTY_UNCERTAIN = re.compile(r"\b(?:chua ro|chua xac dinh|chua biet)\b[^.!?]{0,55}\b(?:loi|co y|vo y)\b")
 _PROPERTY_NEGATED = re.compile(r"\b(?:khong|chua)(?: co dau hieu| co loi| phai(?: loi)?)? (?:co y|vo y|cau tha|so suat|bat can)\b")
+# Keep negation of the belief separate from negation inside the expected outcome.
 _PROPERTY_FORESEEN = re.compile(
-    r"\bthay truoc\b[^.!?;]{0,110}\b(?:tin(?: rang)?|cho rang) "
-    r"(?:(?:minh|ban than) )?(?:(?:co the|van|se) ){0,2}"
-    r"(?:khong xay ra|(?:kiem soat|ngan(?: ngua| chan)?) duoc)\b"
+    r"\bthay truoc\b[^.!?;]{0,110}\b"
+    r"(?<!khong )(?<!chua )(?:tin(?: rang)?|cho rang) "
+    r"(?:"
+    r"(?:hau qua )?(?:(?:van|se) ){0,2}khong xay ra"
+    r"|(?:(?:minh|ban than) )?(?:(?:co the|van|se) ){0,2}(?:kiem soat|ngan(?: ngua| chan)?) duoc"
+    r")\b"
 )
 
 PROPERTY_DAMAGE_ARTICLES = {
