@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import VietLawAssist_Cloud_V2.backend.app as chat_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
-from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+from engine.tests.cloud_corpus_fixture import build_pinned_corpus
 
 
 QUERY = "Xác định giả định, quy định và chế tài của khoản 1 Điều 132 BLHS 2015."
@@ -21,8 +21,7 @@ BAD_DRAFT = "Theo khoản 99 Điều 132 BLHS 2015, bài phân tích đã hoàn 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory):
     path = tmp_path_factory.mktemp("qppl-audit") / "corpus.db"
-    assert build_vietlaw_db(path)["corpus_sha256"] == "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562"
-    return path
+    return build_pinned_corpus(path)
 
 
 def fixture_provider(calls, model_error=False, replies=(BAD_DRAFT,)):

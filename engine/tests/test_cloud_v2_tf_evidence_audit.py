@@ -10,7 +10,7 @@ from VietLawAssist_Cloud_V2.backend import app as backend
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
-from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+from engine.tests.cloud_corpus_fixture import build_pinned_corpus
 
 
 RELEASED = (
@@ -47,9 +47,7 @@ BOGUS_REFERENCE = VALID.replace("Khoản 5 Điều 630", "Khoản 99 Điều 630
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory) -> Path:
     path = tmp_path_factory.mktemp("tf-evidence") / "vietlaw_v2.db"
-    identity = build_vietlaw_db(path)
-    assert identity["corpus_sha256"] == "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562"
-    return path
+    return build_pinned_corpus(path)
 
 
 @pytest.mark.parametrize(

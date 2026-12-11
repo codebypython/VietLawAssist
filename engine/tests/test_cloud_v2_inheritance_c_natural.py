@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from VietLawAssist_Cloud_V2.backend.app import create_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
-from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+from engine.tests.cloud_corpus_fixture import build_pinned_corpus
 
 
 OPEN = "Bà Đào qua đời, không lập di chúc. Chồng là Cường. "
@@ -28,8 +28,7 @@ class NoModel:
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory):
     db = tmp_path_factory.mktemp("inh-c0-candidate") / "corpus.db"
-    assert build_vietlaw_db(db)["corpus_sha256"] == "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562"
-    return db
+    return build_pinned_corpus(db)
 
 
 @pytest.fixture(params=[False, True])

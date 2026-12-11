@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from VietLawAssist_Cloud_V2.backend.app import create_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
-from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+from engine.tests.cloud_corpus_fixture import build_pinned_corpus
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,8 +34,7 @@ def load_cases():
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory):
     path = tmp_path_factory.mktemp("qppl-c1") / "corpus.db"
-    assert build_vietlaw_db(path)["corpus_sha256"] == "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562"
-    return path
+    return build_pinned_corpus(path)
 
 
 def probe(client_db: Path, session_db: Path, case: dict) -> tuple[dict, list]:

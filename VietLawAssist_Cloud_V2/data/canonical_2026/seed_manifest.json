@@ -4,5 +4,6 @@
   "article_count": 264,
   "curriculum_unit_count": 71,
   "statutes_sha256": "67a1799f9b58a1c47e96b1e2a0dfa17a5affbcad1a371cd3b7060f47a1078d09",
-  "curriculum_sha256": "46ee129e7296fb30a9aaabb836327fbfd676baf0a8369705bc6a4d655b92ebef"
+  "curriculum_sha256": "46ee129e7296fb30a9aaabb836327fbfd676baf0a8369705bc6a4d655b92ebef",
+  "corpus_logical_sha256": "75ebc135c9567a8450c04f8dc815085c03ababc2afed29e3218bf5b68f87513f"
 }
