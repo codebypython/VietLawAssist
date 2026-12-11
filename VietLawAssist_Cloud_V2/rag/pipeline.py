@@ -460,12 +460,23 @@ class RAGPipelineV2:
             and set(parsed.mentioned_laws) <= {"BLDS2015"}
             and (sale := sale_roles(parsed.normalized_nfc)) is not None
         ):
-            excluded = {key for key, _ in ROLE_SUPPORTING_ARTICLES} if sale.recipient and not sale.minor_party else set()
-            candidates = {
-                key: doc for key, doc in candidates.items()
-                if key not in excluded and (doc.doc_type != "article" or doc.law_code == "BLDS2015")
-            }
-            course_docs = ROLE_SUPPORTING_ARTICLES if sale.minor_party else GENERAL_SALE_ARTICLES
+            if sale.mixed_legal_scope:
+                # Age is relevant to criminal liability, but the purchase alone does not establish a crime.
+                if sale.minor_party and sale.criminal_requested:
+                    course_docs = (("BLHS2015_D12", "article"), *ROLE_SUPPORTING_ARTICLES)
+            else:
+                excluded = (
+                    {key for key, _ in ROLE_SUPPORTING_ARTICLES}
+                    if sale.recipient and not sale.minor_party else set()
+                )
+                candidates = {
+                    key: doc for key, doc in candidates.items()
+                    if key not in excluded and (doc.doc_type != "article" or doc.law_code == "BLDS2015")
+                }
+                course_docs = (
+                    ROLE_SUPPORTING_ARTICLES
+                    if sale.minor_party or sale.possible_minor_seller else GENERAL_SALE_ARTICLES
+                )
         for doc_id, doc_type in course_docs:
             doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
             if doc is not None and doc.is_active:

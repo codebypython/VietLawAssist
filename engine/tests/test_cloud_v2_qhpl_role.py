@@ -27,13 +27,13 @@ class ScriptedModel:
         yield {"type": "finish", "finish_reason": "stop", "done": True}
 
 
-def request(qhpl_db, tmp_path, query, *answers):
+def request(qhpl_db, tmp_path, query, *answers, mode="AUTO"):
     model = ScriptedModel(*answers)
     settings = CloudV2Settings(
         corpus_db_path=qhpl_db, sessions_db_path=tmp_path / "sessions.db", load_neural_models=False,
     )
     with TestClient(create_app(settings=settings, llm_client=model)) as client:
-        response = client.post("/api/v1/chat", json={"query": query, "archetype_mode": "AUTO", "stream": False})
+        response = client.post("/api/v1/chat", json={"query": query, "archetype_mode": mode, "stream": False})
     assert response.status_code == 200
     return response.json(), model
 
@@ -112,3 +112,71 @@ def test_missing_explicit_clause_keeps_abstention(qhpl_db, tmp_path):
     payload, model = request(qhpl_db, tmp_path, query)
     assert payload["telemetry"]["outcome"] == "abstain"
     assert not model.calls
+
+@pytest.mark.parametrize(("text", "invented"), (
+    ("An mua chiếc xe tại Hà Nội.", "Hà Nội"),
+    ("Lan mua truyện của Nam Cao tại hội sách.", "Nam Cao"),
+    ("Bích mua máy ảnh từng thuộc sở hữu của ông Hà tại buổi đấu giá.", "Hà"),
+))
+def test_location_author_or_previous_owner_is_not_the_seller(qhpl_db, tmp_path, text, invented):
+    final = "Bên bán: chưa xác định theo đề."
+    payload, model = request(qhpl_db, tmp_path, text + " Phân tích cơ cấu quan hệ pháp luật dân sự.",
+                             "Bên bán: " + invented + ".", final)
+    assert payload["provenance"]["mode"] == "QHPL_STRUCTURE"
+    assert "Bên bán: chưa xác định theo đề" in model.calls[0][-1]["content"]
+    assert len(model.calls) == 2
+    assert payload["answer"] == final
+
+
+def test_conflicting_seller_claims_are_unresolved(qhpl_db, tmp_path):
+    query = ("Thái mua chiếc xe từ bà Loan, nhưng biên bản khác ghi bên bán là ông Khôi. "
+             "Phân tích cơ cấu quan hệ pháp luật.")
+    final = "Bên bán: chưa xác định theo đề."
+    payload, model = request(qhpl_db, tmp_path, query, "Bên bán: Loan.", final)
+    assert "Bên mua: Thái" in model.calls[0][-1]["content"]
+    assert "Bên bán: chưa xác định theo đề" in model.calls[0][-1]["content"]
+    assert payload["answer"] == final
+
+
+def test_named_seller_overrides_delivery_location(qhpl_db, tmp_path):
+    query = ("Thi mua hàng tại Cửa hàng Lá Nhỏ. Địa điểm này chỉ được mượn để giao nhận. "
+             "Bên bán là bà Nhung.")
+    payload, model = request(qhpl_db, tmp_path, query, "Bên bán: Cửa hàng Lá Nhỏ.", "Bên bán: Nhung.",
+                             mode="QHPL_STRUCTURE")
+    assert payload["provenance"]["mode"] == "QHPL_STRUCTURE"
+    assert "Bên bán: Nhung" in model.calls[0][-1]["content"]
+    assert payload["answer"] == "Bên bán: Nhung."
+
+
+@pytest.mark.parametrize(("mode", "facts"), (
+    ("AUTO", "Sỹ (13 tuổi) mua xe tại Cửa hàng Hồng Hạc và biết đây là tài sản do trộm cắp mà có."),
+    ("QHPL_STRUCTURE", "Tố (14 tuổi) mua hàng cấm tại Cửa hàng Sa Mạc và biết là hàng cấm."),
+))
+def test_mixed_criminal_scope_does_not_force_civil_sources(qhpl_db, tmp_path, mode, facts):
+    query = facts + " Phân tích cơ cấu quan hệ pháp luật dân sự và phần trách nhiệm hình sự cần đối chiếu."
+    payload, _ = request(qhpl_db, tmp_path, query, "Cần đối chiếu riêng hai phạm vi.", mode=mode)
+    assert payload["provenance"]["mode"] == "QHPL_STRUCTURE"
+    assert any(value.startswith("BLHS2015_") for value in evidence_ids(payload))
+
+
+def test_explicit_penal_clause_stays_exact(qhpl_db, tmp_path):
+    query = ("Tâm mua loa tại Cửa hàng Tre Xanh. Đề yêu cầu dùng khoản 1 Điều 173 BLHS 2015 "
+             "để đối chiếu vai trò pháp lý.")
+    payload, _ = request(qhpl_db, tmp_path, query, "Đối chiếu khoản 1 Điều 173 BLHS 2015.",
+                         mode="QHPL_STRUCTURE")
+    assert "BLHS2015_D173" in evidence_ids(payload)
+    assert any(hit.get("exact_match") for hit in payload["provenance"]["statutory_hits"]
+               if hit["doc_id"] == "BLHS2015_D173")
+
+def test_negated_seller_statement_stays_unresolved(qhpl_db, tmp_path):
+    query = ("Phú mua máy ảnh tại hội chợ. Hồ sơ không ghi bên bán là ông Tuấn. "
+             "Phân tích cơ cấu quan hệ pháp luật dân sự.")
+    _, model = request(qhpl_db, tmp_path, query, "Bên bán: chưa xác định theo đề.")
+    assert "Bên bán: chưa xác định theo đề" in model.calls[0][-1]["content"]
+
+
+def test_illicit_goods_alone_does_not_pin_criminal_age(qhpl_db, tmp_path):
+    query = ("Tố (14 tuổi) mua hàng cấm tại Cửa hàng Sa Mạc. "
+             "Phân tích cơ cấu quan hệ pháp luật chỉ về dân sự.")
+    payload, _ = request(qhpl_db, tmp_path, query, "Cần đối chiếu tính hợp pháp của giao dịch.")
+    assert "BLHS2015_D12" not in payload["provenance"]["retrieval_telemetry"]["rubric_context_ids"]
