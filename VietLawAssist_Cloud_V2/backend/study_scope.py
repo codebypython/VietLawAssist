@@ -15,7 +15,7 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 _GREETING = re.compile(r"(?:xin )?chao(?: (?:ban|tro ly|thay|co|anh|chi|cac ban))?(?: (?:nhe|a))?")
 _OTHER_TASK = re.compile(
     r"\b(?:viet|soan|sang tac|tao|goi y|lap) (?:cho toi )?(?:mot )?"
-    r"(?:bai tho|truyen ngan|doan ma|chuong trinh may tinh|lich tap)\b"
+    r"(?:bai tho|truyen (?:ngan|ve)|doan ma|chuong trinh may tinh|lich tap)\b"
     r"|\bhuong dan (?:toi )?(?:cach )?trong (?:rau|cay)\b"
 )
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’')

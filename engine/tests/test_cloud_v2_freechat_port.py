@@ -271,3 +271,13 @@ def test_partial_estate_provenance_identifies_verified_work_only(scope_corpus, t
     assert body["provenance"]["inheritance_progress"]["scope"] == "first_estate_only"
     assert body["provenance"]["verified_parts"]["symbolic_calculation"] == "partial"
     assert body["provenance"]["verified_parts"]["source_ids"]
+
+
+def test_non_legal_story_interrupts_linked_followup(api):
+    ask, model = api
+    session = "scope_story"
+    ask(SEED, session_id=session)
+    story = ask("Viết một truyện về lý trí và ý chí của phi hành gia trên sao Hỏa.", session_id=session)
+    assert_local(story, "scope_abstain", "abstain")
+    assert_local(ask(FOLLOW, session_id=session), "clarification", "clarification")
+    assert len(model.calls) == 1
