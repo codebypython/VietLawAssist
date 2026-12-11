@@ -26,7 +26,7 @@ def main():
 
     def observe(*args, **kwargs):
         checked = orig(*args, **kwargs)
-        if kwargs.get("query") is not None:
+        if kwargs.get("allow_corpus_expansion"):
             guard = checked["guardrail"]
             audits.append({
                 "status": guard["status"], "total": guard["total_citations"],
@@ -53,7 +53,13 @@ def main():
                         and guard["verified_count"] == guard["total_citations"]
                         and case["ref"].casefold() in text.casefold()
                     )
+                final_guard = telemetry.get("guardrail") or {}
                 rows.append({
+                    "final_audit": {
+                        key: final_guard.get(key)
+                        for key in ("audit_target", "citation_scope", "claim_entailment", "status",
+                                    "total_citations", "verified_count", "citations")
+                    },
                     "id": case["id"], "fixture_reply": case["reply"],
                     "answer_source": telemetry["answer_source"], "outcome": telemetry["outcome"],
                     "upstream_calls": len(calls), "llm_audits": list(audits),

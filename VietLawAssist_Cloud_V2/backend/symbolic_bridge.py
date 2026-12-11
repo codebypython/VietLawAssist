@@ -1653,6 +1653,7 @@ def audit_citations_against_corpus(
             ),
             "law_code": hit.law_code if hit is not None else cit.law_code,
             "article_id": hit.doc_id if hit is not None else None,
+            "source_verification_status": hit.verification_status if hit is not None else None,
             "article_number": cit.article_number,
             "clause_number": cit.clause_number,
         })

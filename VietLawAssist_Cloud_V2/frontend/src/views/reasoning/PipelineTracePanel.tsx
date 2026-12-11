@@ -29,6 +29,9 @@ export function PipelineTracePanel({
       ? `${Math.round(telem.guardrail.precision * 100)}%`
       : null;
 
+  const guardrailLabel = telem?.guardrail?.citation_scope === "corpus_references"
+    ? "Trích dẫn khớp kho"
+    : "Xác thực";
   const [elapsedMs, setElapsedMs] = useState(0);
   const startTimeRef = useRef<number | null>(null);
 
@@ -70,7 +73,7 @@ export function PipelineTracePanel({
             {message.isStreaming
               ? `Đang suy luận 5 chặng & đối soát điều luật... ${(elapsedMs / 1000).toFixed(1)}s`
               : `Đã hoàn tất 5 chặng${totalMs ? ` • ${(Number(totalMs) / 1000).toFixed(1)}s` : ""}${
-                  guardrailPrecision ? ` • Xác thực ${guardrailPrecision}` : ""
+                  guardrailPrecision ? ` • ${guardrailLabel} ${guardrailPrecision}` : ""
                 }`}
           </span>
         </div>

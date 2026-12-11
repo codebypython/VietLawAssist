@@ -26,7 +26,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     plan_follow_up,
 )
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
-from VietLawAssist_Cloud_V2.backend.qppl_rules import inspect_qppl
+from VietLawAssist_Cloud_V2.backend.qppl_rules import inspect_qppl, matches_exact_qppl_answer
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
 from VietLawAssist_Cloud_V2.backend.prompts import (
     build_messages,
@@ -411,6 +411,15 @@ def create_app(
             raw_llm_used = False
             error = None
             guardrail = None
+            final_qppl_audit = None
+            rejected_draft_audits: List[Dict[str, Any]] = []
+            allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
+
+            def audit_qppl_answer(text: str) -> Dict[str, Any]:
+                return audit_citations_against_corpus(
+                    text, store, allowed_doc_ids=allowed_ids, query=req.query, mode=resolved_mode,
+                )["guardrail"]
+
             expanded_docs: List[RetrievedDoc] = []
             self_repair_attempted = False
             self_repair_succeeded = False
@@ -485,7 +494,6 @@ def create_app(
                 elif not candidate:
                     status = "empty"
                 else:
-                    allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
                     audit_res = audit_citations_against_corpus(
                         candidate,
                         store,
@@ -502,6 +510,8 @@ def create_app(
 
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
                         self_repair_attempted = True
+                        if qppl is not None:
+                            rejected_draft_audits.append({"stage": "draft", **guardrail})
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
                         repair_detail = " ".join(filter(None, (bad_refs, guardrail.get("grounding_issue"))))
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
@@ -542,6 +552,8 @@ def create_app(
                                 answer = repaired_candidate
                                 answer_source = "llm_repaired"
                             else:
+                                if qppl is not None:
+                                    rejected_draft_audits.append({"stage": "repair", **guardrail})
                                 status = "fallback"
                         else:
                             status = "fallback"
@@ -550,14 +562,17 @@ def create_app(
 
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
-                    if qppl.outcome == "answer" and qppl.reference is not None:
-                        source_check = audit_citations_against_corpus(
-                            qppl.reference, store, allowed_doc_ids=allowed_ids,
-                        )["guardrail"]
-                        if source_check["total_citations"] and (
-                            source_check["verified_count"] == source_check["total_citations"]
+                    if qppl.outcome == "answer":
+                        proposed_audit = audit_qppl_answer(qppl.answer)
+                        if (
+                            proposed_audit["total_citations"] > 0
+                            and proposed_audit["verified_count"] == proposed_audit["total_citations"]
+                            and proposed_audit["claim_entailment"] != "CONTRADICTED"
+                            and not proposed_audit.get("grounding_issue")
+                            and matches_exact_qppl_answer(solving_query, bundle.evidence, qppl.answer)
                         ):
                             status, answer_source, answer = "answer", "evidence_rule", qppl.answer
+                            final_qppl_audit = proposed_audit
                     elif qppl.outcome == "clarification":
                         status, answer_source, answer = "clarification", "clarification", qppl.answer
                         missing_fields[:] = [qppl.reason]
@@ -570,6 +585,18 @@ def create_app(
                     answer = "Chưa kiểm chứng được câu trả lời đầy đủ."
                     if sources:
                         answer += "\n\nNguồn có thể đối chiếu:\n" + "\n".join(f"- {title}" for title in sources)
+
+            if qppl is not None:
+                if status == "answer" and answer_source in {"llm", "llm_repaired"}:
+                    # Only an accepted LLM answer keeps the audit and expansion of its own text.
+                    final_qppl_audit = guardrail
+                if final_qppl_audit is None:
+                    final_qppl_audit = audit_qppl_answer(answer)
+                guardrail = {
+                    **final_qppl_audit,
+                    "audit_target": "final_answer",
+                    "citation_scope": "corpus_references",
+                }
 
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
             generated_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
@@ -597,6 +624,8 @@ def create_app(
                 telemetry["inheritance_pending"] = pending
             if guardrail is not None:
                 telemetry["guardrail"] = guardrail
+            if rejected_draft_audits:
+                telemetry["rejected_draft_audits"] = rejected_draft_audits
             tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
             final_provenance = {**provenance_payload, "answer_source": answer_source}
             if expanded_docs:
@@ -631,10 +660,13 @@ def create_app(
             return payload
 
         async def event_stream() -> AsyncIterator[str]:
-            yield _sse_line({"type": "provenance", "data": provenance_payload})
+            if qppl is None:
+                yield _sse_line({"type": "provenance", "data": provenance_payload})
             if anchor is not None:
                 yield _sse_line({"type": "symbolic_anchor", **anchor})
             payload, error = await finish_reply()
+            if qppl is not None:
+                yield _sse_line({"type": "provenance", "data": payload["provenance"]})
             if error is not None:
                 yield _sse_line(error)
             yield _sse_line({"type": "answer", "content": payload["answer"]})

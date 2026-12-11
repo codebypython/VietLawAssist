@@ -145,3 +145,9 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             "Vui lòng bổ sung nguyên văn quy phạm cần phân tích.", "unclear_rule", reference,
         )
     return QPPLDecision("answer", _render(rule, reference), "exact_rule", reference)
+
+
+def matches_exact_qppl_answer(query: str, evidence: Sequence[RetrievedDoc], answer: str) -> bool:
+    """Check every part of the fallback against the exact clause used to derive it."""
+    expected = inspect_qppl(query, evidence)
+    return expected.outcome == "answer" and answer == expected.answer

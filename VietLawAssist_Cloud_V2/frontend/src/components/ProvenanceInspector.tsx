@@ -186,6 +186,7 @@ export default function ProvenanceInspector({
   const thinkText = message?.think || "";
   const rawStages = telemetry?.pipeline_stages || [];
   const guardrail = telemetry?.guardrail || null;
+  const checksCorpusReferences = guardrail?.citation_scope === "corpus_references";
   const baremChecklist = telemetry?.barem_checklist || [];
 
   const statutoryHits = (
@@ -202,8 +203,9 @@ export default function ProvenanceInspector({
     const k = c.is_verified
       ? `v:${c.article_id || `${c.law_code}:${c.article_number}`}`
       : `u:${c.law_code}:${c.article_number}`;
-    if (seenCitKeys.has(k)) return false;
-    seenCitKeys.add(k);
+    const key = checksCorpusReferences ? [k, c.clause_number ?? ""].join(":") : k;
+    if (seenCitKeys.has(key)) return false;
+    seenCitKeys.add(key);
     return true;
   });
   const symbolicProof = provenance?.symbolic_proof || message?.symbolicAnchor || null;
@@ -579,7 +581,8 @@ export default function ProvenanceInspector({
                   variant={
                     provenance?.abstain?.should_abstain
                       ? "warning"
-                      : guardrail?.precision != null && guardrail.precision < 1
+                      : (checksCorpusReferences && guardrail?.precision == null) ||
+                        (guardrail?.precision != null && guardrail.precision < 1)
                       ? "warning"
                       : "success"
                   }
@@ -589,7 +592,11 @@ export default function ProvenanceInspector({
                 </Badge>
               </div>
               <p className="text-[11.5px] text-frost-secondary break-words">
-                {guardrail?.message ||
+                {checksCorpusReferences
+                  ? guardrail?.claim_entailment === "CONTRADICTED"
+                    ? "Phát hiện mâu thuẫn nội dung khi đối chiếu quy tắc. Tỷ lệ trên chỉ đo trích dẫn khớp trong kho."
+                    : "Tỷ lệ trên chỉ đo trích dẫn khớp trong kho. Kiểm chứng nội dung chưa được thực hiện đầy đủ."
+                  : guardrail?.message ||
                   (provenance?.abstain?.should_abstain
                     ? provenance.abstain.reason
                     : "Đã đối soát dẫn chứng pháp điển trên vietlaw_v2.db (SHA256 verified).")}
@@ -604,8 +611,17 @@ export default function ProvenanceInspector({
                     >
                       <div className="min-w-0">
                         <Badge variant={cit.is_verified ? "success" : "danger"}>
-                          {cit.is_verified ? "Xác thực" : "Chưa xác thực"}
+                          {checksCorpusReferences
+                            ? cit.is_verified ? "Khớp trong kho" : "Chưa khớp trong kho"
+                            : cit.is_verified ? "Xác thực" : "Chưa xác thực"}
                         </Badge>
+                        {checksCorpusReferences && cit.is_verified && (
+                          <div className="text-[11px] text-frost-muted mt-1">
+                            {cit.source_verification_status === "verified_official"
+                              ? "Nguồn đã đối chiếu bản chính thức"
+                              : "Mục trong kho, chưa xác nhận với bản chính thức"}
+                          </div>
+                        )}
                         <div className="font-mono text-[11px] text-frost-primary mt-1 truncate">
                           {cit.raw_text}
                         </div>
