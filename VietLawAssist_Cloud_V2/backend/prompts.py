@@ -105,6 +105,8 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
         "- Trình bày rõ 3 bộ phận theo Barem ĐHBK Đà Nẵng (chỉ phân tích 1 lần, không lặp lại bài làm):\n"
         "  1. **Giả định**: Xác định rõ chủ thể nào, trong hoàn cảnh/điều kiện nào.\n"
         "  2. **Quy định**: Nêu rõ cách xử sự được phép, bắt buộc hoặc cấm.\n"
+        "     - Nếu khoản được hỏi đặt điều kiện có hiệu lực, trình bày điều kiện và hệ quả có hiệu lực. "
+        "Giữ nguyên phạm vi điều kiện; không suy ra lệnh cấm tham gia chỉ vì thiếu điều kiện.\n"
         "     - **CẤM TUYỆT ĐỐI** chép mức hình phạt/phạt tiền vào bộ phận Quy định.\n"
         "     - Đối với quy phạm hình sự/hành chính chỉ nêu Giả định và Chế tài, bắt buộc ghi: `Quy định (ngầm định): Cấm [hành vi]...`.\n"
         "  3. **Chế tài**: Biện pháp cưỡng chế Nhà nước dự kiến áp dụng, hoặc ghi rõ `Chế tài: Không có` nếu quy phạm không có bộ phận chế tài đi kèm.\n"

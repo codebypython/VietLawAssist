@@ -26,7 +26,12 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     plan_follow_up,
 )
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
-from VietLawAssist_Cloud_V2.backend.qppl_rules import inspect_qppl, matches_exact_qppl_answer
+from VietLawAssist_Cloud_V2.backend.qppl_rules import (
+    VALIDITY_REPAIR_GUIDANCE,
+    inspect_qppl,
+    matches_exact_qppl_answer,
+    states_validity_conditions_as_prohibition,
+)
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
 from VietLawAssist_Cloud_V2.backend.prompts import (
     build_messages,
@@ -471,10 +476,18 @@ def create_app(
             rejected_draft_audits: List[Dict[str, Any]] = []
             allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
 
-            def audit_qppl_answer(text: str) -> Dict[str, Any]:
-                return audit_citations_against_corpus(
-                    text, store, allowed_doc_ids=allowed_ids, query=route_query, mode=resolved_mode,
-                )["guardrail"]
+            def audit_answer(text: str, *, expand: bool = False) -> Dict[str, Any]:
+                result = audit_citations_against_corpus(
+                    text, store, allowed_doc_ids=allowed_ids, allow_corpus_expansion=expand,
+                    query=route_query, mode=resolved_mode,
+                )
+                if (
+                    qppl is not None
+                    and qppl.reason == "validity_conditions"
+                    and states_validity_conditions_as_prohibition(text)
+                ):
+                    result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
+                return result
 
             expanded_docs: List[RetrievedDoc] = []
             self_repair_attempted = False
@@ -560,14 +573,7 @@ def create_app(
                 elif not candidate:
                     status = "empty"
                 else:
-                    audit_res = audit_citations_against_corpus(
-                        candidate,
-                        store,
-                        allowed_doc_ids=allowed_ids,
-                        allow_corpus_expansion=True,
-                        query=route_query,
-                        mode=resolved_mode,
-                    )
+                    audit_res = audit_answer(candidate, expand=True)
                     guardrail = audit_res["guardrail"]
                     audited_candidate_stage = "draft"
                     expanded_docs = audit_res.get("expanded_docs", [])
@@ -601,14 +607,7 @@ def create_app(
                         ]
                         repaired_candidate, repair_err = await _collect_stream(repair_messages)
                         if repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate:
-                            repaired_audit = audit_citations_against_corpus(
-                                repaired_candidate,
-                                store,
-                                allowed_doc_ids=allowed_ids,
-                                allow_corpus_expansion=True,
-                                query=route_query,
-                                mode=resolved_mode,
-                            )
+                            repaired_audit = audit_answer(repaired_candidate, expand=True)
                             guardrail = repaired_audit["guardrail"]
                             audited_candidate_stage = "repair"
                             expanded_docs = repaired_audit.get("expanded_docs", [])
@@ -631,7 +630,7 @@ def create_app(
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
                     if qppl.outcome == "answer":
-                        proposed_audit = audit_qppl_answer(qppl.answer)
+                        proposed_audit = audit_answer(qppl.answer)["guardrail"]
                         if (
                             proposed_audit["total_citations"] > 0
                             and proposed_audit["verified_count"] == proposed_audit["total_citations"]
@@ -659,7 +658,7 @@ def create_app(
                     # Only an accepted LLM answer keeps the audit and expansion of its own text.
                     final_qppl_audit = guardrail
                 if final_qppl_audit is None:
-                    final_qppl_audit = audit_qppl_answer(answer)
+                    final_qppl_audit = audit_answer(answer)["guardrail"]
                 guardrail = {
                     **final_qppl_audit,
                     "audit_target": "final_answer",

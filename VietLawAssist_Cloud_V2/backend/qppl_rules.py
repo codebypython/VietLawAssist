@@ -24,6 +24,22 @@ _NEXT_SENTENCE = re.compile(r"[.!?]\s+[A-ZÀ-ỸĐ]")
 _NUMBERED = re.compile(r"(?:^|\n)\s*(?:\d+\.|[a-zđ]\))\s+", re.IGNORECASE)
 
 
+_VALIDITY_LEAD = re.compile(
+    r"(?P<subject>Giao dịch(?: dân sự)?|Hợp đồng) có hiệu lực khi "
+    r"(?:có đủ|đáp ứng(?: đủ)?) các điều kiện sau đây:",
+    re.IGNORECASE,
+)
+_VALIDITY_POINT = re.compile(r"[a-zđ]\)\s+(?P<text>.+)", re.IGNORECASE)
+_INDEPENDENT_COMMAND = re.compile(
+    r"^(?:nghiêm cấm|cấm)\b|\b(?:không được|thì bị phạt|bị xử phạt)\b",
+    re.IGNORECASE,
+)
+VALIDITY_REPAIR_GUIDANCE = (
+    "Phần Quy định đang biến điều kiện có hiệu lực thành lệnh cấm tham gia giao dịch. "
+    "Hãy nêu các điều kiện về hiệu lực và phạm vi hậu quả trong đúng khoản đang xét."
+)
+
+
 @dataclass(frozen=True)
 class Rule:
     condition: str
@@ -72,6 +88,27 @@ def _split_rule(text: str, law: str) -> Rule | None:
             False,
         )
     return None
+
+
+def _split_validity_conditions(text: str) -> Rule | None:
+    """Use a complete exact clause framed as conditions for legal effect."""
+    heading, _, remainder = text.partition("\n")
+    lead = _VALIDITY_LEAD.fullmatch(heading)
+    points = [_VALIDITY_POINT.fullmatch(line) for line in remainder.splitlines()]
+    if lead is None or len(points) < 2 or any(point is None for point in points):
+        return None
+    if any(
+        _INDEPENDENT_COMMAND.search(sentence.strip())
+        for point in points if point is not None
+        for sentence in re.split(r"[.!?;]\s*", point["text"])
+    ):
+        return None
+    return Rule(
+        f"Khi các chủ thể xác lập {lead['subject'].lower()}",
+        text,
+        "Khoản đang xét không nêu chế tài trực tiếp.",
+        False,
+    )
 
 
 def _render(rule: Rule, reference: str) -> str:
@@ -135,6 +172,8 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
                 "clarification", "Trích đoạn còn thiếu một phần điều kiện, cách xử sự hoặc chế tài của khoản. "
                 "Vui lòng bổ sung phần còn lại.", "partial_quote", early=True,
             )
+    if ref.law_code == "BLDS2015" and (validity := _split_validity_conditions(text)) is not None:
+        return QPPLDecision("answer", _render(validity, reference), "validity_conditions", reference)
     if rule is None:
         if ":" in text or _NUMBERED.search(text) or "\n" in text:
             return QPPLDecision(
@@ -235,13 +274,38 @@ def _positive_penalties(piece: str, *, allow_other: bool = False) -> set[str] | 
     return signatures
 
 
-def repeats_penalty_as_qppl_disposition(answer: str) -> bool:
-    """Check that the disposition contains only schedules affirmed in the sanction section."""
+def _answer_sections(answer: str) -> dict[str, list[str]]:
     headings = list(_SECTION_LABEL.finditer(answer))
     sections: dict[str, list[str]] = {}
     for index, match in enumerate(headings):
         end = headings[index + 1].start() if index + 1 < len(headings) else len(answer)
         sections.setdefault(match["name"].casefold(), []).append(answer[match.end():end])
+    return sections
+
+
+_VALIDITY_AS_BAN = re.compile(
+    r"^(?:(?:quy pham|dieu luat) nay )?(?:nghiem cam|cam) "
+    r"(?=.*\b(?:tham gia|xac lap|thuc hien) (?:giao dich|hop dong)\b)"
+    r"(?=.*\b(?:khong (?:co|du) nang luc|thieu nang luc|khong (?:hoan toan )?tu nguyen"
+    r"|khong (?:du|dap ung) (?:cac )?dieu kien)\b)"
+)
+
+
+def states_validity_conditions_as_prohibition(answer: str) -> bool:
+    """Find a direct participation ban in the disposition, excluding cited or quoted text."""
+    dispositions = _answer_sections(answer).get("quy định", [])
+    return len(dispositions) == 1 and any(
+        _VALIDITY_AS_BAN.match(normalized)
+        and not re.search(r'["“”‘’«»]', piece)
+        and not re.search(r"\btheo (?:khoan \d+ )?dieu \d+\b", normalized)
+        for piece in _section_pieces(dispositions[0])
+        if (normalized := normalize_for_search(piece))
+    )
+
+
+def repeats_penalty_as_qppl_disposition(answer: str) -> bool:
+    """Check that the disposition contains only schedules affirmed in the sanction section."""
+    sections = _answer_sections(answer)
     rules, sanctions = sections.get("quy định", []), sections.get("chế tài", [])
     if len(rules) != 1 or len(sanctions) != 1:
         return False
