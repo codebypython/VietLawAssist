@@ -16,6 +16,7 @@ from VietLawAssist_Cloud_V2.data.build_databases import (
     build_vietlaw_db,
 )
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import ART_12_CLAUSE_2_CATALOG
+from VietLawAssist_Cloud_V2.tests.corpus_release import LAW180_CORPUS_SHA, assert_law180_snapshot
 
 
 def test_vietlaw_db_readonly_enforced(built_dbs: dict[str, Path]) -> None:
@@ -81,9 +82,33 @@ def test_corpus_sha256_deterministic(tmp_path: Path) -> None:
         supplemental_path=DEFAULT_SUPPLEMENTAL_PATH,
         schema_path=DEFAULT_SCHEMA_PATH,
     )
-    assert r1["corpus_sha256"] == r2["corpus_sha256"]
-    assert r1["article_count"] == r2["article_count"] == 263
+    assert r1["corpus_sha256"] == r2["corpus_sha256"] == LAW180_CORPUS_SHA
+    assert r1["article_count"] == r2["article_count"] == 264
+    assert r1["clause_count"] == r2["clause_count"] == 1162
     assert r1["textbook_chunk_count"] == r2["textbook_chunk_count"] == 71
+    assert_law180_snapshot(db1)
+    assert_law180_snapshot(db2)
+
+
+@pytest.mark.parametrize(("sql", "reason"), [
+    ("UPDATE articles SET verification_status = 'curated_unverified' WHERE id = 'BLDS2015_D630'",
+     "Historical P6-05 rows changed: articles"),
+    ("UPDATE article_clauses SET content = 'Nội dung bị sửa' WHERE clause_id = 'BLDS2015_D630_K5'",
+     "Historical P6-05 rows changed: article_clauses"),
+    ("UPDATE article_clauses SET content = 'Nội dung bị sửa' WHERE clause_id = 'BLHS2015_D180_K2'",
+     "LAW-180 logical corpus SHA changed"),
+])
+def test_law180_snapshot_rejects_same_count_mutations(tmp_path, built_dbs, sql, reason):
+    broken = tmp_path / "corpus.db"
+    broken.write_bytes(built_dbs["vietlaw_db"].read_bytes())
+    con = sqlite3.connect(broken)
+    try:
+        assert con.execute(sql).rowcount == 1
+        con.commit()
+    finally:
+        con.close()
+    with pytest.raises(AssertionError, match=reason):
+        assert_law180_snapshot(broken)
 
 
 def test_all_corpus_text_nfc_normalized(built_dbs: dict[str, Path]) -> None:

@@ -1,6 +1,7 @@
-"""Export Read-Only Corpus Catalog (263 Articles + 998 Clauses + 71 Textbook Chunks + Holdout Topic Guard).
+"""Export the current read-only corpus catalog with frozen holdout topic guidance.
 
-Generates `VietLawAssist_Cloud_V2/training/docs/CORPUS_CATALOG_263_FOR_CURATION.md`
+The current export defaults to runtime_data/corpus_catalog_for_curation.md.
+The committed historical reference is `VietLawAssist_Cloud_V2/training/docs/CORPUS_CATALOG_263_FOR_CURATION.md`
 for human & external-LLM seed curation (`raw_seeds/*.jsonl`) without exposing
 holdout answers or verbatim test prompts into training scripts.
 """
@@ -18,7 +19,8 @@ from VietLawAssist_Cloud_V2.data.text_norm import extract_word_tokens, normalize
 from VietLawAssist_Cloud_V2.eval.freeze_holdout import DEFAULT_DB_PATH, DEFAULT_HOLDOUT_PATH
 
 _TRAINING_DIR = Path(__file__).resolve().parent
-DEFAULT_CATALOG_PATH = _TRAINING_DIR / "docs" / "CORPUS_CATALOG_263_FOR_CURATION.md"
+HISTORICAL_CATALOG_PATH = _TRAINING_DIR / "docs" / "CORPUS_CATALOG_263_FOR_CURATION.md"
+DEFAULT_CATALOG_PATH = DEFAULT_DB_PATH.with_name("corpus_catalog_for_curation.md")
 
 _GENERIC_CURATION_STOPWORDS = frozenset(
     {
@@ -280,7 +282,7 @@ def export_corpus_catalog(
     db_path: Path = DEFAULT_DB_PATH,
     holdout_path: Path = DEFAULT_HOLDOUT_PATH,
 ) -> Dict[str, Any]:
-    """Write CORPUS_CATALOG_263_FOR_CURATION.md to disk and return summary stats."""
+    """Write the selected snapshot catalog and return summary stats."""
     res = build_corpus_catalog_markdown(db_path=db_path, holdout_path=holdout_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(res["markdown"], encoding="utf-8", newline="\n")

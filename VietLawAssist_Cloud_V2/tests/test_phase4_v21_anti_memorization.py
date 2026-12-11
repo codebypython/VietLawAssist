@@ -23,17 +23,22 @@ from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.training.compile_human_llm_seeds import compile_seeds_to_v21_datasets
 from VietLawAssist_Cloud_V2.training.export_corpus_catalog import (
     DEFAULT_CATALOG_PATH,
+    HISTORICAL_CATALOG_PATH,
     export_corpus_catalog,
 )
 from VietLawAssist_Cloud_V2.training.generate_dpo_pairs import DPO_ERROR_CATEGORIES, generate_dpo_datasets
 from VietLawAssist_Cloud_V2.training.generate_raft_sft import generate_raft_sft_datasets
 from VietLawAssist_Cloud_V2.training import train_dpo_v2, train_raft_sft_v2
+from VietLawAssist_Cloud_V2.tests.corpus_release import (
+    LAW180_ARTICLE_ID,
+    LAW180_CORPUS_SHA,
+    assert_law180_snapshot,
+)
 
 
-_TRAINING_DIR = DEFAULT_CATALOG_PATH.parent.parent
+_TRAINING_DIR = HISTORICAL_CATALOG_PATH.parent.parent
 _SAMPLE_SEEDS_PATH = _TRAINING_DIR / "raw_seeds" / "sample_raw_seeds.jsonl"
 _EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
-_P605_SNAPSHOT = _TRAINING_DIR.parent / "data" / "canonical_2026" / "p605_snapshot_2026-12-11.json"
 # Hash of the sorted (clause_id, clause_number, content) rows for each reviewed article.
 _P605_REVIEWED_CLAUSE_SHA = {
     "BLHS2015_D134": "4281c88208e92b03f52483860a3b5fad6693c90bc9a0c56e4bcf8063b22484d9",
@@ -132,39 +137,39 @@ def _assert_p605_reviewed_clauses(conn: sqlite3.Connection) -> None:
         assert sha256(payload).hexdigest() == expected, f"Reviewed clauses changed: {article_id}"
 
 
-def test_export_corpus_catalog_matches_p605_snapshot_without_holdout_leaks(
+def test_export_law180_catalog_and_historical_coverage_without_holdout_leaks(
     tmp_path: Path, built_dbs: dict[str, Path],
 ) -> None:
-    snapshot = json.loads(_P605_SNAPSHOT.read_text(encoding="utf-8"))
     db_path = built_dbs["vietlaw_db"]
     freeze = verify_freeze(DEFAULT_HOLDOUT_PATH, DEFAULT_SHA_PATH)
     assert freeze["matched"], freeze
-    out_md = tmp_path / "CORPUS_CATALOG_263_FOR_CURATION.md"
+    assert DEFAULT_CATALOG_PATH != HISTORICAL_CATALOG_PATH
+    out_md = tmp_path / "corpus_catalog_for_curation.md"
     summary = export_corpus_catalog(output_path=out_md, db_path=db_path)
-    assert summary["corpus_sha256"] == snapshot["corpus_sha256"]
-    assert summary["articles_count"] == snapshot["articles"]
-    assert summary["clauses_count"] == snapshot["clause_rows"]
-    assert summary["textbook_count"] == snapshot["textbook_chunks"]
+    assert summary["corpus_sha256"] == LAW180_CORPUS_SHA
+    assert summary["articles_count"] == 264
+    assert summary["clauses_count"] == 1162
+    assert summary["textbook_count"] == 71
     assert summary["holdout_count"] == 100
     assert out_md.exists()
 
     md_text = out_md.read_text(encoding="utf-8")
     assert not _EMOJI_RE.search(md_text), "Catalog must contain zero decorative emojis"
 
-    # The historical catalog and fresh export must both cover all document IDs.
-    assert DEFAULT_CATALOG_PATH.exists()
-    committed_md = DEFAULT_CATALOG_PATH.read_text(encoding="utf-8")
+    # The tracked catalog predates LAW-180 and keeps the historical IDs.
+    assert HISTORICAL_CATALOG_PATH.exists()
+    committed_md = HISTORICAL_CATALOG_PATH.read_text(encoding="utf-8")
     assert not _EMOJI_RE.search(committed_md)
 
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         _assert_p605_reviewed_clauses(conn)
-        db_doc_ids = {row[0] for row in conn.execute("SELECT id FROM articles").fetchall()} | {
-            row[0] for row in conn.execute("SELECT chunk_id FROM textbook_chunks").fetchall()
-        }
-    assert len(db_doc_ids) == 334
+    db_doc_ids = assert_law180_snapshot(db_path)
+    assert len(db_doc_ids) == 335
+    assert f"| `{LAW180_ARTICLE_ID}` |" not in committed_md
+    for did in db_doc_ids - {LAW180_ARTICLE_ID}:
+        assert f"| `{did}` |" in committed_md, f"Historical catalog missing doc_id {did}"
     for did in db_doc_ids:
-        assert f"`{did}`" in committed_md, f"Catalog missing doc_id {did}"
-        assert f"`{did}`" in md_text, f"Fresh export missing doc_id {did}"
+        assert f"| `{did}` |" in md_text, f"Fresh export missing doc_id {did}"
 
     # Verify zero verbatim holdout questions or ground-truth answers appear in catalog
     holdout_data = json.loads(DEFAULT_HOLDOUT_PATH.read_text(encoding="utf-8"))
