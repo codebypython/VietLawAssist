@@ -291,7 +291,7 @@ Hãy đọc tình huống và trả về DUY NHẤT một đối tượng JSON h
   "asset_or_damage_vnd": "integer >= 0 | null (giá trị tài sản chiếm đoạt/thiệt hại quy đổi VNĐ nếu có, vd '350 triệu đồng' -> 350000000)",
   "max_penalty_years": "integer >= 0 | null (mức cao nhất của khung hình phạt tù theo năm nếu nêu, vd 'đến 5 năm tù' -> 5, 'tối đa 12 năm tù' -> 12)",
   "severity": "ENUM BẮT BUỘC: 'LESS_SERIOUS' | 'SERIOUS' | 'VERY_SERIOUS' | 'EXTREMELY_SERIOUS' | null",
-  "is_intentional": "boolean (true nếu lỗi cố ý hoặc không nêu vô ý; false nếu hành vi thực hiện với lỗi vô ý)"
+  "is_intentional": "boolean hoặc null (true nếu đề xác định lỗi cố ý, false nếu đề xác định lỗi vô ý, null nếu chưa rõ)"
 }
 
 QUY TẮC BẮT BUỘC:

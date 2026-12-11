@@ -1,0 +1,42 @@
+{
+  "checked_on": "2026-12-11 GMT+7",
+  "sources": {
+    "135/VBHN-VPQH": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/135-vbhn-vpqh.pdf",
+      "raw_sha256": "ce7f1dc86e2f40c102f26e5d6980519d51842f864070a979939e182125400155",
+      "review": "Lời dẫn hợp nhất ghi Luật 59 hiệu lực từ 01/01/2026. Điều 9 và Điều 12 ở phần đầu. Khoản 2 Điều 12 có tuổi, mức độ và danh mục đã liệt kê, không có điều kiện cố ý chung.",
+      "article_12_location": "trang PDF 6, Điều 12; chú thích 6 tại khoản 2"
+    },
+    "100/2015/QH13": {
+      "url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-hinh-su-so-100-2015-qh13--96122",
+      "raw_sha256": "912e1ecd120bb5c9f55161aa052f3b5bce2bb93cd71e6521f82ac0b84737bde2",
+      "review": "Khoản 2 gốc nêu một nhóm tội danh trực tiếp và một danh mục rất nghiêm trọng/đặc biệt nghiêm trọng, có Điều 285. Khoản 2 sửa 2017 thay cấu trúc này; dùng bản hợp nhất cho phạm vi hiện hành.",
+      "article_12_extracted_sha256": "ae96f5e9c10769ec63e7195bc6bcecc9063e82de4db222bcf2beea5bd89d0a22"
+    },
+    "12/2017/QH14": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2017/07/12.signed.pdf",
+      "raw_sha256": "c46d7309658740541c1de33771ab12c19a6a0254eebd18e788ab89b0f2e17c97",
+      "effective_from": "2018-01-01",
+      "review": "Điều 1 mục 3 sửa khoản 2 Điều 12; hiệu lực tại Điều 3."
+    },
+    "59/2024/QH15": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/01/luat59_tiep.pdf",
+      "raw_sha256": "9db62d53abc5196f5e4562adaa87cdef68650cb5b7d48658e62c835f6001915f",
+      "effective_from": "2026-01-01",
+      "review": "Điều 177 khoản 1 bãi bỏ Chương XII BLHS và bỏ từ tư pháp tại điểm g khoản 1 Điều 134. Điều 178 có một số mốc hiệu lực 2028. Các nội dung này không đặt điều kiện cố ý vào Điều 12."
+    },
+    "86/2025/QH15": {
+      "url": "https://xaydungchinhsach.chinhphu.vn/toan-van-luat-so-86-2025-qh15-sua-doi-bo-sung-mot-so-dieu-cua-bo-luat-hinh-su-119250723084702787.htm",
+      "raw_sha256": "142b079d802cc15e6fe54cb2685920a9f3aa20a34a59e5a4314735a0a2cfa9f2",
+      "effective_from": "2025-07-01",
+      "review": "Đối chiếu cùng bản hợp nhất Điều 12 nêu trên."
+    }
+  },
+  "statute_seed_sha256": "f691bca007ba55eb2cd1afa391121af6acae9849128bd5902945b2a853d322df",
+  "scope": "Điều kiện độ tuổi, nhóm tội và mức độ theo Điều 9/12; yếu tố cấu thành từng tội xét riêng.",
+  "c2_base_commit": "38513e9e5cafaeb336d4b943cc39ae69d41eaf0b",
+  "metadata_only_fields": [
+    "verification_source",
+    "verification_status"
+  ]
+}

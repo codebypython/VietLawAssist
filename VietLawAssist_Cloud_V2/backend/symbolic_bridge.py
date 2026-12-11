@@ -37,6 +37,7 @@ from VietLawAssist_Cloud_V2.qhpl_roles import role_conflict, sale_roles
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
+from VietLawAssist_Cloud_V2.symbolic.age_tf import Verdict, assess_age_tf
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     ART_12_CLAUSE_2_CATALOG,
     match_art_12_clause_2,
@@ -1165,6 +1166,18 @@ def extract_criminal_age_from_query(
         raise IncompleteLegalFacts("một tội danh và một khoản áp dụng")
     offense_article = next(iter(articles), None)
     offense_clause = next(iter(clauses), None)
+    competing_name = {
+        123: "vô ý làm chết người",
+        134: "vô ý gây thương tích",
+        178: "vô ý gây thiệt hại nghiêm trọng đến tài sản",
+    }.get(offense_article)
+    if competing_name and re.search(
+        rf"\b(?:phạm tội|thực hiện tội)\s+{competing_name}\s+theo\s+"
+        rf"(?:khoản\s+\d+\s+)?điều\s+{offense_article}\b", low
+    ):
+        raise IncompleteLegalFacts(
+            f"tội danh và điều khoản vì tên tội được nêu mâu thuẫn với Điều {offense_article} BLHS"
+        )
     offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name if offense_article in ART_12_CLAUSE_2_CATALOG else ""
     if not offense_name:
         clause_match = re.search(
@@ -1202,7 +1215,10 @@ def extract_criminal_age_from_query(
         offense_clause_blhs=offense_clause,
         max_penalty_years=max_years,
         severity=severity,
-        is_intentional="vô ý" not in low,
+        is_intentional=(
+            None if ("lỗi cố ý" in low) == ("lỗi vô ý" in low) or "không" in low
+            else "lỗi cố ý" in low
+        ),
         **birth,
     )
     return inp, art_417_applied, dob.isoformat() if dob else None, crime_date.isoformat() if crime_date else None
@@ -1253,7 +1269,16 @@ def run_criminal_age_verification(
         "age_months": int(round(res.age_years * 12)),
         "severity": res.severity_resolved.value,
         "is_liable": res.liable_for_criminal_responsibility,
-        "conclusion": "PHẢI chịu trách nhiệm hình sự" if res.liable_for_criminal_responsibility else "KHÔNG phải chịu trách nhiệm hình sự",
+        "age_requirement_met": res.liable_for_criminal_responsibility,
+        "assessment_scope": "age_requirement_only",
+        "criminal_liability_determined": False,
+        "conclusion": (
+            "Điều kiện tuổi: đạt mốc chung từ đủ 16 tuổi; ngoại lệ theo BLHS xét riêng"
+            if res.age_years >= 16
+            else "Điều kiện tuổi: đáp ứng nếu áp dụng tội danh và khung đã nêu"
+            if res.liable_for_criminal_responsibility
+            else "Điều kiện tuổi: không đáp ứng đối với tội danh và khung đã nêu"
+        ),
         "citation": "; ".join(res.applicable_articles),
         "in_art_12_clause_2_catalog": res.in_art_12_clause_2_catalog,
         "art_417_applied": res.art_417_applied,
@@ -1328,12 +1353,16 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "subject_name": outcome["subject_name"],
         "age_years": outcome["age_years"],
         "verdict": data["conclusion"],
+        "assessment_scope": data["assessment_scope"],
+        "age_requirement_met": data["age_requirement_met"],
+        "criminal_liability_determined": data["criminal_liability_determined"],
         "liable_for_criminal_responsibility": outcome["liable_for_criminal_responsibility"],
         "severity_resolved": outcome["severity_resolved"],
         "in_art_12_clause_2_catalog": outcome["in_art_12_clause_2_catalog"],
         "art_417_applied": outcome["art_417_applied"],
         "applicable_articles": citations,
         "structured_table": [{
+            "assessment_scope": data["assessment_scope"],
             "subject_name": outcome["subject_name"],
             "age_years": outcome["age_years"],
             "severity_resolved": outcome["severity_resolved"],
@@ -1463,6 +1492,32 @@ def resolve_symbolic_reply(
             answer, anchor = _render_criminal_age(run_criminal_age_verification(query=query, db_path=db_path))
         elif mode == ArchetypeMode.QPPL_STRUCTURE:
             return _render_criminal_norm(query, evidence)
+        elif mode == ArchetypeMode.TRUE_FALSE:
+            result = assess_age_tf(query)
+            if result is None:
+                return None
+            if not result.cite_penal_code:
+                return SymbolicReply(source="clarification",
+                    answer=result.verdict.value + ". " + result.explanation)
+            verified = False
+            if db_path is not None:
+                with CorpusStore(db_path) as store:
+                    docs = store.exact_article_lookup("BLHS2015", 12)
+                    verified = bool(docs and docs[0].verification_status == "verified_official")
+            if not verified:
+                return SymbolicReply(source="clarification",
+                    answer="CHƯA ĐỦ CĂN CỨ. Cần xác minh văn bản Điều 12 BLHS trong corpus trước khi kết luận.")
+            citations = ["Điều 12 Bộ luật Hình sự 2015", "Điều 9 Bộ luật Hình sự 2015"]
+            anchor = {"mode": mode.value, "status": "VERIFIED" if result.verdict != Verdict.UNKNOWN else "PARTIAL_EXTRACTION",
+                      "verdict": result.verdict.value, "citations": citations,
+                      "condition_sources": {"age": "Điều 12 khoản 1–2 BLHS",
+                                            "severity": "Điều 9 BLHS",
+                                            "catalog": "Điều 12 khoản 2 BLHS",
+                                            "exception": "Điều 12 khoản 1 BLHS"}}
+            answer = result.verdict.value + ". " + result.explanation
+            if result.verdict == Verdict.UNKNOWN:
+                return SymbolicReply(source="clarification", answer=answer, anchor=anchor)
+
         else:
             return None
         return SymbolicReply(source="symbolic", answer=answer, anchor=anchor)

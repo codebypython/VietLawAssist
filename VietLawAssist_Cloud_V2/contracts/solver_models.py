@@ -221,7 +221,7 @@ class CriminalAgeInput(BaseModel):
     asset_or_damage_vnd: Optional[int] = Field(default=None, ge=0)
     max_penalty_years: Optional[int] = Field(default=None, ge=0)
     severity: Optional[CrimeSeverity] = None
-    is_intentional: bool = True
+    is_intentional: Optional[bool] = None
 
 
 class CriminalAgeResult(BaseModel):

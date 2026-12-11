@@ -155,18 +155,20 @@ def resolve_crime_severity(
 def match_art_12_clause_2(
     offense_name: str,
     offense_article_blhs: Optional[int],
-    is_intentional: bool,
+    is_intentional: Optional[bool] = None,
 ) -> Tuple[bool, Optional[int]]:
-    """Check whether offense falls within the 28-crime catalog of Art. 12(2) BLHS 2015."""
-    if not is_intentional:
-        return False, offense_article_blhs
+    """Resolve catalog membership by offence, not by an independent fault gate.
+
+    The optional fault argument is accepted for existing callers. Its value does
+    not change the statutory catalog or establish the elements of an offence.
+    """
 
     if offense_article_blhs is not None:
         return (offense_article_blhs in ART_12_CLAUSE_2_CATALOG), offense_article_blhs
 
     norm = f" {normalize_for_search(offense_name)} "
     # Anti-collision guard: unintentional homicide / fraud are outside Art. 12(2)
-    if "vo y" in norm or "lua dao" in norm or "lam dung tin nhiem" in norm:
+    if any(name in norm for name in ("vo y lam chet nguoi", "vo y gay thuong tich", "lua dao", "lam dung tin nhiem")):
         return False, None
 
     for alias, art_num in _SORTED_ALIAS_INDEX:
@@ -468,6 +470,11 @@ def resolve_penalty_from_corpus(
     return DbPenaltyResolution(article_number=art_num, max_penalty_years=inp.max_penalty_years)
 
 
+def meets_minor_art12_conditions(severity: CrimeSeverity, in_catalog: bool) -> bool:
+    """Age 14–15 gate, for an already identified offence under Article 12(2)."""
+    return in_catalog and severity in (CrimeSeverity.VERY_SERIOUS, CrimeSeverity.EXTREMELY_SERIOUS)
+
+
 def solve_criminal_age(
     inp: CriminalAgeInput,
     *,
@@ -535,8 +542,8 @@ def solve_criminal_age(
         liable = False
         articles.append("Điều 12 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
         summary = (
-            f"{inp.subject_name} ({age} tuổi) chưa đủ 14 tuổi tại thời điểm thực hiện hành vi "
-            f"'{inp.offense_name}' nên KHÔNG phải chịu trách nhiệm hình sự (Điều 12 BLHS 2015)."
+            f"{inp.subject_name} ({age} tuổi) chưa đủ 14 tuổi tại thời điểm được nêu. "
+            "Chưa đạt ngưỡng tuổi theo Điều 12 BLHS 2015."
         )
     elif age < 16.0:
         articles.append("Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
@@ -544,32 +551,32 @@ def solve_criminal_age(
             CrimeSeverity.VERY_SERIOUS,
             CrimeSeverity.EXTREMELY_SERIOUS,
         )
-        liable = inp.is_intentional and in_catalog and qualifying_severity
+        liable = meets_minor_art12_conditions(severity, in_catalog)
         if liable:
             summary = (
-                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý '{inp.offense_name}' "
-                f"thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ {severity.value} "
-                "=> PHẢI chịu trách nhiệm hình sự."
+                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) đáp ứng điều kiện tuổi "
+                f"nếu tội danh được xác định là '{inp.offense_name}', thuộc danh mục khoản 2 Điều 12 BLHS "
+                "và đạt mức độ luật định. Kết quả kiểm tuổi chưa kết luận tội danh, yếu tố lỗi "
+                "hay trách nhiệm hình sự toàn diện."
             )
         else:
             reasons: List[str] = []
-            if not inp.is_intentional:
-                reasons.append("lỗi vô ý (Khoản 2 Điều 12 chỉ áp dụng với tội phạm cố ý)")
             if not in_catalog:
-                reasons.append("tội danh KHÔNG nằm trong danh mục 28 điều luật tại Khoản 2 Điều 12 BLHS 2015")
+                reasons.append("tội danh đã xác định không nằm trong danh mục 28 điều luật tại Khoản 2 Điều 12 BLHS 2015")
             if not qualifying_severity:
-                reasons.append(f"mức độ tội phạm là {severity.value} (chưa đạt mức Rất nghiêm trọng hoặc Đặc biệt nghiêm trọng theo Điều 9)")
+                reasons.append("mức độ chưa đạt rất nghiêm trọng hoặc đặc biệt nghiêm trọng theo Điều 9")
             summary = (
-                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) thực hiện hành vi '{inp.offense_name}' "
-                f"=> KHÔNG phải chịu trách nhiệm hình sự vì: {'; '.join(reasons)}."
+                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) không đáp ứng "
+                f"điều kiện tuổi đối với tội danh giả định '{inp.offense_name}' vì: {'; '.join(reasons)}."
             )
     else:
         liable = True
         articles.append("Điều 12 Khoản 1 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
         minor_note = " (lưu ý chính sách người dưới 18 tuổi phạm tội nếu chưa đủ 18)" if age < 18.0 else ""
         summary = (
-            f"{inp.subject_name} ({age} tuổi, từ đủ 16 tuổi trở lên) PHẢI chịu trách nhiệm hình sự "
-            f"về mọi tội phạm theo Khoản 1 Điều 12 BLHS 2015, trừ những tội phạm mà Bộ luật có quy định khác{minor_note}."
+            f"{inp.subject_name} ({age} tuổi) đạt mốc tuổi chung từ đủ 16 tuổi theo khoản 1 Điều 12 BLHS 2015, "
+            f"trừ những tội phạm mà Bộ luật có quy định khác{minor_note}. "
+            "Cần xét riêng ngoại lệ, tội danh, lỗi và các dấu hiệu cấu thành."
         )
 
     final_art = matched_article or resolved_article
