@@ -514,8 +514,24 @@ def _root_child_names(query: str, owner: str | None) -> set[str]:
     }
 
 
+_JOINT_MATRIMONIAL_PROPERTY = re.compile(
+    rf"{_PERSON_TITLE}(?P<first>{_PERSON})\s+(?i:và)\s+{_PERSON_TITLE}(?P<second>{_PERSON})"
+    r"\s+(?i:có tài sản chung hợp nhất)\b"
+)
+
+
+def _opening_person_names(query: str) -> set[str]:
+    # A named holder followed by "có tài sản" inside a joint declaration
+    # is not a separate opening event. Keep names from independent events.
+    joint_spans = [match.span() for match in _JOINT_MATRIMONIAL_PROPERTY.finditer(query)]
+    return {
+        match["name"] for match in _OPENING_PERSON.finditer(query)
+        if not any(start <= match.start("name") < end for start, end in joint_spans)
+    }
+
+
 def _opening_roster_owner(query: str, declared: set[str]) -> str | None:
-    roots = {m["name"].casefold() for m in _OPENING_PERSON.finditer(query)} - declared
+    roots = {name.casefold() for name in _opening_person_names(query)} - declared
     for first, second in joint_death_pairs(query):
         for parent, child in ((first, second), (second, first)):
             if child.casefold() in {n.casefold() for n in _root_child_names(query, parent.casefold())}:
@@ -814,10 +830,6 @@ def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Opti
         raise IncompleteLegalFacts("quan hệ và trạng thái pháp lý của từng người thừa kế trong biểu mẫu kiểm chứng")
 
 
-_JOINT_MATRIMONIAL_PROPERTY = re.compile(
-    rf"{_PERSON_TITLE}(?P<first>{_PERSON})\s+(?i:và)\s+{_PERSON_TITLE}(?P<second>{_PERSON})"
-    r"\s+(?i:có tài sản chung hợp nhất)\b"
-)
 _NO_FUNERAL_COST = re.compile(
     r"\bkhông\s+(?:có|mất|phát sinh)\s+chi phí\s+(?:mai táng|tang lễ)\b", re.IGNORECASE
 )
@@ -1251,18 +1263,14 @@ def extract_inheritance_state_from_query(
     )
     second_order_absence = first_order_absence and first_order_absence["second"]
     spouse = _spouse_from_query(clean_q)
-    opening_query = clean_q
     joint_mentions = re.findall(r"\btài sản chung hợp nhất\b", low)
     if stated_net is None and joint_mentions:
         holders = list(_JOINT_MATRIMONIAL_PROPERTY.finditer(clean_q))
-        # A spouse who "có tài sản" in this joint statement is not a second
-        # estate owner. Preserve all independent death and relationship facts.
-        opening_query = _JOINT_MATRIMONIAL_PROPERTY.sub("tài sản chung hợp nhất", clean_q)
         declared = {
             match["name"].casefold()
-            for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", opening_query))
+            for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", clean_q))
         }
-        owner = _opening_roster_owner(opening_query, declared)
+        owner = _opening_roster_owner(clean_q, declared)
         holder_pairs = [
             {match["first"].casefold(), match["second"].casefold()}
             for match in holders
@@ -1312,8 +1320,7 @@ def extract_inheritance_state_from_query(
     named_heirs = {h.name.casefold() for h in heirs}
     named_heirs.update(c.name.casefold() for h in heirs for c in h.children)
     deceased_names = {
-        m["name"] for m in _OPENING_PERSON.finditer(opening_query)
-        if m["name"].casefold() not in named_heirs
+        name for name in _opening_person_names(clean_q) if name.casefold() not in named_heirs
     }
     deceased = next(iter(deceased_names)) if len(deceased_names) == 1 else None
     if deceased is None:
