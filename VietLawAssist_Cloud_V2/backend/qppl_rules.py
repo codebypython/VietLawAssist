@@ -151,7 +151,7 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
 _SECTION_LABEL = re.compile(
     r"^[ \t]*(?:#{1,6}[ \t]+)?(?:\d+[.)][ \t]+)?(?:\*\*)?"
     r"(?P<name>Giả định|Quy định|Chế tài|Căn cứ)(?:[ \t]+\([^)\n]{1,40}\))?"
-    r"[ \t]*(?:\*\*)?[ \t]*(?::[ \t]*(?:\*\*)?[ \t]*|(?=$))",
+    r"[ \t]*(?:\*\*)?[ \t]*(?:(?::|[–—]|-(?=[ \t]|$|\*\*))[ \t]*(?:\*\*)?[ \t]*|(?=$))",
     re.IGNORECASE | re.MULTILINE,
 )
 _PENAL_SCHEDULE = re.compile(
@@ -163,22 +163,48 @@ _RULE_COMMENT = re.compile(
     r"(?:cam tuyet doi )?khong co (?:quy dinh )?cam tuyet doi"
     r"(?: trong (?:khoan (?:dang xet|nay)|khoan \d+(?: dieu \d+(?: blhs(?: \d+)?)?)?))?"
 )
-_SECTION_SENTENCE = re.compile(r"\n+|[;]|\.(?=\s|$)|[!?](?=\s|$)")
-_PENALTY_JOIN = re.compile(r"\s+(?:hoặc|và)\s+(?=phạt (?:tiền|tù)\b)")
+_SECTION_SENTENCE = re.compile(r"[;]|[.!?](?=\s|$)")
+_LIST_ITEM = re.compile(r"^[ \t]*(?:[-*•]|\d+[.)])[ \t]+", re.MULTILINE)
+_PENALTY_JOIN = re.compile(r"\s+(?:hoặc|và)\s+")
+_OTHER_PENALTY = re.compile(r"(?:phạt )?(?:cảnh cáo|cải tạo không giam giữ (?:đến|tới) \d+ (?:tháng|năm))")
+_PENALTY_LABEL = re.compile(r"^\s*(?:chế tài|hình phạt|khung hình phạt)\s*:\s*", re.IGNORECASE)
+_PENALTY_PREFIX = re.compile(r"^(?:có thể bị |bị )")
+
+
+def _section_pieces(text: str):
+    # Strip Markdown list markers before sentence splitting, but do not split wrapped sentences.
+    text = text.replace("\r\n", "\n").replace("**", "")
+    for paragraph in re.split(r"\n[ \t]*\n", text):
+        for item in _LIST_ITEM.split(paragraph):
+            yield from _SECTION_SENTENCE.split(" ".join(item.split()))
 
 
 def _schedule_text(text: str) -> str:
-    # Dot thousands separators are typography, not boundaries between penalty terms.
-    return " ".join(re.sub(r"(?<=\d)[.,](?=\d{3}\b)", " ", _normal(text)).replace(":", " ").split())
+    text = re.sub(r"(?<=\d)[.,](?=\d{3}\b)", " ", _normal(text))
+    text = re.sub(r"\b(đồng|tháng|năm)\s*[-–—]\s*(?=\d)", r"\1 đến ", text)
+    return " ".join(text.replace(":", " ").split())
 
 
 def _penalty_signature(text: str) -> str:
-    normalized = normalize_for_search(text)
-    return re.sub(r"\b\d+\b", lambda match: str(int(match[0])), normalized)
+    normalized = normalize_for_search(text).replace(" toi ", " den ")
+    normalized = re.sub(r"^(phat (?:tien|tu)) tu (?=.*\bden\b)", r"\1 ", normalized)
+    return re.sub(r"\b\d+\b", lambda match: match[0].lstrip("0") or "0", normalized)
+
+
+def _positive_penalties(piece: str, *, allow_other: bool = False) -> set[str] | None:
+    signatures = set()
+    for option in _PENALTY_JOIN.split(piece):
+        term = _PENALTY_PREFIX.sub("", option)
+        if _PENAL_SCHEDULE.fullmatch(term):
+            signatures.add(_penalty_signature(term))
+        elif not (allow_other and _OTHER_PENALTY.fullmatch(term)):
+            # One unrecognized option can set the scope for the entire list, including negation.
+            return None
+    return signatures
 
 
 def repeats_penalty_as_qppl_disposition(answer: str) -> bool:
-    """Recognize a labeled disposition consisting only of repeated penal schedules."""
+    """Check that the disposition contains only schedules affirmed in the sanction section."""
     headings = list(_SECTION_LABEL.finditer(answer))
     sections: dict[str, list[str]] = {}
     for index, match in enumerate(headings):
@@ -187,21 +213,28 @@ def repeats_penalty_as_qppl_disposition(answer: str) -> bool:
     rules, sanctions = sections.get("quy định", []), sections.get("chế tài", [])
     if len(rules) != 1 or len(sanctions) != 1:
         return False
-    declared = {_penalty_signature(m[0]) for m in _PENAL_SCHEDULE.finditer(
-        _schedule_text(sanctions[0])
-    )}
+
+    declared: set[str] = set()
+    for raw in _section_pieces(sanctions[0]):
+        clause = _PENALTY_LABEL.sub("", raw)
+        if clause.strip().endswith(":"):
+            # An unrecognized introduction can qualify the following list.
+            return False
+        terms = _positive_penalties(_schedule_text(clause), allow_other=True)
+        if terms:
+            declared.update(terms)
     if not declared:
         return False
+
     rule_penalties: set[str] = set()
-    for raw in _SECTION_SENTENCE.split(rules[0]):
-        text = re.sub(r"^[ \t]*[-*•][ \t]+", "", raw).replace("**", "")
-        piece = _schedule_text(text)
+    for raw in _section_pieces(rules[0]):
+        piece = _schedule_text(raw)
         if not piece or _RULE_COMMENT.fullmatch(normalize_for_search(piece)):
             continue
-        for term in _PENALTY_JOIN.split(piece):
-            if not _PENAL_SCHEDULE.fullmatch(term):
-                return False
-            rule_penalties.add(_penalty_signature(term))
+        terms = _positive_penalties(piece)
+        if not terms:
+            return False
+        rule_penalties.update(terms)
     return bool(rule_penalties) and rule_penalties <= declared
 
 
