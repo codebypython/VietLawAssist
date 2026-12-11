@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
@@ -145,6 +146,63 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             "Vui lòng bổ sung nguyên văn quy phạm cần phân tích.", "unclear_rule", reference,
         )
     return QPPLDecision("answer", _render(rule, reference), "exact_rule", reference)
+
+
+_SECTION_LABEL = re.compile(
+    r"^[ \t]*(?:#{1,6}[ \t]+)?(?:\d+[.)][ \t]+)?(?:\*\*)?"
+    r"(?P<name>Giả định|Quy định|Chế tài|Căn cứ)(?:[ \t]+\([^)\n]{1,40}\))?"
+    r"[ \t]*(?:\*\*)?[ \t]*(?::[ \t]*(?:\*\*)?[ \t]*|(?=$))",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PENAL_SCHEDULE = re.compile(
+    r"\bphạt (?:tiền|tù) (?:từ |đến |tới )?"
+    r"\d+(?: \d{3})*(?: (?:tỷ|triệu|nghìn|ngàn))? (?:đồng|tháng|năm)(?: tù)?"
+    r"(?:(?: đến| tới) \d+(?: \d{3})*(?: (?:tỷ|triệu|nghìn|ngàn))? (?:đồng|tháng|năm)(?: tù)?)?\b",
+)
+_RULE_COMMENT = re.compile(
+    r"(?:cam tuyet doi )?khong co (?:quy dinh )?cam tuyet doi"
+    r"(?: trong (?:khoan (?:dang xet|nay)|khoan \d+(?: dieu \d+(?: blhs(?: \d+)?)?)?))?"
+)
+_SECTION_SENTENCE = re.compile(r"\n+|[;]|\.(?=\s|$)|[!?](?=\s|$)")
+_PENALTY_JOIN = re.compile(r"\s+(?:hoặc|và)\s+(?=phạt (?:tiền|tù)\b)")
+
+
+def _schedule_text(text: str) -> str:
+    # Dot thousands separators are typography, not boundaries between penalty terms.
+    return " ".join(re.sub(r"(?<=\d)[.,](?=\d{3}\b)", " ", _normal(text)).replace(":", " ").split())
+
+
+def _penalty_signature(text: str) -> str:
+    normalized = normalize_for_search(text)
+    return re.sub(r"\b\d+\b", lambda match: str(int(match[0])), normalized)
+
+
+def repeats_penalty_as_qppl_disposition(answer: str) -> bool:
+    """Recognize a labeled disposition consisting only of repeated penal schedules."""
+    headings = list(_SECTION_LABEL.finditer(answer))
+    sections: dict[str, list[str]] = {}
+    for index, match in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(answer)
+        sections.setdefault(match["name"].casefold(), []).append(answer[match.end():end])
+    rules, sanctions = sections.get("quy định", []), sections.get("chế tài", [])
+    if len(rules) != 1 or len(sanctions) != 1:
+        return False
+    declared = {_penalty_signature(m[0]) for m in _PENAL_SCHEDULE.finditer(
+        _schedule_text(sanctions[0])
+    )}
+    if not declared:
+        return False
+    rule_penalties: set[str] = set()
+    for raw in _SECTION_SENTENCE.split(rules[0]):
+        text = re.sub(r"^[ \t]*[-*•][ \t]+", "", raw).replace("**", "")
+        piece = _schedule_text(text)
+        if not piece or _RULE_COMMENT.fullmatch(normalize_for_search(piece)):
+            continue
+        for term in _PENALTY_JOIN.split(piece):
+            if not _PENAL_SCHEDULE.fullmatch(term):
+                return False
+            rule_penalties.add(_penalty_signature(term))
+    return bool(rule_penalties) and rule_penalties <= declared
 
 
 def matches_exact_qppl_answer(query: str, evidence: Sequence[RetrievedDoc], answer: str) -> bool:

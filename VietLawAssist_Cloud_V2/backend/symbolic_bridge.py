@@ -22,6 +22,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
     read_death_orders,
 )
 from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode
+from VietLawAssist_Cloud_V2.backend.qppl_rules import repeats_penalty_as_qppl_disposition
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     ArchetypeMode,
     CrimeSeverity,
@@ -2171,6 +2172,18 @@ def _asserts_witness_sufficiency(text: str) -> bool:
 def _grounding_issue(
     parsed: ParsedQuery, text: str, verified_refs: set[tuple[Optional[str], Optional[int]]]
 ) -> tuple[Optional[str], bool]:
+    if (
+        parsed.mode == ArchetypeMode.QPPL_STRUCTURE
+        and len(parsed.citations) == 1
+        and parsed.citations[0].law_code == "BLHS2015"
+        and repeats_penalty_as_qppl_disposition(text)
+    ):
+        return (
+            "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. "
+            "Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng "
+            "khỏi phần mô tả hình phạt.",
+            False,
+        )
     articles = injury_articles(parsed)
     if articles:
         primary = articles[0]
