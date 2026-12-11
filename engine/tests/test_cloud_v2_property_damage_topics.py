@@ -120,7 +120,38 @@ def test_loss_of_money_is_not_physical_property_damage(corpus):
     pytest.param(
         "Người trông coi thấy trước hậu quả nhưng tin rằng hậu quả sẽ không xảy ra. "
         "Nhà kho đã cháy rụi. Hãy phân tích cấu thành vi phạm pháp luật.",
-        None, (), (), id="subject-first-coverage-control",
+        None, (), (180,), id="subject-first-coverage-control",
+    ),
+    pytest.param(
+        "Người trông coi thấy trước hậu quả nhưng tin rằng hậu quả sẽ không xảy ra. "
+        "Nhà kho của người hàng xóm đã cháy rụi, thiệt hại 150 triệu đồng. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        "negligent", (180, 11), (), id="subject-first-neighbors-property",
+    ),
+    pytest.param(
+        "Sau đó, xưởng của bên cho thuê đã bị thiêu rụi. "
+        "Biên bản chưa xác định lỗi và giá trị thiệt hại. Hãy phân tích cấu thành vi phạm pháp luật.",
+        "undetermined", (180, 178), (), id="subject-first-passive-loss-not-quantified",
+    ),
+    pytest.param(
+        "Người trông coi sơ suất khi vận hành bếp. Nhà kho của chính người trông coi đã cháy rụi. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        None, (), (180,), id="subject-first-self-owned-property",
+    ),
+    pytest.param(
+        "Người trông coi bất cẩn khi vận hành bếp. Nhà kho của người hàng xóm không bị cháy rụi. "
+        "Hãy phân tích cấu thành vi phạm pháp luật.",
+        None, (), (180,), id="subject-first-negated-loss",
+    ),
+    pytest.param(
+        "Nếu nhà kho của người hàng xóm đã cháy rụi thì cần xác minh nguyên nhân. "
+        "Hiện chưa có thiệt hại. Hãy phân tích cấu thành vi phạm pháp luật.",
+        None, (), (180,), id="subject-first-hypothetical-loss",
+    ),
+    pytest.param(
+        "Nhà kho của người hàng xóm đã cháy rụi. Một người do vô ý gây thương tích cho người khác. "
+        "Chỉ phân tích cấu thành vi phạm pháp luật liên quan đến thương tích.",
+        None, (138, 11), (180,), id="subject-first-focus-on-injury",
     ),
     pytest.param(
         "Người trông coi sơ suất, người còn lại có hành vi chưa xác định rõ. "

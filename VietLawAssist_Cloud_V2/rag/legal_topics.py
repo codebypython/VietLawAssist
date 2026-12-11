@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import strip_vietnamese_diacritics
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
 
 
@@ -24,9 +25,17 @@ _ORAL_WILL = re.compile(r"\bdi chuc (?:mieng|bang loi noi)\b")
 
 
 _PROPERTY_DAMAGE = re.compile(r"\b(?:hu hong|huy hoai|thiet hai nghiem trong den tai san)\b")
-_BURNED_PROPERTY = re.compile(
-    r"\b(?:chay rui|thieu rui|chay sap) (?:ca |toan bo )?"
-    r"(?:tai san|nha|kho|xuong|cua hang|thiet bi|xe|hang hoa)\b"
+_PROPERTY_ASSET = (
+    r"(?:tai san|nha(?: kho| o)?|kho(?: hang| go)?|xuong(?: san xuat)?|"
+    r"cua hang|thiet bi|xe(?: may| o to)?|hang hoa)"
+)
+_FIRE_DAMAGE = r"(?:chay rui|thieu rui|chay sap)"
+_BURNED_PROPERTY = re.compile(rf"\b{_FIRE_DAMAGE} (?:ca |toan bo )?{_PROPERTY_ASSET}\b")
+# Subject-first descriptions need an affirmative result and a third-party owner in the same clause.
+_PROPERTY_SUBJECT_BURNED = re.compile(
+    rf"(?:^|[\n.!?;]\s*)(?:(?:sau do|hau qua la|ket qua la),? )?{_PROPERTY_ASSET} cua "
+    r"(?:nguoi khac|(?:nguoi )?hang xom|ben (?:khac|cho thue)) "
+    rf"(?:(?:da(?: bi)?|bi) )?{_FIRE_DAMAGE}\b(?=\s*(?:[.,;!?]|$))"
 )
 _PROPERTY_MULTIPLE_PARTIES = re.compile(
     r"\b(?:nguoi con lai|nguoi thu hai|tung (?:nguoi|chu the|ca nhan)|moi nguoi)\b"
@@ -65,7 +74,10 @@ def property_damage_scope(parsed: ParsedQuery) -> str | None:
         return None
     query = parsed.normalized_ascii
     explicit_damage = re.search(r"\btai san\b", query) and _PROPERTY_DAMAGE.search(query)
-    burned_property_scenario = parsed.mode == ArchetypeMode.VPPL_ELEMENTS and _BURNED_PROPERTY.search(query)
+    burned_property_scenario = parsed.mode == ArchetypeMode.VPPL_ELEMENTS and (
+        _BURNED_PROPERTY.search(query)
+        or _PROPERTY_SUBJECT_BURNED.search(strip_vietnamese_diacritics(parsed.normalized_nfc).lower())
+    )
     if not (explicit_damage or burned_property_scenario) or _INJURY.search(query):
         return None
     civil_only = bool(
