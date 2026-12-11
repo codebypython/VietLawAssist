@@ -671,9 +671,11 @@
         },
         {
           "article_number": 658,
-          "title": "Điều 658. Thứ tự ưu tiên thanh toán nghĩa vụ tài sản",
+          "title": "Điều 658. Thứ tự ưu tiên thanh toán",
           "chapter_title": "Bộ luật Dân sự 2015",
-          "full_text": "Các nghĩa vụ tài sản và các khoản chi phí liên quan đến thừa kế được thanh toán theo thứ tự sau đây:\n1. Chi phí mai táng hợp lý theo tập quán.\n2. Tiền cấp dưỡng còn thiếu.\n3. Chi phí bảo quản di sản.\n4. Tiền trợ cấp cho người lao động.\n5. Tiền bồi thường thiệt hại.\n6. Thuế và các khoản nợ khác đối với Nhà nước.\n7. Tiền phạt.\n8. Các khoản nợ khác đối với cá nhân, pháp nhân.\n9. Chi phí cho việc thờ cúng.\n10. Các chi phí khác."
+          "full_text": "Các nghĩa vụ tài sản và các khoản chi phí liên quan đến thừa kế được thanh toán theo thứ tự sau đây:\n1. Chi phí hợp lý theo tập quán cho việc mai táng.\n2. Tiền cấp dưỡng còn thiếu.\n3. Chi phí cho việc bảo quản di sản.\n4. Tiền trợ cấp cho người sống nương nhờ.\n5. Tiền công lao động.\n6. Tiền bồi thường thiệt hại.\n7. Thuế và các khoản phải nộp khác vào ngân sách nhà nước.\n8. Các khoản nợ khác đối với cá nhân, pháp nhân.\n9. Tiền phạt.\n10. Các chi phí khác.",
+          "verification_status": "verified_official",
+          "verification_source": "https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/95942"
         },
         {
           "article_number": 659,
