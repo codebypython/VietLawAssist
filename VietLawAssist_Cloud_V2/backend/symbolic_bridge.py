@@ -517,6 +517,48 @@ def _opening_roster_owner(query: str, declared: set[str]) -> str | None:
     return next(iter(roots)) if len(roots) == 1 else None
 
 
+_OWNED_SPOUSE = re.compile(
+    rf"(?:^|[.;!?]\s*)(?:(?i:con\s+(?:trai|gái)(?:\s+là)?)\s+)?"
+    rf"{_PERSON_TITLE}(?P<owner>{_PERSON})\s+(?i:có\s+(?:vợ|chồng)\s+là)\s+"
+    rf"{_PERSON_TITLE}(?P<name>{_PERSON})"
+)
+_OPENING_SPOUSE_PRONOUN = re.compile(
+    rf"(?:^|[.;!?]\s*)(?i:vợ\s+ông\s+là|chồng\s+bà\s+là)\s+"
+    rf"{_PERSON_TITLE}(?P<name>{_PERSON})"
+)
+_UNQUALIFIED_SPOUSE = re.compile(rf"(?i:\b(?:vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+)?)(?P<name>{_PERSON})")
+
+
+def _spouse_from_query(query: str) -> str | None:
+    owned = list(_OWNED_SPOUSE.finditer(query))
+    pronouns = list(_OPENING_SPOUSE_PRONOUN.finditer(query))
+    names = {}
+    if owned or pronouns:
+        declared = {
+            match["name"].casefold()
+            for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+        }
+        opening_owner = _opening_roster_owner(query, declared)
+        if opening_owner is None:
+            raise IncompleteLegalFacts("người phối ngẫu của người để lại di sản")
+        for match in [*pronouns, *(m for m in owned if m["owner"].casefold() == opening_owner)]:
+            name = match["name"]
+            if name not in _NAME_STOP:
+                names[name.casefold()] = name
+
+    # An explicitly owned spouse statement must not be read as an unqualified
+    # spouse declaration, even when it concerns someone outside this estate.
+    for match in _UNQUALIFIED_SPOUSE.finditer(query):
+        if any(bound.start() <= match.start() < bound.end() for bound in [*owned, *pronouns]):
+            continue
+        name = match["name"]
+        if name not in _NAME_STOP:
+            names[name.casefold()] = name
+    if len(names) > 1:
+        raise IncompleteLegalFacts("tên người phối ngẫu của người để lại di sản")
+    return next(iter(names.values()), None)
+
+
 def _bind_children_after_named_death(query: str, names: set[str], owner: str | None) -> str:
     # Keep sentence punctuation. Only an immediately preceding named death can
     # supply the antecedent for an adjacent demonstrative.
@@ -863,11 +905,7 @@ def extract_inheritance_state_from_query(
         low,
     )
     second_order_absence = first_order_absence and first_order_absence["second"]
-    spouse = None
-    for match in re.finditer(rf"(?i:\b(?P<relation>vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+)?)(?P<name>{_PERSON})", clean_q):
-        if match["name"][0].isupper() and match["name"] not in _NAME_STOP:
-            spouse = match["name"]
-            break
+    spouse = _spouse_from_query(clean_q)
 
     no_spouse = bool(re.search(r"\b(đã ly hôn|độc thân|không có (?:vợ|chồng))\b", low))
     if overrides.get("co_vo_chong") is False:
