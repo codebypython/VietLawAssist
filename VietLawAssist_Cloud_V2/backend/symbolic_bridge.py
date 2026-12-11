@@ -943,9 +943,23 @@ _STATED_WILL = re.compile(
 )
 _NO_ESTATE_DEBT = re.compile(
     r"\bkhông\s+(?:có|còn|phát sinh)\s+(?:khoản\s+)?"
-    r"(?:nợ\b(?!\s+chung)|nghĩa vụ tài sản\b)",
+    r"(?:nợ(?:\s+riêng)?\b(?!\s+chung)|nghĩa vụ tài sản\b)",
     re.IGNORECASE,
 )
+_DEBT_SUBJECT = re.compile(
+    rf"(?:^\s*|[,;]\s*|(?i:\bvà\s+)){_PERSON_TITLE}(?P<name>{_PERSON})"
+    r"\s+(?i:(?:đã\s+)?(?:qua đời|chết|mất|tử vong)|có|còn|không|lập|để lại|hưởng)\b"
+)
+_FINANCIAL_GAP_LABELS = (
+    ("tai_san_chung", "tài sản chung|ts chung"),
+    ("tai_san_rieng", "tài sản riêng|ts riêng"),
+    ("no_chung", "nợ chung"),
+    ("nghia_vu_tai_san", "nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ"),
+    ("mai_tang", "mai táng|tang lễ"),
+)
+_PRIVATE_OBLIGATION_FIELD = "nghĩa vụ tài sản của người mất phải thanh toán, hoặc xác nhận không có"
+_FUNERAL_COST_FIELD = "chi phí mai táng hợp lý, hoặc xác nhận không có"
+
 _NO_FIRST_ORDER = re.compile(
     r"\bkhông\s+(?:có|còn)\s+(?:bất kỳ\s+)?người\s+"
     r"(?:thuộc\s+)?(?:hàng thừa kế thứ nhất|thừa kế(?=\s*[,.;!?]|$))\b",
@@ -1006,15 +1020,69 @@ def _will_forced_heir_questions(query: str) -> list[str]:
     return fields
 
 
+def _estate_debt_denied(query: str) -> bool:
+    # Resolve the owner independently of the person mentioned in a denial.
+    # Joint-property declarations can supply owners but cannot open estates.
+    estate_query = _JOINT_MATRIMONIAL_PROPERTY.sub("tài sản chung hợp nhất", query)
+    declared = {m["name"].casefold() for m in _DECLARED_CHILD.finditer(estate_query)}
+    owner = _opening_roster_owner(estate_query, declared)
+    if owner is None:
+        return False
+
+    subject = None
+    for sentence in re.split(r"[.!?](?=\s|$)|[;\n]", query):
+        subjects = list(_DEBT_SUBJECT.finditer(sentence))
+        for denial in _NO_ESTATE_DEBT.finditer(sentence):
+            local_subject = next(
+                (match["name"].casefold() for match in reversed(subjects)
+                 if match.end("name") <= denial.start()),
+                None,
+            )
+            prefix = sentence[:denial.start()].strip()
+            if local_subject == owner or re.fullmatch(
+                r"(?:người mất|người chết|người để lại di sản)", prefix, re.IGNORECASE
+            ):
+                return True
+            if not prefix and subject == owner:
+                return True
+        if subjects:
+            subject = subjects[-1]["name"].casefold()
+        elif sentence.strip():
+            subject = None
+    return False
+
+
+def _explicit_financial_gaps(query: str, assets: dict[str, int | None]) -> dict[str, str]:
+    gaps = {}
+    low = query.casefold()
+    for key, label in _FINANCIAL_GAP_LABELS:
+        if assets[key] is not None:
+            continue
+        if key == "nghia_vu_tai_san":
+            # A denial, even by someone else, is not a stated positive debt.
+            # Only _estate_debt_denied can clear the separate estate question.
+            mentions = _NO_ESTATE_DEBT.sub(" ", low)
+        else:
+            mentions = re.sub(rf"\bkhông\s+(?:có\s+)?(?:{label})\b", " ", low)
+        if re.search(rf"\b(?:{label})\b", mentions):
+            gaps[key] = f"số tiền {label.split('|')[0]}"
+    if re.search(r"\bnợ\s+\d+\b", low):
+        gaps["debt_scope"] = "khoản nợ là nợ chung hay nghĩa vụ riêng"
+    return gaps
+
+
 def _will_clarification_fields(
-    query: str, assets: dict[str, int | None], *, validity_unknown: bool, net_known: bool
+    query: str, assets: dict[str, int | None], financial_gaps: dict[str, str], *, validity_unknown: bool, net_known: bool
 ) -> list[str]:
     fields = [_WILL_VALIDITY_FIELD] if validity_unknown else []
     if not net_known:
-        if assets["nghia_vu_tai_san"] is None and not _NO_ESTATE_DEBT.search(query):
-            fields.append("nghĩa vụ tài sản của người mất phải thanh toán, hoặc xác nhận không có")
-        if assets["mai_tang"] is None:
-            fields.append("chi phí mai táng hợp lý, hoặc xác nhận không có")
+        fields.extend(financial_gaps.values())
+        if not {"nghia_vu_tai_san", "debt_scope"}.intersection(financial_gaps) and (
+            assets["nghia_vu_tai_san"] is None and not _estate_debt_denied(query)
+        ):
+            fields.append(_PRIVATE_OBLIGATION_FIELD)
+        if assets["mai_tang"] is None and "mai_tang" not in financial_gaps:
+            fields.append(_FUNERAL_COST_FIELD)
     fields.extend(_will_forced_heir_questions(query))
     return fields
 
@@ -1066,24 +1134,14 @@ def extract_inheritance_state_from_query(
         valid_will = bool(overrides["co_di_chuc"])
         no_will = not valid_will
 
+    financial_gaps = _explicit_financial_gaps(clean_q, assets) if stated_net is None else {}
     if not valid_will and not no_will and _STATED_WILL.search(clean_q):
         raise IncompleteLegalFacts(*_will_clarification_fields(
-            clean_q, assets, validity_unknown=True, net_known=stated_net is not None
+            clean_q, assets, financial_gaps, validity_unknown=True, net_known=stated_net is not None
         ))
 
-    for key, label in (
-        ("tai_san_chung", "tài sản chung|ts chung"),
-        ("tai_san_rieng", "tài sản riêng|ts riêng"),
-        ("no_chung", "nợ chung"),
-        ("nghia_vu_tai_san", "nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ"),
-        ("mai_tang", "mai táng|tang lễ"),
-    ):
-        if assets[key] is None and re.search(rf"\b(?:{label})\b", low) and not re.search(
-            rf"\bkhông (?:có )?(?:{label})\b", low
-        ):
-            raise IncompleteLegalFacts(f"số tiền {label.split('|')[0]}")
-    if stated_net is None and re.search(r"\bnợ\s+\d+\b", low):
-        raise IncompleteLegalFacts("khoản nợ là nợ chung hay nghĩa vụ riêng")
+    if financial_gaps:
+        raise IncompleteLegalFacts(next(iter(financial_gaps.values())))
 
     if valid_will == no_will:
         raise IncompleteLegalFacts(_WILL_VALIDITY_FIELD)
@@ -1235,7 +1293,7 @@ def extract_inheritance_state_from_query(
         ):
             if beneficiary and beneficiary.status == HeirStatus.ALIVE and valid_will:
                 fields = _will_clarification_fields(
-                    clean_q, assets, validity_unknown=False, net_known=stated_net is not None
+                    clean_q, assets, financial_gaps, validity_unknown=False, net_known=stated_net is not None
                 )
                 if fields:
                     raise IncompleteLegalFacts(*fields)
