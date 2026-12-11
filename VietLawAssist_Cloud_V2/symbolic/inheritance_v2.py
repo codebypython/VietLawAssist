@@ -473,8 +473,15 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         )
     else:
         remainder = E
-        citations.append("Điều 650 BLDS 2015")
-        steps.append("Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).")
+        if state.will_is_invalid:
+            citations.append("Điểm b khoản 1 Điều 650 BLDS 2015")
+            steps.append(
+                "Bước 3 (Di chúc): Theo dữ kiện đề bài, di chúc không hợp pháp. "
+                "Toàn bộ di sản được chia theo pháp luật theo điểm b khoản 1 Điều 650."
+            )
+        else:
+            citations.append("Điều 650 BLDS 2015")
+            steps.append("Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).")
 
     state_escheat_frac = Fraction(0, 1)
     if remainder > 0:
