@@ -14,7 +14,12 @@ from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPOR
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
-from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
+from VietLawAssist_Cloud_V2.rag.legal_topics import (
+    PROPERTY_DAMAGE_ARTICLES,
+    injury_articles,
+    is_oral_will_question,
+    property_damage_scope,
+)
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
@@ -452,6 +457,11 @@ class RAGPipelineV2:
 
         rubric_ids: set[str] = set()
         course_docs = _course_topic_documents(parsed)
+        damage_scope = property_damage_scope(parsed)
+        if damage_scope:
+            course_docs = tuple((doc_id, "article") for doc_id in PROPERTY_DAMAGE_ARTICLES[damage_scope])
+            if damage_scope == "civil_only":
+                candidates = {key: doc for key, doc in candidates.items() if doc.law_code != "BLHS2015"}
         if (
             mode == ArchetypeMode.QHPL_STRUCTURE
             and not parsed.citations
@@ -594,6 +604,9 @@ class RAGPipelineV2:
                 "total": round(total_ms, 2),
             },
         }
+
+        if damage_scope:
+            telemetry["property_damage_scope"] = damage_scope
 
         return EvidenceBundle(
             query=query,

@@ -201,6 +201,23 @@ def build_messages(
             f"{evidence_bundle.formatted_context or '(Không có trích đoạn bổ sung)'}"
         )
 
+    scope = evidence_bundle.telemetry.get("property_damage_scope")
+    scope_note = ""
+    if not evidence_bundle.abstain.should_abstain:
+        if scope == "civil_only":
+            scope_note = (
+                "\n\n[PHẠM VI YÊU CẦU]\n"
+                "Chỉ phân tích căn cứ bồi thường dân sự. Chỉ xác định khoản bồi thường khi đủ dữ kiện."
+            )
+        elif scope:
+            scope_note = (
+                "\n\n[PHẠM VI YÊU CẦU]\n"
+                "Phân biệt tài sản với tổn hại sức khỏe. Tách lỗi cố ý, lỗi vô ý và chưa rõ lỗi. "
+                "Không suy ra tội danh từ từ khóa hoặc số tiền. Kiểm tra hành vi, tài sản của người khác, "
+                "lỗi, quan hệ nhân quả và ngưỡng trong đúng điều khoản đã truy xuất. "
+                "Khi thiếu dữ kiện quyết định, chỉ nêu hướng đối chiếu có điều kiện và hỏi dữ kiện thiếu."
+            )
+
     system_prompt = (
         "Bạn là VietLawAssist Cloud V2, trợ lý AI chuẩn Barem Khoa CNTT — Trường ĐH Bách Khoa (ĐH Đà Nẵng).\n"
         "Có thể đặt quá trình suy luận nội bộ trong cặp thẻ <think>...</think>, sau đó viết bài giải sạch sẽ, khoa học.\n"
@@ -208,7 +225,7 @@ def build_messages(
         "QUY TẮC VỆ SINH ĐẦU RA: (1) Tuyệt đối KHÔNG in ra các nhãn nội bộ như `SYMBOLIC_ANCHOR`, `PARTIAL_EXTRACTION`, `PASS_EXACT`, `PASS_QUOTED_TEXT`, `ABSTAIN`; "
         "(2) KHÔNG lặp lại toàn bộ bài làm hoặc đoạn văn nhiều lần; "
         "(3) KHÔNG chép từ nghi vấn (`có phải`, `hay không`) vào câu kết luận khẳng định.\n\n"
-        f"{rubric}{anchor_section}{rag_section}"
+        f"{rubric}{scope_note}{anchor_section}{rag_section}"
     )
 
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]

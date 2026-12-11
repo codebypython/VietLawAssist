@@ -23,6 +23,54 @@ _SPECIAL_INJURY = re.compile(
 _ORAL_WILL = re.compile(r"\bdi chuc (?:mieng|bang loi noi)\b")
 
 
+_PROPERTY_DAMAGE = re.compile(r"\b(?:hu hong|huy hoai|thiet hai nghiem trong den tai san)\b")
+_PROPERTY_CIVIL_ONLY = re.compile(r"\b(?:chi (?:hoi|xet|yeu cau)[^.!?]{0,55}(?:boi thuong|dan su)|khong (?:hoi|xet) [^.!?]{0,25}hinh su)\b")
+_PROPERTY_CRIMINAL = re.compile(r"\b(?:hinh su|toi danh|dinh toi|phat tu)\b")
+_PROPERTY_UNCERTAIN = re.compile(r"\b(?:chua ro|chua xac dinh|chua biet)\b[^.!?]{0,55}\b(?:loi|co y|vo y)\b")
+_PROPERTY_NEGATED = re.compile(r"\b(?:khong|chua)(?: co dau hieu| co loi| phai(?: loi)?)? (?:co y|vo y|cau tha|so suat|bat can)\b")
+_PROPERTY_FORESEEN = re.compile(r"\bthay truoc\b[^.!?]{0,110}\btin\b[^.!?]{0,110}\b(?:khong xay ra|ngan (?:ngua )?duoc)\b")
+
+PROPERTY_DAMAGE_ARTICLES = {
+    "civil_only": ("BLDS2015_D584", "BLDS2015_D589"),
+    "intentional": ("BLHS2015_D178", "BLHS2015_D10"),
+    "negligent": ("BLHS2015_D180", "BLHS2015_D11"),
+    "undetermined": ("BLHS2015_D180", "BLHS2015_D178"),
+}
+
+
+def property_damage_scope(parsed: ParsedQuery) -> str | None:
+    """Identify which property-damage provisions to compare, without deciding liability."""
+    if (
+        parsed.mode not in {ArchetypeMode.VPPL_ELEMENTS, ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}
+        or parsed.citations
+        or parsed.historical_laws
+        or parsed.out_of_corpus_law_mentioned
+        or set(parsed.mentioned_laws) - {"BLHS2015", "BLDS2015"}
+    ):
+        return None
+    query = parsed.normalized_ascii
+    if not re.search(r"\btai san\b", query) or not _PROPERTY_DAMAGE.search(query) or _INJURY.search(query):
+        return None
+    civil_only = bool(
+        _PROPERTY_CIVIL_ONLY.search(query) or ("boi thuong" in query and not _PROPERTY_CRIMINAL.search(query))
+    )
+    if civil_only:
+        return None if "BLHS2015" in parsed.mentioned_laws else "civil_only"
+    if set(parsed.mentioned_laws) == {"BLDS2015"}:
+        return None
+    if _PROPERTY_UNCERTAIN.search(query):
+        return "undetermined"
+    affirmative = _PROPERTY_NEGATED.sub(" ", query)
+    intentional = bool(re.search(r"\bco y\b", affirmative))
+    negligent = bool(
+        _NEGLIGENCE.search(affirmative) or re.search(r"\bcau tha\b", affirmative)
+        or _PROPERTY_FORESEEN.search(affirmative)
+    )
+    if intentional == negligent:
+        return "undetermined"
+    return "intentional" if intentional else "negligent"
+
+
 def injury_articles(parsed: ParsedQuery) -> tuple[int, ...]:
     """Choose fault provisions only where the narrative gives a clear cue."""
     if (
