@@ -88,6 +88,15 @@ class IncompleteLegalFacts(ValueError):
         super().__init__("Chưa đủ dữ kiện để kết luận. Vui lòng làm rõ " + "; ".join(fields) + ".")
 
 
+class _UnconfirmedWorkAbility(IncompleteLegalFacts):
+    """A single open Article 644 fact with an otherwise calculable estate."""
+
+    def __init__(self, state: InheritanceCaseState, child: HeirNode, field: str) -> None:
+        super().__init__(field)
+        self.state = state
+        self.child = child
+
+
 @dataclass(frozen=True)
 class SymbolicReply:
     source: str
@@ -1160,7 +1169,25 @@ _UNCERTAIN_RELATIVE = re.compile(
 )
 _RELATIVE_STATUS = re.compile(r"\b(?:còn sống|đã mất|còn ai|có ai|có hay không|có người|người khác)\b", re.IGNORECASE)
 _ESTATE_ROSTER_ROLES = {"người mất", "người chết", "người để lại di sản"}
-_ABILITY_TERM = r"(?P<ability>(?:không\s+có|mất|còn|có)\s+khả năng lao động)"
+_WORK_ABILITY_PREDICATE = re.compile(
+    r"(?:(?:vẫn|đã)\s+)?(?P<ability>không\s+(?:có|còn)|mất|còn|có)"
+    r"\s+khả năng lao động(?:\s+(?:khi|lúc|tại thời điểm)\s+mở thừa kế)?",
+    re.IGNORECASE,
+)
+_UNASSERTED_ABILITY = re.compile(
+    r"\b(?:nếu|chưa rõ|không rõ|chưa biết|không biết|chưa xác định|có thể|giả sử|giả định|hay không)\b",
+    re.IGNORECASE,
+)
+_ABILITY_SENTENCE = re.compile(r"(?P<text>(?:\([^()]*\)|[^()!.?])+)(?P<end>[!.?]|\Z)")
+_WORK_CASE_ROSTER = re.compile(
+    r"\bhàng thừa kế(?:\s+thứ nhất)?\s+(?:chỉ\s+)?(?:còn|gồm|bao gồm)\s+([^.;!?\n]+)",
+    re.IGNORECASE,
+)
+_WORK_CASE_ROSTER_MEMBER = re.compile(
+    rf"(?i:(?:vợ|chồng|(?:cha|bố|mẹ)(?:\s+(?:đẻ|ruột|nuôi))?|con(?:\s+{_CHILD_QUALIFIER})*)"
+    rf"(?:\s+là)?)\s+{_PERSON_TITLE}(?P<name>{_PERSON})(?:\s*\((?P<description>[^()]*)\))?",
+)
+_HEALTH_WITH_AGE = re.compile(r"\d{1,2}\s+tuổi\s*[,;]\s*kh(?:ỏe|oẻ)\s+mạnh", re.IGNORECASE)
 
 
 _INTESTATE_ROSTER_FIELD = "danh sách đầy đủ những người được ưu tiên thừa kế theo Điều 651 BLDS"
@@ -1203,21 +1230,71 @@ def _unresolved_will_roster(
 
 
 def _stated_work_ability(query: str, child: HeirNode) -> bool | None:
-    """Return an expressly stated ability for this child, or None when unresolved."""
+    """Read complete assertions about this child and preserve conflicting evidence."""
     name = re.escape(child.name)
-    details = re.compile(rf"(?i:(?<!\w){name}\b\s*\([^()]*(?<!\w){_ABILITY_TERM}\b[^()]*\))")
+    details = re.compile(rf"(?i:(?<!\w){name}\b\s*\((?P<details>[^()]*)\))")
     statement = re.compile(
-        rf"(?i:(?:^|[.;!?\n,]\s*|\bvà\s+){_PERSON_TITLE}{name}\b"
-        rf"(?:\s*\([^()]*\))?\s+(?:vẫn\s+|đã\s+)?{_ABILITY_TERM}\b)"
+        rf"(?i:(?:^|[,;]\s*|\bvà\s+){_PERSON_TITLE}{name}\b"
+        r"(?:\s*\([^()]*\))?\s+(?P<claim>[^,;]+))"
     )
+
+    claims = []
+    for sentence in _ABILITY_SENTENCE.finditer(query):
+        body = sentence["text"].strip()
+        if sentence["end"] == "?" or _UNASSERTED_ABILITY.match(body):
+            continue
+        for match in details.finditer(body):
+            fragments = re.split(r"[,;]|\s+(?:nhưng|và)\s+", match["details"], flags=re.IGNORECASE)
+            claims.extend(re.sub(r"^\s*\d{1,3}\s+tuổi\b", "", fragment, flags=re.IGNORECASE)
+                          for fragment in fragments)
+        claims.extend(match["claim"] for match in statement.finditer(body))
+
     answers = {
-        match["ability"].casefold().startswith(("có ", "còn "))
-        for pattern in (details, statement)
-        for match in pattern.finditer(query)
+        match["ability"].casefold() in {"có", "còn"}
+        for claim in claims
+        if (match := _WORK_ABILITY_PREDICATE.fullmatch(claim.strip())) is not None
     }
     if len(answers) > 1:
         raise IncompleteLegalFacts(f"thông tin thống nhất về khả năng lao động của {child.name} theo Điều 644 BLDS")
     return next(iter(answers), None)
+
+
+def _conditional_work_child(
+    query: str, state: InheritanceCaseState, children: Sequence[HeirNode], fields: list[str],
+) -> HeirNode | None:
+    if len(fields) != 1:
+        return None
+    if state.stated_net_estate_vnd is None and (
+        not state.tai_san_rieng_vnd or state.tai_san_chung_vnd or state.no_chung_vo_chong_vnd
+    ):
+        return None
+
+    rosters = list(_WORK_CASE_ROSTER.finditer(query))
+    if len(rosters) != 1:
+        return None
+    listing = rosters[0][1]
+    if _OPEN_ROSTER.search(listing) or re.search(r"\b(?:có thể\s+)?còn\s+(?:người|ai)\s+khác\b", query, re.I):
+        raise IncompleteLegalFacts(
+            "danh sách đầy đủ của hàng thừa kế để xác định suất và diện hưởng theo Điều 644 BLDS", *fields
+        )
+    members = [
+        _WORK_CASE_ROSTER_MEMBER.fullmatch(part.strip())
+        for part in re.split(r"\s*(?:,|\bvà\b)\s*(?![^()]*\))", listing, flags=re.IGNORECASE)
+    ]
+    if any(member is None for member in members):
+        return None
+    descriptions = {m["name"].casefold(): m["description"] or "" for m in members}
+    known_first_order = {heir.name.casefold() for heir in state.heirs if heir.relation in _FIRST_ORDER_RELATIONS}
+    if set(descriptions) != known_first_order or len(members) != len(descriptions):
+        return None
+    for child in children:
+        if (
+            child.status == HeirStatus.ALIVE and child.age is not None and child.age >= 18
+            and fields == [f"khả năng lao động của {child.name} theo Điều 644 BLDS"]
+            and _HEALTH_WITH_AGE.fullmatch(descriptions.get(child.name.casefold(), ""))
+        ):
+            return child
+    return None
 
 
 def _will_child_questions(
@@ -1530,16 +1607,16 @@ def extract_inheritance_state_from_query(
         heirs=heirs,
     )
     net_estate = state.compute_net_estate_fraction()
+    work_fields = []
     if beneficiary and beneficiary.status == HeirStatus.ALIVE and net_estate > 0:
         if field := _unresolved_will_roster(clean_q, deceased):
             raise IncompleteLegalFacts(field)
         # An eligible child designated the whole estate can always keep at
         # least their own floor, even if all other eligible branches take theirs.
         full_award = beneficiary.will_share_fraction == "1" or beneficiary.will_amount_vnd == net_estate
-        if fields := _will_child_questions(
+        work_fields = _will_child_questions(
             clean_q, direct_children, fully_designated_heir_id=beneficiary.id if full_award else None,
-        ):
-            raise IncompleteLegalFacts(*fields)
+        )
 
     if whole_will_amount is not None and whole_will_amount != net_estate:
         raise IncompleteLegalFacts("di chúc định đoạt toàn bộ di sản hay chỉ số tiền được ghi")
@@ -1562,16 +1639,25 @@ def extract_inheritance_state_from_query(
             raise IncompleteLegalFacts("danh sách người thừa kế còn sống hoặc xác nhận không có người thừa kế")
     if has_statutory_heirs and not any(can_inherit(h) for h in heirs if h.relation != HeirRelation.OTHER_WILL_BENEFICIARY):
         raise IncompleteLegalFacts("người thừa kế còn đủ điều kiện ở các hàng tiếp theo theo Điều 651")
+    if work_fields:
+        child = _conditional_work_child(clean_q, state, direct_children, work_fields)
+        if child is not None:
+            raise _UnconfirmedWorkAbility(state, child, work_fields[0])
+        raise IncompleteLegalFacts(*work_fields)
     return state
 
 
-def _conditional_estate_assumptions(query: str, state: InheritanceCaseState) -> list[str]:
+def _conditional_estate_assumptions(
+    query: str, state: InheritanceCaseState, *, allow_partial_will: bool = False,
+) -> list[str]:
     """Disclose the financial premises that an otherwise solvable whole will omits."""
     if (
         not query or state.stated_net_estate_vnd is not None
         or state.tai_san_rieng_vnd <= 0 or state.tai_san_chung_vnd != 0
         or not state.has_valid_will
-        or not any(heir.status == HeirStatus.ALIVE and heir.will_share_fraction == "1" for heir in state.heirs)
+        or (not allow_partial_will and not any(
+            heir.status == HeirStatus.ALIVE and heir.will_share_fraction == "1" for heir in state.heirs
+        ))
     ):
         return []
 
@@ -1588,7 +1674,7 @@ def _conditional_estate_assumptions(query: str, state: InheritanceCaseState) -> 
         and not _NO_FUNERAL_COST.search(query)
     ):
         assumptions.append("không có chi phí mai táng hợp lý phải thanh toán từ di sản")
-    if not assumptions:
+    if not assumptions and not allow_partial_will:
         return []
     if (
         _parse_vnd_amount(query, _INHERITANCE_AMOUNT_LABELS["tai_san_chung"]) is None
@@ -2140,6 +2226,50 @@ def _build_inheritance_reply(data: Dict[str, Any]) -> SymbolicReply:
     )
 
 
+def _render_conditional_work_reply(issue: _UnconfirmedWorkAbility, query: str) -> SymbolicReply:
+    assumptions = _conditional_estate_assumptions(_expand_legal_text(query), issue.state, allow_partial_will=True)
+    intro = (
+        f"**Hai phương án có điều kiện theo Điều 644 BLDS.** Mô tả khỏe mạnh của "
+        f"{issue.child.name} chưa xác định khả năng lao động tại thời điểm mở thừa kế."
+    )
+    lines = [intro]
+    if assumptions:
+        lines.append("**Giả định chung cho cả hai bảng.** " + ", ".join(assumptions).capitalize() + ".")
+    scenarios = []
+    citations = []
+    first_anchor: dict[str, Any] = {}
+    for description, unable in (("có khả năng lao động", False), ("không có khả năng lao động", True)):
+        state = issue.state.model_copy(deep=True)
+        child = next(heir for heir in state.heirs if heir.id == issue.child.id)
+        child.is_incapable_of_work = unable
+        data = run_inheritance_verification(query=query, case_state=state)
+        if data.get("pending_second_estates"):
+            raise IncompleteLegalFacts(*issue.fields, "dữ kiện để giải quyết các lần mở thừa kế còn lại")
+        data.pop("estate_assumptions", None)  # Already stated before both tables.
+        answer, anchor = _render_inheritance(data)
+        condition = f"Nếu {issue.child.name} {description} khi mở thừa kế"
+        lines.append(f"**{condition}**\n\n{answer}")
+        scenarios.append({
+            "condition": condition,
+            "arithmetic_steps": anchor["arithmetic_steps"],
+            "structured_table": anchor["structured_table"],
+            "estate_conservation": data["estate_conservation"],
+        })
+        citations.extend(anchor["citations"])
+        if not first_anchor:
+            first_anchor = anchor
+    anchor = {
+        **first_anchor,
+        "status": "CONDITIONAL",
+        "verdict": "Hai phương án theo khả năng lao động tại thời điểm mở thừa kế",
+        "assumptions": assumptions,
+        "primary_table_condition": scenarios[0]["condition"],
+        "scenarios": scenarios,
+        "citations": list(dict.fromkeys(citations)),
+    }
+    return SymbolicReply(source="symbolic", answer="\n\n".join(lines), anchor=anchor)
+
+
 def resolve_symbolic_reply(
     mode: ArchetypeMode,
     query: str,
@@ -2150,7 +2280,10 @@ def resolve_symbolic_reply(
     """Return a deterministic solution or request the missing facts for solver modes."""
     try:
         if mode == ArchetypeMode.CIVIL_INHERIT:
-            state = extract_inheritance_state_from_query(query)
+            try:
+                state = extract_inheritance_state_from_query(query)
+            except _UnconfirmedWorkAbility as issue:
+                return _render_conditional_work_reply(issue, query)
             reply = _build_inheritance_reply(run_inheritance_verification(query=query, case_state=state))
             return replace(reply, inheritance_state=state)
         elif mode == ArchetypeMode.CRIMINAL_AGE:

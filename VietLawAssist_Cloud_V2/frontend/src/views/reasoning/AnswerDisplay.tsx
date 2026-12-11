@@ -53,6 +53,9 @@ export function AnswerDisplay({
   const telem = message.telemetry;
   const prov = message.provenance || telem?.provenance;
   const anchor = message.symbolicAnchor;
+  const tables = anchor?.scenarios ?? [
+    { condition: "", structured_table: anchor?.structured_table ?? [] },
+  ];
   const streamError = message.streamError;
 
   return (
@@ -87,12 +90,20 @@ export function AnswerDisplay({
             <Badge variant="accent">{anchor.mode}</Badge>
           </div>
           <div className="text-xs font-medium text-frost-primary">{anchor.verdict}</div>
-          {anchor.structured_table?.length > 0 && (
-            <div className="overflow-x-auto">
+          {anchor.scenarios?.length && anchor.assumptions?.length ? (
+            <div className="text-xs text-frost-secondary">
+              Giả định chung: {anchor.assumptions.join(", ")}.
+            </div>
+          ) : null}
+          {tables.map(({ condition, structured_table: rows }) => rows.length > 0 && (
+            <div key={condition} className="overflow-x-auto space-y-1.5">
+              {condition && (
+                <p className="text-xs font-medium text-frost-primary">{condition}</p>
+              )}
               <table className="w-full text-[11px] font-mono border-collapse">
                 <thead>
                   <tr className="border-b border-frost-border text-frost-muted text-left">
-                    {Object.keys(anchor.structured_table[0]).map((col) => (
+                    {Object.keys(rows[0]).map((col) => (
                       <th key={col} className="py-1 pr-3 font-medium">
                         {col}
                       </th>
@@ -100,7 +111,7 @@ export function AnswerDisplay({
                   </tr>
                 </thead>
                 <tbody>
-                  {anchor.structured_table.map((row, idx) => (
+                  {rows.map((row, idx) => (
                     <tr key={idx} className="border-b border-frost-border/40 text-frost-secondary">
                       {Object.values(row).map((val, cIdx) => (
                         <td key={cIdx} className="py-1 pr-3 tabular-nums">
@@ -112,7 +123,7 @@ export function AnswerDisplay({
                 </tbody>
               </table>
             </div>
-          )}
+          ))}
           {anchor.citations?.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {anchor.citations.map((cit) => (

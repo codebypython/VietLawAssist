@@ -205,6 +205,8 @@ export const apiClient = {
             verdict: event.verdict,
             structured_table: event.structured_table || [],
             citations: event.citations || [],
+            assumptions: event.assumptions,
+            scenarios: event.scenarios,
           });
         } else if (event.type === "control" && event.action === "reset" && onReset) {
           onReset(event.reason);
