@@ -119,3 +119,89 @@ def test_full_will_compensates_only_eligible_relatives(api):
                     "con trai chưa thành niên là bé Phú (12 tuổi) và con gái là chị Tâm (29 tuổi). "
                     "Chị Tâm có khả năng lao động. Hãy chia di sản của ông Thuận.")
     assert_shares(body, {"Hương": 300_000_000, "Phú": 300_000_000, "Sỹ": 750_000_000})
+
+
+def assert_will_clarification(body):
+    assert body["telemetry"]["outcome"] == "clarification", body["answer"]
+    assert body["telemetry"]["answer_source"] == "clarification"
+    assert body["symbolic_anchor"] is None and not body["telemetry"]["raw_llm_used"]
+    fields = body["telemetry"]["extraction_missing_fields"]
+    assert fields and all(field in body["answer"] for field in fields)
+    return " ".join(fields).casefold()
+
+
+def test_will_clarification_disclosed_multi_gap_regression(api):
+    body = ask(api, "Ông Hùng mất để lại tài sản riêng 900 triệu đồng và lập di chúc cho cháu Minh "
+                    "(14 tuổi) hưởng toàn bộ di sản. Hãy chia di sản thừa kế của ông Hùng.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields
+    assert "nghĩa vụ tài sản" in fields and "chi phí mai táng" in fields
+    assert "điều 644" in fields and "có hay không" in fields
+    assert "tuổi của minh" not in fields and "14 tuổi" not in fields
+    assert "được hưởng" not in body["answer"].casefold()
+
+
+def test_will_clarification_skips_already_stated_net_and_first_order(api):
+    body = ask(api, "Ông Định mất, di sản ròng 960 triệu đồng. Ông Định lập di chúc cho ông Tấn "
+                    "hưởng toàn bộ di sản. Hàng thừa kế thứ nhất gồm vợ là bà Thúy và con gái "
+                    "chưa thành niên là bé Lê (10 tuổi). Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields
+    assert "nghĩa vụ tài sản" not in fields and "mai táng" not in fields
+    assert "điều 644" not in fields
+
+
+def test_will_clarification_keeps_only_unknown_expense(api):
+    body = ask(api, "Bà Thu mất, có tài sản riêng 840 triệu đồng và không có nợ. Bà Thu lập di chúc "
+                    "cho bà Hảo hưởng toàn bộ di sản. Không còn người hàng thừa kế thứ nhất. Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields and "chi phí mai táng" in fields
+    assert "nghĩa vụ tài sản" not in fields and "điều 644" not in fields
+
+
+def test_valid_will_without_roster_requests_relevant_facts_only(api):
+    body = ask(api, "Bà Thanh mất, có tài sản riêng 870 triệu đồng và nợ riêng 90 triệu đồng. "
+                    "Bà Thanh lập di chúc hợp pháp cho bà Loan hưởng toàn bộ di sản. Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "điều 644" in fields and "chi phí mai táng" in fields
+    assert "di chúc hợp pháp" not in fields and "nghĩa vụ tài sản" not in fields
+
+
+def test_will_clarification_asks_only_capacity_for_stated_adult_child(api):
+    body = ask(api, "Ông Quý mất, di sản ròng 960 triệu đồng. Ông Quý lập di chúc cho bà Lan "
+                    "hưởng toàn bộ di sản. Hàng thừa kế thứ nhất gồm vợ là bà Linh và con trai "
+                    "là anh Lâm (27 tuổi). Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields
+    assert "khả năng lao động của lâm" in fields and "điều 644" in fields
+    assert "tuổi của lâm" not in fields and "chi phí mai táng" not in fields
+
+
+def test_completed_will_clarification_still_solves_with_exact_shares(api):
+    body = ask(api, "Ông Định mất, di sản ròng 960 triệu đồng. Ông Định lập di chúc hợp pháp "
+                    "cho ông Tấn hưởng toàn bộ di sản. Hàng thừa kế thứ nhất gồm vợ là bà Thúy "
+                    "và con gái chưa thành niên là bé Lê (10 tuổi). Hãy chia di sản.")
+    assert_shares(body, {"Thúy": 320_000_000, "Lê": 320_000_000, "Tấn": 320_000_000})
+    rows = body["symbolic_anchor"]["structured_table"]
+    assert sum(row["amount_vnd"] for row in rows) == 960_000_000
+    assert not body["telemetry"]["raw_llm_used"]
+
+
+
+
+def test_will_clarification_does_not_repeat_work_ability_in_child_details(api):
+    body = ask(api, "Ông Quý mất, di sản ròng 960 triệu đồng. Ông Quý lập di chúc cho bà Lan "
+                    "hưởng toàn bộ di sản. Hàng thừa kế thứ nhất gồm vợ là bà Linh và con trai "
+                    "là anh Lâm (27 tuổi, có khả năng lao động). Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields and "khả năng lao động" not in fields
+
+
+def test_will_clarification_preserves_an_explicitly_incomplete_roster(api):
+    body = ask(api, "Bà Lành mất, di sản ròng 780 triệu đồng. Bà Lành lập di chúc cho ông Sơn "
+                    "hưởng toàn bộ di sản. Hàng thừa kế thứ nhất gồm chồng là ông Vân, "
+                    "chưa rõ cha mẹ còn sống hay không. Hãy chia di sản.")
+    fields = assert_will_clarification(body)
+    assert "di chúc hợp pháp" in fields
+    assert "người khác thuộc diện hưởng bắt buộc theo điều 644" in fields
+    assert "tên người phối ngẫu" not in fields

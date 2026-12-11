@@ -937,6 +937,88 @@ def _read_private_property_alias(query: str) -> int | None:
     return next(iter(amounts), None)
 
 
+_STATED_WILL = re.compile(
+    r"\b(?:lập|để lại|có)\s+(?:một\s+)?di chúc\b|\bdi chúc\s+(?:cho|định đoạt)\b",
+    re.IGNORECASE,
+)
+_NO_ESTATE_DEBT = re.compile(
+    r"\bkhông\s+(?:có|còn|phát sinh)\s+(?:khoản\s+)?"
+    r"(?:nợ\b(?!\s+chung)|nghĩa vụ tài sản\b)",
+    re.IGNORECASE,
+)
+_NO_FIRST_ORDER = re.compile(
+    r"\bkhông\s+(?:có|còn)\s+(?:bất kỳ\s+)?người\s+"
+    r"(?:thuộc\s+)?(?:hàng thừa kế thứ nhất|thừa kế(?=\s*[,.;!?]|$))\b",
+    re.IGNORECASE,
+)
+_STATED_FIRST_ORDER = re.compile(
+    r"\bhàng thừa kế thứ nhất\s+(?:chỉ\s+)?(?:còn|gồm|bao gồm)\s+([^.;!?\n]+)",
+    re.IGNORECASE,
+)
+_WILL_VALIDITY_FIELD = "người mất có để lại di chúc hợp pháp hay không"
+_FORCED_HEIRS_FIELD = (
+    "có hay không người thuộc diện hưởng bắt buộc theo Điều 644 BLDS khi mở thừa kế "
+    "(vợ hoặc chồng, cha mẹ, con chưa thành niên, con thành niên không có khả năng lao động)"
+)
+
+
+def _will_forced_heir_questions(query: str) -> list[str]:
+    roster = _STATED_FIRST_ORDER.search(query)
+    no_first_order = _NO_FIRST_ORDER.search(query) or (
+        all(phrase in query.casefold() for phrase in ("không có con", "cha mẹ đều đã mất"))
+        and re.search(r"\b(?:độc thân|đã ly hôn|không có (?:vợ|chồng))\b", query, re.IGNORECASE)
+    )
+    if no_first_order:
+        return [
+            "thông tin thống nhất về những người thuộc hàng thừa kế thứ nhất theo Điều 644 BLDS"
+        ] if roster else []
+    if roster is None:
+        return [_FORCED_HEIRS_FIELD]
+    roster_incomplete = re.search(
+        r"\b(?:chưa rõ|không rõ|chưa xác định|còn người khác|và những người khác)\b",
+        roster[1], re.IGNORECASE,
+    )
+    if roster_incomplete:
+        return ["có hay không người khác thuộc diện hưởng bắt buộc theo Điều 644 BLDS"]
+    try:
+        children = _children_from_text(roster[1])
+    except IncompleteLegalFacts as exc:
+        return [*exc.fields, _FORCED_HEIRS_FIELD]
+
+    fields = []
+    for child in children:
+        if child.age is None:
+            fields.append(
+                f"tuổi của {child.name} khi mở thừa kế và, nếu đã thành niên, "
+                "khả năng lao động theo Điều 644 BLDS"
+            )
+        elif child.age >= 18 and not child.is_incapable_of_work:
+            # A bare age establishes majority, not an adult child's ability to work.
+            name = re.escape(child.name)
+            ability = r"(?:mất|(?:không\s+)?có)\s+khả năng lao động\b"
+            stated_ability = re.search(
+                rf"(?<!\w){name}\b(?:\s*\([^)]*{ability}|\s*(?:\([^)]*\))?\s+(?:vẫn\s+)?{ability})",
+                query,
+                re.IGNORECASE,
+            )
+            if stated_ability is None:
+                fields.append(f"khả năng lao động của {child.name} theo Điều 644 BLDS")
+    return fields
+
+
+def _will_clarification_fields(
+    query: str, assets: dict[str, int | None], *, validity_unknown: bool, net_known: bool
+) -> list[str]:
+    fields = [_WILL_VALIDITY_FIELD] if validity_unknown else []
+    if not net_known:
+        if assets["nghia_vu_tai_san"] is None and not _NO_ESTATE_DEBT.search(query):
+            fields.append("nghĩa vụ tài sản của người mất phải thanh toán, hoặc xác nhận không có")
+        if assets["mai_tang"] is None:
+            fields.append("chi phí mai táng hợp lý, hoặc xác nhận không có")
+    fields.extend(_will_forced_heir_questions(query))
+    return fields
+
+
 def extract_inheritance_state_from_query(
     query: str,
     slots_override: Optional[Dict[str, Any]] = None,
@@ -978,6 +1060,17 @@ def extract_inheritance_state_from_query(
             raise IncompleteLegalFacts("số tiền thực tế của di sản ròng theo đề")
         raise IncompleteLegalFacts("số tiền và loại tài sản chung hoặc tài sản riêng")
 
+    no_will = bool(re.search(r"\bkhông(?:\s+có|\s+để lại|\s+lập)?\s+di chúc\b", low))
+    valid_will = bool(re.search(r"\bdi chúc\s+hợp pháp\b", low))
+    if overrides.get("co_di_chuc") is not None:
+        valid_will = bool(overrides["co_di_chuc"])
+        no_will = not valid_will
+
+    if not valid_will and not no_will and _STATED_WILL.search(clean_q):
+        raise IncompleteLegalFacts(*_will_clarification_fields(
+            clean_q, assets, validity_unknown=True, net_known=stated_net is not None
+        ))
+
     for key, label in (
         ("tai_san_chung", "tài sản chung|ts chung"),
         ("tai_san_rieng", "tài sản riêng|ts riêng"),
@@ -992,13 +1085,8 @@ def extract_inheritance_state_from_query(
     if stated_net is None and re.search(r"\bnợ\s+\d+\b", low):
         raise IncompleteLegalFacts("khoản nợ là nợ chung hay nghĩa vụ riêng")
 
-    no_will = bool(re.search(r"\bkhông(?:\s+có|\s+để lại|\s+lập)?\s+di chúc\b", low))
-    valid_will = bool(re.search(r"\bdi chúc\s+hợp pháp\b", low))
-    if overrides.get("co_di_chuc") is not None:
-        valid_will = bool(overrides["co_di_chuc"])
-        no_will = not valid_will
     if valid_will == no_will:
-        raise IncompleteLegalFacts("người mất có để lại di chúc hợp pháp hay không")
+        raise IncompleteLegalFacts(_WILL_VALIDITY_FIELD)
 
     no_heirs = bool(re.search(
         r"\bkhông (?:có|còn)\s+(?:bất kỳ\s+)?(?:người thừa kế|người thân thích nào thuộc ba hàng thừa kế)\b",
@@ -1145,6 +1233,12 @@ def extract_inheritance_state_from_query(
             and (beneficiary.will_share_fraction == "1" or
                  beneficiary.will_amount_vnd == state.compute_net_estate_fraction())
         ):
+            if beneficiary and beneficiary.status == HeirStatus.ALIVE and valid_will:
+                fields = _will_clarification_fields(
+                    clean_q, assets, validity_unknown=False, net_known=stated_net is not None
+                )
+                if fields:
+                    raise IncompleteLegalFacts(*fields)
             raise IncompleteLegalFacts("danh sách người thừa kế còn sống hoặc xác nhận không có người thừa kế")
     if has_statutory_heirs and not any(can_inherit(h) for h in heirs if h.relation != HeirRelation.OTHER_WILL_BENEFICIARY):
         raise IncompleteLegalFacts("người thừa kế còn đủ điều kiện ở các hàng tiếp theo theo Điều 651")
