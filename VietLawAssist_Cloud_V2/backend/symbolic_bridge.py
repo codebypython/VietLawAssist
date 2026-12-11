@@ -33,6 +33,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     PatchOperation,
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.qhpl_roles import role_conflict, sale_roles
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
@@ -1673,6 +1674,9 @@ def audit_citations_against_corpus(
         )
         if query else (None, False)
     )
+    if query and mode == ArchetypeMode.QHPL_STRUCTURE and not grounding_issue:
+        if roles := sale_roles(query):
+            grounding_issue = role_conflict(roles, text)
     if not checked:
         status = "NO_CITATIONS"
     elif verified != checked:

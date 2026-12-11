@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
+from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPORTING_ARTICLES, sale_roles
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
@@ -451,6 +452,20 @@ class RAGPipelineV2:
 
         rubric_ids: set[str] = set()
         course_docs = _course_topic_documents(parsed)
+        if (
+            mode == ArchetypeMode.QHPL_STRUCTURE
+            and not parsed.citations
+            and not parsed.historical_laws
+            and not parsed.out_of_corpus_law_mentioned
+            and set(parsed.mentioned_laws) <= {"BLDS2015"}
+            and (sale := sale_roles(parsed.normalized_nfc)) is not None
+        ):
+            excluded = {key for key, _ in ROLE_SUPPORTING_ARTICLES} if sale.recipient and not sale.minor_party else set()
+            candidates = {
+                key: doc for key, doc in candidates.items()
+                if key not in excluded and (doc.doc_type != "article" or doc.law_code == "BLDS2015")
+            }
+            course_docs = ROLE_SUPPORTING_ARTICLES if sale.minor_party else GENERAL_SALE_ARTICLES
         for doc_id, doc_type in course_docs:
             doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
             if doc is not None and doc.is_active:

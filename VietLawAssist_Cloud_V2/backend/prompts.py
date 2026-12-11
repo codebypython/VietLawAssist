@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.qhpl_roles import role_context, sale_roles
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle
 
 EXAM_MODES = frozenset(
@@ -219,6 +220,9 @@ def build_messages(
                 messages.append({"role": role, "content": content})
     if not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != query:
         messages.append({"role": "user", "content": query})
+    if mode == ArchetypeMode.QHPL_STRUCTURE and not evidence_bundle.abstain.should_abstain:
+        if roles := sale_roles(query):
+            messages[-1]["content"] += "\n\n" + role_context(roles)
     return messages
 
 
