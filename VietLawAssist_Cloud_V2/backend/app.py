@@ -34,6 +34,7 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
     resolve_temperature,
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
+from VietLawAssist_Cloud_V2.backend.study_scope import LOCAL_REPLIES, StudyScope, classify_scope, linked_seed
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     SymbolicReply,
     audit_citations_against_corpus,
@@ -50,7 +51,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     PatchOperation,
 )
 from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query
-from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainReason, format_abstain_response
+from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason, format_abstain_response
 from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
@@ -294,33 +295,80 @@ def create_app(
         started = time.perf_counter()
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
+        requested_mode = (req.archetype_mode or "AUTO").strip().upper()
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
-        follow_up = FollowUpPlan(req.query)
+        scope = classify_scope(
+            req.query, ArchetypeMode.FREE_CHAT if requested_mode == "AUTO" else resolved_mode,
+        )
+        if cfg.inheritance_follow_up and req.inheritance_case_action != "auto":
+            scope = StudyScope("default")
+        route_query = scope.legal_query or req.query
+        if scope.kind in {"scope_greeting", "off_topic"}:
+            resolved_mode = ArchetypeMode.FREE_CHAT
+        elif scope.legal_query:
+            resolved_mode = detect_archetype_mode(route_query, req.archetype_mode)
+        follow_up = FollowUpPlan(route_query)
         if cfg.inheritance_follow_up and (
             req.inheritance_case_action != "auto"
             or (
-                (req.archetype_mode or "AUTO").strip().upper() in {"AUTO", "CIVIL_INHERIT"}
-                and detect_archetype_mode(req.query, "AUTO") != ArchetypeMode.CIVIL_INHERIT
+                scope.kind not in {"scope_greeting", "off_topic"}
+                and requested_mode in {"AUTO", "CIVIL_INHERIT"}
+                and detect_archetype_mode(route_query, "AUTO") != ArchetypeMode.CIVIL_INHERIT
             )
         ):
-            follow_up = plan_follow_up(s_store, session_id, req.query, req.inheritance_case_action)
+            follow_up = plan_follow_up(s_store, session_id, route_query, req.inheritance_case_action)
             if follow_up.case is not None or follow_up.rejection is not None:
                 resolved_mode = ArchetypeMode.CIVIL_INHERIT
+                scope = StudyScope("default")
+        if resolved_mode != ArchetypeMode.FREE_CHAT and scope.kind != "mixed":
+            scope = StudyScope("default")
         temperature = resolve_temperature(resolved_mode)
 
         solving_query = follow_up.query
         if cfg.inheritance_follow_up and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             solving_query = normalize_explicit_assets(solving_query)
+        scope_kind = scope.kind
+        context_seed = None
+        trusted_context = None
+        linked_tail_id = None
+        if scope_kind == "followup":
+            if req.session_id and req.session_id.strip():
+                turns = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
+                context_seed = linked_seed(list(reversed(turns)))
+                if context_seed:
+                    linked_tail_id = turns[0]["id"]
+            scope_kind = "linked_followup" if context_seed else "missing_context"
+            if context_seed:
+                seed_scope = classify_scope(context_seed["content"], ArchetypeMode.FREE_CHAT)
+                trusted_context = seed_scope.legal_query or context_seed["content"]
+                solving_query = f"{trusted_context}\n{route_query}"
+                if seed_scope.evidence_hint:
+                    solving_query += f"\nCăn cứ đối chiếu: {seed_scope.evidence_hint}"
+        elif scope.evidence_hint:
+            solving_query = f"{solving_query}\nCăn cứ đối chiếu: {scope.evidence_hint}"
+
+        local_reply = LOCAL_REPLIES.get(scope_kind)
         prep_report = preprocess_query_report(req.query)
-        bundle: EvidenceBundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
+        if local_reply:
+            off_topic = local_reply.outcome == "abstain"
+            bundle = EvidenceBundle(
+                query=req.query, mode=resolved_mode, corpus_sha256=store.corpus_sha256,
+                abstain=AbstainDecision(
+                    should_abstain=off_topic,
+                    reason=AbstainReason.ABSTAIN_OFF_TOPIC if off_topic else AbstainReason.PASS_LOCAL_SCOPE,
+                    message_vi=local_reply.answer,
+                ),
+            )
+        else:
+            bundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
         explicit_missing = bundle.abstain.should_abstain and (
             bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
         )
         qppl = inspect_qppl(solving_query, bundle.evidence) if resolved_mode == ArchetypeMode.QPPL_STRUCTURE else None
         symbolic = follow_up.rejection
-        if qppl is not None and qppl.early and not explicit_missing:
+        if qppl is not None and qppl.early and not explicit_missing and local_reply is None:
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
-        if symbolic is None and not explicit_missing:
+        if symbolic is None and not explicit_missing and local_reply is None:
             symbolic = await _run_blocking(
                 resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path, evidence=bundle.evidence
             )
@@ -339,7 +387,9 @@ def create_app(
                 explicit_missing = True
 
         abstained = symbolic is None and (explicit_missing or bundle.abstain.should_abstain)
-        if symbolic is not None:
+        if local_reply:
+            source = local_reply.source
+        elif symbolic is not None:
             source = symbolic.source
         elif abstained:
             source = "retrieval_abstain"
@@ -384,7 +434,12 @@ def create_app(
 
         if symbolic is not None and symbolic.inheritance_progress is not None:
             provenance_payload["inheritance_progress"] = symbolic.inheritance_progress
-        turn_options = {"expected_tail_id": follow_up.case.assistant_turn_id} if follow_up.case else {}
+        if scope_kind != "default":
+            provenance_payload["study_scope"] = scope_kind
+        if context_seed:
+            provenance_payload["scope_context_turn_id"] = context_seed["id"]
+        expected_tail = follow_up.case.assistant_turn_id if follow_up.case else linked_tail_id
+        turn_options = {"expected_tail_id": expected_tail} if expected_tail is not None else {}
         try:
             user_turn_id = s_store.append_turn(
                 session_id, "user", req.query, mode=resolved_mode.value, **turn_options,
@@ -417,7 +472,7 @@ def create_app(
 
             def audit_qppl_answer(text: str) -> Dict[str, Any]:
                 return audit_citations_against_corpus(
-                    text, store, allowed_doc_ids=allowed_ids, query=req.query, mode=resolved_mode,
+                    text, store, allowed_doc_ids=allowed_ids, query=route_query, mode=resolved_mode,
                 )["guardrail"]
 
             expanded_docs: List[RetrievedDoc] = []
@@ -457,7 +512,9 @@ def create_app(
                     }
                 return "".join(parts).strip(), stream_err
 
-            if symbolic is not None:
+            if local_reply:
+                answer, status = local_reply.answer, local_reply.outcome
+            elif symbolic is not None:
                 answer = symbolic.answer
                 if source == "clarification":
                     status = "clarification"
@@ -474,8 +531,16 @@ def create_app(
                     mode=resolved_mode,
                     evidence_bundle=bundle,
                     symbolic_anchor=None,
-                    history=[{"role": m.role, "content": m.content} for m in req.messages],
+                    history=(
+                        [{"role": "user", "content": trusted_context}] if trusted_context
+                        else [{"role": m.role, "content": m.content} for m in req.messages]
+                    ),
                 )
+                if scope_kind == "mixed":
+                    llm_messages[0]["content"] += (
+                        "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
+                        "Nêu ngắn giới hạn đối với phần ngoài môn."
+                    )
                 candidate, error = await _collect_stream(llm_messages)
 
                 if error is not None:
@@ -499,7 +564,7 @@ def create_app(
                         store,
                         allowed_doc_ids=allowed_ids,
                         allow_corpus_expansion=True,
-                        query=req.query,
+                        query=route_query,
                         mode=resolved_mode,
                     )
                     guardrail = audit_res["guardrail"]
@@ -539,7 +604,7 @@ def create_app(
                                 store,
                                 allowed_doc_ids=allowed_ids,
                                 allow_corpus_expansion=True,
-                                query=req.query,
+                                query=route_query,
                                 mode=resolved_mode,
                             )
                             guardrail = repaired_audit["guardrail"]
@@ -627,7 +692,21 @@ def create_app(
             if rejected_draft_audits:
                 telemetry["rejected_draft_audits"] = rejected_draft_audits
             tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
-            final_provenance = {**provenance_payload, "answer_source": answer_source}
+            final_provenance = {
+                **provenance_payload, "answer_source": answer_source, "user_turn_id": user_turn_id,
+            }
+            verified_citations = (
+                anchor_refs["citations"] if verified_inheritance is not None
+                else (guardrail or {}).get("citations", ()) if status == "answer" else ()
+            )
+            source_ids = sorted({c["article_id"] for c in verified_citations
+                                 if c.get("verified") and c.get("article_id")})
+            calculation = "none"
+            if symbolic is not None and symbolic.inheritance_progress is not None:
+                calculation = "partial"
+            elif anchor is not None:
+                calculation = "partial" if anchor.get("status") == "PARTIAL_EXTRACTION" else "complete"
+            final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
             if expanded_docs:
                 expanded_hits = [
                     _doc_to_provenance_hit(d, idx)
@@ -639,7 +718,9 @@ def create_app(
                 session_id, "assistant", answer, mode=resolved_mode.value,
                 provenance=final_provenance, telemetry=telemetry,
             )
+            final_provenance["assistant_turn_id"] = turn_id
             telemetry["turn_id"] = turn_id
+            telemetry["final_provenance"] = final_provenance
             return {
                 "session_id": session_id,
                 "turn_id": turn_id,

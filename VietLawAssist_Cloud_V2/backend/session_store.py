@@ -149,7 +149,14 @@ class SessionStore:
                 """,
                 (session_id, next_idx, role, content, mode, prov_json, tel_json, now),
             )
-            return int(cur.lastrowid)
+            turn_id = int(cur.lastrowid)
+            if role == "assistant" and provenance is not None and "user_turn_id" in provenance:
+                final_provenance = {**provenance, "assistant_turn_id": turn_id}
+                self._conn.execute(
+                    "UPDATE turns SET provenance_json = ? WHERE id = ? AND session_id = ?",
+                    (json.dumps(final_provenance, ensure_ascii=False), turn_id, session_id),
+                )
+            return turn_id
 
     def get_recent_turns(self, session_id: str, *, limit: int = 2) -> List[Dict[str, Any]]:
         with self._lock:

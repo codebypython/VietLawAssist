@@ -1,0 +1,181 @@
+"""Bounded intent and recent-session context for the Cloud V2 study chat."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import re
+from typing import Any
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+
+_GREETING = re.compile(r"(?:xin )?chao(?: (?:ban|tro ly|thay|co|anh|chi|cac ban))?(?: (?:nhe|a))?")
+_OTHER_TASK = re.compile(
+    r"\b(?:viet|soan|sang tac|tao|goi y|lap) (?:cho toi )?(?:mot )?"
+    r"(?:bai tho|truyen ngan|doan ma|chuong trinh may tinh|lich tap)\b"
+    r"|\bhuong dan (?:toi )?(?:cach )?trong (?:rau|cay)\b"
+)
+_QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’')
+_CLAUSE_SEPARATOR = re.compile(
+    r"[.!?;](?=\s)|\b(?:rồi|sau đó|đồng thời|ngoài ra)\s+"
+    r"|\bvà\s+(?=(?:cho (?:tôi )?biết|giải thích|phân tích|đối chiếu|tra cứu)\b)",
+    re.I,
+)
+_LEGAL_REQUEST = re.compile(r"^(?:cho (?:toi )?biet|giai thich|phan tich|doi chieu|tra cuu|toi muon hoi|hoi|theo)\b")
+_RIGHTS_QUESTION = re.compile(r"\b(?:co duoc|co phai|co quyen|ai phai)\b")
+_LEGAL_ILLUSTRATION = re.compile(r"\b(?:de minh hoa|de on tap|minh hoa cach ap dung|de hoc)\b")
+_LEGAL_ISSUE = re.compile(
+    r"\b(?:phap luat|bo luat|hop dong|nguoi lao dong|boi thuong|thua ke|di chuc|"
+    r"tien dat coc|co quyen|co nghia vu|giu ban chinh|hoan tien|doi lai tien|"
+    r"giu giay to|nang luc hanh vi|tuoi chiu trach nhiem|toa an|xu phat|quy pham)\b"
+)
+_FOLLOWUP = re.compile(
+    r"^(?:truong hop nay|nhu tren|vi du tren|(?:vay|the|con) "
+    r"(?:ho|nguoi (?:nay|do)|ben (?:nay|do|kia)|dieu do|viec do|"
+    r"ai phai tra lai|thoi han (?:la )?bao lau))\b"
+)
+_WORK = re.compile(r"\b(?:cho lam|vao lam|xuong|noi lam viec|giao ket hop dong lao dong)\b")
+_HOLD_DOCUMENT = re.compile(
+    r"\b(?:giu|cam) (?:lai )?(?:ban (?:chinh|goc) (?:giay to|chung chi|van bang|can cuoc)|"
+    r"(?:can cuoc|chung chi|van bang) goc|giay to ban chinh)\b"
+)
+_DAMAGE = re.compile(r"\b(?:lam vo|lam hong|lam rach) [\w ]{1,55}\b(?:cua toi|cua quan|cua nguoi khac)\b")
+_REPAIR_ASK = re.compile(r"\bai (?:phai|co nghia vu) tra (?:tien|chi phi) sua\b")
+
+
+@dataclass(frozen=True)
+class StudyScope:
+    kind: str
+    evidence_hint: str | None = None
+    legal_query: str | None = None
+
+
+@dataclass(frozen=True)
+class LocalReply:
+    source: str
+    outcome: str
+    answer: str
+
+
+LOCAL_REPLIES = {
+    "scope_greeting": LocalReply(
+        "scope_greeting", "answer",
+        "Chào bạn! Mình hỗ trợ giải đáp và ôn tập Pháp luật Đại cương. Bạn muốn trao đổi tình huống hay điều luật nào?",
+    ),
+    "off_topic": LocalReply(
+        "scope_abstain", "abstain",
+        "Yêu cầu này nằm ngoài phạm vi Pháp luật Đại cương. Bạn có thể gửi câu hỏi hoặc tình huống pháp lý cần đối chiếu.",
+    ),
+    "missing_context": LocalReply(
+        "clarification", "clarification",
+        "Mình chưa xác định được tình huống bạn đang hỏi tiếp. Bạn nêu lại sự việc, các bên hoặc điều luật cần làm rõ nhé.",
+    ),
+}
+
+
+def _source_hint(norm: str) -> str | None:
+    if _WORK.search(norm) and _HOLD_DOCUMENT.search(norm):
+        return "Điều 17 BLLĐ 2019"
+    if _DAMAGE.search(norm) and _REPAIR_ASK.search(norm):
+        return "Điều 584 BLDS 2015"
+    return None
+
+
+def _has_direct_reference(query: str) -> bool:
+    parsed = parse_legal_query(query, mode=ArchetypeMode.FREE_CHAT)
+    return bool(parsed.citations or parsed.mentioned_laws or parsed.historical_laws
+                or parsed.out_of_corpus_law_mentioned or parsed.has_quoted_provision)
+
+
+def _legal_request(query: str) -> bool:
+    norm = normalize_for_search(query)
+    return bool(
+        (_LEGAL_REQUEST.match(norm) or _RIGHTS_QUESTION.search(norm))
+        and (_has_direct_reference(query) or _source_hint(norm) or _LEGAL_ISSUE.search(norm))
+    )
+
+
+def _queries_in_mixed_request(original: str, unquoted: str) -> list[str]:
+    # Use original text for retrieval, but keep separators inside quoted titles out of the split.
+    parts = []
+    start = 0
+    for separator in _CLAUSE_SEPARATOR.finditer(unquoted):
+        parts.append(original[start:separator.start()].strip())
+        start = separator.end()
+    parts.append(original[start:].strip())
+    return [
+        clause for clause in parts
+        if not _OTHER_TASK.search(normalize_for_search(clause)) and _legal_request(clause)
+    ]
+
+
+def classify_scope(query: str, mode: ArchetypeMode) -> StudyScope:
+    if mode != ArchetypeMode.FREE_CHAT:
+        return StudyScope("default")
+    query = normalize_nfc(query)
+    norm = normalize_for_search(query)
+    if _GREETING.fullmatch(norm):
+        return StudyScope("scope_greeting")
+
+    unquoted = _QUOTED.sub(lambda match: " " * len(match[0]), query)
+    task = normalize_for_search(unquoted)
+    if _OTHER_TASK.search(task):
+        study_parts = _queries_in_mixed_request(query, unquoted)
+        if study_parts:
+            legal_query = "\n".join(study_parts)
+            hint = None if _has_direct_reference(legal_query) else _source_hint(normalize_for_search(legal_query))
+            return StudyScope("mixed", hint, legal_query)
+        if not (_LEGAL_ILLUSTRATION.search(task) and (_has_direct_reference(unquoted) or _LEGAL_ISSUE.search(task))):
+            return StudyScope("off_topic")
+
+    explicit = _has_direct_reference(query)
+    hint = None if explicit else _source_hint(norm)
+    legal_issue = explicit or hint is not None or bool(_LEGAL_ISSUE.search(norm))
+    if not legal_issue and len(norm.split()) <= 18 and _FOLLOWUP.match(norm):
+        return StudyScope("followup")
+    return StudyScope("natural_evidence", hint) if hint else StudyScope("default")
+
+
+def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
+    try:
+        result = json.loads(row.get(key) or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return result if isinstance(result, dict) else {}
+
+
+def linked_seed(turns: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Accept a bounded server-backed thread whose latest exchange was legal and answered."""
+    if len(turns) < 2 or turns[-2].get("role") != "user" or turns[-1].get("role") != "assistant":
+        return None
+    prev_user, answer = turns[-2:]
+    telemetry = _metadata(answer, "telemetry_json")
+    provenance = _metadata(answer, "provenance_json")
+    if (
+        provenance.get("user_turn_id", prev_user.get("id")) != prev_user.get("id")
+        or telemetry.get("outcome") != "answer"
+        or provenance.get("answer_source") not in {"llm", "llm_repaired", "symbolic"}
+        or not (provenance.get("statutory_hits") or provenance.get("textbook_hits"))
+    ):
+        return None
+
+    anchor_id = provenance.get("scope_context_turn_id")
+    if anchor_id is None:
+        seed = prev_user
+    else:
+        seed = next((row for row in turns[:-1] if row.get("role") == "user" and row.get("id") == anchor_id), None)
+        if seed is None:
+            return None
+
+    content = seed.get("content") or ""
+    if not content or len(content) > 1200:
+        return None
+    norm = normalize_for_search(content)
+    if seed.get("mode") == ArchetypeMode.FREE_CHAT.value and not (
+        _has_direct_reference(content) or _LEGAL_ISSUE.search(norm) or _source_hint(norm)
+    ):
+        return None
+    return seed
