@@ -172,7 +172,7 @@ def _parse_vnd_amount(query: str, label_pattern: str) -> Optional[int]:
 
 
 _PERSON = r"[A-ZÀ-ỸĐ][\w-]*"
-_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|thành niên|trưởng thành|chưa thành niên|cả|trưởng|út|đầu|thứ\s+(?:hai|ba|bốn|\d+))"
+_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|đã\s+thành niên|thành niên|trưởng thành|chưa thành niên|cả|trưởng|út|đầu|thứ\s+(?:hai|ba|bốn|\d+))"
 _CHILD_PREFIX = r"(?:anh|chị|cháu|bé)"
 _CHILD_COUNT = {"một": 1, "hai": 2, "ba": 3, "bốn": 4}
 _NAME_STOP = {"Con", "Còn", "Đã", "Và", "Là", "Phần", "Ông", "Bà", "Anh", "Chị", "Cháu"}
@@ -293,7 +293,7 @@ def _children_from_text(text: str) -> List[HeirNode]:
     return list(children.values())
 
 
-def _add_will_bequest(query: str, heirs: List[HeirNode]) -> HeirNode:
+def _add_will_bequest(query: str, heirs: List[HeirNode]) -> tuple[HeirNode, int | None]:
     # The beneficiary and the share must appear in the same testamentary clause.
     recipient = (
         rf"(?:(?:người bạn|hàng xóm|bạn)\s+là\s+|con\s+(?:trai|gái)\s+(?:là\s+)?)?"
@@ -316,14 +316,17 @@ def _add_will_bequest(query: str, heirs: List[HeirNode]) -> HeirNode:
             candidates.add((match["name"], share, None, False))
     gift_pattern = (
         r"\b(?i:di chúc hợp pháp)\s+"
-        + _MONEY_RE_TEMPLATE.format(label=r"(?P<verb>(?i:di tặng|tặng|để lại))")
-        + rf"(?:\s+(?i:đồng))?\s+(?i:cho)\s+{_PERSON_TITLE}"
+        + _MONEY_RE_TEMPLATE.format(label=r"(?P<verb>(?i:di tặng|tặng)|(?i:để lại)(?:(?i:\s+)(?P<whole>(?i:toàn bộ)))?)")
+        + rf"(?:\s+(?i:đồng))?\s+(?i:cho)\s+(?:(?i:(?:người\s+)?bạn\s+thân\s+là)\s+)?{_PERSON_TITLE}"
         + r"(?P<name>[^,.;!?()]+)(?=\s*[,.;!?()]|$)"
     )
     for match in re.finditer(gift_pattern, query):
         name = match["name"].strip()
         if re.fullmatch(_PERSON, name):
-            candidates.add((name, None, _money_vnd(match["number"], match["unit"]), match["verb"].lower() != "để lại"))
+            amount = _money_vnd(match["number"], match["unit"])
+            share = Fraction(1) if match["whole"] else None
+            is_gift = match["verb"].lower() in {"di tặng", "tặng"}
+            candidates.add((name, share, amount, is_gift))
         elif re.fullmatch(r"Quỹ(?:\s+[\w-]+)+", name) and not re.search(r"\b(?:và|hoặc)\b", name.lower()):
             exists = re.search(
                 rf"(?<!\w){re.escape(name)}\s+vẫn tồn tại (?:vào|tại) thời điểm mở thừa kế(?=\s*[.;!?]|$)",
@@ -347,9 +350,9 @@ def _add_will_bequest(query: str, heirs: List[HeirNode]) -> HeirNode:
         beneficiary = HeirNode(id="will_beneficiary", name=name, relation=HeirRelation.OTHER_WILL_BENEFICIARY)
         heirs.append(beneficiary)
     beneficiary.will_share_fraction = str(share) if share is not None else None
-    beneficiary.will_amount_vnd = amount
+    beneficiary.will_amount_vnd = amount if share is None else None
     beneficiary.is_di_tang_646 = is_gift
-    return beneficiary
+    return beneficiary, amount if share == 1 else None
 
 
 def _later_order_heirs(query: str) -> List[HeirNode]:
@@ -809,11 +812,20 @@ def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Opti
         raise IncompleteLegalFacts("quan hệ và trạng thái pháp lý của từng người thừa kế trong biểu mẫu kiểm chứng")
 
 
+_JOINT_MATRIMONIAL_PROPERTY = re.compile(
+    rf"{_PERSON_TITLE}(?P<first>{_PERSON})\s+(?i:và)\s+{_PERSON_TITLE}(?P<second>{_PERSON})"
+    r"\s+(?i:có tài sản chung hợp nhất)\b"
+)
+_NO_FUNERAL_COST = re.compile(
+    r"\bkhông\s+(?:có|mất|phát sinh)\s+chi phí\s+(?:mai táng|tang lễ)\b", re.IGNORECASE
+)
+
+
 _INHERITANCE_AMOUNT_LABELS = {
-    "tai_san_chung": r"tài sản chung|ts chung",
+    "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?|ts chung",
     "tai_san_rieng": r"tài sản riêng|ts riêng",
     "no_chung": r"nợ chung",
-    "nghia_vu_tai_san": r"nợ riêng|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
+    "nghia_vu_tai_san": r"nợ riêng(?:\s+(?:với\s+)?ngân hàng)?|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
     "mai_tang": r"mai táng|tang lễ",
 }
 
@@ -943,6 +955,10 @@ def extract_inheritance_state_from_query(
         for key, labels in _INHERITANCE_AMOUNT_LABELS.items()
     } if stated_net is None else dict.fromkeys(_INHERITANCE_AMOUNT_LABELS, 0)
     if stated_net is None:
+        if _NO_FUNERAL_COST.search(clean_q):
+            if assets["mai_tang"]:
+                raise IncompleteLegalFacts("chi phí mai táng vì đề nêu cả có chi và không chi")
+            assets["mai_tang"] = 0
         alias = _read_private_property_alias(clean_q)
         if alias is not None:
             if assets["tai_san_rieng"] is not None and assets["tai_san_rieng"] != alias:
@@ -995,6 +1011,29 @@ def extract_inheritance_state_from_query(
     )
     second_order_absence = first_order_absence and first_order_absence["second"]
     spouse = _spouse_from_query(clean_q)
+    opening_query = clean_q
+    joint_mentions = re.findall(r"\btài sản chung hợp nhất\b", low)
+    if stated_net is None and joint_mentions:
+        holders = list(_JOINT_MATRIMONIAL_PROPERTY.finditer(clean_q))
+        # A spouse who "có tài sản" in this joint statement is not a second
+        # estate owner. Preserve all independent death and relationship facts.
+        opening_query = _JOINT_MATRIMONIAL_PROPERTY.sub("tài sản chung hợp nhất", clean_q)
+        declared = {
+            match["name"].casefold()
+            for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", opening_query))
+        }
+        owner = _opening_roster_owner(opening_query, declared)
+        holder_pairs = [
+            {match["first"].casefold(), match["second"].casefold()}
+            for match in holders
+        ]
+        if (
+            owner is None or spouse is None or len(holders) != len(joint_mentions)
+            or any(pair != {owner, spouse.casefold()} for pair in holder_pairs)
+        ):
+            raise IncompleteLegalFacts("tài sản chung hợp nhất có thuộc người để lại di sản và người phối ngẫu hay không")
+        if re.search(r"\b(?:thỏa thuận|thoả thuận|tỷ lệ|tỉ lệ)\b", low):
+            raise IncompleteLegalFacts("phần quyền sở hữu của người để lại di sản trong tài sản chung hợp nhất")
 
     no_spouse = bool(re.search(r"\b(đã ly hôn|độc thân|không có (?:vợ|chồng))\b", low))
     if overrides.get("co_vo_chong") is False:
@@ -1029,11 +1068,11 @@ def extract_inheritance_state_from_query(
     if no_heirs and heirs:
         raise IncompleteLegalFacts("đề vừa có người thừa kế vừa ghi không còn người thừa kế")
     has_statutory_heirs = bool(heirs)
-    beneficiary = _add_will_bequest(clean_q, heirs) if valid_will else None
+    beneficiary, whole_will_amount = _add_will_bequest(clean_q, heirs) if valid_will else (None, None)
     named_heirs = {h.name.casefold() for h in heirs}
     named_heirs.update(c.name.casefold() for h in heirs for c in h.children)
     deceased_names = {
-        m["name"] for m in _OPENING_PERSON.finditer(clean_q)
+        m["name"] for m in _OPENING_PERSON.finditer(opening_query)
         if m["name"].casefold() not in named_heirs
     }
     deceased = next(iter(deceased_names)) if len(deceased_names) == 1 else None
@@ -1094,6 +1133,8 @@ def extract_inheritance_state_from_query(
         has_valid_will=valid_will,
         heirs=heirs,
     )
+    if whole_will_amount is not None and whole_will_amount != state.compute_net_estate_fraction():
+        raise IncompleteLegalFacts("di chúc định đoạt toàn bộ di sản hay chỉ số tiền được ghi")
     if not has_statutory_heirs and not no_heirs:
         no_first_order_family = (
             no_spouse and re.search(r"\bkhông có con\b", low)
