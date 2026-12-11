@@ -1021,6 +1021,9 @@ _NO_ESTATE_DEBT = re.compile(
     r"(?:nợ(?:\s+riêng)?\b(?!\s+chung)|nghĩa vụ tài sản\b)",
     re.IGNORECASE,
 )
+_NO_ESTATE_COMMON_PROPERTY = re.compile(
+    r"\bkhông\s+(?:có|còn)\s+(?:phần\s+)?tài sản chung\b", re.IGNORECASE,
+)
 _DEBT_SUBJECT = re.compile(
     rf"(?:^\s*|[,;]\s*|(?i:\bvà\s+)){_PERSON_TITLE}(?P<name>{_PERSON})"
     r"\s+(?i:(?:đã\s+)?(?:qua đời|chết|mất|tử vong)|có|còn|không|lập|để lại|hưởng)\b"
@@ -1259,7 +1262,7 @@ def _will_forced_heir_questions(query: str) -> list[str]:
     return _will_child_questions(query, children)
 
 
-def _estate_debt_denied(query: str) -> bool:
+def _estate_denies(query: str, denial_pattern: re.Pattern[str]) -> bool:
     # Resolve the owner independently of the person mentioned in a denial.
     # Joint-property declarations can supply owners but cannot open estates.
     estate_query = _JOINT_MATRIMONIAL_PROPERTY.sub("tài sản chung hợp nhất", query)
@@ -1271,7 +1274,7 @@ def _estate_debt_denied(query: str) -> bool:
     subject = None
     for sentence in re.split(r"[.!?](?=\s|$)|[;\n]", query):
         subjects = list(_DEBT_SUBJECT.finditer(sentence))
-        for denial in _NO_ESTATE_DEBT.finditer(sentence):
+        for denial in denial_pattern.finditer(sentence):
             local_subject = next(
                 (match["name"].casefold() for match in reversed(subjects)
                  if match.end("name") <= denial.start()),
@@ -1299,7 +1302,7 @@ def _explicit_financial_gaps(query: str, assets: dict[str, int | None]) -> dict[
             continue
         if key == "nghia_vu_tai_san":
             # A denial, even by someone else, is not a stated positive debt.
-            # Only _estate_debt_denied can clear the separate estate question.
+            # Only a denial scoped to the estate can clear the separate question.
             mentions = _NO_ESTATE_DEBT.sub(" ", low)
         else:
             mentions = re.sub(rf"\bkhông\s+(?:có\s+)?(?:{label})\b", " ", low)
@@ -1315,7 +1318,7 @@ def _estate_financial_questions(
 ) -> list[str]:
     fields = list(financial_gaps.values())
     if not {"nghia_vu_tai_san", "debt_scope"}.intersection(financial_gaps) and (
-        assets["nghia_vu_tai_san"] is None and not _estate_debt_denied(query)
+        assets["nghia_vu_tai_san"] is None and not _estate_denies(query, _NO_ESTATE_DEBT)
     ):
         fields.append(_PRIVATE_OBLIGATION_FIELD)
     if assets["mai_tang"] is None and "mai_tang" not in financial_gaps:
@@ -1562,6 +1565,39 @@ def extract_inheritance_state_from_query(
     return state
 
 
+def _conditional_estate_assumptions(query: str, state: InheritanceCaseState) -> list[str]:
+    """Disclose the financial premises that an otherwise solvable whole will omits."""
+    if (
+        not query or state.stated_net_estate_vnd is not None
+        or state.tai_san_rieng_vnd <= 0 or state.tai_san_chung_vnd != 0
+        or not state.has_valid_will
+        or not any(heir.status == HeirStatus.ALIVE and heir.will_share_fraction == "1" for heir in state.heirs)
+    ):
+        return []
+
+    assumptions = []
+    if (
+        state.no_rieng_vnd == 0
+        and _parse_vnd_amount(query, _INHERITANCE_AMOUNT_LABELS["nghia_vu_tai_san"]) is None
+        and not _estate_denies(query, _NO_ESTATE_DEBT)
+    ):
+        assumptions.append("không có nghĩa vụ tài sản của người mất phải thanh toán từ di sản")
+    if (
+        state.chi_phi_mai_tang_vnd == 0
+        and _parse_vnd_amount(query, _INHERITANCE_AMOUNT_LABELS["mai_tang"]) is None
+        and not _NO_FUNERAL_COST.search(query)
+    ):
+        assumptions.append("không có chi phí mai táng hợp lý phải thanh toán từ di sản")
+    if not assumptions:
+        return []
+    if (
+        _parse_vnd_amount(query, _INHERITANCE_AMOUNT_LABELS["tai_san_chung"]) is None
+        and not _estate_denies(query, _NO_ESTATE_COMMON_PROPERTY)
+    ):
+        assumptions.insert(0, "không có phần tài sản của người mất trong tài sản chung")
+    return ["khối tài sản nêu trong đề là toàn bộ khối di sản", *assumptions]
+
+
 def run_inheritance_verification(
     *,
     query: Optional[str] = None,
@@ -1650,8 +1686,10 @@ def run_inheritance_verification(
         omitted_fields.add("stated_net_estate_vnd")
     if not state.will_is_invalid:
         omitted_fields.add("will_is_invalid")
+    assumptions = _conditional_estate_assumptions(clean_q, state)
     return {
         "normalized_query": clean_q,
+        **({"estate_assumptions": assumptions} if assumptions else {}),
         "ast_latency_ms": latency_ms,
         "case_state": state.model_dump(mode="json", exclude=omitted_fields),
         "v2_result": result.model_dump(mode="json"),
@@ -1932,10 +1970,17 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         lines.extend(data["opening_timeline"])
     citations = outcome["citations"]
     lines.append("**Căn cứ:** " + "; ".join(citations) + ".")
+    assumptions = data.get("estate_assumptions", [])
+    verdict = f"Di sản ròng: {outcome['net_estate_vnd']:,} đồng"
+    if assumptions:
+        verdict = f"Có điều kiện · {verdict}"
+        lines.insert(0, "**Ví dụ tính theo giả định.** Bảng chia dưới đây chỉ áp dụng nếu " + ", ".join(assumptions) + ".")
+        lines.append("Để xác định số tiền thực tế, cần kiểm tra phạm vi tài sản và các khoản phải thanh toán.")
     return "\n\n".join(lines), {
         "mode": ArchetypeMode.CIVIL_INHERIT.value,
-        "status": "VERIFIED",
-        "verdict": f"Di sản ròng: {outcome['net_estate_vnd']:,} đồng",
+        "status": "CONDITIONAL" if assumptions else "VERIFIED",
+        "verdict": verdict,
+        **({"assumptions": assumptions, "estate_conservation": data["estate_conservation"]} if assumptions else {}),
         "arithmetic_steps": arithmetic_steps,
         "structured_table": rows,
         "state_escheat_622_vnd": outcome["state_escheat_622_vnd"],
@@ -2089,6 +2134,7 @@ def _build_inheritance_reply(data: Dict[str, Any]) -> SymbolicReply:
             "scope": "first_estate_only", "pending_second_estates": pending,
             "first_estate_shares": first_shares, "citations": anchor["citations"],
             "net_estate_vnd": data["v2_result"]["net_estate_vnd"],
+            **({"status": anchor["status"], "assumptions": anchor["assumptions"]} if "assumptions" in anchor else {}),
             **({"estate_input": data["estate_input"]} if "estate_input" in data else {}),
         },
     )

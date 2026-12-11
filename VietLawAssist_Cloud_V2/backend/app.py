@@ -714,7 +714,9 @@ def create_app(
             if symbolic is not None and symbolic.inheritance_progress is not None:
                 calculation = "partial"
             elif anchor is not None:
-                calculation = "partial" if anchor.get("status") == "PARTIAL_EXTRACTION" else "complete"
+                calculation = "partial" if anchor.get("status") in {"PARTIAL_EXTRACTION", "CONDITIONAL"} else "complete"
+                if anchor.get("status") == "CONDITIONAL":
+                    final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
             if expanded_docs:
                 expanded_hits = [
