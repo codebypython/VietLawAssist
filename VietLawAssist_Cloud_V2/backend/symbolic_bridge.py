@@ -172,7 +172,7 @@ def _parse_vnd_amount(query: str, label_pattern: str) -> Optional[int]:
 
 
 _PERSON = r"[A-ZÀ-ỸĐ][\w-]*"
-_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|thành niên|trưởng thành|chưa thành niên)"
+_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|thành niên|trưởng thành|chưa thành niên|cả|trưởng|út|đầu|thứ\s+(?:hai|ba|bốn|\d+))"
 _CHILD_PREFIX = r"(?:anh|chị|cháu|bé)"
 _CHILD_COUNT = {"một": 1, "hai": 2, "ba": 3, "bốn": 4}
 _NAME_STOP = {"Con", "Còn", "Đã", "Và", "Là", "Phần", "Ông", "Bà", "Anh", "Chị", "Cháu"}
@@ -397,6 +397,9 @@ _NAMED_BRANCH_BODY = (
     rf"(?i:có)\s+(?P<count>{_CHILD_LIST_COUNT})\s+(?i:(?:người\s+)?con"
     r"(?:\s+(?:đẻ|ruột|nuôi))?\s+(?:là|tên\s+là|tên))\s+(?P<descendants>[^.;!?()]+)"
 )
+_NAMED_BRANCH_CONTINUATION = re.compile(
+    rf"(?:,\s*|\s+)(?i:nhưng|còn)\s+(?={_PERSON_TITLE}{_PERSON}\s+{_NAMED_BRANCH_BODY})"
+)
 _CHILD_DECLARATION = rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+){_PERSON_TITLE}(?P<parent>{_PERSON})"
 _CHILD_LIFE_NOTICE = r"\s+(?i:(?:đã\s+)?(?:mất|chết|qua đời|tử vong)|(?:vẫn\s+)?còn sống)\b[^.;!?()]*?"
 _INLINE_CHILD_BRANCH = re.compile(
@@ -414,6 +417,11 @@ _UNNUMBERED_OWNER_CHILDREN = re.compile(
     rf"(?P<prefix>^|[.;!?]\s*){_PERSON_TITLE}(?P<parent>{_PERSON})\s+"
     r"(?i:có\s+(?:người\s+)?con(?:\s+(?:đẻ|ruột|nuôi|trai|gái))*\s+(?:là|tên\s+là|tên))"
     r"\s+(?P<descendants>[^.;!?()]+)"
+)
+_REVERSE_CHILD_OF = re.compile(
+    rf"(?P<prefix>^|[.;!?]\s*){_PERSON_TITLE}(?P<child>{_PERSON})\s+"
+    r"(?i:là\s+(?:người\s+)?con(?:\s+(?:đẻ|ruột|nuôi|trai|gái))*\s+của)\s+"
+    rf"{_PERSON_TITLE}(?P<parent>{_PERSON})(?=\s*(?:[.;!?]|$))"
 )
 _UNRESOLVED_BRANCH_OWNER = re.compile(
     r"\b(?:người (?:con\s+)?(?:này|đó)|(?:anh|chị|ông|bà|cô|chú) ấy)\s+có\s+"
@@ -595,12 +603,57 @@ def _branch_text(m) -> str:
     return f"({m['parent']} có {m['count']} con là {m['descendants'].strip()})"
 
 
+def _bind_reverse_child_claims(query: str) -> str:
+    claims = list(_REVERSE_CHILD_OF.finditer(query))
+    if not claims:
+        return query
+    named_claims: dict[str, dict[str, str]] = {}
+    owners: dict[str, str] = {}
+    for claim in claims:
+        parent, child = claim["parent"], claim["child"]
+        key = parent.casefold()
+        previous = owners.setdefault(child.casefold(), key)
+        if previous != key:
+            raise IncompleteLegalFacts(f"cha hoặc mẹ của {child} trong từng nhánh thừa kế")
+        named_claims.setdefault(key, {})[child.casefold()] = child
+
+    # A previously enumerated branch is a roster, so a new claim cannot
+    # silently add another person to it. Identical facts can be repeated.
+    for group in _PARENT_CHILDREN.finditer(query):
+        children = named_claims.get(group["parent"].casefold())
+        if children is None:
+            continue
+        listed = {
+            node.name.casefold() for node in _children_from_text(f"{group['count']} con là {group['children']}")
+        }
+        if not children.keys() <= listed:
+            raise IncompleteLegalFacts(f"danh sách các con của {group['parent']} trong nhánh thế vị")
+        del named_claims[group["parent"].casefold()]
+
+    stripped = _REVERSE_CHILD_OF.sub(lambda m: m["prefix"], query)
+    direct_text = _PARENT_CHILDREN.sub(" ", stripped)
+    declared = {m["name"].casefold() for m in _DECLARED_CHILD.finditer(direct_text)}
+    opening_owner = _opening_roster_owner(stripped, declared)
+    root_claims = named_claims.pop(opening_owner, None)
+    if root_claims is not None:
+        direct_names = {node.name.casefold() for node in _children_from_text(direct_text)}
+        if not root_claims.keys() <= direct_names:
+            raise IncompleteLegalFacts("danh sách con trực tiếp của người để lại di sản")
+    parent_names = {m["parent"].casefold(): m["parent"] for m in claims}
+    branches = [
+        f"({parent_names[parent]} có {len(children)} con là {', '.join(children.values())})"
+        for parent, children in named_claims.items()
+    ]
+    return " ".join([stripped, *branches])
+
+
 def _normalize_named_child_branches(query: str) -> str:
     """Bind dependent child lists to their named parent before the direct roster is read."""
     def attached(m):
         return f"{m['declaration']} {_branch_text(m)}. {m['parent']}{m['notice']}"
 
     query = _normalize_opening_group(query)
+    query = _NAMED_BRANCH_CONTINUATION.sub(". ", query)
 
     def render_names_first(m):
         names = _roster_names(m["roster"])
@@ -647,7 +700,8 @@ def _normalize_named_child_branches(query: str) -> str:
         return f"{m['prefix']}({m['parent']} có {len(names)} con là {roster})"
 
     query = _UNNUMBERED_OWNER_CHILDREN.sub(unnumbered_branch, query)
-    return _SEPARATE_CHILD_BRANCH.sub(branch, query)
+    query = _SEPARATE_CHILD_BRANCH.sub(branch, query)
+    return _bind_reverse_child_claims(query)
 
 
 def _stated_alive_at_opening(query: str, name: str, deceased: str | None) -> bool:
@@ -842,6 +896,35 @@ def read_stated_net_estate(query: str) -> tuple[int, str] | None:
     return next(iter(values.items()), None)
 
 
+_PRIVATE_PROPERTY_ALIAS = re.compile(
+    rf"{_NET_START}(?i:(?:khối\s+)?di sản riêng|tài sản thuộc sở hữu riêng)"
+    rf"{_NET_OWNERSHIP}(?i:(?:\s+(?:gồm|là|trị giá))?\s*:?\s*{_NET_MONEY})\s*$"
+)
+
+
+def _read_private_property_alias(query: str) -> int | None:
+    """Read an expressly separate gross property amount, scoped to the opening owner."""
+    matches = [
+        match for clause in re.split(r"[.;!?](?=\s|$)", query)
+        if (match := _PRIVATE_PROPERTY_ALIAS.fullmatch(clause))
+    ]
+    if not matches:
+        return None
+    declared = {
+        match["name"].casefold() for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+    }
+    opening_owner = _opening_roster_owner(query, declared)
+    amounts = set()
+    for match in matches:
+        holders = {match[key].casefold() for key in ("estate_owner", "amount_owner") if match[key]}
+        if holders and holders != {opening_owner}:
+            continue
+        amounts.add(_stated_cash_amount(match))
+    if len(amounts) > 1:
+        raise IncompleteLegalFacts("một giá trị tài sản riêng duy nhất của người để lại di sản")
+    return next(iter(amounts), None)
+
+
 def extract_inheritance_state_from_query(
     query: str,
     slots_override: Optional[Dict[str, Any]] = None,
@@ -859,6 +942,12 @@ def extract_inheritance_state_from_query(
         key: _parse_vnd_amount(clean_q, labels)
         for key, labels in _INHERITANCE_AMOUNT_LABELS.items()
     } if stated_net is None else dict.fromkeys(_INHERITANCE_AMOUNT_LABELS, 0)
+    if stated_net is None:
+        alias = _read_private_property_alias(clean_q)
+        if alias is not None:
+            if assets["tai_san_rieng"] is not None and assets["tai_san_rieng"] != alias:
+                raise IncompleteLegalFacts("một giá trị tài sản riêng duy nhất của người để lại di sản")
+            assets["tai_san_rieng"] = alias
     for key in ("tai_san_chung", "tai_san_rieng", "nghia_vu_tai_san"):
         if overrides.get(key) is not None:
             try:
@@ -1055,7 +1144,10 @@ def run_inheritance_verification(
         if stated_net is not None:
             estate_input["statement"] = stated_net[1]
     _reject_unmapped_child_deaths(_normalize_named_child_branches(clean_q), state.heirs)
-    orders, _ = _case_death_orders(clean_q, state.deceased_name, state.heirs)
+    # Use the same explicit sentence boundary as extraction for a named
+    # owner after a contrast. Keep the original facts for every other check.
+    timeline_query = _NAMED_BRANCH_CONTINUATION.sub(". ", clean_q)
+    orders, _ = _case_death_orders(timeline_query, state.deceased_name, state.heirs)
     timeline_notes = []
     pending_second_estates = []
     has_later_death = DeathOrder.AFTER in orders.values()
