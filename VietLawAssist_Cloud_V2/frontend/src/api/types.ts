@@ -61,6 +61,11 @@ export interface SymbolicAnchor {
   verdict: string;
   structured_table: Array<Record<string, unknown>>;
   citations: string[];
+  assumptions?: string[];
+  scenarios?: Array<{
+    condition: string;
+    structured_table: Array<Record<string, unknown>>;
+  }>;
 }
 
 export interface StreamErrorPayload {
