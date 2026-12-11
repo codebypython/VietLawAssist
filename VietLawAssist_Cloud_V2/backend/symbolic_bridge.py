@@ -1169,11 +1169,16 @@ _UNCERTAIN_RELATIVE = re.compile(
 )
 _RELATIVE_STATUS = re.compile(r"\b(?:còn sống|đã mất|còn ai|có ai|có hay không|có người|người khác)\b", re.IGNORECASE)
 _ESTATE_ROSTER_ROLES = {"người mất", "người chết", "người để lại di sản"}
-_ABILITY_TERM = r"(?P<ability>(?:không\s+(?:có|còn)|mất|còn|có)\s+khả năng lao động)"
-_UNASSERTED_ABILITY = re.compile(
-    r"\b(?:chưa rõ|không rõ|chưa biết|không biết|chưa xác định|có thể|giả sử|giả định|hay không)\b",
+_WORK_ABILITY_PREDICATE = re.compile(
+    r"(?:(?:vẫn|đã)\s+)?(?P<ability>không\s+(?:có|còn)|mất|còn|có)"
+    r"\s+khả năng lao động(?:\s+(?:khi|lúc|tại thời điểm)\s+mở thừa kế)?",
     re.IGNORECASE,
 )
+_UNASSERTED_ABILITY = re.compile(
+    r"\b(?:nếu|chưa rõ|không rõ|chưa biết|không biết|chưa xác định|có thể|giả sử|giả định|hay không)\b",
+    re.IGNORECASE,
+)
+_ABILITY_SENTENCE = re.compile(r"(?P<text>(?:\([^()]*\)|[^()!.?])+)(?P<end>[!.?]|\Z)")
 _WORK_CASE_ROSTER = re.compile(
     r"\bhàng thừa kế(?:\s+thứ nhất)?\s+(?:chỉ\s+)?(?:còn|gồm|bao gồm)\s+([^.;!?\n]+)",
     re.IGNORECASE,
@@ -1225,18 +1230,29 @@ def _unresolved_will_roster(
 
 
 def _stated_work_ability(query: str, child: HeirNode) -> bool | None:
-    """Return an expressly stated ability for this child, or None when unresolved."""
+    """Read complete assertions about this child and preserve conflicting evidence."""
     name = re.escape(child.name)
-    details = re.compile(rf"(?i:(?<!\w){name}\b\s*\([^()]*(?<!\w){_ABILITY_TERM}\b[^()]*\))")
+    details = re.compile(rf"(?i:(?<!\w){name}\b\s*\((?P<details>[^()]*)\))")
     statement = re.compile(
-        rf"(?i:(?:^|[.;!?\n,]\s*|\bvà\s+){_PERSON_TITLE}{name}\b"
-        rf"(?:\s*\([^()]*\))?\s+(?:vẫn\s+|đã\s+)?{_ABILITY_TERM}\b)"
+        rf"(?i:(?:^|[,;]\s*|\bvà\s+){_PERSON_TITLE}{name}\b"
+        r"(?:\s*\([^()]*\))?\s+(?P<claim>[^,;]+))"
     )
+
+    claims = []
+    for sentence in _ABILITY_SENTENCE.finditer(query):
+        body = sentence["text"].strip()
+        if sentence["end"] == "?" or _UNASSERTED_ABILITY.match(body):
+            continue
+        for match in details.finditer(body):
+            fragments = re.split(r"[,;]|\s+(?:nhưng|và)\s+", match["details"], flags=re.IGNORECASE)
+            claims.extend(re.sub(r"^\s*\d{1,3}\s+tuổi\b", "", fragment, flags=re.IGNORECASE)
+                          for fragment in fragments)
+        claims.extend(match["claim"] for match in statement.finditer(body))
+
     answers = {
-        match["ability"].casefold().startswith(("có ", "còn "))
-        for pattern in (details, statement)
-        for match in pattern.finditer(query)
-        if not _UNASSERTED_ABILITY.search(match[0])
+        match["ability"].casefold() in {"có", "còn"}
+        for claim in claims
+        if (match := _WORK_ABILITY_PREDICATE.fullmatch(claim.strip())) is not None
     }
     if len(answers) > 1:
         raise IncompleteLegalFacts(f"thông tin thống nhất về khả năng lao động của {child.name} theo Điều 644 BLDS")

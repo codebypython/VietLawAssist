@@ -120,3 +120,54 @@ def test_underage_healthy_child_is_always_a_protected_heir(api):
 def test_unquantified_mentioned_debt_still_prevents_both_calculations(api):
     query = READY.replace("Di sản ròng 1,5 tỷ đồng.", "Tài sản riêng 1,5 tỷ đồng. Ông Dũng còn nợ riêng chưa rõ số tiền.")
     assert "số tiền nợ riêng" in assert_will_clarification(ask(api, query + HEIRS + REQUEST))
+
+
+
+@pytest.mark.parametrize("phrase", [
+    "không có khả năng lao động",
+    "không còn khả năng lao động",
+    "mất khả năng lao động",
+])
+def test_w4_parenthetical_inability_preserves_the_complete_predicate(api, slot_cases, phrase):
+    query = slot_cases["W4_INH_10"]["query"].replace("khỏe mạnh", phrase)
+    body = ask(api, query)
+    assert_shares(body, {"Lan": 400_000_000, "Hùng": 400_000_000, "Minh": 400_000_000})
+    assert body["symbolic_anchor"]["status"] == "VERIFIED"
+    assert "scenarios" not in body["symbolic_anchor"]
+
+
+@pytest.mark.parametrize("phrase", [
+    "có khả năng lao động, không có khả năng lao động",
+    "không còn khả năng lao động nhưng vẫn có khả năng lao động",
+    "có khả năng lao động; mất khả năng lao động",
+])
+def test_conflicting_assertions_inside_one_parenthesis_require_clarification(api, phrase):
+    fields = assert_will_clarification(ask(api, READY + HEIRS.replace("khỏe mạnh", phrase) + REQUEST))
+    assert "thống nhất" in fields and "khả năng lao động của hùng" in fields
+
+
+@pytest.mark.parametrize("question", [
+    "Hùng có khả năng lao động hay không?",
+    "Hùng có khả năng lao động?",
+    "Hùng có khả năng lao động, đúng không?",
+])
+def test_a_work_ability_question_is_not_an_assertion(api, question):
+    body = ask(api, READY + HEIRS + question + " " + REQUEST)
+    assert_two_tables(body,
+        {"Lan": 500_000_000, "Hùng": 375_000_000, "Minh": 625_000_000},
+        {"Lan": 500_000_000, "Hùng": 500_000_000, "Minh": 500_000_000})
+
+
+@pytest.mark.parametrize("heirs,sentence", [
+    (HEIRS.replace("khỏe mạnh", "không mất khả năng lao động"), ""),
+    (HEIRS, "Hùng không mất khả năng lao động. "),
+    ("Hàng thừa kế thứ nhất chỉ còn vợ là bà Lan (38 tuổi, không có khả năng lao động) và con trai Hùng (19 tuổi). ", ""),
+])
+def test_denial_of_loss_and_ability_of_another_person_do_not_fix_the_child_status(api, heirs, sentence):
+    body = ask(api, READY + heirs + sentence + REQUEST)
+    if body["symbolic_anchor"] is None:
+        assert "khả năng lao động của hùng" in assert_will_clarification(body)
+    else:
+        assert_two_tables(body,
+            {"Lan": 500_000_000, "Hùng": 375_000_000, "Minh": 625_000_000},
+            {"Lan": 500_000_000, "Hùng": 500_000_000, "Minh": 500_000_000})
