@@ -2013,19 +2013,41 @@ _CALENDAR_DAY_LIMIT = re.compile(
 )
 
 
-def _oral_will_verdict(query: str) -> Optional[tuple[str, str]]:
-    """Recognize scoped witness or deadline statements and explain the rule for a repair."""
+_ORAL_WILL_ANSWER_VERDICT = re.compile(
+    r"^(?:ket luan )?(?:nhan dinh(?: (?:nay|tren))? (?:la )?)?(dung|sai)\b(?! mot phan\b)"
+)
+_WITNESS_RECORD = re.compile(
+    r"\b(?:ngay (?:sau|lap tuc)\b[^.!?]{0,125}\bghi (?:chep|lai)|ghi (?:chep(?: lai)?|lai) ngay)\b"
+)
+_WITNESS_SIGNATURE = re.compile(r"\b(?:ky(?: ten)?|diem chi)\b")
+_WITNESS_SIGNING_ACT = re.compile(
+    r"\b(?:cung|(?:ho|hai nguoi|nguoi lam chung) (?:phai|deu)) (?:ky(?: ten)?|diem chi)\b"
+)
+_WITNESS_SUFFICIENCY_CLAIM = re.compile(
+    r"^(?:(?:di chuc mieng|di chuc bang loi noi) )?chi can\b.{0,110}"
+    r"\b(?:nguoi lam chung|nhan chung)\b.{0,110}"
+    r"\b(?:la du|thi du|da hop phap|la hop phap|thi hop phap|duoc coi la hop phap)\b"
+)
+_NEGATED_WITNESS_SUFFICIENCY = re.compile(r"\b(?:khong|chua|khong phai)\b")
+_WITNESS_RULE_REFERENCE = re.compile(
+    r"\bnguoi lam chung (?:da )?neu (?:trong|o) (?:nhan dinh|de(?: bai)?) "
+    r"(?:la dieu kien can|(?:thi )?chua du)\b"
+)
+
+
+def _oral_will_verdict(query: str) -> Optional[tuple[str, str, bool]]:
+    """Return verdict, repair guidance and whether the premise is about witness acts."""
     if (
         _CALENDAR_DAY_LIMIT.search(query)
         and _ORAL_WILL_CONFIRMATION.search(query)
         and not _FIVE_WORKING_DAYS.search(query)
         and not re.search(r"\b(?:khong|chua|phan biet|so sanh)\b", query)
     ):
-        return "sai", "Đối chiếu 05 ngày làm việc trong khoản 5 Điều 630 BLDS với số ngày theo lịch trong đề."
+        return "sai", "Đối chiếu 05 ngày làm việc trong khoản 5 Điều 630 BLDS với số ngày theo lịch trong đề.", False
     if (
         not _TWO_WITNESSES.search(query)
-        or not re.search(r"\bngay (?:sau|lap tuc)\b[^.!?]{0,125}\bghi (?:chep|lai)\b", query)
-        or not re.search(r"\b(?:ky ten|diem chi)\b", query)
+        or not _WITNESS_RECORD.search(query)
+        or not _WITNESS_SIGNATURE.search(query)
         or re.search(r"\b(?:cong chung|chung thuc|khong|chua|chi mot|duoi|hai lan)\b", query)
     ):
         return None
@@ -2035,12 +2057,14 @@ def _oral_will_verdict(query: str) -> Optional[tuple[str, str]]:
             "Cụm “chỉ hợp pháp nếu” nêu điều kiện cần. Kiểm tra điều kiện về người làm chứng "
             "theo khoản 5 Điều 630 BLDS. Nêu riêng yêu cầu xác nhận trong 05 ngày làm việc vì điều kiện cần "
             "vẫn đúng khi điều luật còn đặt ra điều kiện khác.",
+            True,
         )
     if re.search(r"\bchi can\b", query):
         return (
             "sai",
             "Cụm “chỉ cần” khẳng định điều kiện đủ. Khoản 5 Điều 630 BLDS còn yêu cầu xác nhận "
             "chữ ký hoặc điểm chỉ của người làm chứng trong 05 ngày làm việc.",
+            True,
         )
     return None
 
@@ -2055,6 +2079,19 @@ def _applies_opposite_injury_article(text: str, article: int) -> bool:
         if re.search(r"\b(?:khong|neu|so sanh|phan biet|vi du)\b", normalized):
             continue
         if applies.search(normalized):
+            return True
+    return False
+
+
+def _asserts_witness_sufficiency(text: str) -> bool:
+    # An explicit claim in one sentence is different from quoting or rejecting
+    # the premise in order to explain the additional confirmation requirement.
+    for sentence in re.split(r"[\n.!?;]", text):
+        if re.search(r'["“”]', sentence):
+            continue
+        normalized = normalize_for_search(sentence)
+        claim = _WITNESS_SUFFICIENCY_CLAIM.match(normalized)
+        if claim and not _NEGATED_WITNESS_SUFFICIENCY.search(claim[0]):
             return True
     return False
 
@@ -2074,13 +2111,24 @@ def _grounding_issue(
     rule = _oral_will_verdict(parsed.normalized_ascii)
     if rule is None:
         return None, False
-    expected, repair_instruction = rule
+    expected, repair_instruction, witness_premise = rule
     answer = normalize_for_search(text)
-    verdict = re.match(r"\W*(?:ket luan\W+)?(dung|sai)\b", answer)
+    verdict = _ORAL_WILL_ANSWER_VERDICT.match(answer)
     if verdict is not None and verdict.group(1) != expected:
         return repair_instruction, True
+    if witness_premise and _asserts_witness_sufficiency(text):
+        return (
+            "Phân biệt điều kiện cần về người làm chứng với điều kiện đủ. "
+            "Khoản 5 Điều 630 BLDS còn yêu cầu xác nhận chữ ký hoặc điểm chỉ của họ.",
+            True,
+        )
     if verdict is None or ("BLDS2015_D630", 5) not in verified_refs:
         return "Nêu kết luận đúng hoặc sai và dẫn khoản 5 Điều 630 BLDS.", False
+    if witness_premise and not (
+        _WITNESS_RULE_REFERENCE.search(answer)
+        or all(pattern.search(answer) for pattern in (_TWO_WITNESSES, _WITNESS_RECORD, _WITNESS_SIGNING_ACT))
+    ):
+        return "Giải thích điều kiện về người làm chứng trong nhận định và phân biệt điều kiện cần với điều kiện đủ.", False
     if not _FIVE_WORKING_DAYS.search(answer) or not _ORAL_WILL_CONFIRMATION.search(answer):
         return (
             "Nêu điều kiện về người làm chứng và xác nhận chữ ký hoặc điểm chỉ của họ "

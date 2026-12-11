@@ -466,6 +466,7 @@ def create_app(
             raw_llm_used = False
             error = None
             guardrail = None
+            audited_candidate_stage = None
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
             allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
@@ -568,6 +569,7 @@ def create_app(
                         mode=resolved_mode,
                     )
                     guardrail = audit_res["guardrail"]
+                    audited_candidate_stage = "draft"
                     expanded_docs = audit_res.get("expanded_docs", [])
                     invalid_reference = guardrail["verified_count"] < guardrail["total_citations"]
                     missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
@@ -608,6 +610,7 @@ def create_app(
                                 mode=resolved_mode,
                             )
                             guardrail = repaired_audit["guardrail"]
+                            audited_candidate_stage = "repair"
                             expanded_docs = repaired_audit.get("expanded_docs", [])
                             r_invalid = guardrail["verified_count"] < guardrail["total_citations"]
                             r_missing = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
@@ -661,6 +664,12 @@ def create_app(
                     **final_qppl_audit,
                     "audit_target": "final_answer",
                     "citation_scope": "corpus_references",
+                }
+            elif guardrail is not None and resolved_mode == ArchetypeMode.TRUE_FALSE:
+                guardrail = {
+                    **guardrail,
+                    "audit_target": "final_answer" if status == "answer" else "rejected_candidate",
+                    "candidate_stage": audited_candidate_stage,
                 }
 
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
