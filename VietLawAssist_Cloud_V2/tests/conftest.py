@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import shutil
 from pathlib import Path
 from typing import List, Sequence
 
@@ -71,12 +73,21 @@ def built_dbs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     out_dir = tmp_path_factory.mktemp("v2_runtime_data")
     vietlaw_db = out_dir / "vietlaw_v2.db"
     sessions_db = out_dir / "sessions.db"
-    build_vietlaw_db(
-        vietlaw_db,
-        source_db_path=DEFAULT_SOURCE_DB,
-        supplemental_path=DEFAULT_SUPPLEMENTAL_PATH,
-        schema_path=DEFAULT_SCHEMA_PATH,
-    )
+    pinned_path = os.getenv("VIETLAW_TEST_CORPUS_DB")
+    pinned_sha = os.getenv("VIETLAW_TEST_CORPUS_SHA256")
+    if pinned_path is not None or pinned_sha is not None:
+        assert pinned_path and pinned_sha, "both a corpus file and its pinned SHA are required"
+        source = Path(pinned_path)
+        with source.open("rb") as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == pinned_sha
+        shutil.copyfile(source, vietlaw_db)
+    else:
+        build_vietlaw_db(
+            vietlaw_db,
+            source_db_path=DEFAULT_SOURCE_DB,
+            supplemental_path=DEFAULT_SUPPLEMENTAL_PATH,
+            schema_path=DEFAULT_SCHEMA_PATH,
+        )
     build_sessions_db(sessions_db, schema_path=DEFAULT_SCHEMA_PATH)
 
     encoder = MockBgeM3Encoder()

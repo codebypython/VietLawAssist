@@ -29,6 +29,24 @@ _RELEASE_TABLES = (
 )
 
 
+_D12_HISTORICAL_METADATA = {"verification_status": "curated_unverified", "verification_source": ""}
+_D12_APPROVED_AGE_METADATA = {
+    "verification_status": "verified_official",
+    "verification_source": "135/VBHN-VPQH (Cổng Chính phủ, Điều 12; khoản 2 theo Luật 12/2017/QH14)",
+}
+_LAW180_ADDED_FULL_ROW_DIGESTS = {
+    "BLHS2015_D180": "c54d5ae2e8adc63aecc2db1296c6aa99e796814b629485580dcad7ab8a9d8019",
+    "BLHS2015_D180_K1": "fc335e1db0a8a0ca42f8d62455f1a76c324f5d7216ad0f08690c10b59c402c08",
+    "BLHS2015_D180_K2": "44ba20552573ec3d56a55a0b7f8996d48d79e501073aaff1a118227840f3707d",
+}
+
+
+def _restore_historical_d12(row: sqlite3.Row) -> tuple:
+    observed = {column: row[column] for column in _D12_APPROVED_AGE_METADATA}
+    assert observed == _D12_APPROVED_AGE_METADATA, "D12 does not have the approved metadata"
+    return tuple(_D12_HISTORICAL_METADATA.get(column, row[column]) for column in row.keys())
+
+
 def _digest_json(value: object) -> str:
     return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
@@ -37,11 +55,13 @@ def _logical_sha(rows: dict[str, list[dict]]) -> str:
     return compute_corpus_sha256(rows["articles"], rows["textbook_chunks"], rows["article_clauses"])
 
 
-def assert_law180_snapshot(db_path: Path) -> set[str]:
-    """Validate live rows against the pinned snapshots and return current catalog IDs."""
+def assert_law180_snapshot(db_path: Path, *, allow_verified_d12: bool = False) -> set[str]:
+    """Check frozen rows, with explicit opt-in for the two approved AGE metadata values."""
+
     p605 = json.loads(P605_SNAPSHOT_PATH.read_text(encoding="utf-8"))
     current = {}
     historical = {}
+    added_metadata_digests = {}
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         for table, key, section, count, added_ids, expected_digest in _RELEASE_TABLES:
@@ -50,7 +70,17 @@ def assert_law180_snapshot(db_path: Path) -> set[str]:
             assert added_ids <= {row[key] for row in rows}, f"LAW-180 keys missing: {table}"
             old_rows = [row for row in rows if row[key] not in added_ids]
             assert len(old_rows) == p605[section]
-            keyed_digests = {row[key]: _digest_json(tuple(row)) for row in old_rows}
+            keyed_digests = {}
+            for row in old_rows:
+                values = tuple(row)
+                if allow_verified_d12 and table == "articles" and row[key] == "BLHS2015_D12":
+                    values = _restore_historical_d12(row)
+                keyed_digests[row[key]] = _digest_json(values)
+            if allow_verified_d12 and added_ids:
+                added_metadata_digests[table] = (
+                    {row[key]: _digest_json(tuple(row)) for row in rows if row[key] in added_ids},
+                    {row_id: _LAW180_ADDED_FULL_ROW_DIGESTS[row_id] for row_id in added_ids},
+                )
             # The replay escapes non-ASCII clause IDs in the enclosing key map.
             serialized = json.dumps(keyed_digests, sort_keys=True, separators=(",", ":"))
             actual_digest = sha256(serialized.encode("utf-8")).hexdigest()
@@ -64,6 +94,8 @@ def assert_law180_snapshot(db_path: Path) -> set[str]:
     assert _logical_sha(historical) == p605["corpus_sha256"]
     assert _logical_sha(current) == LAW180_CORPUS_SHA, "LAW-180 logical corpus SHA changed"
     assert reported_sha is not None and reported_sha[0] == LAW180_CORPUS_SHA
+    for table, (observed, expected) in added_metadata_digests.items():
+        assert observed == expected, f"LAW-180 added rows changed: {table}"
     return {row["id"] for row in current["articles"]} | {
         row["chunk_id"] for row in current["textbook_chunks"]
     }

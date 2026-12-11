@@ -86,8 +86,8 @@ def test_corpus_sha256_deterministic(tmp_path: Path) -> None:
     assert r1["article_count"] == r2["article_count"] == 264
     assert r1["clause_count"] == r2["clause_count"] == 1162
     assert r1["textbook_chunk_count"] == r2["textbook_chunk_count"] == 71
-    assert_law180_snapshot(db1)
-    assert_law180_snapshot(db2)
+    assert_law180_snapshot(db1, allow_verified_d12=True)
+    assert_law180_snapshot(db2, allow_verified_d12=True)
 
 
 @pytest.mark.parametrize(("sql", "reason"), [
@@ -108,7 +108,7 @@ def test_law180_snapshot_rejects_same_count_mutations(tmp_path, built_dbs, sql, 
     finally:
         con.close()
     with pytest.raises(AssertionError, match=reason):
-        assert_law180_snapshot(broken)
+        assert_law180_snapshot(broken, allow_verified_d12=True)
 
 
 def test_all_corpus_text_nfc_normalized(built_dbs: dict[str, Path]) -> None:

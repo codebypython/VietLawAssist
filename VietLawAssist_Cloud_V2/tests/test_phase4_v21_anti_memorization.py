@@ -163,7 +163,7 @@ def test_export_law180_catalog_and_historical_coverage_without_holdout_leaks(
 
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         _assert_p605_reviewed_clauses(conn)
-    db_doc_ids = assert_law180_snapshot(db_path)
+    db_doc_ids = assert_law180_snapshot(db_path, allow_verified_d12=True)
     assert len(db_doc_ids) == 335
     assert f"| `{LAW180_ARTICLE_ID}` |" not in committed_md
     for did in db_doc_ids - {LAW180_ARTICLE_ID}:
