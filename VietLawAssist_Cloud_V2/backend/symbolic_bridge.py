@@ -1083,6 +1083,93 @@ def _read_will_for_estate(query: str) -> tuple[bool, bool, str]:
     return denied, validity_stated, ". ".join(positive)
 
 
+_OPEN_ROSTER = re.compile(
+    r"\b(?:chưa rõ|không rõ|chưa biết|chưa xác định|(?:có thể )?còn (?:người|ai) khác"
+    r"|và những người khác)\b",
+    re.IGNORECASE,
+)
+_UNCERTAIN_RELATIVE = re.compile(
+    r"\b(?P<relation>(?i:cha(?: mẹ)?|bố(?: mẹ)?|mẹ|vợ|chồng|con(?: trai| gái| đẻ| nuôi)?"
+    r"|hàng thừa kế thứ nhất|người (?:thừa kế|hưởng) bắt buộc))\b"
+    r"(?:(?i:\s+của\s+)(?:"
+    r"(?P<owner_role>(?i:người mất|người chết|người để lại di sản"
+    r"|người hưởng di chúc|người nhận di chúc|người thừa kế theo di chúc))"
+    rf"|{_PERSON_TITLE}(?P<owner>{_PERSON}))\b)?"
+)
+_RELATIVE_STATUS = re.compile(r"\b(?:còn sống|đã mất|còn ai|có ai|có hay không|có người|người khác)\b", re.IGNORECASE)
+_ESTATE_ROSTER_ROLES = {"người mất", "người chết", "người để lại di sản"}
+_ABILITY_TERM = r"(?P<ability>(?:không\s+có|mất|còn|có)\s+khả năng lao động)"
+
+
+def _unresolved_will_roster(query: str, deceased: str | None) -> str | None:
+    for sentence in re.split(r"[.!?](?=\s|$)|[;\n]", query):
+        roster = _STATED_FIRST_ORDER.search(sentence)
+        # Separate contrast clauses so the other party's family facts do not
+        # make an otherwise explicit roster open.
+        clauses = re.split(r",\s*|\s+(?=(?:còn\s+(?:cha|bố|mẹ|vợ|chồng|con)\b|trong khi\s+))", sentence, flags=re.IGNORECASE)
+        for clause in clauses:
+            opening = _OPEN_ROSTER.search(clause)
+            if not opening:
+                continue
+            relatives = list(_UNCERTAIN_RELATIVE.finditer(clause))
+            for relative in relatives:
+                owner, owner_role = relative["owner"], relative["owner_role"]
+                if owner and owner.casefold() != (deceased or "").casefold():
+                    continue
+                if owner_role and owner_role.casefold() not in _ESTATE_ROSTER_ROLES:
+                    continue
+                relation = relative["relation"].lower()
+                if "thừa kế" not in relation and "hưởng bắt buộc" not in relation and not _RELATIVE_STATUS.search(clause):
+                    continue
+                return (f"thông tin về {relation} tại thời điểm mở thừa kế để xác định suất "
+                        "và diện hưởng theo Điều 644 BLDS")
+            if roster and not relatives:
+                return (
+                    "có hay không người khác thuộc hàng thừa kế thứ nhất "
+                    "hoặc diện hưởng bắt buộc theo Điều 644 BLDS"
+                )
+    return None
+
+
+def _stated_work_ability(query: str, child: HeirNode) -> bool | None:
+    """Return an expressly stated ability for this child, or None when unresolved."""
+    name = re.escape(child.name)
+    details = re.compile(rf"(?i:(?<!\w){name}\b\s*\([^()]*(?<!\w){_ABILITY_TERM}\b[^()]*\))")
+    statement = re.compile(
+        rf"(?i:(?:^|[.;!?\n,]\s*|\bvà\s+){_PERSON_TITLE}{name}\b"
+        rf"(?:\s*\([^()]*\))?\s+(?:vẫn\s+|đã\s+)?{_ABILITY_TERM}\b)"
+    )
+    answers = {
+        match["ability"].casefold().startswith(("có ", "còn "))
+        for pattern in (details, statement)
+        for match in pattern.finditer(query)
+    }
+    if len(answers) > 1:
+        raise IncompleteLegalFacts(f"thông tin thống nhất về khả năng lao động của {child.name} theo Điều 644 BLDS")
+    return next(iter(answers), None)
+
+
+def _will_child_questions(
+    query: str, children: Sequence[HeirNode], *, fully_designated_heir_id: str | None = None,
+) -> list[str]:
+    fields = []
+    for child in children:
+        if child.id == fully_designated_heir_id or child.status not in (HeirStatus.ALIVE, HeirStatus.DISINHERITED):
+            continue
+        if child.age is None:
+            fields.append(
+                f"tuổi của {child.name} khi mở thừa kế và, nếu đã thành niên, "
+                "khả năng lao động theo Điều 644 BLDS"
+            )
+        elif child.age >= 18:
+            ability = _stated_work_ability(query, child)
+            if ability is None:
+                fields.append(f"khả năng lao động của {child.name} theo Điều 644 BLDS")
+            else:
+                child.is_incapable_of_work = not ability
+    return fields
+
+
 def _will_forced_heir_questions(query: str) -> list[str]:
     roster = _STATED_FIRST_ORDER.search(query)
     no_first_order = _NO_FIRST_ORDER.search(query) or (
@@ -1095,36 +1182,13 @@ def _will_forced_heir_questions(query: str) -> list[str]:
         ] if roster else []
     if roster is None:
         return [_FORCED_HEIRS_FIELD]
-    roster_incomplete = re.search(
-        r"\b(?:chưa rõ|không rõ|chưa xác định|còn người khác|và những người khác)\b",
-        roster[1], re.IGNORECASE,
-    )
-    if roster_incomplete:
+    if _OPEN_ROSTER.search(roster[1]):
         return ["có hay không người khác thuộc diện hưởng bắt buộc theo Điều 644 BLDS"]
     try:
         children = _children_from_text(roster[1])
     except IncompleteLegalFacts as exc:
         return [*exc.fields, _FORCED_HEIRS_FIELD]
-
-    fields = []
-    for child in children:
-        if child.age is None:
-            fields.append(
-                f"tuổi của {child.name} khi mở thừa kế và, nếu đã thành niên, "
-                "khả năng lao động theo Điều 644 BLDS"
-            )
-        elif child.age >= 18 and not child.is_incapable_of_work:
-            # A bare age establishes majority, not an adult child's ability to work.
-            name = re.escape(child.name)
-            ability = r"(?:mất|(?:không\s+)?có)\s+khả năng lao động\b"
-            stated_ability = re.search(
-                rf"(?<!\w){name}\b(?:\s*\([^)]*{ability}|\s*(?:\([^)]*\))?\s+(?:vẫn\s+)?{ability})",
-                query,
-                re.IGNORECASE,
-            )
-            if stated_ability is None:
-                fields.append(f"khả năng lao động của {child.name} theo Điều 644 BLDS")
-    return fields
+    return _will_child_questions(query, children)
 
 
 def _estate_debt_denied(query: str) -> bool:
@@ -1364,10 +1428,6 @@ def extract_inheritance_state_from_query(
             child.age = age
             child.is_minor = age < 18
 
-    if beneficiary and beneficiary.status == HeirStatus.ALIVE and any(
-        child.status == HeirStatus.ALIVE and child.age is None for child in direct_children
-    ):
-        raise IncompleteLegalFacts("tuổi và khả năng lao động của từng người con")
     state = InheritanceCaseState(
         deceased_name=deceased or "Người để lại di sản",
         spouse_name=spouse,
@@ -1380,7 +1440,19 @@ def extract_inheritance_state_from_query(
         has_valid_will=valid_will,
         heirs=heirs,
     )
-    if whole_will_amount is not None and whole_will_amount != state.compute_net_estate_fraction():
+    net_estate = state.compute_net_estate_fraction()
+    if beneficiary and beneficiary.status == HeirStatus.ALIVE and net_estate > 0:
+        if field := _unresolved_will_roster(clean_q, deceased):
+            raise IncompleteLegalFacts(field)
+        # An eligible child designated the whole estate can always keep at
+        # least their own floor, even if all other eligible branches take theirs.
+        full_award = beneficiary.will_share_fraction == "1" or beneficiary.will_amount_vnd == net_estate
+        if fields := _will_child_questions(
+            clean_q, direct_children, fully_designated_heir_id=beneficiary.id if full_award else None,
+        ):
+            raise IncompleteLegalFacts(*fields)
+
+    if whole_will_amount is not None and whole_will_amount != net_estate:
         raise IncompleteLegalFacts("di chúc định đoạt toàn bộ di sản hay chỉ số tiền được ghi")
     if not has_statutory_heirs and not no_heirs:
         no_first_order_family = (
