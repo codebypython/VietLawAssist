@@ -221,11 +221,19 @@ def _named_child(text: str) -> Optional[Tuple[str, Optional[int], str]]:
     return match["name"], int(match["age"]) if match["age"] else None, match["details"] or ""
 
 
+_STANDALONE_SON_OR_DAUGHTER = re.compile(
+    rf"(?:^|[.;!?]\s*)(?i:con\s+(?P<gender>trai|gái)(?:\s+là)?\s+)"
+    rf"(?P<person>{_PERSON_TITLE}{_PERSON}(?:\s*\(\d{{1,2}}\s*tuổi[^)]*\))?)"
+    r"(?i:(?:\s+còn sống(?:\s+(?:khi|lúc|tại thời điểm)\s+mở thừa kế)?)?)"
+    r"(?=\s*(?:[.;!?]|$))"
+)
+
+
 def _children_from_text(text: str) -> List[HeirNode]:
     # Use names within an explicitly enumerated group or immediately following a stated child relation.
     matches: List[Tuple[str, Optional[int], str]] = []
     count_match = re.search(
-        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+con(?:\s+{_CHILD_QUALIFIER})*"
+        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+con(?P<qualifiers>(?:\s+{_CHILD_QUALIFIER})*)"
         r"(?:\s+là)?\s*)(?P<list>[^.;!?]+)",
         text,
     )
@@ -242,6 +250,19 @@ def _children_from_text(text: str) -> List[HeirNode]:
                 matches.append(child)
         if len(matches) != count:
             raise IncompleteLegalFacts("danh sách tên của từng người con")
+        # A count scoped to sons or daughters does not exhaust a separately
+        # declared child of the other kind. Never treat an unqualified total
+        # as a subset when it conflicts with another explicit declaration.
+        counted_names = {name.casefold() for name, _, _ in matches}
+        genders = set(count_match["qualifiers"].casefold().split()) & {"trai", "gái"}
+        for declaration in _STANDALONE_SON_OR_DAUGHTER.finditer(text):
+            child = _named_child(declaration["person"])
+            if child is None or child[0].casefold() in counted_names:
+                continue
+            opposite = "gái" if declaration["gender"].casefold() == "trai" else "trai"
+            if genders != {opposite}:
+                raise IncompleteLegalFacts("số lượng và danh sách đầy đủ của từng người con")
+            matches.append(child)
     else:
         child_relation = re.compile(
             rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+)"
@@ -389,9 +410,14 @@ _ADJACENT_CHILD_BRANCH = re.compile(
 _SEPARATE_CHILD_BRANCH = re.compile(
     rf"(?P<prefix>^|[.;!?]\s*){_PERSON_TITLE}(?P<parent>{_PERSON})\s+{_NAMED_BRANCH_BODY}"
 )
+_UNNUMBERED_OWNER_CHILDREN = re.compile(
+    rf"(?P<prefix>^|[.;!?]\s*){_PERSON_TITLE}(?P<parent>{_PERSON})\s+"
+    r"(?i:có\s+(?:người\s+)?con(?:\s+(?:đẻ|ruột|nuôi|trai|gái))*\s+(?:là|tên\s+là|tên))"
+    r"\s+(?P<descendants>[^.;!?()]+)"
+)
 _UNRESOLVED_BRANCH_OWNER = re.compile(
     r"\b(?:người (?:con\s+)?(?:này|đó)|(?:anh|chị|ông|bà|cô|chú) ấy)\s+có\s+"
-    rf"(?:{_CHILD_LIST_COUNT})\s+(?:người\s+)?con\b", re.IGNORECASE,
+    rf"(?:(?:{_CHILD_LIST_COUNT})\s+)?(?:người\s+)?con\b", re.IGNORECASE,
 )
 _OPENING_PERSON = re.compile(
     rf"(?i:\b(?:ông|bà|anh|chị)\s+)(?P<name>{_PERSON})\s+"
@@ -571,6 +597,14 @@ def _normalize_named_child_branches(query: str) -> str:
             return f"{m['prefix']}{m['parent']} có {m['count']} con là {m['descendants'].strip()}"
         return f"{m['prefix']}{_branch_text(m)}"
 
+    def unnumbered_branch(m):
+        if m["parent"].casefold() == opening_owner:
+            return m[0]
+        names = _roster_names(m["descendants"])
+        roster = ", ".join(names)
+        return f"{m['prefix']}({m['parent']} có {len(names)} con là {roster})"
+
+    query = _UNNUMBERED_OWNER_CHILDREN.sub(unnumbered_branch, query)
     return _SEPARATE_CHILD_BRANCH.sub(branch, query)
 
 
