@@ -49,7 +49,11 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl
 from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
-from VietLawAssist_Cloud_V2.backend.public_propositions import classify as public_proposition, explain as public_explanation
+from VietLawAssist_Cloud_V2.backend.labor_propositions import labor_answer
+from VietLawAssist_Cloud_V2.backend.public_propositions import (
+    classify as public_proposition,
+    explain as public_explanation,
+)
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
@@ -519,19 +523,26 @@ def create_app(
                 rule_audit = {**checked, "audit_target": "final_answer"}
         if (symbolic is None and local_reply is None and not explicit_missing and not trusted_context
                 and scope_kind in {"default", "natural_evidence"}
-                and resolved_mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}
-                and (public_rule := (public_proposition if resolved_mode == ArchetypeMode.TRUE_FALSE
-                                     else public_explanation)(solving_query))
-                and (conclusion := public_rule.render(bundle.evidence))):
-            checked = audit_citations_against_corpus(
-                conclusion, store, allowed_doc_ids=set(public_rule.references), allow_corpus_expansion=False,
-                query=solving_query, mode=resolved_mode,
-            )["guardrail"]
-            if (checked["verified_count"] == checked["total_citations"] > 0
-                    and not checked.get("grounding_issue") and checked.get("claim_entailment") != "CONTRADICTED"
-                    and {c["article_id"] for c in checked["citations"] if c["verified"]} == set(public_rule.references)):
-                symbolic = SymbolicReply("evidence_rule", conclusion)
-                rule_audit = {**checked, "audit_target": "final_answer"}
+                and resolved_mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}):
+            classify_issue = public_proposition if resolved_mode == ArchetypeMode.TRUE_FALSE else public_explanation
+            public_rule = classify_issue(solving_query)
+            if public_rule:
+                conclusion = public_rule.render(bundle.evidence)
+                permitted_ids = set(public_rule.references)
+            else:
+                conclusion = labor_answer(solving_query, resolved_mode.value, bundle.evidence)
+                permitted_ids = {d.doc_id for d in bundle.evidence if d.law_code == "BLLD2019"}
+            if conclusion:
+                checked = audit_citations_against_corpus(
+                    conclusion, store, allowed_doc_ids=permitted_ids, allow_corpus_expansion=False,
+                    query=solving_query, mode=resolved_mode,
+                )["guardrail"]
+                cited = {c["article_id"] for c in checked["citations"] if c["verified"]}
+                if (checked["verified_count"] == checked["total_citations"] > 0
+                        and not checked.get("grounding_issue") and checked.get("claim_entailment") != "CONTRADICTED"
+                        and cited and cited <= permitted_ids and (not public_rule or cited == permitted_ids)):
+                    symbolic = SymbolicReply("evidence_rule", conclusion)
+                    rule_audit = {**checked, "audit_target": "final_answer"}
         # Direct extraction suits a self-contained disposition. Interpretation of
         # civil consequences, exceptions and mixed effects still needs the model.
         if (
