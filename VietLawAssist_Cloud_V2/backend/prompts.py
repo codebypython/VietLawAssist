@@ -41,6 +41,25 @@ _V1_MODE_ALIAS_MAP: Dict[str, ArchetypeMode] = {
 }
 
 
+_CHOICE_LABEL = re.compile(r"(?<!\S)(?:\(([A-E])\)|([A-E])[.):])[ \t]+\S", re.IGNORECASE)
+_CHOICE_CUE = re.compile(
+    r"\b(?:trac nghiem|chon (?:mot |nhieu |cac )?(?:dap an|phuong an|nhan dinh|phat bieu|cau)"
+    r"|(?:dap an|phuong an|nhan dinh|phat bieu|cau tra loi) nao)\b"
+)
+_SHORT_THEORY_CUE = re.compile(r"\b(?:giai thich ngan gon|la gi|co nghia gi|hieu the nao)\b")
+
+
+def _is_multiple_choice(query: str) -> bool:
+    choices = list(_CHOICE_LABEL.finditer(query))
+    labels = "".join((choice[1] or choice[2]).upper() for choice in choices)
+    if labels not in {"AB", "ABC", "ABCD", "ABCDE"}:
+        return False
+    stem = query[:choices[0].start()].rstrip(" \t\r\n:")
+    return bool(_CHOICE_CUE.search(normalize_for_search(stem))) or (
+        len(choices) >= 3 and stem.endswith("?")
+    )
+
+
 def resolve_temperature(mode: ArchetypeMode) -> float:
     """Return 0.05 for the 7 exam modes and 0.40 for FREE_CHAT."""
     if mode == ArchetypeMode.FREE_CHAT:
@@ -54,6 +73,8 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     if req_key in _V1_MODE_ALIAS_MAP and req_key != "AUTO":
         return _V1_MODE_ALIAS_MAP[req_key]
 
+    if _is_multiple_choice(query or ""):
+        return ArchetypeMode.FREE_CHAT
     norm = normalize_for_search(query or "")
     if re.search(r"\b(nhan dinh|dung hay sai|dung sai|khang dinh sau day)\b", norm):
         return ArchetypeMode.TRUE_FALSE
@@ -189,6 +210,19 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
 }
 
 
+_MULTIPLE_CHOICE_RUBRIC = (
+    "CHẾ ĐỘ FREE_CHAT (Câu hỏi chọn đáp án):\n"
+    "- Mở đầu bằng ký hiệu và nội dung phương án được chọn. Đọc đúng yêu cầu chọn một, nhiều hoặc chọn phương án sai.\n"
+    "- Giải thích ngắn theo dữ kiện đề và căn cứ trực tiếp được cung cấp. Khi đề yêu cầu, nêu lý do cụ thể cho từng phương án bị loại.\n"
+    "- Nếu căn cứ chưa đủ để phân định, nêu điểm còn thiếu, không đoán đáp án hoặc viện dẫn nguồn ngoài ngữ cảnh."
+)
+_SHORT_THEORY_RUBRIC = (
+    "CHẾ ĐỘ FREE_CHAT (Câu hỏi lý thuyết ngắn):\n"
+    "- Trả lời trực tiếp, sau đó giải thích ngắn ý chính bằng dữ kiện đề và căn cứ trực tiếp được cung cấp.\n"
+    "- Chỉ dẫn mục giáo trình hoặc điều khoản thực sự hỗ trợ lập luận. Khi căn cứ thiếu, nêu phần chưa thể kết luận, không suy diễn hay bịa nguồn."
+)
+
+
 def build_messages(
     *,
     query: str,
@@ -199,6 +233,11 @@ def build_messages(
 ) -> List[Dict[str, str]]:
     """Construct ChatML messages injecting Barem rubric, RAG evidence, and Symbolic Anchor."""
     rubric = _MODE_RUBRICS.get(mode, _MODE_RUBRICS[ArchetypeMode.FREE_CHAT])
+    if mode == ArchetypeMode.FREE_CHAT:
+        if _is_multiple_choice(query):
+            rubric = _MULTIPLE_CHOICE_RUBRIC
+        elif _SHORT_THEORY_CUE.search(normalize_for_search(query)):
+            rubric = _SHORT_THEORY_RUBRIC
 
     anchor_section = ""
     if symbolic_anchor is not None:
