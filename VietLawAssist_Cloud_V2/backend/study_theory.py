@@ -21,8 +21,10 @@ _HEREDITARY_HEAD = re.compile(
 _INFER = re.compile(r"\b(?:giai thich|vi sao|tai sao|co du|suy ra|ket luan|xac dinh)\b")
 _STRUCTURE_FACT = re.compile(
     r"\b(?:co (?:cac |nhung )?(?:bang|nha nuoc|tieu bang) thanh vien"
-    r"|(?:don vi|dia phuong|bang) (?:co|duoc|chi la) (?:dia vi|tham quyen|quyen|dia phuong)"
-    r"|(?:hien phap|trung uong) (?:bao dam|phan (?:quyen|dinh|chia)))\b"
+    r"|(?:don vi(?: lanh tho)?|dia phuong|(?:tieu )?bang) (?:co|duoc|chi la) "
+    r"(?:dia vi|tham quyen|quyen|dia phuong|don vi hanh chinh|hien phap rieng)"
+    r"|(?:hien phap|trung uong) (?:bao dam|phan (?:quyen|dinh|chia|cap))"
+    r"|chinh quyen (?:lien bang|(?:tieu )?bang))\b"
 )
 _REVERSE_INFERENCE = re.compile(r"\b(?:suy ra|ket luan|xac dinh) (?:rang )?(?:ai|cach|nguyen thu|nguoi dung dau|tong thong)\b")
 _SPECIFIC_REMEDY = re.compile(r"\b(?:cua toi|cho toi biet toi|khieu nai|khoi kien|khieu kien|huy bo|vo hieu)\b")
@@ -36,6 +38,15 @@ _DOCUMENT_NAMES = {
 }
 _DOCUMENT = rf"(?P<kind>{'|'.join(_DOCUMENT_NAMES)}) (?P<label>[a-z]|i{{1,3}}|[1-9]\d?)\b"
 _DOCUMENT_SUBJECT = re.compile(rf"(?:con |trong khi |nguoc lai |trong do )?{_DOCUMENT} (?P<effect>.+)")
+_STATUS_ACTION = r"(?:thu hoi|dinh chi(?: thi hanh)?|bai bo)"
+_DOCUMENT_STATUS = (
+    re.compile(
+        rf"\b{_DOCUMENT} (?:(?:da|dang|se|tam thoi) )*"
+        r"(?:het hieu luc|ngung hieu luc|chua (?:tung )?co hieu luc|khong (?:con|co) hieu luc"
+        rf"|(?:bi|duoc) (?:tam thoi )?{_STATUS_ACTION})\b"
+    ),
+    re.compile(rf"\b{_STATUS_ACTION} (?:hieu luc cua )?{_DOCUMENT}"),
+)
 _CLASSROOM = re.compile(r"\b(?:gia su|gia dinh|bai tap|tinh huong gia dinh|vi du minh hoa)\b")
 _DOC_REQUEST = re.compile(r"\b(?:phan biet|so sanh|doi chieu|khac biet|khac nhau)\b")
 _SET_RULE = re.compile(
@@ -81,9 +92,7 @@ def _state_application(parts: list[str]) -> TheoryApplication | None:
         inquiry = " ".join((part[indicator.end():], *parts[index + 1:]))
         if not ("don nhat" in inquiry and "lien bang" in inquiry and _INFER.search(inquiry)):
             continue
-        if _REVERSE_INFERENCE.search(inquiry) or any(
-            _STRUCTURE_FACT.search(other) and not _INFER.search(other) for other in parts
-        ):
+        if _REVERSE_INFERENCE.search(inquiry) or any(_STRUCTURE_FACT.search(other) for other in parts):
             return None
         return TheoryApplication(
             ("stateOverview",),
@@ -132,6 +141,16 @@ def _document_application(question: str, normalized: str) -> TheoryApplication |
     if (rule is decision or (reference["label"] or reference["bare"]) != rule["label"]
             or reference["kind"] not in (None, "van ban", rule["kind"])):
         return None
+    # The comparison describes ordinary legal effects. A change to the
+    # status of either document needs an analysis of its timing and effect.
+    role_labels = {rule["label"], decision["label"]}
+    if any(
+        status["label"] in role_labels
+        for raw in parts
+        for pattern in _DOCUMENT_STATUS
+        for status in pattern.finditer(normalize_for_search(raw))
+    ):
+        return None
     roles = tuple(f"{_DOCUMENT_NAMES[match['kind']]} {match['label'].upper()}" for match in (rule, decision))
     return TheoryApplication(
         ("normDocument", "caseDecision"),
@@ -148,4 +167,3 @@ def inspect_theory_application(question: str, normalized: str) -> TheoryApplicat
         return None
     parts = _parts(question)
     return _state_application(parts) or _document_application(question, normalized)
-
