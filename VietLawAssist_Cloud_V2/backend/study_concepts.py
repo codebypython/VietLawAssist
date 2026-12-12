@@ -10,7 +10,11 @@ from functools import cache
 from itertools import zip_longest
 from pathlib import Path
 
-from VietLawAssist_Cloud_V2.backend.study_theory import TheoryApplication, inspect_theory_application
+from VietLawAssist_Cloud_V2.backend.study_theory import (
+    TheoryApplication,
+    inspect_grounded_state_application,
+    inspect_theory_application,
+)
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
@@ -504,10 +508,29 @@ def theory_application_source(question: str, mode: str) -> str | None:
     if qualified is None:
         return None
     _, concepts = qualified
+    return _theory_course_unit(concepts, catalog)
+
+
+def _theory_course_unit(concepts: list[Concept], catalog: Catalog) -> str | None:
     source_keys = {ref.source for concept in concepts for ref in concept.refs}
     if len(source_keys) == 1:
         return catalog.sources[source_keys.pop()].unit_code
     return None
+
+
+def grounded_theory_answer(question: str, mode: str) -> tuple[str, str] | None:
+    """Return an applied answer and the exact course unit the caller must verify."""
+    if mode not in _SUPPORTED_MODES or not question or len(question) > 1600:
+        return None
+    application = inspect_grounded_state_application(question)
+    if application is None:
+        return None
+    catalog = _catalog()
+    concepts = [catalog.concepts[key] for key in application.concepts]
+    source = _theory_course_unit(concepts, catalog)
+    if not source:
+        return None
+    return f"{application.conclusion}\n\n**Căn cứ**. {_citations(concepts[0], catalog)}.", source
 
 
 def answer_study_concept(question: str, mode: str) -> str | None:

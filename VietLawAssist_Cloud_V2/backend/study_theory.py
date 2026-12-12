@@ -29,6 +29,32 @@ _STRUCTURE_FACT = re.compile(
 _REVERSE_INFERENCE = re.compile(r"\b(?:suy ra|ket luan|xac dinh) (?:rang )?(?:ai|cach|nguyen thu|nguoi dung dau|tong thong)\b")
 _SPECIFIC_REMEDY = re.compile(r"\b(?:cua toi|cho toi biet toi|khieu nai|khoi kien|khieu kien|huy bo|vo hieu)\b")
 
+_STATE_SUBJECT = r"(?:nuoc|quoc gia) (?P<state>[a-z]+(?: [a-z]+){0,3})"
+_HYPOTHETICAL = r"(?:(?:gia su|gia dinh) )?"
+_FEDERAL_LEVEL = r"(?:chinh quyen|cap) lien bang"
+_MEMBER_LEVEL = r"(?:(?:chinh quyen|cap) )?(?:cac )?(?:tieu )?bang(?: thanh vien)?"
+_LEVELS = rf"(?:{_FEDERAL_LEVEL} va {_MEMBER_LEVEL}|{_MEMBER_LEVEL} va {_FEDERAL_LEVEL})"
+_SEPARATE_POWERS = re.compile(
+    r"moi cap (?:deu )?co tham quyen rieng|tham quyen cua moi cap duoc (?:phan dinh|quy dinh) rieng"
+)
+_CONSTITUTION = rf"{_HYPOTHETICAL}hien phap(?: cua)? {_STATE_SUBJECT}"
+_CONSTITUTIONAL_LAYOUT = re.compile(
+    rf"{_CONSTITUTION} (?:thiet lap|xac lap|to chuc) (?:ca )?(?:hai cap )?{_LEVELS}"
+    rf"(?: (?P<powers>{_SEPARATE_POWERS.pattern}))?"
+)
+_CONSTITUTIONAL_ALLOCATION = re.compile(
+    rf"{_CONSTITUTION} (?:phan (?:dinh|chia)|quy dinh) tham quyen rieng (?:giua|cho) {_LEVELS}"
+)
+_ELECTED_OPENING = re.compile(rf"{_HYPOTHETICAL}{_STATE_SUBJECT} co {_ELECTED_HEAD.pattern}")
+_STRUCTURE_REQUEST = re.compile(
+    r"(?:(?:hay )?(?:giai thich(?: vi sao| tai sao)?|xac dinh(?: xem)?|cho biet) )?"
+    rf"(?:{_STATE_SUBJECT}|day) (?:co phai la|la|thuoc) "
+    r"(?:nha nuoc )?(?:don nhat hay (?:nha nuoc )?lien bang|lien bang hay (?:nha nuoc )?don nhat)"
+)
+_GROUNDED_SENTENCES = re.compile(r"(?<=[.!?;\n])\s+")
+_UNCERTAIN_PREMISE = re.compile(r"\b(?:neu|hoac|co the|du kien|de xuat|khong|chua|chang)\b")
+
+
 _DOCUMENT_NAMES = {
     "van ban": "Văn bản",
     "quyet dinh": "Quyết định",
@@ -99,6 +125,49 @@ def _state_application(parts: list[str]) -> TheoryApplication | None:
             f"**Chưa đủ dữ kiện để xác định cấu trúc nhà nước.**{detail}",
         )
     return None
+
+
+def inspect_grounded_state_application(question: str) -> TheoryApplication | None:
+    """Recognize a complete constitutional allocation asserted for the state in question."""
+    raw_parts = _GROUNDED_SENTENCES.split(question.strip())
+    if len(raw_parts) < 2 or any("?" in part for part in raw_parts[:-1]):
+        return None
+    if re.search(r"[\x22\x27“”‘’«»]", question):
+        return None
+    parts = [normalize_for_search(part) for part in raw_parts]
+    request = _STRUCTURE_REQUEST.fullmatch(parts[-1])
+    if request is None or any(_UNCERTAIN_PREMISE.search(part) for part in parts[:-1]):
+        return None
+
+    elected = _ELECTED_OPENING.fullmatch(parts[0])
+    premises = parts[1:-1] if elected else parts[:-1]
+    if not 1 <= len(premises) <= 2:
+        return None
+    constitution = _CONSTITUTIONAL_ALLOCATION.fullmatch(premises[0]) if len(premises) == 1 else None
+    if constitution is None:
+        constitution = _CONSTITUTIONAL_LAYOUT.fullmatch(premises[0])
+        if constitution is None:
+            return None
+        if len(premises) == 1:
+            if not constitution["powers"]:
+                return None
+        elif constitution["powers"] or not _SEPARATE_POWERS.fullmatch(premises[1]):
+            return None
+
+    state = constitution["state"]
+    if request["state"] not in (None, state) or (elected and elected["state"] != state):
+        return None
+    election_note = (
+        " Bầu nguyên thủ theo nhiệm kỳ cho biết cách hình thành chức vụ nguyên thủ, "
+        "thuộc phương diện chính thể." if elected else ""
+    )
+    return TheoryApplication(
+        ("federal",),
+        "**Nhà nước liên bang.** Theo dữ kiện, hiến pháp xác lập cấp liên bang và cấp bang "
+        "trong cùng một nhà nước, đồng thời bảo đảm thẩm quyền riêng cho mỗi cấp. "
+        "Ở nhà nước đơn nhất, các địa phương có thể được phân cấp trong một hệ thống quyền lực thống nhất. "
+        f"Căn cứ phân loại ở đây là địa vị và thẩm quyền hiến định của các bang.{election_note}",
+    )
 
 
 def _document_application(question: str, normalized: str) -> TheoryApplication | None:

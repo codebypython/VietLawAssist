@@ -66,6 +66,7 @@ from VietLawAssist_Cloud_V2.backend.civil_applications import (
 )
 from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
+    grounded_theory_answer,
     study_concept_context,
     study_concept_sources,
     theory_application_source,
@@ -601,6 +602,7 @@ def create_app(
                 and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
                 and scope_kind in {"default", "natural_evidence"} and not trusted_context):
             application_sources = civil_application_articles(req.query, resolved_mode)
+            grounded_source = None
             if application_sources:
                 # A theory answer cannot substitute for applying the law to the facts.
                 references = application_sources
@@ -608,6 +610,8 @@ def create_app(
             else:
                 concept_note = study_concept_context(req.query, resolved_mode.value)
                 direct = answer_study_concept(req.query, resolved_mode.value)
+                if direct is None and (grounded := grounded_theory_answer(req.query, resolved_mode.value)):
+                    direct, grounded_source = grounded
                 references = study_concept_sources(req.query, resolved_mode.value) if concept_note or direct else ()
             for law, number in references:
                 hits = store.exact_article_lookup(law, number)
@@ -624,7 +628,7 @@ def create_app(
                     concept_docs = []
             course_doc = None
             if direct and not application_sources:
-                needed = theory_application_source(req.query, resolved_mode.value)
+                needed = grounded_source or theory_application_source(req.query, resolved_mode.value)
                 if needed:
                     course_doc = _course_reference(store, needed)
                     if not course_doc:
