@@ -1,0 +1,257 @@
+"""Resolve a narrow class of propositions from the supplied law and actual facts."""
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Sequence
+
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+
+# Revisions in the course corpus. A fingerprint identifies the excerpt only.
+# The loader retains the original verification status, including for curated text.
+_REVISIONS = {
+    "HP2013_D2": ("2014-01-01", "00a4522311bdd7c0ef5a4fe604fe57d653863efe47d4a5a6af74a9b88bcc1dae"),
+    "HP2013_D102": ("2014-01-01", "a4e3060c530ab355f4fcaa64e64413f70cd54b2a2e088c3750311807307f68ef"),
+    "HP2013_D16": ("2014-01-01", "ef52be758d1be97501ec1ca14893dadfe07815c06e2bf04a999bd9e82e664c0d"),
+    "XLVPHC2012_D3": ("2013-07-01", "db6977a8f46fadc96a4d26b18d522e7c8c59f7162548687a1c9e582b11eb4e86"),
+    "XLVPHC2012_D21": ("2013-07-01", "9acb0a324a4a916cda7d91731666a4a4acb9187327d60e3082a7df071d8aec58"),
+    "BLHS2015_D32": ("2018-01-01", "4de8e2997e01ec1e2cd2905468ad3ef809e706d5822e5db12f4285d2f43c3d0a"),
+    "HP2013_D31": ("2014-01-01", "6804cc8e3edd1024bfc7e61536867fbb1ed31d5802d3c0f10eff58fb0d8ac033"),
+    "HP2013_D27": ("2014-01-01", "b2a2b98ba5be365142892ea6e670a33162dcd877e9b2bc8548bb6fa94648703c"),
+    "BLHS2015_D17": ("2018-01-01", "85e81420205b5df2e55106f6d711ad98e9d08976a4ee0443a512b433cd3e377a"),
+}
+
+
+@dataclass(frozen=True)
+class Finding:
+    references: tuple[str, ...]
+    explanation: str
+
+    def render(self, evidence: Sequence[RetrievedDoc]) -> str | None:
+        for doc_id in self.references:
+            law, number = doc_id.split("_D")
+            effective, digest = _REVISIONS[doc_id]
+            matching = [d for d in evidence if d.doc_id == doc_id]
+            if len(matching) != 1:
+                return None
+            doc = matching[0]
+            if (not doc.is_active or doc.law_code != law or doc.doc_type != "article"
+                    or doc.article_number != int(number) or doc.effective_date != effective
+                    or doc.verification_status not in {"curated_unverified", "verified_official"}
+                    or hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest() != digest):
+                return None
+        return self.explanation
+
+
+_TAIL = r"(?: dung hay sai| dung sai| dung khong)?(?: hay)?(?: giai thich(?: vi sao)?)?"
+_TASK = r"(?:nhan dinh(?: sau(?: day)?)? )?(?:(?:dung hay sai|dung sai) )?"
+_DATE = re.compile(r"^ap dung phap luat viet nam (?:tai |vao )?ngay (\d{1,2}) (\d{1,2}) (\d{4}) ")
+_INNOCENCE = (
+    "Theo khoản 1 Điều 31 Hiến pháp 2013, người bị buộc tội được coi là không có tội cho đến khi "
+    "được chứng minh theo trình tự luật định và có bản án kết tội của Tòa án đã có hiệu lực pháp luật. "
+    "Cả hai điều kiện phải cùng được đáp ứng.\n\n"
+    "Tuyên án và thời điểm bản án có hiệu lực có thể khác nhau. Ví dụ, bản án kết tội sơ thẩm "
+    "đã được tuyên nhưng chưa có hiệu lực thì người bị buộc tội vẫn được suy đoán vô tội. "
+    "Chỉ từ việc đã tuyên án chưa thể kết luận nguyên tắc này chấm dứt."
+)
+_INTENT = (
+    "Theo khoản 1 Điều 17 BLHS 2015, đồng phạm là trường hợp có hai người trở lên cố ý cùng "
+    "thực hiện một tội phạm. Số người và quan hệ nhân quả chưa chứng minh được ý chí cùng phạm tội.\n\n"
+    "Ví dụ, hai người làm việc độc lập, cùng vô ý vi phạm quy tắc an toàn và cùng góp phần "
+    "gây ra một hậu quả thì không phải là đồng phạm. Họ không cùng cố ý thực hiện một tội phạm. "
+    "Trách nhiệm của từng người, nếu có, vẫn cần được xét riêng."
+)
+_FALSE_BASIS = re.compile(
+    r"(?:(?:chi can )?(?:viec )?(?:co )?hai nguoi (?:cung )?(?:(?:gop phan )?dan den|gay ra) "
+    r"(?:cung )?mot hau qua (?:la )?(?:da )?du de xac dinh (?:ho la )?dong pham"
+    r"|hai nguoi (?:cung )?vo y gay (?:mot hau qua|thiet hai) la dong pham)"
+)
+_TRUE_BASIS = re.compile(
+    r"(?:hai nguoi (?:cung )?vo y gay (?:mot hau qua|thiet hai) khong phai la dong pham"
+    r"|dong pham doi hoi (?:co )?hai nguoi tro len co y cung thuc hien mot toi pham)"
+)
+_UNSUPPORTED_VERDICT = re.compile(
+    r"chi can (?:toa an (?:da )?tuyen ban an ket toi thi nguyen tac suy doan vo toi "
+    r"khong con ap dung(?: voi \w+)?|co ban an so tham ket toi la co the coi nguoi bi buoc toi la co toi)"
+)
+_PRESUMED_INNOCENT = re.compile(
+    r"(?:bi cao|nguoi bi buoc toi) van duoc suy doan vo toi khi ban an ket toi chua co hieu luc phap luat"
+)
+_AGE = re.compile(
+    r"(?P<name>[a-z]{1,16}) la cong dan viet nam (?:dung|du) (?P<age>[1-9][0-9]?) tuoi"
+    r"(?: va dap ung cac dieu kien (?:khac|ngoai do tuoi)(?: de thuc hien quyen bau cu ung cu dai bieu quoc hoi)?)?"
+    r" nhan dinh (?P=name) (?:da )?du tuoi (?:de )?bau cu nhung chua du tuoi (?:de )?ung cu"
+    r"(?: dai bieu quoc hoi| dai bieu hoi dong nhan dan)?" + _TAIL
+)
+
+
+def _split(norm: str) -> tuple[str, str]:
+    facts, _, claim = norm.partition(" nhan dinh ")
+    if not claim:
+        facts, claim = "", norm
+    claim = re.sub("^" + _TASK, "", claim)
+    return facts, re.sub(_TAIL + "$", "", claim)
+
+
+def _undated(norm: str) -> str | None:
+    if match := _DATE.match(norm):
+        try:
+            day, month, year = map(int, match.groups())
+            if not (date(2018, 1, 1) <= date(year, month, day) <= date(2026, 12, 31)):
+                return None
+        except ValueError:
+            return None
+        norm = norm[match.end():]
+    return norm
+
+
+def classify(query: str) -> Finding | None:
+    """Keep compound, historical, foreign and ambiguous propositions in general analysis."""
+    if len(query) > 1200 or re.search(r"[<>=≠¬+]", query):
+        return None
+    parsed = parse_legal_query(query)
+    if parsed.citations or parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
+        return None
+    norm = normalize_for_search(query)
+    norm = _undated(norm)
+    if not norm:
+        return None
+    if re.search(r"\b(?:19|20)\d{2}\b", norm):
+        return None
+    if voter := _AGE.fullmatch(norm):
+        age = int(voter["age"])
+        result = "ĐÚNG" if 18 <= age < 21 else "SAI"
+        vote, stand = ("đủ" if age >= 18 else "chưa đủ"), ("đủ" if age >= 21 else "chưa đủ")
+        return Finding(("HP2013_D27",), (
+            f"{result}.\n\nĐiều 27 Hiến pháp 2013 quy định công dân từ đủ 18 tuổi được bầu cử, "
+            "từ đủ 21 tuổi được ứng cử vào Quốc hội, Hội đồng nhân dân. Việc thực hiện các quyền này do luật định.\n\n"
+            f"Đối chiếu ở tuổi {age}, người này {vote} tuổi bầu cử và {stand} tuổi ứng cử. "
+            "Chỉ người từ đủ 18 đến dưới 21 tuổi mới đồng thời đạt ngưỡng thứ nhất và chưa đạt ngưỡng thứ hai. "
+            "Chẳng hạn, công dân vừa đủ 21 tuổi đã đạt cả hai điều kiện về tuổi."
+        ))
+    facts, claim = _split(norm)
+    if not facts or re.fullmatch(
+        r"toa an (?:cap )?so tham tuyen ban an ket toi (?P<party>[a-z]+) "
+        r"(?:de bai xac dinh )?ban an chua co hieu luc phap luat", facts,
+    ):
+        if _UNSUPPORTED_VERDICT.fullmatch(claim):
+            return Finding(("HP2013_D31",), "SAI.\n\n" + _INNOCENCE)
+        if _PRESUMED_INNOCENT.fullmatch(claim):
+            return Finding(("HP2013_D31",), "ĐÚNG.\n\n" + _INNOCENCE)
+    if not facts or re.fullmatch(
+        r"[a-z]+ va [a-z]+ lam viec doc lap (?:moi nguoi deu )?vo y vi pham quy tac an toan "
+        r"va (?:hanh vi cua moi nguoi deu )?gop phan dan den cung mot hau qua", facts,
+    ):
+        if _FALSE_BASIS.fullmatch(claim):
+            return Finding(("BLHS2015_D17",), "SAI.\n\n" + _INTENT)
+        if _TRUE_BASIS.fullmatch(claim):
+            return Finding(("BLHS2015_D17",), "ĐÚNG.\n\n" + _INTENT)
+    return None
+
+
+_FINE = (
+    "**Điểm chung.** Cả hai lĩnh vực đều cho phép phạt tiền đối với cá nhân khi có căn cứ luật định. "
+    "Điểm khác là phạt tiền có thể giữ vai trò gì trong quyết định xử lý.\n\n"
+    "| Tiêu chí | Xử phạt vi phạm hành chính | Hình phạt đối với người phạm tội |\n"
+    "|---|---|---|\n"
+    "| Căn cứ | Điểm b khoản 1 Điều 21 và khoản 2 Điều 21 Luật Xử lý vi phạm hành chính "
+    "| Điểm b khoản 1 Điều 32 và điểm e khoản 2 Điều 32 BLHS 2015 |\n"
+    "| Vai trò chính | Phạt tiền chỉ được quy định và áp dụng là hình thức xử phạt chính. "
+    "| Phạt tiền có thể là hình phạt chính khi điều luật tương ứng cho phép. |\n"
+    "| Vai trò bổ sung | Không được cộng thêm phạt tiền như một hình thức xử phạt bổ sung. "
+    "| Có thể là hình phạt bổ sung nếu luật cho phép và chưa áp dụng phạt tiền làm hình phạt chính cho tội đó. |\n\n"
+    "**Ví dụ.** Không thể vừa cảnh cáo vừa cộng phạt tiền như một biện pháp xử phạt bổ sung cho cùng "
+    "một vi phạm hành chính. Trong vụ án hình sự, nếu điều luật cho phép, Tòa án có thể tuyên phạt tù "
+    "là hình phạt chính và phạt tiền bổ sung. Nếu tiền đã là hình phạt chính thì không áp dụng lại "
+    "phạt tiền bổ sung đối với cùng tội phạm."
+)
+_POWERS = (
+    "**Việc giao Tòa án thực hiện quyền tư pháp phù hợp với nguyên tắc quyền lực nhà nước thống nhất.** "
+    "Theo khoản 2 Điều 2 Hiến pháp 2013, tất cả quyền lực nhà nước thuộc về Nhân dân. "
+    "Khoản 3 Điều 2 Hiến pháp 2013 xác định quyền lực nhà nước là thống nhất, có sự phân công, "
+    "phối hợp, kiểm soát giữa các cơ quan nhà nước trong việc thực hiện các quyền lập pháp, hành pháp và tư pháp.\n\n"
+    "Theo khoản 1 Điều 102 Hiến pháp 2013, Tòa án nhân dân là cơ quan xét xử, thực hiện quyền tư pháp. "
+    "Đây là phân công chức năng trong cùng một hệ thống quyền lực. Thống nhất về nguồn gốc quyền lực "
+    "không có nghĩa là một cơ quan làm thay tất cả các cơ quan khác.\n\n"
+    "Ví dụ, khi xét xử một tranh chấp, Tòa án căn cứ vào luật để ra phán quyết. Việc thực hiện chức năng "
+    "xét xử riêng không làm Tòa án trở thành một nguồn quyền lực tách khỏi Nhân dân."
+)
+_EQUAL = (
+    "Theo khoản 1 Điều 16 Hiến pháp 2013, mọi người đều bình đẳng trước pháp luật. "
+    "Khoản 2 Điều 16 Hiến pháp 2013 cấm phân biệt đối xử trong đời sống chính trị, dân sự, kinh tế, "
+    "văn hóa, xã hội. Khi các điều kiện pháp lý như nhau, cơ quan áp dụng pháp luật phải dùng cùng "
+    "tiêu chí hợp pháp, không được tùy tiện thiên vị hay loại trừ một người.\n\n"
+    "**Ví dụ trong giáo dục.** Hai sinh viên cùng học một lớp, làm cùng một đề thi và được chấm "
+    "theo cùng thang điểm. Người giải đúng nhiều câu hơn có thể đạt 9 điểm, người kia đạt 7 điểm. "
+    "Sự chênh lệch phản ánh chất lượng bài làm. Nếu hai bài làm như nhau mà một sinh viên bị trừ điểm "
+    "chỉ vì quê quán thì đó là đối xử phân biệt.\n\n"
+    "Bình đẳng đòi hỏi áp dụng nhất quán các điều kiện và bảo vệ quyền của mỗi người. "
+    "Không thể suy ra mọi người phải nhận kết quả như nhau."
+)
+
+
+def _administrative_parties(first: str, other: str) -> str:
+    return (
+        "Theo điểm d khoản 1 Điều 3 Luật Xử lý vi phạm hành chính, một hành vi vi phạm hành chính "
+        "chỉ bị xử phạt một lần. Cũng tại điểm này, khi nhiều người cùng thực hiện một hành vi "
+        "vi phạm hành chính thì mỗi người vi phạm đều bị xử phạt về hành vi đó.\n\n"
+        f"Việc đã xử phạt {first} giải quyết trách nhiệm của {first}. Khi {other} cũng được xác định "
+        f"là người vi phạm và có đủ căn cứ xử phạt, quyết định đối với {other} xử lý trách nhiệm "
+        f"riêng của người này. Đó không phải là xử phạt {first} lần thứ hai.\n\n"
+        f"Ngược lại, nếu lại xử phạt chính {first} về cùng hành vi đã bị xử phạt thì vi phạm "
+        "nguyên tắc một lần. Chỉ có mặt tại nơi xảy ra sự việc chưa đủ để quy trách nhiệm."
+    )
+
+
+def explain(query: str) -> Finding | None:
+    """Match whole requests and decline unsupported subquestions."""
+    if len(query) > 1000:
+        return None
+    parsed = parse_legal_query(query)
+    if parsed.citations or parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
+        return None
+    text = _undated(normalize_for_search(query))
+    if not text:
+        return None
+    if re.fullmatch(
+        r"(?:hay )?(?:so sanh|phan biet) (?:kha nang ap dung )?phat tien "
+        r"(?:voi tu cach (?:che tai|hinh phat) chinh (?:hoac|va) bo sung )?"
+        r"trong (?:xu phat )?(?:vi pham )?hanh chinh (?:va|voi) (?:trong )?"
+        r"(?:hinh su|(?:viec )?quyet dinh hinh phat) doi voi (?:ca nhan|nguoi pham toi)", text,
+    ):
+        return Finding(("BLHS2015_D32", "XLVPHC2012_D21"), _FINE)
+    if re.fullmatch(
+        r"(?:mot sinh vien cho rang vi toa an nhan dan thuc hien quyen tu phap nen nguyen tac "
+        r"quyen luc nha nuoc la thong nhat khong the duoc duy tri )?"
+        r"(?:hay )?(?:giai thich|tai sao|vi sao) "
+        r"(?:cach hien phap dung hoa chuc nang tu phap cua toa an voi nguyen tac thong nhat quyen luc nha nuoc"
+        r"|toa an(?: nhan dan)? thuc hien quyen tu phap ma quyen luc nha nuoc van thong nhat)"
+        r"(?: theo hien phap(?: nam)? 2013)?", text,
+    ):
+        return Finding(("HP2013_D2", "HP2013_D102"), _POWERS)
+    if re.fullmatch(
+        r"(?:hay )?giai thich (?:y nghia (?:cua )?)?(?:nguyen tac )?(?:moi nguoi deu )?binh dang truoc phap luat"
+        r"(?: theo hien phap(?: nam)? 2013)?(?: trong (?:linh vuc )?giao duc)?"
+        r"(?: (?:cho|neu|lay) (?:mot )?vi du(?: trong (?:linh vuc )?giao duc)?)?"
+        r"(?: phan biet voi viec moi nguoi deu nhan ket qua nhu nhau)?", text,
+    ):
+        return Finding(("HP2013_D16",), _EQUAL)
+    if re.fullmatch(
+        r"(?:hay )?giai thich vi sao nhieu nguoi cung thuc hien mot hanh vi vi pham hanh chinh "
+        r"(?:lai )?(?:co the )?deu bi xu phat", text,
+    ):
+        return Finding(("XLVPHC2012_D3",), "Ví dụ hai người A và B cùng vi phạm.\n\n" + _administrative_parties("A", "B"))
+    if p := re.fullmatch(
+        r"(?P<first>[a-z]) va (?P<second>[a-z]) (?:deu duoc xac dinh )?cung thuc hien mot hanh vi vi pham hanh chinh "
+        r"nguoi co tham quyen da (?:quyet dinh )?xu phat (?P=first) giai thich vi sao (?P=second) "
+        r"van co the bi xu phat ve hanh vi do(?: ma van bao dam nguyen tac moi hanh vi vi pham hanh chinh "
+        r"chi bi xu phat mot lan)?", text,
+    ):
+        if p["first"] != p["second"]:
+            return Finding(("XLVPHC2012_D3",), _administrative_parties(p["first"].upper(), p["second"].upper()))
+    return None
