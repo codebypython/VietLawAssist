@@ -18,6 +18,7 @@ from VietLawAssist_Cloud_V2.rag.legal_topics import (
     PROPERTY_DAMAGE_ARTICLES,
     injury_articles,
     is_oral_will_question,
+    obligation_provisions,
     property_damage_scope,
 )
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
@@ -71,7 +72,7 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     text = parsed.normalized_ascii
     if re.search(r"\b(?:bo luat dan su|blds) (?:1995|2005)\b", text):
         return ()
-    numbers = []
+    numbers = list(obligation_provisions(parsed))
     civil = bool(parsed.mentioned_laws) or re.search(r"\b(?:giao dich dan su|hop dong)\b", text)
     if civil and re.search(r"\b(?:giao dich|hop dong|ky ket|luc ky|thoi diem ky|xac lap)\b", text):
         # Article 132 supplies the limitation period for the grounds in Arts 125–129.
@@ -84,6 +85,10 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
                                ("bao luu quyen so huu", 331), ("bao lanh", 335)):
             if re.search(rf"\b{phrase}\b", text):
                 numbers.append(number)
+                if number == 335:
+                    numbers.append(336)
+                if number == 331 and re.search(r"\bben mua\b", text):
+                    numbers.append(333)
     if re.search(r"\b(?:di san|thua ke)\b", text) and (
         re.search(r"\b(?:nguoi thua ke moi|bac bo quyen thua ke)\b", text)
         or (re.search(r"\b(?:da (?:duoc )?(?:phan )?chia|sau khi chia)\b", text)
