@@ -1,11 +1,22 @@
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from "react"
 import {apiClient, describeError} from "@/api/client"
-import {issueSession,forgetSession} from "@/api/session"
+import {issueSession,forgetSession,hasProof} from "@/api/session"
 import type {ApiError} from "@/api/types"
-import {currentKey, finishTurn, fresh, priorHistory, restore, type Session, type Turn} from "./history"
+import {currentKey, titleFrom, finishTurn, fresh, priorHistory, restore, type Session, type Turn} from "./history"
 
 function useNotebook() {
-  const [initial]=useState(()=>restore(key=>localStorage.getItem(key)))
+  const [initial]=useState(()=>{
+    let snapshot:string|null=null
+    const data=restore(key=>{
+      const raw=localStorage.getItem(key)
+      if(key===currentKey)snapshot=raw
+      return raw
+    })
+    return {...data,snapshot}
+  })
+  const saved=useRef<string|null>(initial.snapshot)
+  const [conflict,flagConflict]=useState(false)
+  const [blocked,setBlocked]=useState<Record<string,boolean>>({})
   const [sessions,setSessions]=useState(initial.sessions)
   const [activeId,select]=useState(initial.activeId)
   const active=sessions.find(s=>s.id===activeId)??sessions[0]
@@ -21,19 +32,34 @@ function useNotebook() {
   const deleting=useRef(new Set<string>())
   const feedback=useRef(new Set<string>())
   useEffect(()=>{
-    if(initial.locked) return
+    function changed(event:StorageEvent){
+      if((event.key===currentKey||event.key===null) && event.newValue!==saved.current) flagConflict(true)
+    }
+    window.addEventListener("storage",changed)
+    return ()=>window.removeEventListener("storage",changed)
+  },[])
+  useEffect(()=>{
+    if(initial.locked || conflict) return
+    // Reading history in a second tab must never rewrite the first tab's state.
+    if(sessions===initial.sessions && activeId===initial.activeId && !retrySave) return
     try {
-      localStorage.setItem(currentKey,JSON.stringify({sessions,activeId}))
+      if(localStorage.getItem(currentKey)!==saved.current){flagConflict(true);return}
+      const serialized=JSON.stringify({sessions,activeId})
+      if(serialized!==saved.current){
+        localStorage.setItem(currentKey,serialized)
+        saved.current=serialized
+      }
       warn("")
     } catch {warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.")}
-  },[sessions,activeId,retrySave,initial])
+  },[sessions,activeId,retrySave,initial,conflict])
   useEffect(()=>()=>requests.current.forEach(ctrl=>ctrl.abort()),[])
 
   function update(id:string,change:(s:Session)=>Session){
     setSessions(all=>all.map(s=>s.id===id?change(s):s))
   }
   function patch(fields:Partial<Session>,id=active.id){
-    update(id,s=>({...s,...fields}))
+    update(id,s=>({...s,...fields,...(fields.draft!==undefined&&!s.custom&&!s.turns.length?
+        {title:fields.draft.trim()?"Nháp · "+titleFrom(fields.draft):"Bài mới"}:{})}))
   }
   function create(draft=""){
     const next=fresh(draft)
@@ -41,6 +67,7 @@ function useNotebook() {
     select(next.id)
   }
   async function remove(s:Session, localOnly:boolean) {
+    if(conflict)throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.")
     if(requests.current.has(s.id) || deleting.current.has(s.id)) throw Error("Hãy đợi hoặc ngắt lượt đang nhận.")
     deleting.current.add(s.id)
     try {
@@ -58,15 +85,22 @@ function useNotebook() {
   function changeTurn(id:string,tid:string,fields:Partial<Turn>){
     update(id,s=>({...s,turns:s.turns.map(t=>t.id===tid?{...t,...fields}:t)}))
   }
+  const last=active.turns[active.turns.length-1]
+  const needsCheck=last?.state==="failed" && features.session_status===true && active.serverId && hasProof(active.serverId)
+  const cannotSend=Boolean(conflict || last?.expired || (needsCheck && blocked[last.id]!==false))
+  function blockTurn(tid:string,value:boolean){
+    setBlocked(prev=>({...prev,[tid]:value}))
+  }
   async function submit(retry?:Turn) {
     const {id,serverId,mode,action,draft}=active
     const query=(retry?.query??draft).trim()
-    if (!query || requests.current.has(id) || deleting.current.has(id)) return
+    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id)) return
+    if (last?.state==="failed" && query===last.query && !window.confirm("Máy chủ có thể đã lưu lượt này. Gửi lại cùng câu hỏi trong phiên này?"))return
     const ctrl=new AbortController()
     requests.current.set(id,ctrl)
     const turn:Turn={id:crypto.randomUUID(),query,state:"waiting",mode:retry?.mode??mode,action:retry?.action??action,notice:"Đang gửi đề"}
     update(id,s=>({...s,turns:[...s.turns,turn],draft:retry && s.draft!==query?s.draft:"",action:"auto",
-      title:s.turns.length || s.custom?s.title:query.replace(/\s+/g," ").slice(0,58)}))
+      title:s.turns.length || s.custom?s.title:titleFrom(query)}))
     try {
       const issued=serverId?undefined:await issueSession(features.session_status===true)
       if(issued)patch({serverId:issued.id},id)
@@ -103,8 +137,8 @@ function useNotebook() {
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
   }
-  return {active,features,sessions,select,create,remove,patch,submit,rate,download,warning,
-    retrySave:initial.locked?undefined:()=>save(n=>n+1),
+  return {active,features,sessions,select,create,remove,patch,submit,rate,download,cannotSend,blockTurn,warning:conflict?"Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp rồi tải lại.":warning,
+    retrySave:conflict || initial.locked?undefined:()=>save(n=>n+1),
     stop:()=>requests.current.get(active.id)?.abort()}
 }
 const Context=createContext<ReturnType<typeof useNotebook>|null>(null)

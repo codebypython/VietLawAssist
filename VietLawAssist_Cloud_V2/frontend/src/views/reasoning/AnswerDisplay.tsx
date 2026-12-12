@@ -36,7 +36,7 @@ function Actions({turn:t}:{turn:Turn}){
   </div>
 }
 export function AnswerDisplay({turn:t,open,latest}:{turn:Turn;open:OpenSource;latest:boolean}){
-  const {submit,create,patch,active,features}=useWorkspaceSessions()
+  const {submit,create,patch,active,features,cannotSend,blockTurn}=useWorkspaceSessions()
   const outcome=t.telemetry?.outcome??""
   const missing=[...new Set([...(t.telemetry?.extraction_missing_fields??[]),...(t.provenance?.extraction_missing_fields??[])])]
   const caution=outcomes[outcome] || (t.provenance?.abstain?.should_abstain?"Chưa đủ căn cứ":missing.length?"Cần kiểm tra dữ kiện":null)
@@ -47,9 +47,9 @@ export function AnswerDisplay({turn:t,open,latest}:{turn:Turn;open:OpenSource;la
     {t.state==="waiting" && <div className="waiting" role="status"><LoaderCircle className="animate-spin"/>{t.notice}…</div>}
     {t.state==="failed" && <div className="callout" role="alert">
       <p>{t.notice}</p>
-      {latest && features.session_status===true && active.serverId && <Recovery id={active.serverId} known={active.turns.slice(0,-1).reverse().find(v=>v.telemetry?.turn_id)?.telemetry?.turn_id}/>}
+      {latest && features.session_status===true && active.serverId && <Recovery block={value=>blockTurn(t.id,value)} id={active.serverId} known={active.turns.slice(0,-1).reverse().find(v=>v.telemetry?.turn_id)?.telemetry?.turn_id}/>}
       {latest && <div className="actions">
-        {!t.expired && <button className="soft" onClick={()=>submit(t)}><RefreshCw/>Thử lại</button>}
+        {!t.expired && <button className="soft" disabled={cannotSend} onClick={()=>submit(t)}><RefreshCw/>Thử lại</button>}
         <button className="quiet" onClick={()=>{create(t.query);focusEditor()}}>Mở ở bài mới</button>
       </div>}
     </div>}

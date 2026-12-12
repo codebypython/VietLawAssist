@@ -12,8 +12,12 @@ export type Session = {
   id:string; serverId?:string; title:string; pinned:boolean; custom:boolean
   draft:string; mode:string; action:CaseAction; turns:Turn[]
 }
+export function titleFrom(text:string){
+  const short=text.trim().replace(/\s+/g," ")
+  return short.length>56?short.slice(0,55).replace(/\s+\S*$/,"")+"…":short
+}
 export function fresh(draft=""):Session {
-  return {id:crypto.randomUUID(),title:"Bài mới",draft,mode:"AUTO",action:"auto",pinned:false,custom:false,turns:[]}
+  return {id:crypto.randomUUID(),title:draft?"Nháp · "+titleFrom(draft):"Bài mới",draft,mode:"AUTO",action:"auto",pinned:false,custom:false,turns:[]}
 }
 const string = (v:unknown) => typeof v==="string" ? v : undefined
 const list = (v:unknown) => Array.isArray(v)?v.filter((x):x is string=>typeof x==="string"):[]

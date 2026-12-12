@@ -19,6 +19,6 @@ export function CitationPanel({p,open}:{p?:Provenance;open:OpenSource}){
       return article?<button className="source-row" key={i} onClick={()=>open({articleId:id})}>{content}<ChevronRight/></button>:
         <details key={i}><summary>{content}</summary><p className="prose-text">{h.content||"Chưa có trích đoạn."}</p></details>
     })}
-    {verified.filter(id=>!hits.some(h=>(h.article_id||h.doc_id)===id)).map(id=><p key={id} className="sub">Mã nguồn đã đối soát · {id}</p>)}
+    {verified.filter(id=>!hits.some(h=>(h.article_id||h.doc_id)===id)).map(id=><button key={id} className="source-row" onClick={()=>open({articleId:id})}><Landmark/>Trích dẫn đã đối soát · {id}<ChevronRight/></button>)}
   </section>
 }
