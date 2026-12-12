@@ -206,6 +206,7 @@ class StatutoryPenaltyBracket:
     resolution: DbPenaltyResolution
     maximum_label: str
     severity: CrimeSeverity
+    custody_range: Optional[str] = None
 
 
 def _exact_age_years(dob: date, on_date: date) -> float:
@@ -344,7 +345,7 @@ def _clause_matches_vnd_amount(clause_text: str, amount_vnd: int) -> bool:
 
 
 _PRISON_TERM_RE = re.compile(
-    r"\bphạt tù\s+(?:(?:từ\s+)?\d{1,2}\s+(?:năm|tháng)(?:\s+tù)?\s+)?"
+    r"\bphạt tù\s+(?:(?:từ\s+)?(?P<low>\d{1,2})\s+(?P<low_unit>năm|tháng)(?:\s+tù)?\s+)?"
     r"(?:(?:đến|tới)\s+)?(?P<number>\d{1,2})\s+(?P<unit>năm|tháng)\b"
 )
 
@@ -380,6 +381,7 @@ def completed_penalty_brackets(
         lead = str(text).splitlines()[0].lower() if text else ""
         if "chuẩn bị phạm tội" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
             continue
+        custody_range = None
         if "tử hình" in lead:
             years, label, severity = None, "tử hình", CrimeSeverity.EXTREMELY_SERIOUS
         elif "tù chung thân" in lead:
@@ -389,6 +391,10 @@ def completed_penalty_brackets(
             unit = prison_term["unit"]
             years = number_text if unit == "năm" else None
             label = f"{number_text} {unit} tù"
+            if prison_term["low"]:
+                custody_range = (
+                    f"từ {int(prison_term['low'])} {prison_term['low_unit']} đến {number_text} {unit}"
+                )
             severity = resolve_crime_severity(None, years) if years is not None else CrimeSeverity.LESS_SERIOUS
         elif "phạt tù" not in lead and ("cải tạo không giam giữ" in lead or "phạt tiền" in lead):
             years, severity = None, CrimeSeverity.LESS_SERIOUS
@@ -405,6 +411,7 @@ def completed_penalty_brackets(
             ),
             label,
             severity,
+            custody_range,
         )
     return brackets
 

@@ -2443,11 +2443,37 @@ def run_criminal_age_verification(
     # Omit a default clause chosen without an explicit basis. A cap on a
     # juvenile's sentence is not the statutory maximum of the offence.
     maximum = f"{inp.max_penalty_years} năm tù" if inp.max_penalty_years else None
+    scope = ""
     if inp.offense_article_blhs and inp.offense_clause_blhs:
         bracket = completed_penalty_brackets(inp.offense_article_blhs, db_path=db_path).get(inp.offense_clause_blhs)
         if bracket and bracket.severity == res.severity_resolved:
             maximum = bracket.maximum_label
-    basis = _classification_basis(res.severity_resolved.value, maximum)
+            if not special and bracket.custody_range:
+                provision = f"khoản {inp.offense_clause_blhs} Điều {inp.offense_article_blhs}"
+                scope = f"Theo {provision} BLHS 2015, hình phạt tù có thời hạn {bracket.custody_range}. "
+                extra = ""
+                if res.age_years < 14:
+                    catalog = "thuộc" if res.in_art_12_clause_2_catalog else "không thuộc"
+                    extra = (
+                        f" Điều {inp.offense_article_blhs} {catalog} danh mục tại khoản 2 Điều 12, "
+                        "nhưng khoản này chỉ xét người từ đủ 14 đến dưới 16 tuổi. "
+                        "Người chưa đủ 14 tuổi không phải chịu trách nhiệm hình sự."
+                    )
+                elif res.age_years >= 16 and inp.offense_article_blhs in ART_12_CLAUSE_2_CATALOG:
+                    extra = (
+                        f" Với {provision} đã nêu, người này đáp ứng điều kiện tuổi. "
+                        "Danh mục tại khoản 2 Điều 12 dành cho người từ đủ 14 đến dưới 16 tuổi "
+                        "nên không áp dụng ở đây."
+                    )
+                elif res.age_years >= 16:
+                    extra = (
+                        f" Khi xét {provision}, người này đáp ứng điều kiện tuổi chung. "
+                        "Giới hạn danh mục tại khoản 2 Điều 12 không áp dụng cho người từ đủ 16 tuổi. "
+                        "Nếu điều luật yêu cầu độ tuổi riêng, phải kiểm tra thêm điều kiện đó."
+                    )
+                if extra:
+                    res = res.model_copy(update={"reasoning_summary": res.reasoning_summary + extra})
+    basis = scope + _classification_basis(res.severity_resolved.value, maximum)
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]

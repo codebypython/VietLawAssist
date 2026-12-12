@@ -34,3 +34,29 @@ def test_multi_bracket_answer_does_not_mix_point_and_year(law):
     reply = resolve_symbolic_reply(ArchetypeMode.CRIMINAL_AGE, q, db_path=law)
     assert reply.answer.index("điểm b khoản 1 Điều 9") < reply.answer.index("điểm c khoản 1 Điều 9")
     assert reply.anchor["age_requirement_met"] is None
+
+
+@pytest.mark.parametrize("age,article,clause,span,threshold", [
+    ("13 tuổi 8 tháng", 168, 1, "từ 3 năm đến 10 năm", "không phải chịu trách nhiệm hình sự"),
+    ("12 tuổi", 134, 2, "từ 2 năm đến 6 năm", "chưa đủ 14 tuổi"),
+    ("16 tuổi", 173, 1, "từ 6 tháng đến 3 năm", "đáp ứng điều kiện tuổi"),
+    ("17 tuổi 5 tháng", 174, 1, "từ 6 tháng đến 3 năm", "đáp ứng điều kiện tuổi"),
+])
+def test_ordinary_age_gate_shows_the_given_clause_and_scope(law, age, article, clause, span, threshold):
+    q = (f"Một người {age} khi thực hiện hành vi thuộc khoản {clause} Điều {article} BLHS 2015 "
+         "vào năm 2023. Phân loại tội phạm và xét điều kiện tuổi.")
+    reply = resolve_symbolic_reply(ArchetypeMode.CRIMINAL_AGE, q, db_path=law)
+    assert reply.source == "symbolic" and reply.anchor["criminal_liability_determined"] is False
+    assert f"khoản {clause} Điều {article}" in reply.answer and span in reply.answer
+    assert threshold in reply.answer and "khoản 2 Điều 12" in reply.answer
+    if age.startswith(("12", "13")):
+        assert "thuộc danh mục" in reply.answer and "chưa đủ 14 tuổi" in reply.answer
+    else:
+        assert "không áp dụng" in reply.answer
+
+
+def test_unknown_offence_cannot_acquire_a_catalogue_entry_from_the_maximum(law):
+    q = "Một người 13 tuổi thực hiện hành vi. Mức cao nhất của khung hình phạt là 8 năm tù. Xét tuổi chịu TNHS."
+    reply = resolve_symbolic_reply(ArchetypeMode.CRIMINAL_AGE, q, db_path=law)
+    assert "thuộc danh mục" not in reply.answer
+    assert "phạt tù từ" not in reply.answer
