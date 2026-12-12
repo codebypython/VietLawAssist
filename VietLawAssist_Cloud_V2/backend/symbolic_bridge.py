@@ -1564,6 +1564,52 @@ def _bind_estate_ownership(query: str) -> str:
     return query
 
 
+_COUNT_ONLY_CHILDREN = re.compile(
+    rf"\bhàng thừa kế thứ nhất\s+chỉ\s+(?:có|gồm|bao gồm)\s+"
+    rf"(?P<count>\d{{1,2}}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+(?:người\s+)?con"
+    rf"(?:\s+(?:{_CHILD_QUALIFIER}|ruột))*\s*,?\s*"
+    r"(?:(?:cả\s+(?P<echo>\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)|tất cả)\s+)?"
+    r"(?:đều\s+)?đủ điều kiện\s+(?:nhận|hưởng)\s+(?:di sản|thừa kế)(?=\s*(?:[.;!?]|$))",
+    re.IGNORECASE,
+)
+_COUNT_ONLY_WORDS = {**_CHILD_COUNT, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
+_COUNT_ONLY_CONFLICT = re.compile(
+    r"\b(?:tranh chấp|thế vị|người thừa kế mới|từ chối|không đủ điều kiện|không được quyền hưởng|"
+    r"(?:chết|mất|qua đời)\s+(?:trước|cùng|sau)|(?:vợ|chồng|cha|bố|mẹ|con|cháu)\s+"
+    r"(?:(?:đẻ|ruột|nuôi|trai|gái|cả|út)\s+)?(?:là|tên)\s+)",
+    re.IGNORECASE,
+)
+
+
+def _closed_unnamed_roster(query: str) -> list[HeirNode]:
+    matches = list(_COUNT_ONLY_CHILDREN.finditer(query))
+    if not matches:
+        return []
+    if len(matches) != 1:
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    roster = matches[0]
+    remaining = query[:roster.start()] + query[roster.end():]
+    remaining = re.sub(
+        r"\bkhông\s+(?:(?:để lại|lập|có)\s+)?di chúc\b", "", remaining, flags=re.IGNORECASE,
+    )
+    if _COUNT_ONLY_CONFLICT.search(remaining) or re.search(r"\bdi chúc\b", remaining, re.IGNORECASE):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    # Also rule out a competing child count or name in another clause.
+    if re.search(r"\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|\d+)\s+(?:người\s+)?con\b",
+                 remaining, re.IGNORECASE) or _DECLARED_CHILD.search(remaining):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    count, echo = (
+        int(word) if word and word.isdecimal() else _COUNT_ONLY_WORDS.get((word or "").casefold())
+        for word in (roster["count"], roster["echo"])
+    )
+    if count is None or not 1 <= count <= 50 or (echo is not None and echo != count):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    return [
+        HeirNode(id=f"unnamed_child_{n}", name=f"Người con {n}", relation=HeirRelation.CHILD)
+        for n in range(1, count + 1)
+    ]
+
+
 def extract_inheritance_state_from_query(
     query: str,
     slots_override: Optional[Dict[str, Any]] = None,
@@ -1680,7 +1726,10 @@ def extract_inheritance_state_from_query(
         ):
             heirs.append(HeirNode(id=f"{relation.value.lower()}_{len(heirs) + 1}", name=match["name"], relation=relation))
     descendant_groups = list(_PARENT_CHILDREN.finditer(clean_q))
-    direct_children = _children_from_text(_PARENT_CHILDREN.sub(" ", clean_q))
+    anonymous_children = _closed_unnamed_roster(clean_q) if no_will else []
+    if anonymous_children and (heirs or descendant_groups):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    direct_children = anonymous_children or _children_from_text(_PARENT_CHILDREN.sub(" ", clean_q))
     heirs.extend(direct_children)
     _attach_representative_children(descendant_groups, heirs)
     named_children = {child.name.casefold() for child in direct_children}
