@@ -194,3 +194,81 @@ def test_three_known_concepts_share_the_same_axes():
     rows = [line for line in answer.splitlines() if line.startswith("|")]
     assert rows[0] == "| Tiêu chí | Thế chấp tài sản | Ký cược | Cầm cố tài sản |"
     assert all(len(row.split("|")) == 6 for row in rows)
+
+@pytest.mark.parametrize("question", [
+    "So sánh cầm cố và thế chấp tài sản theo BLDS 2015 về việc giao tài sản và quyền sở hữu. Cho ví dụ.",
+    "Đối chiếu thế chấp với cầm cố về quyền sở hữu và ai giữ tài sản dựa trên Bộ luật Dân sự năm 2015.",
+])
+def test_property_comparison_answers_both_requested_ownership_and_possession(question):
+    answer = answer_study_concept(question, MODE)
+    assert answer
+    assert "không làm chuyển quyền sở hữu" in answer
+    assert "người thứ ba giữ tài sản" in answer
+    assert "không giao tài sản cho bên nhận thế chấp" in answer
+    assert "Điều 309 BLDS 2015" in answer and "Điều 317 BLDS 2015" in answer
+
+
+@pytest.mark.parametrize("question", [
+    "Giải thích khái niệm lỗi vô ý vì quá tự tin và cho một ví dụ minh họa theo Bộ luật Hình sự 2015.",
+    "Thế nào là lỗi vô ý quá tự tin theo BLHS 2015? Nêu ví dụ ngắn.",
+])
+def test_explanation_accepts_example_on_either_side_of_legal_basis(question):
+    answer = answer_study_concept(question, MODE)
+    assert answer
+    assert "Khoản 1 Điều 11 BLHS 2015" in answer
+    assert "**Ví dụ**" in answer and "đã thấy trước nguy cơ gây thương tích" in answer
+    assert "tin bộ phận bảo vệ có thể ngăn thương tích" in answer
+
+
+def test_hypothetical_interruption_compares_attempt_to_voluntary_withdrawal():
+    query = ("Đặt trong BLHS 2015 đã sửa đổi, bổ sung năm 2017, "
+             "đối chiếu tự ý nửa chừng chấm dứt việc phạm tội với phạm tội chưa đạt về nguyên nhân dừng lại "
+             "và hậu quả pháp lý. Nêu ví dụ ngắn ở mức minh họa, không cần mô tả cách phạm tội.")
+    answer = answer_study_concept(query, MODE)
+    assert answer
+    assert "Tiêu chí | Tự ý nửa chừng chấm dứt việc phạm tội | Phạm tội chưa đạt" in answer
+    assert "đã bắt đầu hành vi thuộc mặt khách quan" in answer
+    assert "bị ngăn cản trước khi hoàn thành" in answer
+    assert "tự dừng hẳn dù vẫn có thể tiếp tục" in answer
+    assert "Điều 15 BLHS 2015" in answer and "Điều 16 BLHS 2015" in answer
+
+
+def test_extra_scenario_instructions_do_not_get_swallowed_by_example_suffix():
+    query = ("So sánh bảo lãnh và đặt cọc theo BLDS 2015. Nêu ví dụ ngắn "
+             "và giải quyết trường hợp người mua đã trả 5 triệu.")
+    assert answer_study_concept(query, MODE) is None
+    context = study_concept_context(query, MODE)
+    assert context
+    assert "Ví dụ giả định" in context
+    assert "khoản 2 Điều 335" in context
+    assert "5 triệu" not in context
+
+
+def test_applied_acceptance_question_keeps_example_separate_from_its_facts():
+    query = ("Giải thích chấp nhận giao kết hợp đồng khi bên mua đọc đề nghị và không hồi đáp "
+             "trong thời hạn nhưng hai bên không có thỏa thuận hoặc thói quen dùng im lặng.")
+    assert answer_study_concept(query, MODE) is None
+    context = study_concept_context(query, MODE)
+    assert context
+    assert "chấp nhận toàn bộ nội dung" in context
+    assert "Khoản 2 Điều 393 BLDS 2015" in context
+    assert "đọc tin hoặc hết hạn" in context
+    assert "Ví dụ giả định" in context
+
+
+def test_state_outline_distinguishes_elected_leadership_from_membership():
+    query = ("Theo lý luận về hình thức nhà nước, giải thích vì sao bầu nguyên thủ theo nhiệm kỳ "
+             "chưa phân biệt được cấu trúc đơn nhất và cấu trúc liên bang.")
+    assert answer_study_concept(query, MODE) is None
+    context = study_concept_context(query, MODE)
+    assert context
+    assert "gợi dấu hiệu của chính thể cộng hòa" in context
+    assert "địa vị thành viên được hiến pháp liên bang xác lập" in context
+    assert "tự chủ địa phương vẫn có thể có trong nhà nước đơn nhất" in context
+    assert "thẩm quyền lập pháp riêng đến đâu" in context
+
+
+def test_generic_compare_scope_rejects_multiple_independent_law_requests():
+    query = ("Phân biệt cầm cố và thế chấp theo BLDS 2015. Cho ví dụ và nêu thêm thời hiệu yêu cầu "
+             "tuyên bố giao dịch vô hiệu.")
+    assert answer_study_concept(query, MODE) is None

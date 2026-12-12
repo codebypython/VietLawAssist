@@ -60,7 +60,11 @@
         "hậu quả",
         "hậu quả pháp lý",
         "xử lý tài sản",
-        "điều kiện áp dụng"
+        "điều kiện áp dụng",
+        "việc giao tài sản",
+        "giao tài sản",
+        "ai giữ tài sản",
+        "quyền sở hữu"
       ]
     },
     "debt": {
@@ -334,7 +338,7 @@
         ]
       ],
       "cells": [
-        "Giao tài sản thuộc quyền sở hữu của bên cầm cố để bảo đảm thực hiện nghĩa vụ.",
+        "Giao tài sản thuộc quyền sở hữu của bên cầm cố để bảo đảm thực hiện nghĩa vụ. Việc giao tài sản cầm cố không làm chuyển quyền sở hữu.",
         "Bên cầm cố và bên nhận cầm cố.",
         "Tài sản được giao cho bên nhận cầm cố. Với tài sản thông thường, việc nắm giữ tài sản làm phát sinh hiệu lực đối kháng với người thứ ba theo khoản 2 Điều 310.",
         "Khi cầm cố chấm dứt theo luật thì trả lại tài sản, giấy tờ liên quan. Khi có căn cứ xử lý tài sản bảo đảm, bên nhận cầm cố có quyền xử lý theo phương thức thỏa thuận hoặc theo luật."
@@ -371,9 +375,9 @@
         ]
       ],
       "cells": [
-        "Dùng tài sản thuộc sở hữu của bên thế chấp để bảo đảm thực hiện nghĩa vụ.",
-        "Bên thế chấp và bên nhận thế chấp. Các bên có thể thỏa thuận để người thứ ba giữ tài sản.",
-        "Bên thế chấp giữ tài sản, trừ thỏa thuận giao người thứ ba giữ. Hiệu lực đối kháng với người thứ ba kể từ thời điểm đăng ký.",
+        "Dùng tài sản thuộc sở hữu của bên thế chấp để bảo đảm thực hiện nghĩa vụ. Việc xác lập thế chấp không làm chuyển quyền sở hữu.",
+        "Bên thế chấp và bên nhận thế chấp.",
+        "Bên thế chấp không giao tài sản cho bên nhận thế chấp. Bên thế chấp giữ tài sản. Các bên có thể thỏa thuận để người thứ ba giữ tài sản. Hiệu lực đối kháng với người thứ ba kể từ thời điểm đăng ký.",
         "Khi có căn cứ xử lý, bên nhận thế chấp có quyền xử lý tài sản. Khi thế chấp chấm dứt, bên nhận thế chấp trả lại giấy tờ nếu đã giữ theo thỏa thuận."
       ],
       "example": "Bên vay dùng tài sản thuộc sở hữu của mình để bảo đảm khoản vay nhưng tiếp tục giữ và sử dụng tài sản."
@@ -453,7 +457,7 @@
         "Đến hạn, bên nhận bảo lãnh có thể yêu cầu bên bảo lãnh thực hiện trong phạm vi cam kết khi đủ điều kiện. Bên đã thực hiện bảo lãnh có quyền yêu cầu bên được bảo lãnh hoàn lại trong phạm vi đã thực hiện, trừ thỏa thuận khác."
       ],
       "example": "Một người cam kết với chủ nợ trả thay một phần nợ khi đến hạn mà người vay không thực hiện.",
-      "caution": "Các bên có thể thỏa thuận chỉ phải thực hiện bảo lãnh nếu bên được bảo lãnh không có khả năng thực hiện. Chưa đến hạn thì bên nhận bảo lãnh chưa được yêu cầu thực hiện thay."
+      "caution": "Theo khoản 2 Điều 335 BLDS 2015, các bên có thể thỏa thuận chỉ phải thực hiện bảo lãnh nếu bên được bảo lãnh không có khả năng thực hiện. Chưa đến hạn thì bên nhận bảo lãnh chưa được yêu cầu thực hiện thay."
     },
     {
       "key": "reservation",
@@ -477,9 +481,9 @@
         ]
       ],
       "cells": [
-        "Trong hợp đồng mua bán, bên bán có thể giữ quyền sở hữu cho đến khi bên mua hoàn thành nghĩa vụ thanh toán.",
-        "Bên bán giữ quyền sở hữu. Bên mua đã nhận tài sản được sử dụng, hưởng hoa lợi, lợi tức trong thời hạn bảo lưu có hiệu lực và chịu rủi ro, trừ thỏa thuận khác về rủi ro.",
-        "Ghi trong hợp đồng mua bán hoặc lập văn bản riêng. Đăng ký là mốc phát sinh hiệu lực đối kháng với người thứ ba.",
+        "Theo khoản 1 Điều 331 BLDS 2015, trong hợp đồng mua bán, bên bán có thể giữ quyền sở hữu cho đến khi bên mua hoàn thành nghĩa vụ thanh toán.",
+        "Khoản 1 Điều 333 BLDS 2015 cho phép bên mua sử dụng, hưởng hoa lợi, lợi tức trong thời hạn bảo lưu có hiệu lực. Khoản 2 Điều 333 quy định bên mua chịu rủi ro, trừ thỏa thuận khác.",
+        "Theo khoản 2 Điều 331 BLDS 2015, bảo lưu phải ghi trong hợp đồng mua bán hoặc lập văn bản riêng. Đăng ký là mốc phát sinh hiệu lực đối kháng với người thứ ba.",
         "Bên mua thanh toán đủ thì kết thúc bảo lưu. Nếu không thanh toán theo thỏa thuận, bên bán có thể đòi lại tài sản và phải hoàn trả số tiền đã nhận sau khi trừ giá trị hao mòn do sử dụng. Nếu bên mua làm mất hoặc hư hỏng tài sản, bên bán có quyền yêu cầu bồi thường."
       ],
       "example": "Bên mua nhận một tủ đông để sử dụng, thanh toán theo đợt. Khi bảo lưu còn hiệu lực, quyền sở hữu vẫn thuộc bên bán, còn bên mua chịu rủi ro nếu các bên không thỏa thuận khác.",
@@ -578,11 +582,12 @@
         ]
       ],
       "cells": [
-        "Lời trả lời của bên được đề nghị chấp nhận toàn bộ nội dung đề nghị.",
+        "Khoản 1 Điều 393 BLDS 2015 xác định chấp nhận là lời trả lời của bên được đề nghị chấp nhận toàn bộ nội dung đề nghị.",
         "Bên được đề nghị trả lời theo thời hạn áp dụng. Theo khoản 2 Điều 393 BLDS 2015, im lặng chỉ được coi là chấp nhận khi có thỏa thuận hoặc thói quen đã được xác lập giữa các bên theo đó im lặng mang ý nghĩa chấp nhận.",
         "Trả lời có điều kiện hoặc sửa đổi đề nghị được xem là đưa ra đề nghị mới theo Điều 392 BLDS 2015."
       ],
-      "example": "Một người đọc báo giá và im lặng. Việc đã đọc, tự nó, chưa thể hiện chấp nhận. Nếu hai bên đã thỏa thuận rõ không phản hồi trong thời hạn đồng nghĩa chấp nhận đề nghị loại đó, cách đánh giá có thể khác."
+      "example": "Một người đọc báo giá và im lặng. Việc đã đọc, tự nó, chưa thể hiện chấp nhận. Nếu hai bên đã thỏa thuận rõ không phản hồi trong thời hạn đồng nghĩa chấp nhận đề nghị loại đó, cách đánh giá có thể khác.",
+      "caution": "Việc đã đọc tin hoặc hết hạn trả lời tự nó chưa thể hiện chấp nhận. Ngoại lệ về thỏa thuận hoặc thói quen xác lập giữa chính các bên phải áp dụng được với đề nghị đang xét."
     },
     {
       "key": "directIntent",
@@ -647,7 +652,7 @@
         "Cho rằng hậu quả sẽ không xảy ra hoặc mình có thể ngăn ngừa được.",
         "Có dự kiến hậu quả nhưng đánh giá quá cao khả năng tránh hoặc ngăn ngừa."
       ],
-      "example": "Một người đã thấy nguy cơ gây thiệt hại, vẫn tiếp tục vì tin rằng biện pháp bảo vệ hiện có chắc chắn ngăn được hậu quả.",
+      "example": "Một người quản lý đã thấy trước nguy cơ gây thương tích từ việc vận hành thiết bị. Người này vẫn cho máy chạy vì tin bộ phận bảo vệ có thể ngăn thương tích. Máy sau đó gây đúng hậu quả đã dự liệu.",
       "caution": "Khi phân loại một tình huống, cần dữ kiện về niềm tin ngăn ngừa và thái độ khi biết nguy cơ. Hậu quả thực tế tự nó chưa đủ để suy ra loại lỗi."
     },
     {
@@ -706,11 +711,11 @@
         ]
       ],
       "cells": [
-        "Đã cố ý thực hiện tội phạm nhưng không thực hiện được đến cùng.",
+        "Đã cố ý bắt đầu thực hiện tội phạm và tội chưa hoàn thành. Việc mới tìm kiếm hoặc chuẩn bị công cụ chưa đáp ứng dấu hiệu đã bắt đầu thực hiện.",
         "Dừng hoặc không đạt vì nguyên nhân ngoài ý muốn của người phạm tội.",
         "Phải chịu trách nhiệm hình sự về tội phạm chưa đạt. Việc quyết định hình phạt xét riêng theo luật hình sự."
       ],
-      "example": "Một người bắt đầu thực hiện tội định phạm, bị người khác ngăn cản và tội đó chưa hoàn thành."
+      "example": "Giả sử một người đã bắt đầu hành vi thuộc mặt khách quan của tội định phạm. Họ muốn tiếp tục nhưng bị ngăn cản trước khi hoàn thành."
     },
     {
       "key": "withdrawal",
@@ -731,7 +736,7 @@
         "Dừng tự nguyện và dứt khoát, tuy không có gì ngăn cản.",
         "Được miễn trách nhiệm hình sự về tội định phạm. Nếu hành vi đã làm đủ yếu tố cấu thành một tội khác, vẫn chịu trách nhiệm hình sự về tội đó."
       ],
-      "example": "Một người vẫn có thể tiếp tục nhưng tự đổi ý và dừng hẳn khi tội dự định còn chưa được thực hiện đến cùng."
+      "example": "Giả sử một người đã bắt đầu hành vi thuộc mặt khách quan của tội định phạm và tội chưa hoàn thành. Người này tự đổi ý, tự dừng hẳn dù vẫn có thể tiếp tục và không bị ai hoặc điều gì ngăn cản."
     },
     {
       "key": "image",
@@ -764,7 +769,7 @@
         "Mặc định cần đồng ý. Dùng vì mục đích thương mại phải trả thù lao trừ thỏa thuận khác. Không cần đồng ý khi vì lợi ích quốc gia, dân tộc, công cộng hoặc sử dụng hình ảnh từ hoạt động công cộng mà không gây tổn hại danh dự, nhân phẩm, uy tín.",
         "Có thể yêu cầu Tòa án buộc thu hồi, tiêu hủy, chấm dứt sử dụng hình ảnh, bồi thường nếu có đủ căn cứ và xử lý khác theo luật."
       ],
-      "example": "Dùng ảnh chân dung một khách hàng trong quảng cáo thông thường cần sự đồng ý và thù lao theo quy định."
+      "example": "Dùng một ảnh chân dung làm quảng cáo thông thường cần có sự đồng ý và trả thù lao nếu các bên không thỏa thuận khác về thù lao. Dùng ảnh từ một hội nghị công cộng không cần sự đồng ý theo điểm b khoản 2 Điều 32 nếu việc sử dụng không gây tổn hại danh dự, nhân phẩm, uy tín."
     },
     {
       "key": "honor",
@@ -785,7 +790,7 @@
         ]
       ],
       "cells": [
-        "Danh dự, nhân phẩm, uy tín của cá nhân; gồm việc bảo vệ trước thông tin ảnh hưởng xấu.",
+        "Danh dự, nhân phẩm, uy tín của cá nhân là bất khả xâm phạm và được pháp luật bảo vệ. Thông tin ảnh hưởng xấu đến uy tín có thể xuất hiện ngay cả khi bài đăng không có hình ảnh.",
         "Cá nhân có quyền yêu cầu Tòa án bác bỏ thông tin ảnh hưởng xấu. Không biết người đưa tin vẫn có thể yêu cầu Tòa án tuyên thông tin đó không đúng. Khi cá nhân đã chết, người thân có thể yêu cầu theo thứ tự tại khoản 2 Điều 34.",
         "Gỡ và cải chính trên chính phương tiện đã đăng, hủy thông tin bị lưu giữ, yêu cầu xin lỗi và cải chính công khai theo Điều 34. Bồi thường khi đủ căn cứ, xác định thiệt hại theo Điều 592."
       ],
@@ -948,7 +953,13 @@
       "refs": [
         [
           "civil",
-          10
+          10,
+          1
+        ],
+        [
+          "civil",
+          10,
+          2
         ]
       ],
       "cells": [
@@ -956,7 +967,7 @@
         "Không được lạm dụng quyền của mình để gây thiệt hại cho người khác, để vi phạm nghĩa vụ của mình hoặc thực hiện mục đích khác trái pháp luật.",
         "Căn cứ tính chất, hậu quả hành vi, Tòa án hoặc cơ quan khác có thẩm quyền có thể không bảo vệ một phần hoặc toàn bộ quyền, buộc bồi thường nếu gây thiệt hại và có thể áp dụng chế tài khác do luật quy định."
       ],
-      "example": "Chủ sử dụng đất có quyền sử dụng đất của mình. Nếu lợi dụng quyền đó để chắn lối thoát nước trái phép nhằm gây ngập nhà liền kề, cách thực hiện gây thiệt hại có thể bị xử lý theo quy định áp dụng."
+      "example": "Một chủ đất được sử dụng phần đất của mình. Nếu chủ đất lợi dụng quyền sử dụng đất để cố ý chắn trái phép đường thoát nước, làm nước tràn sang và hư hỏng tài sản của người liền kề, thiệt hại phát sinh từ cách thực hiện quyền. Việc sử dụng đất đúng giới hạn, tự nó, chưa phải lạm dụng quyền."
     },
     {
       "key": "temporaryIncapacity",
@@ -987,7 +998,7 @@
       "cells": [
         "Người có năng lực hành vi dân sự nhưng xác lập giao dịch đúng lúc không nhận thức và làm chủ được hành vi. Cần chứng minh tình trạng tại lúc xác lập. Tình trạng này được xem xét riêng với năng lực hành vi dân sự nói chung.",
         "Người đã xác lập giao dịch có quyền yêu cầu Tòa án tuyên bố giao dịch vô hiệu theo Điều 128 BLDS 2015. Việc hồi phục sau đó không làm mất căn cứ yêu cầu và giao dịch không tự động vô hiệu chỉ vì có tình trạng này.",
-        "Thời hiệu là hai năm từ ngày xác lập giao dịch theo điểm d khoản 1 Điều 132. Hết thời hiệu mà không có yêu cầu tuyên bố vô hiệu thì giao dịch có hiệu lực theo khoản 2 Điều 132."
+        "Điểm d khoản 1 Điều 132 BLDS 2015 tính thời hiệu hai năm từ ngày người không nhận thức và làm chủ được hành vi của mình xác lập giao dịch. Ngày có kết luận chuyên môn hoặc ngày hồi phục không thay đổi mốc này. Hết thời hiệu mà không có yêu cầu thì giao dịch có hiệu lực theo khoản 2 Điều 132."
       ],
       "example": "Một người thành niên đầy đủ năng lực hành vi dân sự ký giấy bán tài sản trong cơn mê sảng có chứng cứ. Mốc xác định và tính thời hiệu là lúc ký, không phải ngày người đó tỉnh lại."
     },
@@ -1370,11 +1381,12 @@
         ]
       ],
       "cells": [
-        "Chính thể trả lời các cơ quan quyền lực tối cao được thành lập và phối hợp như thế nào. Cách bầu hoặc kế vị của người đứng đầu là một dữ kiện thuộc phương diện này.",
-        "Cấu trúc lãnh thổ trả lời các địa phương hoặc bang thành viên có địa vị và quyền hạn gì theo hiến pháp. Mô hình đơn nhất có một hệ thống quyền lực nhà nước thống nhất. Mô hình liên bang phân chia quyền lực giữa cấp liên bang và các thành viên theo hiến pháp.",
+        "Chính thể xét cách hình thành, tổ chức và quan hệ giữa các cơ quan quyền lực tối cao. Việc nguyên thủ được bầu theo nhiệm kỳ gợi dấu hiệu của chính thể cộng hòa.",
+        "Cấu trúc lãnh thổ xét quan hệ quyền lực giữa trung ương và các đơn vị hợp thành. Cần hỏi hai vấn đề. Các đơn vị là địa phương hành chính hay có địa vị thành viên được hiến pháp liên bang xác lập? Hiến pháp phân chia quyền lực giữa hai cấp như thế nào, đơn vị có thẩm quyền lập pháp riêng đến đâu?",
         "Chế độ chính trị trả lời quyền lực nhà nước được thực hiện bằng cách nào, gồm những cơ chế tham gia và bảo đảm quyền chính trị nào."
       ],
-      "example": "Hai quốc gia cùng bầu nguyên thủ theo nhiệm kỳ vẫn có thể khác cấu trúc. Một hiến pháp phân quyền cho bang thành viên, hiến pháp nước kia tổ chức các địa phương trong một nhà nước thống nhất."
+      "example": "Hai quốc gia cùng bầu nguyên thủ theo nhiệm kỳ vẫn có thể khác cấu trúc. Một hiến pháp phân quyền cho bang thành viên, hiến pháp nước kia tổ chức các địa phương trong một nhà nước thống nhất.",
+      "caution": "Phân cấp và tự chủ địa phương vẫn có thể có trong nhà nước đơn nhất. Cách bầu nguyên thủ và số lượng đơn vị hành chính chưa đủ để xác định cấu trúc lãnh thổ."
     },
     {
       "key": "implementationOverview",

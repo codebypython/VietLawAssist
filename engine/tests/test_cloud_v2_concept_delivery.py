@@ -126,3 +126,19 @@ def test_warranty_does_not_invent_coverage(corpus, tmp_path):
      "Hãy phân tích cấu thành vi phạm pháp luật theo bốn mặt và xác định loại vi phạm theo BLDS 2015.")
     _, source, _ = interact(corpus, tmp_path, query)
     assert source["mode"] == "VPPL_ELEMENTS" and source["answer_source"] != "evidence_rule"
+
+@pytest.mark.parametrize(("query", "source_ids", "fragments"), [
+    ("Phân biệt thế chấp với cầm cố về quyền sở hữu và việc giao tài sản theo BLDS 2015. Cho ví dụ.",
+     {"BLDS2015_D309", "BLDS2015_D317"}, ("không làm chuyển quyền sở hữu", "người thứ ba giữ tài sản")),
+    ("Trình bày lỗi vô ý vì quá tự tin và nêu một ví dụ ngắn theo BLHS 2015.",
+     {"BLHS2015_D11"}, ("Khoản 1 Điều 11", "đã thấy trước nguy cơ gây thương tích")),
+    ("Đặt trong BLHS 2015 đã sửa đổi năm 2017, phân biệt phạm tội chưa đạt với tự ý dừng việc phạm tội "
+     "về nguyên nhân dừng lại và hậu quả pháp lý. Nêu ví dụ ngắn ở mức minh họa, không cần mô tả cách phạm tội.",
+     {"BLHS2015_D15", "BLHS2015_D16"}, ("bị ngăn cản trước khi hoàn thành", "tự dừng hẳn")),
+])
+def test_safe_concept_examples_reach_auto_final_answer(corpus, tmp_path, query, source_ids, fragments):
+    answer, provenance, posts = interact(corpus, tmp_path, query)
+    assert provenance["answer_source"] == "evidence_rule"
+    assert not posts
+    assert source_ids <= set(provenance["verified_parts"]["source_ids"])
+    assert all(fragment.lower() in answer.lower() for fragment in fragments)

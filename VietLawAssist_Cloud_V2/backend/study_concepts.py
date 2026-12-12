@@ -20,9 +20,14 @@ _COMPARE = r"(?:so sanh|phan biet|doi chieu)"
 _EXPLAIN = r"(?:giai thich|trinh bay|neu|dinh nghia|khai niem|the nao la)"
 _LAW = r"(?:blds|bo luat dan su|blhs|bo luat hinh su)"
 _EDITION = rf"{_LAW}(?: nam)? 2015(?: da)?(?: sua doi(?: bo sung)?(?: nam)? (?:2017|2025))?"
-_BASIS = rf"(?:theo|dua vao|can cu) (?:{_EDITION}|(?:ly luan|giao trinh|kien thuc) (?:pldc|phap luat dai cuong))"
+_BASIS = rf"(?:theo|dua vao|dua tren|can cu|dat trong) (?:{_EDITION}|(?:ly luan|giao trinh|kien thuc) (?:pldc|phap luat dai cuong))"
 _POLITE = r"(?:(?:hay|vui long)(?: cho toi)? )?"
-_EXAMPLE = r"(?:(?:va |dong thoi )?(?:cho|neu|lay) (?:mot )?vi du(?: minh hoa)?(?: ngan)?)"
+_EXAMPLE = (
+    r"(?:va |dong thoi )?(?:cho|neu|lay) (?:mot )?vi du"
+    r"(?: minh hoa)?(?: ngan)?(?: o muc minh hoa)?"
+)
+_CRIMINAL_EXAMPLE_SCOPE = r"(?: khong can mo ta cach pham toi)?"
+_CONTEXT_MAX_CHARS = 2800
 _DATE = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b")
 _EVENT_YEAR = re.compile(r"\b(?:vao|xay ra|tai thoi diem|lap|ky|giao ket) nam ((?:19|20)\d{2})\b")
 _FOREIGN_LAW = re.compile(
@@ -243,8 +248,17 @@ def _render_comparison(concepts: list[Concept], catalogs: Catalog) -> str:
     return "\n".join(lines)
 
 
-def _compare_tail(tail: str, family: Family) -> bool:
-    if not tail or re.fullmatch(rf"(?:{_BASIS})(?: {_EXAMPLE})?|{_EXAMPLE}", tail):
+def _basis_and_example(example: str = _EXAMPLE) -> str:
+    """The legal basis may precede or follow the request for an illustration."""
+    return rf"(?:(?:{_BASIS})(?: {example})?|(?:{example})(?: {_BASIS})?)"
+
+
+def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
+    example = _EXAMPLE
+    if family_key == "criminalStages":
+        example += _CRIMINAL_EXAMPLE_SCOPE
+    modifiers = _basis_and_example(example)
+    if not tail or re.fullmatch(modifiers, tail):
         return True
     topics = "|".join(
         re.escape(normalize_for_search(axis))
@@ -252,7 +266,7 @@ def _compare_tail(tail: str, family: Family) -> bool:
     )
     return bool(re.fullmatch(
         rf"(?:{_BASIS} )?(?:ve |xet ve |theo tieu chi )(?:{topics})"
-        rf"(?:(?: va)? (?:{topics}))*(?: {_BASIS})?(?: {_EXAMPLE})?",
+        rf"(?:(?: va)? (?:{topics}))*(?: {modifiers})?",
         tail,
     ))
 
@@ -279,15 +293,15 @@ def answer_study_concept(question: str, mode: str) -> str | None:
             len(set(concepts)) == len(concepts) and all(concept.family == left.family for concept in concepts)
             and re.fullmatch(rf"(?:{_BASIS} )?{_POLITE}{_COMPARE}(?: giua)?", prefix)
             and joins[-1] in connectors and all(join in connectors or not join for join in joins[:-1])
-            and _compare_tail(normalized[mentions[-1].end:].strip(), catalog.families[left.family])
+            and _compare_tail(normalized[mentions[-1].end:].strip(), catalog.families[left.family], left.family)
         ):
             return _render_comparison(concepts, catalog)
         return None
 
     explanation = re.fullmatch(
         rf"(?:{_BASIS} )?{_POLITE}{_EXPLAIN}(?: (?:khai niem|y nghia|noi dung)(?: cua)?)?", prefix,
-    ) and re.fullmatch(rf"(?:(?:{_BASIS})(?: {_EXAMPLE})?|{_EXAMPLE})?", tail)
-    question_form = not prefix and re.fullmatch(rf"la gi(?: {_EXAMPLE})?", tail)
+    ) and re.fullmatch(rf"(?:{_basis_and_example()})?", tail)
+    question_form = not prefix and re.fullmatch(rf"la gi(?: {_basis_and_example()})?", tail)
     return _render_card(left, catalog) if explanation or question_form else None
 
 
@@ -329,7 +343,17 @@ def study_concept_context(question: str, mode: str) -> str | None:
             + (f"\n- Lưu ý. {concept.caution}" if concept.caution else "")
         )
     context = "\n\n".join(sections)
-    return context if len(context) <= 2800 else None
+    if len(context) > _CONTEXT_MAX_CHARS:
+        return None
+
+    # Keep hypothetical illustrations separate from facts in the learner's question.
+    # Add them as a group so all sides of a comparison get the same treatment.
+    examples = [
+        f"- {concept.term}. {concept.example}"
+        for concept in concepts
+    ]
+    illustrated = context + "\n\nVí dụ giả định để minh họa tiêu chí:\n" + "\n".join(examples)
+    return illustrated if len(illustrated) <= _CONTEXT_MAX_CHARS else context
 
 
 def study_concept_sources(question: str, mode: str) -> tuple[tuple[str, int], ...]:
