@@ -75,20 +75,26 @@ _TIME_ORIGIN = r"(?:kể từ|từ)\s+(?:thời điểm|ngày|lúc|khi)\s+"
 _EFFECTIVE_DATE = re.compile(rf"(?P<subject>[^,;]+?)\s+có hiệu lực\s+{_TIME_ORIGIN}\S[^,;]*", re.I)
 _RISK_PHASES = re.compile(
     r"(?:(?P<scope>đối với [^,;]+),\s+)?"
-    r"[^,;]+?\s+chịu rủi ro\b[^,;]*?\s+(?P<before>(?:trước khi|cho đến khi)\s+[^,;]+?)"
+    r"(?P<earlier_party>[^,;]+?)\s+chịu rủi ro\b[^,;]*?\s+(?P<before>(?:trước khi|cho đến khi)\s+[^,;]+?)"
     r"\s*[,;]\s*"
-    rf"[^,;]+?\s+chịu rủi ro\b[^,;]*?\s+(?P<after>{_TIME_ORIGIN}[^,;]+)",
+    rf"(?P<later_party>[^,;]+?)\s+chịu rủi ro\b[^,;]*?\s+(?P<after>{_TIME_ORIGIN}[^,;]+)",
     re.I,
 )
 _DEFINITION = re.compile(
     r"(?P<term>[^,;]+?)\s+là\s+"
-    r"(?P<definition>(?:người|cá nhân|chủ thể|tổ chức|pháp nhân|sự|việc)\s+[^;]+)",
+    r"(?P<definition>(?P<category>người|cá nhân|chủ thể|tổ chức|pháp nhân|sự|việc)\s+[^;]+)",
     re.I,
 )
 _STATUS = re.compile(
     r"(?P<subject>[^,;]+?)\s+(?:không\s+)?được\s+(?:coi|xem)\s+là\s+[^;]+",
     re.I,
 )
+_DAMAGE_CAUSER = re.compile(
+    rf"^(?:{_CIRCUMSTANCE}\s+)?(?:người|cá nhân|chủ thể|bên)\b"
+    r"(?P<qualifier>[^,;]*?)\s+gây(?: ra)? thiệt hại\b",
+    re.I,
+)
+_OTHER_DAMAGE_CAUSER = re.compile(r"\b(?:bị|do|để|có (?:con|người)|thuê (?:người|bên))\b", re.I)
 _SELF_COMPENSATION = re.compile(
     r"(?:(?:người|cá nhân|chủ thể|bên) (?:đó|này)\s+)?phải tự(?: mình)? bồi thường\b", re.I,
 )
@@ -119,36 +125,67 @@ def _points(text: str) -> tuple[str, str] | None:
     return head, "\n".join(f"- {line.strip()}" for line in lines)
 
 
+def _lower_initial(text: str) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def _risk_scope(phases: re.Match[str]) -> str:
+    if phases["scope"]:
+        return _sentence(phases["scope"])
+    earlier = _lower_initial(phases["earlier_party"])
+    later = _lower_initial(phases["later_party"])
+    if _CONDITIONAL_MODAL.search(earlier) or _CONDITIONAL_MODAL.search(later) or earlier == later:
+        return ""
+    if {earlier, later} == {"bên bán", "bên mua"}:
+        return "Trong quan hệ mua bán tài sản giữa bên bán và bên mua."
+    return f"Trong quan hệ giữa {earlier} và {later}."
+
+
 def _civil_relation(head: str) -> Rule | None:
     """Recognize definitions, status, allocation and liability in a complete civil clause."""
     if _UNBOUND_PENALTY.search(head):
         return None
     # A trailing exception qualifies the whole disposition, including both risk phases.
-    core = _EXCEPTION.split(head.removesuffix("."), maxsplit=1)[0]
+    source = head.removesuffix(".")
+    core = _EXCEPTION.split(source, maxsplit=1)[0]
     disposition = _sentence(head)
     if phases := _RISK_PHASES.fullmatch(core):
-        condition = "\n".join(
-            _sentence(phases[part]) for part in ("scope", "before", "after") if phases[part]
-        )
+        assumptions = (_risk_scope(phases), _sentence(phases["before"]), _sentence(phases["after"]))
+        condition = "\n".join(part for part in assumptions if part)
         return Rule(condition, disposition, _NO_SANCTION, audit_no_sanction=True)
     if branch := _if_then(core):
         condition, effect = branch
-        if _DAMAGE.search(condition) and not _BREACH.search(condition) and _SELF_COMPENSATION.match(effect):
-            # The provision assigns the person who owes compensation. A separate
-            # sanction or the general grounds for liability require a separate source.
+        causer = _DAMAGE_CAUSER.match(condition)
+        if (
+            causer and not _OTHER_DAMAGE_CAUSER.search(causer["qualifier"])
+            and not _BREACH.search(condition) and _SELF_COMPENSATION.match(effect)
+        ):
             qualified_effect = _sentence(effect + head[len(core):])
-            return Rule(_sentence(condition), qualified_effect, _NO_SANCTION, audit_no_sanction=True)
+            explanation = (
+                "Đây là hệ quả trách nhiệm dân sự của chính người gây thiệt hại "
+                "khi có căn cứ phát sinh trách nhiệm bồi thường."
+            )
+            return Rule(
+                _sentence(condition), f"{qualified_effect} {explanation}", _NO_SANCTION, audit_no_sanction=True,
+            )
         return None
     if re.match(rf"^{_CIRCUMSTANCE}\b", core, re.I):
         return None
-    for relation in (_EFFECTIVE_DATE, _STATUS):
-        if match := relation.fullmatch(core):
-            return Rule(_sentence(match["subject"]), disposition, _NO_SANCTION, audit_no_sanction=True)
+    if timing := _EFFECTIVE_DATE.fullmatch(core):
+        subject = _lower_initial(timing["subject"])
+        condition = f"Xét thời điểm phát sinh hiệu lực của {subject}."
+        if core != source:
+            disposition += " Đây là mốc mặc định trong phạm vi khoản đang xét."
+        return Rule(condition, disposition, _NO_SANCTION, audit_no_sanction=True)
+    if status := _STATUS.fullmatch(core):
+        return Rule(_sentence(status["subject"]), disposition, _NO_SANCTION, audit_no_sanction=True)
     if definition := _DEFINITION.fullmatch(core):
-        if not _MODAL.search(definition["term"]) and not definition["term"].casefold().endswith(" không"):
+        term = _lower_initial(definition["term"])
+        if not _MODAL.search(term) and not term.casefold().endswith(" không"):
+            role = "nội hàm của khái niệm" if definition["category"].casefold() in {"sự", "việc"} else "tư cách"
             return Rule(
                 _sentence(definition["definition"]),
-                f"{disposition} Đây là quy phạm định nghĩa.",
+                f"{disposition} Đây là quy phạm định nghĩa dùng dấu hiệu nêu ở phần giả định để xác định {role} {term}.",
                 _NO_SANCTION,
                 audit_no_sanction=True,
             )

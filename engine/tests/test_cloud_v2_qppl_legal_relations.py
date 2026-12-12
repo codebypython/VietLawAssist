@@ -191,6 +191,59 @@ def test_compensation_obligation_is_not_an_invented_penalty():
 
 
 
+
+@pytest.mark.parametrize(("clause", "condition_context", "effect"), [
+    (
+        GIFT_EFFECT,
+        "xét thời điểm phát sinh hiệu lực của hợp đồng tặng cho động sản",
+        "mốc mặc định trong phạm vi khoản đang xét",
+    ),
+    (
+        RISK_TRANSFER,
+        "quan hệ mua bán tài sản giữa bên bán và bên mua",
+        "có thoả thuận khác hoặc luật có quy định khác",
+    ),
+    (
+        SELF_COMPENSATION,
+        "gây thiệt hại",
+        "hệ quả trách nhiệm dân sự của chính người gây thiệt hại khi có căn cứ phát sinh trách nhiệm bồi thường",
+    ),
+    (
+        ADULT_DEFINITION,
+        "từ đủ mười tám tuổi trở lên",
+        "xác định tư cách người thành niên",
+    ),
+    (
+        "Người chưa thành niên là người chưa đủ mười tám tuổi.",
+        "chưa đủ mười tám tuổi",
+        "xác định tư cách người chưa thành niên",
+    ),
+])
+def test_analysis_explains_the_scope_and_role_of_the_exact_words(clause, condition_context, effect):
+    condition, disposition = sections(analyze(clause))
+    assert condition_context in condition.casefold()
+    assert effect in disposition.casefold()
+
+
+def test_timed_effect_keeps_the_default_and_does_not_add_an_unretrieved_exception():
+    result = analyze(GIFT_EFFECT, article=458)
+    condition, disposition = sections(result)
+    assert "thỏa thuận khác" not in condition.casefold()
+    assert disposition.startswith(GIFT_EFFECT)
+    assert "đăng ký" not in result.answer.casefold()
+    assert "khoản 2" not in result.answer.casefold()
+    _, unconditional = sections(analyze("Quyết định chuyển giao có hiệu lực kể từ ngày ký."))
+    assert "mặc định" not in unconditional.casefold()
+
+
+def test_liability_rule_does_not_assume_the_condition_names_the_harm_causer():
+    condition, disposition = sections(analyze(
+        "Người bị thiệt hại do vật của người khác gây ra thì phải tự bồi thường."
+    ))
+    assert "người bị thiệt hại" in condition.casefold()
+    assert "chính người gây thiệt hại" not in disposition.casefold()
+
+
 def test_api_uses_verified_scope_and_repairs_a_mislabeled_compensation(tmp_path):
     calls = []
     incorrect = (
