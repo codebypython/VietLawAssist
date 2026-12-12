@@ -1,10 +1,9 @@
 """Verify explicit TRUE_FALSE conclusions and selected civil-law implications."""
 
-from dataclasses import dataclass
 import re
-import unicodedata
 from collections.abc import Sequence
 
+from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as _ExamFact, scenario_decisions
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
@@ -55,49 +54,32 @@ def tf_verdict_issue(answer: str) -> tuple[str | None, bool]:
     return None, False
 
 
-@dataclass(frozen=True)
-class CivilTest:
-    """A verdict from a recognized proposition and its controlling clause."""
-
-    article: int
-    conclusion: bool
-    explanation: str
-    counterexample: str
-
-    clause: int | None = 2
-    additional_sources: tuple[tuple[int, int | None], ...] = ()
-
-    @staticmethod
-    def _citation(article: int, clause: int | None) -> str:
-        prefix = f"Khoản {clause} Điều" if clause is not None else "Điều"
-        return f"{prefix} {article} BLDS 2015"
-
-    @property
-    def citation(self) -> str:
-        return self._citation(self.article, self.clause)
-
-    @property
-    def required_sources(self) -> tuple[tuple[int, int | None], ...]:
-        return ((self.article, self.clause), *self.additional_sources)
-
-    @property
-    def citations(self) -> tuple[str, ...]:
-        return tuple(self._citation(*source) for source in self.required_sources)
-
-    def render(self) -> str:
-        verdict = "ĐÚNG" if self.conclusion else "SAI"
-        citations = " và ".join(self.citations)
-        return (
-            f"**{verdict}.**\n\n"
-            f"**Căn cứ pháp lý** — {citations}.\n\n"
-            f"**Giải thích** — {self.explanation}\n\n"
-            f"**Ví dụ** — {self.counterexample}"
-        )
-
-
 # If the controlling part of a cited clause is absent, leave the candidate to retrieval
 # and generation. The bridge passes the actual retrieved documents rather than article IDs alone.
 _BASIS = {
+    (16, 3): ("co tu khi nguoi do sinh ra", "cham dut khi nguoi do chet"),
+    (17, 2): ("quyen so huu quyen thua ke va quyen khac doi voi tai san",),
+    (21, 1): ("nguoi chua thanh nien la nguoi chua du muoi tam tuoi",),
+    (21, 2): ("nguoi chua du sau tuoi", "nguoi dai dien theo phap luat cua nguoi do xac lap thuc hien"),
+    (21, 3): ("tu du sau tuoi den chua du muoi lam tuoi", "nguoi dai dien theo phap luat dong y",
+              "tru giao dich dan su phuc vu nhu cau sinh hoat hang ngay phu hop voi lua tuoi"),
+    (21, 4): ("tu du muoi lam tuoi den chua du muoi tam tuoi", "tu minh xac lap thuc hien giao dich dan su",
+              "tru giao dich dan su lien quan den bat dong san dong san phai dang ky",
+              "nguoi dai dien theo phap luat dong y"),
+    (328, 1): ("ben dat coc", "ben nhan dat coc", "de bao dam giao ket hoac thuc hien hop dong"),
+    (328, 2): (
+        "ben dat coc tu choi viec giao ket thuc hien hop dong thi tai san dat coc thuoc ve ben nhan dat coc",
+        "ben nhan dat coc tu choi viec giao ket thuc hien hop dong thi phai tra cho ben dat coc tai san dat coc",
+        "mot khoan tien tuong duong gia tri tai san dat coc", "tru truong hop co thoa thuan khac",
+    ),
+    (457, None): ("chuyen quyen so huu cho ben duoc tang cho", "ben duoc tang cho dong y nhan"),
+    (570, 1): ("nguoi da cong khai hua thuong phai tra thuong",
+               "thuc hien cong viec theo yeu cau cua nguoi hua thuong"),
+    (572, 2): ("moi nguoi thuc hien doc lap voi nhau", "nguoi hoan thanh dau tien duoc nhan thuong"),
+    (572, 3): ("nhieu nguoi cung hoan thanh cong viec duoc hua thuong vao cung mot thoi diem",
+               "phan thuong duoc chia deu cho nhung nguoi do"),
+    (572, 4): ("cung cong tac de thuc hien cong viec duoc hua thuong do nguoi hua thuong yeu cau",
+               "moi nguoi duoc nhan mot phan cua phan thuong tuong ung voi phan dong gop cua minh"),
     (149, 2): ("toa an chi ap dung quy dinh ve thoi hieu", "mot ben hoac cac ben", "truoc khi toa an cap so tham"),
     (351, 2): (
         "khong thuc hien dung nghia vu do su kien bat kha khang", "khong phai chiu trach nhiem dan su",
@@ -324,26 +306,6 @@ def _reasonable_costs(text: str) -> CivilTest | None:
         "Hàng xóm đi vắng, một người tự thuê thợ che phần mái thủng để tránh mưa làm hỏng đồ. Tiền vật liệu và tiền công ở mức hợp lý được thanh toán khi bàn giao. Khoản tự bỏ thêm để trang trí phần mái còn nguyên vẹn nằm ngoài chi phí hợp lý của việc che mái.",
         clause=1, additional_sources=((574, None),),
     )
-
-
-@dataclass(frozen=True)
-class _ExamFact:
-    original: str
-    normalized: str
-
-    def phrase(self, match: re.Match[str], group: str) -> str | None:
-        """Project a complete normalized capture back to the words in the question."""
-        start, end = match.span(group)
-        if start < 0:
-            return None
-        original = unicodedata.normalize("NFC", self.original)
-        words = list(re.finditer(r"[^\W_]+", original))
-        if " ".join(normalize_for_search(word[0]) for word in words) != self.normalized:
-            return None
-        first = self.normalized.count(" ", 0, start)
-        last = self.normalized.count(" ", 0, end)
-        phrase = original[words[first].start():words[last].end()]
-        return phrase if normalize_for_search(phrase) == match[group] else None
 
 
 _TRANSFER_AMOUNT = r"\d+(?: \d+){0,4}(?: (?:nghin|ngan|trieu|ty))? (?:dong|vnd|usd|eur|jpy|gbp)"
@@ -577,6 +539,7 @@ def _deceit_and_invalidity(assertion: str, facts: tuple[str, ...]) -> CivilTest 
     )
 
 
+
 _QUESTION_INTRODUCTION = re.compile(
     r"^(?:nhan dinh(?: (?:sau(?: day)?|nay|tren))? )?(?:dung hay sai|dung sai|sai hay dung)"
     r"(?: theo (?:blds|bo luat dan su)(?: nam)? 2015)?(?: va giai thich)?$"
@@ -594,17 +557,21 @@ _CONTINUATIONS = {
 }
 
 
-def _split_exam_statement(raw_query: str) -> tuple[tuple[_ExamFact, ...], tuple[str, ...]] | None:
+def _split_exam_statement(raw_query: str) -> tuple[tuple[_ExamFact, ...], tuple[_ExamFact, ...]] | None:
     """Separate a clearly marked assertion from its facts and optional instructions."""
-    parts = tuple(
-        _ExamFact(part, norm) for part in _SENTENCE_END.split(raw_query)
-        if (norm := normalize_for_search(part)) and not _FOLLOWING_INSTRUCTION.fullmatch(norm)
-    )
+    parts = []
+    for part in _SENTENCE_END.split(raw_query):
+        before, colon, after = part.partition(":")
+        sections = (before, after) if colon and _QUESTION_INTRODUCTION.fullmatch(normalize_for_search(before)) else (part,)
+        parts.extend(
+            _ExamFact(section, normalized) for section in sections
+            if (normalized := normalize_for_search(section)) and not _FOLLOWING_INSTRUCTION.fullmatch(normalized)
+        )
     intros = [index for index, part in enumerate(parts) if _QUESTION_INTRODUCTION.fullmatch(part.normalized)]
     if len(intros) > 1:
         return None
     start = intros[0] if intros else -1
-    return parts[:max(start, 0)], tuple(part.normalized for part in parts[start + 1:])
+    return tuple(parts[:max(start, 0)]), tuple(parts[start + 1:])
 
 
 def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
@@ -624,11 +591,12 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     split = _split_exam_statement(parsed.raw_query)
     if split is None:
         return None
-    facts, parts = split
+    facts, statements = split
+    parts = tuple(part.normalized for part in statements)
     context = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b", "blds", parsed.normalized_ascii)
     if not parts or re.search(
         r"\b(?:19\d{2}|200\d|201[0-6]|hop dong (?:lao dong|thuong mai|bao hiem)|"
-        r"hanh chinh|to tung hinh su|dong thoi|mat khac|ngoai ra)\b", context,
+        r"hanh chinh|to tung hinh su|mat khac|ngoai ra)\b", context,
     ):
         return None
     assertion = parts[0]
@@ -636,7 +604,9 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if len(after) == 1 and _EXCEPTION_ASSUMPTION.fullmatch(after[0]):
         facts, after = (*facts, _ExamFact(after[0], after[0])), ()
 
-    matches: list[CivilTest] = []
+    matches = scenario_decisions((*facts, *statements[:-1]), statements[-1])
+    if re.search(r"\bdong thoi\b", context) and not matches:
+        return None
     if not facts:
         for matcher in (_limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs):
             if decision := matcher(" ".join(parts)):
