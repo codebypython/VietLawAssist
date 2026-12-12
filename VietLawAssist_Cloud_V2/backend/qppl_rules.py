@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from VietLawAssist_Cloud_V2.backend.civil_compensation import compensation_sections, delay_grounding_issue
+from VietLawAssist_Cloud_V2.backend.qppl_clause_structure import Rule, split_statutory_clause
 from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_sections
 from VietLawAssist_Cloud_V2.backend.qppl_roles import concurrent_role_sections
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -53,14 +54,6 @@ VALIDITY_REPAIR_GUIDANCE = (
     "Phần Quy định đang biến điều kiện có hiệu lực thành lệnh cấm tham gia giao dịch. "
     "Hãy nêu các điều kiện về hiệu lực và phạm vi hậu quả trong đúng khoản đang xét."
 )
-
-
-@dataclass(frozen=True)
-class Rule:
-    condition: str
-    disposition: str
-    sanction: str
-    implicit: bool
 
 
 @dataclass(frozen=True)
@@ -196,7 +189,7 @@ def _split_validity_conditions(text: str) -> Rule | None:
 def _render(rule: Rule, reference: str) -> str:
     heading = "Quy định (ngầm định)" if rule.implicit else "Quy định"
     return "\n\n".join((
-        f"**Giả định**\n\n{rule.condition}.",
+        f"**Giả định**\n\n{rule.condition.rstrip('.')}.",
         f"**{heading}**\n\n{rule.disposition}",
         f"**Chế tài**\n\n{rule.sanction}",
         f"**Căn cứ:** {reference}.",
@@ -221,7 +214,8 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             "clarification", "Văn bản được dẫn không còn hiệu lực. Vui lòng cho biết thời điểm cần phân tích "
             "hoặc điều khoản hiện hành cần dùng.", "inactive", early=True,
         )
-    if ref.law_code not in _LABELS:
+    law_label = _LABELS.get(ref.law_code) or doc.law_name
+    if law_label is None:
         return QPPLDecision("clarification", "Vui lòng nêu một khoản cụ thể và nguyên văn phần cần phân tích.", "scope")
     if parsed.historical_laws or re.search(
         r"\b(?:ban goc|ban cu|ban truoc|tai thoi diem|diem [a-z] (?:cua )?khoan)\b", parsed.normalized_ascii
@@ -229,13 +223,13 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         return QPPLDecision(
             "clarification", "Cần nguyên văn điểm hoặc phiên bản điều khoản đúng thời điểm để xác định phạm vi.", "scope",
         )
-    reference = f"Điều {ref.article_number} {_LABELS[ref.law_code]}"
+    reference = f"Điều {ref.article_number} {law_label}"
     prefix = ""
     whole = None
     if ref.clause_number is None:
         if ref.law_code == "BLDS2015":
             whole = compensation_sections(doc.content)
-        if not whole:
+        if not whole and _NUMBERED.search(doc.content):
             return QPPLDecision("clarification", "Vui lòng nêu một khoản cụ thể và nguyên văn phần cần phân tích.", "scope")
     else:
         reference = f"Khoản {ref.clause_number} {reference}"
@@ -305,6 +299,9 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
                     f"\n\n**Đối chiếu**\n\nKhoản 3 Điều 572 BLDS 2015. {comparison['rule']}"
                 )
         return QPPLDecision("answer", answer, reason, reference)
+    if doc.verification_status == "verified_official":
+        if composed := split_statutory_clause(text, ref.law_code):
+            return QPPLDecision("answer", _render(composed, reference), "structured_clause", reference)
     if rule is None:
         if ":" in text or _NUMBERED.search(text) or "\n" in text:
             return QPPLDecision(
