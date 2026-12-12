@@ -2767,6 +2767,12 @@ def resolve_symbolic_reply(
     """Return a deterministic solution or request the missing facts for solver modes."""
     try:
         if mode == ArchetypeMode.CIVIL_INHERIT:
+            from VietLawAssist_Cloud_V2.backend.estate_facts import settlement_reply
+
+            settlement = settlement_reply(_expand_legal_text(query), _money_vnd, IncompleteLegalFacts)
+            if settlement is not None:
+                answer, anchor = settlement
+                return SymbolicReply(source="symbolic", answer=answer, anchor=anchor)
             try:
                 state = extract_inheritance_state_from_query(query)
             except _UnconfirmedWorkAbility as issue:
