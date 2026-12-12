@@ -521,26 +521,43 @@ def _explain_noncontractual_loss(_: tuple[str, ...]) -> str:
     )
 
 
+# The two explanations below cannot resolve individual disputes. Account for
+# the entire request, including everything after a coordinating conjunction.
+_CODE = r"(?:blds|bo luat dan su)(?: nam)? 2015"
+_WHY = rf"(?:(?:theo )?{_CODE} )?(?:hay )?(?:(?:giai thich|phan tich) )?(?:tai sao|vi sao) "
+_EXAMPLE = r"(?:(?:cho|neu|lay|dua ra|minh hoa bang) (?:mot )?vi du(?: minh hoa)?|minh hoa)"
+_FOLLOW_UP = rf"(?: (?:hay )?giai thich)?(?: theo {_CODE})?"
+_NO_CONTRACT = r"(?:(?:hai ben|hai nguoi|cac ben|giua hai ben) )?(?:khong|chua(?: tung)?) (?:ky |giao ket |co )?hop dong"
+_LOSS = (
+    r"(?:(?:van )?(?:co the )?(?:phai |phat sinh (?:nghia vu|trach nhiem) )?)"
+    r"boi thuong thiet hai(?: ngoai hop dong| cho nhau)?"
+)
+_EXCEPTION = r"(?:mot )?(?:ngoai le|truong hop (?:loai tru|mien(?: trach nhiem)?))"
+_TORT_QUESTION = re.compile(
+    _WHY
+    + rf"(?:{_NO_CONTRACT} (?:ma )?{_LOSS}|{_LOSS} (?:trong khi|khi|du|mac du) {_NO_CONTRACT})"
+    + _FOLLOW_UP
+    + rf"(?: (?:va )?(?:hay )?{_EXAMPLE})?(?: (?:va )?(?:neu )?{_EXCEPTION})?(?: theo {_CODE})?"
+)
+_TITLE_QUESTION = re.compile(
+    _WHY
+    + r"(?:(?:chi )?(?:thay )?(?:viec )?(?:(?:mot )?nguoi (?:dang )?)?"
+    r"(?:nam giu|giu|chiem huu)(?: (?:mot )?(?:tai san|do vat|vat))?) "
+    r"(?:(?:chua du|khong du)(?: de)?(?: chung minh| ket luan| khang dinh| xac dinh)?|"
+    r"chua chac|khong dong nghia(?: voi)?|khong nhat thiet) "
+    r"(?:(?:ho|nguoi do|nguoi nay|nguoi giu|nguoi chiem huu) )?(?:la |co )?(?:chu so huu|quyen so huu)"
+    + _FOLLOW_UP
+    + rf"(?: (?:va )?(?:hay )?{_EXAMPLE}(?: (?:ve )?(?:quyen )?chiem huu)?"
+    r"(?: va neu cach (?:nguoi nay|nguoi do) co duoc (?:viec )?(?:nam giu|chiem huu))?)?"
+    + rf"(?: theo {_CODE})?"
+)
+
+
 def _abstract_issue(norm: str) -> _Rule | None:
-    """Limit concept derivations to why-questions with no separate facts or application demand."""
-    if (not re.match(r"^(?:(?:theo )?(?:blds|bo luat dan su)(?: nam)? 2015 )?"
-                     r"(?:hay )?(?:giai thich |phan tich )?(?:tai sao|vi sao)\b", norm)
-            or re.search(r"\b(?:nhat duoc|ban tai san|thue|tranh chap|ap dung|tinh huong|"
-                         r"hinh su|hanh chinh|lao dong|dat dai|giao thong|bao hiem|so sanh|"
-                         r"truong hop cu the|nguon nguy hiem|suc khoe|tinh mang|boi thuong bao nhieu|"
-                         r"di san|thu hoi|chuyen nhuong|mua ban|giai quyet|gia su|neu la|xe co gioi|"
-                         r"bao lau|the nao de|xet|tinh huong|theo de|muc boi thuong|thoi hieu)\b", norm)
-            or re.search(r"\b(?!2015\b)\d+\b", norm)):
-        return None
-    if (re.search(r"\b(?:khong|chua|chua tung) (?:ky |giao ket |co )?hop dong\b", norm)
-            and "boi thuong thiet hai" in norm
-            and not re.search(r"\b(?:khong (?:phai )?boi thuong|khong co thiet hai|vi pham hop dong)\b", norm)):
+    if _TORT_QUESTION.fullmatch(norm):
         return _Rule("tort_basis", (275, 584), "Tách căn cứ phát sinh nghĩa vụ, quan hệ nhân quả và ngoại lệ.",
                      _explain_noncontractual_loss)
-    if (re.search(r"\b(?:nam giu|nguoi (?:dang )?giu|chiem huu)\b", norm)
-            and re.search(r"\b(?:chua du|chua chac|khong du|khong dong nghia|khong nhat thiet)\b", norm)
-            and re.search(r"\b(?:chu so huu|quyen so huu)\b", norm)
-            and not re.search(r"\b(?:chiem huu (?:trai|khong)|khong phai|chua phai|nguoi thu ba)\b", norm)):
+    if _TITLE_QUESTION.fullmatch(norm):
         return _Rule("possession_and_title", (158, 165, 179, 184),
                      "Phân biệt nắm giữ thực tế, căn cứ chiếm hữu, quyền sở hữu và suy đoán quyền.",
                      _explain_possession)

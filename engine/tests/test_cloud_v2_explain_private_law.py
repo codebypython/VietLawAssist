@@ -51,3 +51,23 @@ def test_explanation_uses_complete_verified_text_only(db, tmp_path, text, articl
 ])
 def test_no_decision_for_a_different_question(query):
     assert not civil_application_articles(query)
+
+@pytest.mark.parametrize("extra", [
+    " khi chó nhà Minh cắn người đi đường, và ai phải trả nếu Hoa đang trông chó?",
+    ". Sau đó cho biết người chưa thành niên gây thiệt hại thì cha mẹ có phải trả thay không?",
+    ". Có phải mọi thiệt hại đều do lỗi của A?",
+    " nên người bị thiệt hại phải tự chịu chi phí?",
+    " trong lúc Bình làm công cho Công ty Phúc?",
+])
+def test_tort_does_not_hide_a_second_issue(extra):
+    assert not civil_application_articles("Vì sao không có hợp đồng vẫn phải bồi thường thiệt hại" + extra)
+
+
+@pytest.mark.parametrize("extra", [
+    ", và Nam đã giữ chiếc đồng hồ công khai liên tục ngay tình từ rất lâu thì có trở thành chủ sở hữu không?",
+    ". Giải thích thêm quyền của người nhận cầm cố.",
+    ". Cho ví dụ và nêu điều kiện đòi lại tài sản từ Minh.",
+    " dù là vật vô chủ?",
+])
+def test_possession_does_not_hide_a_second_issue(extra):
+    assert not civil_application_articles("Vì sao việc nắm giữ tài sản chưa đủ để chứng minh quyền sở hữu" + extra)
