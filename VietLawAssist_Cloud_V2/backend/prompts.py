@@ -85,6 +85,12 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         (qhpl_components or legal_event) and re.search(r"\b(?:phan tich|xac dinh|phan biet|neu)\b", norm)
     ):
         return ArchetypeMode.QHPL_STRUCTURE
+    if (
+        re.search(r"\b(?:di san|thua ke)\b", norm)
+        and re.search(r"\b(?:da (?:duoc )?(?:phan )?chia|sau khi chia)\b", norm)
+        and re.search(r"\b(?:hay |can |yeu cau )?(?:tinh (?:phan|so tien|khoan|nghia vu)|thanh toan bao nhieu)\b", norm)
+    ):
+        return ArchetypeMode.CIVIL_INHERIT
     if re.search(r"\b(?:chia|phan chia) (?:di san|thua ke)\b", norm) or (
         re.search(r"\b(?:di chuc|hang thua ke|nguoi thua ke)\b", norm)
         and re.search(r"\b(?:tai san rieng|tai san chung|qua doi|chet|mat)\b", norm)

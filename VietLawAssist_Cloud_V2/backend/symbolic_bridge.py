@@ -2802,8 +2802,8 @@ def resolve_symbolic_reply(
                         "mode": mode.value,
                         "status": "VERIFIED",
                         "verdict": "ĐÚNG" if civil.conclusion else "SAI",
-                        "citations": [civil.citation],
-                        "source_ids": [f"BLDS2015_D{civil.article}"],
+                        "citations": list(civil.citations),
+                        "source_ids": list(dict.fromkeys(f"BLDS2015_D{n}" for n, _ in civil.required_sources)),
                     },
                 )
             if not result.cite_penal_code:

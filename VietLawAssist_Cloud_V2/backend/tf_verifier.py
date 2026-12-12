@@ -79,9 +79,13 @@ class CivilTest:
     def required_sources(self) -> tuple[tuple[int, int | None], ...]:
         return ((self.article, self.clause), *self.additional_sources)
 
+    @property
+    def citations(self) -> tuple[str, ...]:
+        return tuple(self._citation(*source) for source in self.required_sources)
+
     def render(self) -> str:
         verdict = "ĐÚNG" if self.conclusion else "SAI"
-        citations = " và ".join(self._citation(*source) for source in self.required_sources)
+        citations = " và ".join(self.citations)
         return (
             f"**{verdict}.**\n\n"
             f"**Căn cứ pháp lý** — {citations}.\n\n"
