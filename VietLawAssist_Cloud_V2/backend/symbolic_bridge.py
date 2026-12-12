@@ -185,7 +185,7 @@ def _parse_vnd_amount(query: str, label_pattern: str) -> Optional[int]:
 
 
 _PERSON = r"[A-ZÀ-ỸĐ][\w-]*"
-_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|nuôi|trai|gái|đã\s+thành niên|thành niên|trưởng thành|chưa thành niên|cả|trưởng|út|đầu|thứ\s+(?:hai|ba|bốn|\d+))"
+_CHILD_QUALIFIER = r"(?:chung|riêng|đẻ|ruột|nuôi|trai|gái|đã\s+thành niên|thành niên|trưởng thành|chưa thành niên|cả|trưởng|út|đầu|thứ\s+(?:hai|ba|bốn|\d+))"
 _CHILD_PREFIX = r"(?:anh|chị|cháu|bé)"
 _CHILD_COUNT = {"một": 1, "hai": 2, "ba": 3, "bốn": 4}
 _NAME_STOP = {"Con", "Còn", "Đã", "Và", "Là", "Phần", "Ông", "Bà", "Anh", "Chị", "Cháu"}
@@ -246,7 +246,7 @@ def _children_from_text(text: str) -> List[HeirNode]:
     # Use names within an explicitly enumerated group or immediately following a stated child relation.
     matches: List[Tuple[str, Optional[int], str]] = []
     count_match = re.search(
-        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+con(?P<qualifiers>(?:\s+{_CHILD_QUALIFIER})*)"
+        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+(?:người\s+)?con(?P<qualifiers>(?:\s+{_CHILD_QUALIFIER})*)"
         r"(?:\s+là)?\s*)(?P<list>[^.;!?]+)",
         text,
     )
@@ -1443,12 +1443,133 @@ def _will_clarification_fields(
     return fields
 
 
+_ESTATE_TITLED_PERSON = re.compile(
+    rf"\b(?P<title>(?i:ông|bà|anh|chị))\s+(?P<name>{_PERSON})\b"
+)
+_ESTATE_PRONOUN = r"(?i:(?P<pronoun>ông|bà|anh|chị)(?:\s+ấy)?)"
+_ESTATE_PRONOUN_SPOUSE = re.compile(
+    rf"(?P<start>^|[.;!?]\s*){_ESTATE_PRONOUN}\s+(?i:có\s+(?:vợ|chồng)\s+là)\s+"
+)
+_PRIVATE_MONEY_LABEL = (
+    r"tài sản riêng|ts riêng|nợ riêng(?:\s+(?:với\s+)?ngân hàng)?"
+    r"|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ(?:\s+riêng)?"
+)
+_PRIVATE_OWNER = re.compile(
+    rf"\b(?P<label>(?i:{_PRIVATE_MONEY_LABEL}))\s+(?i:của)\s+"
+    rf"(?:(?P<role>(?i:người mất|người chết|người để lại di sản))"
+    rf"|{_PERSON_TITLE}(?P<named>{_PERSON})|{_ESTATE_PRONOUN})"
+    rf"(?i:\s+(?:(?:là|hết|trị giá|phải trả)\s+)*){_NET_MONEY}\b"
+)
+_PRIVATE_SUBJECT = re.compile(
+    rf"(?P<start>^|[.;!?]\s*|,\s*(?:(?i:còn|và|nhưng)\s+)?)"
+    rf"(?:{_PERSON_TITLE}(?P<named>{_PERSON})|{_ESTATE_PRONOUN})\s+"
+    rf"(?i:(?:có|để lại|phải trả)\s+(?:khoản\s+(?=nợ))?)"
+    rf"(?P<label>(?i:{_PRIVATE_MONEY_LABEL}))"
+    rf"(?i:\s+(?:(?:là|hết|trị giá|phải trả)\s+)*){_NET_MONEY}\b"
+)
+_ESTATE_PARENTS_PREDECEASED = re.compile(
+    rf"(?P<start>^|[.;!?]\s*)(?i:cha mẹ)\s+{_ESTATE_PRONOUN}\s+"
+    r"(?i:(?:đều\s+)?đã\s+(?:chết|mất|qua đời)\s+trước)"
+    r"(?:\s+(?i:người mất|người chết|thời điểm mở thừa kế|(?P<relative>ông|bà|anh|chị)))?"
+    r"(?=\s*[.;!?]|$)"
+)
+_PARENTS_STATUS = "Cha mẹ người để lại di sản đã qua đời trước thời điểm mở thừa kế"
+_UNSCOPED_PRIVATE_OWNER = re.compile(
+    rf"\b(?:{_PRIVATE_MONEY_LABEL})\s+của\s+[^.;!?]{{1,90}}\d", re.IGNORECASE
+)
+
+
+def _bind_estate_ownership(query: str) -> str:
+    """Bind ownership only within an estate opened by a uniquely named person."""
+    titled = [
+        m for m in _ESTATE_TITLED_PERSON.finditer(query)
+        if m["name"][0].isupper() and m["name"] not in _NAME_STOP
+    ]
+    opening_names = {
+        m["name"].casefold(): m["name"] for m in titled
+        if declares_death(query, m["name"])
+    }
+    has_pronoun = (
+        _ESTATE_PRONOUN_SPOUSE.search(query)
+        or any(
+            m["pronoun"] or (m["named"] or "").casefold() in _WILL_TITLES
+            for pattern in (_PRIVATE_OWNER, _PRIVATE_SUBJECT) for m in pattern.finditer(query)
+        )
+    )
+    if not has_pronoun:
+        return query
+    # Preserve the existing implicit-owner form used in questions about a
+    # testamentary gift. Without an opening event this helper cannot bind a
+    # title, but an unopposed subject pronoun adds no new ownership claim.
+    if (
+        not opening_names and len({m["name"].casefold() for m in titled}) == 1
+        and not _ESTATE_PRONOUN_SPOUSE.search(query)
+        and not _PRIVATE_OWNER.search(query)
+    ):
+        return query
+    if len(opening_names) != 1:
+        raise IncompleteLegalFacts("người để lại di sản mà đại từ đang chỉ đến")
+    root, name = next(iter(opening_names.items()))
+    titles: dict[str, set[str]] = {}
+    for m in titled:
+        titles.setdefault(m["title"].casefold(), set()).add(m["name"].casefold())
+
+    def refers_to_root(title: str) -> bool:
+        subjects = titles.get(title.casefold(), set())
+        if len(subjects) != 1:
+            raise IncompleteLegalFacts(f"đại từ {title.lower()} chỉ người để lại di sản hay người khác")
+        return root in subjects
+
+    def bind_spouse(match: re.Match[str]) -> str:
+        if not refers_to_root(match["pronoun"]):
+            raise IncompleteLegalFacts("người có quan hệ vợ chồng với người để lại di sản")
+        start = match["start"]
+        rest = match[0][len(start) + len(match["pronoun"]):]
+        rest = re.sub(r"^\s+ấy\b", "", rest, flags=re.IGNORECASE)
+        return start + name + rest
+
+    def bind_parents(match: re.Match[str]) -> str:
+        if not refers_to_root(match["pronoun"]):
+            return match[0]
+        relative = match["relative"]
+        if relative and not refers_to_root(relative):
+            raise IncompleteLegalFacts("thời điểm cha mẹ qua đời so với thời điểm mở thừa kế")
+        return match["start"] + _PARENTS_STATUS
+
+    def bind_amount(match: re.Match[str]) -> str:
+        pronoun = match["pronoun"]
+        named = match["named"]
+        if named and named.casefold() in _WILL_TITLES:
+            pronoun, named = named, None
+        owns_amount = (
+            refers_to_root(pronoun) if pronoun
+            else named.casefold() == root if named
+            else True
+        )
+        if named and not named[0].isupper():
+            raise IncompleteLegalFacts("tên người sở hữu tài sản riêng hoặc có nghĩa vụ riêng")
+        if _NET_ALTERNATIVE.match(match.string[match.end():]):
+            raise IncompleteLegalFacts("một giá trị tài sản hoặc nghĩa vụ duy nhất")
+        start = match.groupdict().get("start") or ""
+        if owns_amount:
+            return f"{start}{match['label']} là {match['number']} {match['unit']}"
+        return start + " Khoản thuộc người khác được nêu riêng"
+
+    query = _ESTATE_PARENTS_PREDECEASED.sub(bind_parents, query)
+    query = _ESTATE_PRONOUN_SPOUSE.sub(bind_spouse, query)
+    query = _PRIVATE_OWNER.sub(bind_amount, query)
+    query = _PRIVATE_SUBJECT.sub(bind_amount, query)
+    if _UNSCOPED_PRIVATE_OWNER.search(query):
+        raise IncompleteLegalFacts("tên người sở hữu tài sản riêng hoặc có nghĩa vụ riêng")
+    return query
+
+
 def extract_inheritance_state_from_query(
     query: str,
     slots_override: Optional[Dict[str, Any]] = None,
 ) -> InheritanceCaseState:
     """Parse simple Vietnamese exercises, requiring clarification for unsupported relationships."""
-    clean_q = _normalize_named_child_branches(_expand_legal_text(query or ""))
+    clean_q = _normalize_named_child_branches(_bind_estate_ownership(_expand_legal_text(query or "")))
     low = clean_q.lower()
     overrides = slots_override or {}
     stated_net = read_stated_net_estate(clean_q)
@@ -1507,7 +1628,8 @@ def extract_inheritance_state_from_query(
         raise IncompleteLegalFacts(_WILL_VALIDITY_FIELD)
 
     no_heirs = bool(re.search(
-        r"\bkhông (?:có|còn)\s+(?:bất kỳ\s+)?(?:người thừa kế|người thân thích nào thuộc ba hàng thừa kế)\b",
+        r"\bkhông (?:có|còn)\s+(?:bất kỳ\s+)?(?:người thừa kế|người thân thích nào thuộc ba hàng thừa kế)\b"
+        r"(?!\s+(?:nào\s+)?khác\b)",
         low,
     ))
     first_order_absence = re.search(
@@ -1572,6 +1694,10 @@ def extract_inheritance_state_from_query(
         raise IncompleteLegalFacts("đề vừa có người thừa kế vừa ghi không còn người thừa kế")
     has_statutory_heirs = bool(heirs)
     beneficiary, whole_will_amount = _add_will_bequest(will_text, clean_q, heirs) if valid_will else (None, None)
+    if _PARENTS_STATUS in clean_q and any(
+        h.relation in {HeirRelation.FATHER, HeirRelation.MOTHER} for h in heirs
+    ):
+        raise IncompleteLegalFacts("danh sách cha mẹ còn sống khi mở thừa kế")
     named_heirs = {h.name.casefold() for h in heirs}
     named_heirs.update(c.name.casefold() for h in heirs for c in h.children)
     deceased_names = {
