@@ -9,7 +9,9 @@ import re
 _WORD = r"[^\W\d_]+"
 _HONORIFIC = r"ông|bà|anh|chị|cô|chú|bác"
 _NAME = rf"(?:(?:{_HONORIFIC}) )?{_WORD}(?: {_WORD}){{0,4}}?"
-_NUMBER = r"[1-9][0-9]{0,3}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười"
+_NUMBER_WORDS = ("một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười")
+_NUMBERS_BY_WORD = {word: number for number, word in enumerate(_NUMBER_WORDS, start=1)}
+_NUMBER = r"[1-9][0-9]{0,3}|" + "|".join(_NUMBER_WORDS)
 _UNITS = (
     r"kg|g|gam|lít|ml|tấn|tạ|yến|bao|túi|thùng|chai|can|thanh|viên|"
     r"khay|giỏ|hộp|cuộn|miếng|bó|tấm|cặp|chiếc|cái|quả"
@@ -23,7 +25,13 @@ _ASSET_CONFLICT = re.compile(
 _DURATION = rf"(?:{_NUMBER}) (?:ngày|tuần|tháng|năm|giờ)"
 _DUE = rf"(?:sau {_DURATION}|trong {_DURATION}|đúng hạn|khi đến hạn|vào cuối kỳ)"
 _AGREEMENT = r"(?:(?:hai bên|các bên) (?:đã )?(?:thỏa thuận|thống nhất|đồng ý)(?: rằng)? )"
-_LOAN_TERMS = rf" theo (?:hợp đồng|thỏa thuận) vay(?: vật| tài sản)?(?: {_DURATION})?"
+_LOAN_LENGTH = rf"(?: (?:trong |thời hạn )?(?P<duration>{_DURATION}))?"
+_LOAN_TERMS = rf" theo (?:hợp đồng|thỏa thuận) vay(?: vật| tài sản)?{_LOAN_LENGTH}"
+_TERM_AGREEMENT = re.compile(
+    rf"{_AGREEMENT}thời hạn (?:cho )?vay (?:là )?(?P<duration>{_DURATION})",
+    re.IGNORECASE,
+)
+_HOURS_PER_UNIT = {"giờ": 1, "ngày": 24, "tuần": 7 * 24}
 _NO_INTEREST = r"không (?:tính lãi|có lãi)(?: trong hạn)?"
 _PURPOSE_CONFLICT = re.compile(
     r"\b(?:tin|không|chưa|để|giữ hộ|bảo đảm|bảo lãnh|cầm cố|thế chấp|ký quỹ|đặt cọc|"
@@ -49,8 +57,8 @@ _DELIVERIES = tuple(
     for pattern in (
         rf"(?P<lender>{_NAME}) đã giao (?:đủ )?cho (?P<borrower>{_NAME}) {_ASSET}{_DELIVERY_TAIL}",
         rf"(?P<lender>{_NAME}) đã giao (?:đủ )?{_ASSET} cho (?P<borrower>{_NAME})"
-        rf"(?: (?P<loan>vay))?{_SCHEDULED_DELIVERY}{_DELIVERY_TAIL}",
-        rf"(?P<lender>{_NAME}) đã cho (?P<borrower>{_NAME}) (?P<loan>vay) {_ASSET}"
+        rf"(?: (?P<loan>vay){_LOAN_LENGTH})?{_SCHEDULED_DELIVERY}{_DELIVERY_TAIL}",
+        rf"(?P<lender>{_NAME}) đã cho (?P<borrower>{_NAME}) (?P<loan>vay) {_ASSET}{_LOAN_LENGTH}"
         rf" và (?P<recipient>{_NAME}) đã nhận(?: đủ)?",
         rf"(?P<borrower>{_NAME}) đã nhận(?: đủ)? từ (?P<lender>{_NAME}) {_ASSET}"
         rf"(?P<loan>{_LOAN_TERMS})?(?: (?P<free>{_NO_INTEREST}))?",
@@ -83,8 +91,9 @@ _PERFORMANCE = re.compile(
 )
 _ROLE = re.compile(rf"^(?:{_HONORIFIC}) ", re.IGNORECASE)
 _INTEREST = re.compile(
-    r"(?:Hai bên|Các bên) (?:(?P<free>không (?:có )?thỏa thuận (?:về |trả )?lãi"
-    r"(?: và đề không nêu quy định nào buộc trả lãi)?|không tính lãi(?: trong hạn)?)|"
+    r"(?:Hai bên|Các bên) (?:"
+    r"(?P<absent>không (?:có )?thỏa thuận (?:về |trả )?lãi(?: và đề không nêu quy định nào buộc trả lãi)?)|"
+    rf"(?P<free>(?:(?:đã )?(?:thỏa thuận|thống nhất|đồng ý)(?: rằng)? )?(?:khoản vay )?{_NO_INTEREST})|"
     r"(?:đã )?có thỏa thuận hợp pháp về trả lãi)",
     re.IGNORECASE,
 )
@@ -125,6 +134,11 @@ class _Repayment:
     quality_stated: bool = False
     consumptive_use: bool = False
 
+    @property
+    def relative_duration(self) -> str | None:
+        prefix, _, duration = self.due.partition(" ")
+        return duration if prefix in {"sau", "trong"} else None
+
 
 @dataclass(frozen=True)
 class GoodsLoan:
@@ -133,6 +147,7 @@ class GoodsLoan:
     asset: str
     explicit_loan: bool
     interest: str | None
+    duration: str | None = None
     consumptive_use: bool = False
     repayment: _Repayment | None = None
     unilateral_demand: bool = False
@@ -143,6 +158,14 @@ def _name_key(name: str) -> str:
     if all(word[0].isupper() for word in name.split()):
         return name.casefold()
     return ""
+
+
+def _duration_key(duration: str) -> tuple[int, str]:
+    quantity, unit = duration.casefold().split()
+    number = int(quantity) if quantity.isdecimal() else _NUMBERS_BY_WORD[quantity]
+    if unit in _HOURS_PER_UNIT:
+        return number * _HOURS_PER_UNIT[unit], "giờ"
+    return number, unit
 
 
 def _uses_up_goods(purpose: str, asset: str) -> bool:
@@ -180,6 +203,7 @@ def _delivery(facts: str) -> GoodsLoan | None:
             asset=match["asset"],
             explicit_loan=bool(fields.get("loan")),
             interest="free" if fields.get("free") else None,
+            duration=fields.get("duration"),
             consumptive_use=_uses_up_goods(fields.get("purpose") or "", match["asset"]),
         )
     return None
@@ -240,6 +264,8 @@ def _interest_clause(facts: str) -> str | None:
     match = _INTEREST.fullmatch(facts)
     if match is None:
         return None
+    if match["absent"]:
+        return "no_agreement"
     return "free" if match["free"] else "agreed"
 
 
@@ -316,9 +342,16 @@ def identify_goods_loan(question: str) -> GoodsLoan | None:
 
     repayment = None
     interest = loan.interest
+    duration = loan.duration
     unilateral_demand = False
     express_substitution = False
     for phrase in remaining:
+        if (term := _TERM_AGREEMENT.fullmatch(phrase)) is not None:
+            if duration and _duration_key(duration) != _duration_key(term["duration"]):
+                return None
+            duration = duration or term["duration"]
+            continue
+
         stated_repayment = _repayment(phrase, loan)
         if stated_repayment is not None:
             if repayment is not None:
@@ -343,6 +376,10 @@ def identify_goods_loan(question: str) -> GoodsLoan | None:
         interest = stated_interest or interest
     if repayment is None or not _has_equivalent_repayment(loan, repayment, express_substitution):
         return None
+    if duration and repayment.relative_duration and (
+        _duration_key(duration) != _duration_key(repayment.relative_duration)
+    ):
+        return None
     return replace(
-        loan, interest=interest, repayment=repayment, unilateral_demand=unilateral_demand
+        loan, interest=interest, duration=duration, repayment=repayment, unilateral_demand=unilateral_demand
     )

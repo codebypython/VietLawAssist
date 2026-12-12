@@ -439,13 +439,18 @@ def _loan_case(question: str) -> _Case | None:
     if loan is None or loan.repayment is None:
         return None
     interest = {
-        "free": (
-            "Theo dữ kiện về thỏa thuận, chưa có căn cứ tính lãi trong hạn. "
-            "Điều 463 vẫn áp dụng nếu luật có quy định về lãi."
+        "free": "Theo thỏa thuận, khoản vay không tính lãi trong hạn.",
+        "no_agreement": (
+            "Hai bên không có thỏa thuận về lãi. Với dữ kiện đề nêu, chưa có căn cứ tính lãi trong hạn. "
+            "Điều 463 vẫn áp dụng nếu pháp luật có quy định về lãi."
         ),
         "agreed": f"{loan.borrower} có nghĩa vụ trả lãi theo thỏa thuận hợp pháp.",
         None: "Lãi chỉ phát sinh nếu có thỏa thuận hoặc pháp luật có quy định.",
     }[loan.interest]
+    term = (
+        f"Thời hạn vay theo thỏa thuận là {loan.duration}. "
+        if loan.duration and not loan.repayment.relative_duration else ""
+    )
     repayment = (
         f"{loan.borrower} có nghĩa vụ trả đủ {loan.asset} và đã hoàn trả đúng hạn theo dữ kiện."
         if loan.repayment.performed
@@ -467,7 +472,7 @@ def _loan_case(question: str) -> _Case | None:
             f"- {loan.lender} có nghĩa vụ giao đủ vật, đúng số lượng, chất lượng, thời điểm và địa điểm đã thỏa thuận. "
             f"{loan.borrower} có quyền nhận đúng vật vay và trở thành chủ sở hữu từ khi nhận tài sản.\n"
             f"- {loan.lender} có quyền yêu cầu {loan.borrower} trả vật cùng loại, đúng số lượng và chất lượng. "
-            f"{repayment}{demand} {interest}",
+            f"{term}{repayment}{demand} {interest}",
             f"Vật vay là {loan.asset}. {loan.borrower} hướng đến lợi ích sử dụng, định đoạt vật vay "
             f"theo quyền sở hữu. {loan.lender} hướng đến lợi ích nhận lại vật cùng loại theo thỏa thuận.",
         ),

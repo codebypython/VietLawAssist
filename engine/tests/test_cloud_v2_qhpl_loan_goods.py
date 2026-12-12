@@ -241,3 +241,76 @@ def test_identifiable_item_can_be_a_loan_if_parties_expressly_allow_replacement(
     assert result and result.answer
     assert "Mạnh có quyền yêu cầu Khánh" in result.answer
     assert "Khánh có nghĩa vụ trả đủ" in result.answer
+
+
+@pytest.mark.parametrize(
+    "terms",
+    (
+        "theo thỏa thuận vay mười ngày",
+        "theo thỏa thuận vay trong mười ngày",
+        "theo thỏa thuận vay. Hai bên thỏa thuận thời hạn vay là mười ngày",
+    ),
+)
+def test_retains_agreed_term_after_timely_performance(terms):
+    question = _question(
+        f"Lâm đã nhận từ Hạnh 5 kg tinh bột hạng B {terms}. "
+        "Đến hạn, Lâm đã hoàn trả đủ 5 kg tinh bột hạng B."
+    )
+    result = inspect_qhpl(question, [_doc(article) for article in _ARTICLES])
+
+    assert result and result.answer
+    assert "thời hạn vay theo thỏa thuận là mười ngày" in result.answer.lower()
+    assert "đã hoàn trả đúng hạn" in result.answer
+
+
+@pytest.mark.parametrize(
+    "details",
+    (
+        "Lan phải trả 8 kg sắn lát hạng B cùng chất lượng sau một tháng.",
+        "Lan phải trả 8 kg sắn lát hạng B cùng chất lượng đúng hạn. "
+        "Hai bên thống nhất thời hạn vay là ba tháng.",
+    ),
+)
+def test_conflicting_explicit_terms_prevent_direct_answer(details):
+    question = _question(
+        "Lan đã nhận từ Ngọc 8 kg sắn lát hạng B theo thỏa thuận vay hai tháng. " + details
+    )
+
+    assert qhpl_article_ids(question) != _IDS
+
+
+def test_matching_term_and_due_may_use_different_number_spellings():
+    question = _question(
+        "Lan đã nhận từ Ngọc 8 kg sắn lát hạng B theo thỏa thuận vay hai tháng. "
+        "Lan phải trả 8 kg sắn lát hạng B cùng chất lượng sau 2 tháng."
+    )
+    result = inspect_qhpl(question, [_doc(article) for article in _ARTICLES])
+
+    assert result and result.answer and "sau 2 tháng" in result.answer
+
+
+def test_states_interest_free_agreement_separately_from_absent_agreement():
+    evidence = [_doc(article) for article in _ARTICLES]
+    explicitly_free = inspect_qhpl(
+        _question(_LOAN + " Hai bên đã thỏa thuận không tính lãi trong hạn."),
+        evidence,
+    )
+    absent_agreement = inspect_qhpl(
+        _question(_LOAN + " Hai bên không có thỏa thuận về lãi."),
+        evidence,
+    )
+
+    assert explicitly_free and explicitly_free.answer
+    assert "Theo thỏa thuận, khoản vay không tính lãi trong hạn" in explicitly_free.answer
+    assert absent_agreement and absent_agreement.answer
+    assert "Hai bên không có thỏa thuận về lãi" in absent_agreement.answer
+
+
+def test_contradictory_interest_clauses_prevent_direct_answer():
+    question = _question(
+        "Tâm đã nhận từ Chi 2 lít mật mía hạng A theo thỏa thuận vay không tính lãi. "
+        "Tâm phải trả 2 lít mật mía hạng A cùng chất lượng sau ba ngày. "
+        "Hai bên không thỏa thuận về lãi."
+    )
+
+    assert qhpl_article_ids(question) != _IDS
