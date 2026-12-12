@@ -12,6 +12,7 @@ class Rule:
     sanction: str
     implicit: bool = False
     audit_no_sanction: bool = False
+    penal_alternatives: bool = False
 
 
 _NO_SANCTION = "Phần điều khoản đang xét không nêu chế tài trực tiếp."
@@ -72,6 +73,11 @@ _DUTY_LIST = re.compile(r"\b(?:các điều kiện|các nghĩa vụ|các quyền
 _VALIDITY = re.compile(r"^(?P<subject>.+?)\s+có hiệu lực\s+(?:khi|nếu)\b", re.I)
 _EXCEPTION = re.compile(r"[,;]\s+trừ (?:trường hợp|khi)\s+", re.I)
 _TIME_ORIGIN = r"(?:kể từ|từ)\s+(?:thời điểm|ngày|lúc|khi)\s+"
+_LIMITATION_PERIOD = re.compile(
+    rf"Thời hiệu khởi kiện (?:để )?(?P<claim>yêu cầu [^,;]+?) là "
+    rf"\d+ (?:ngày|tháng|năm),\s+{_TIME_ORIGIN}[^;]+\.",
+    re.I,
+)
 _EFFECTIVE_DATE = re.compile(rf"(?P<subject>[^,;]+?)\s+có hiệu lực\s+{_TIME_ORIGIN}\S[^,;]*", re.I)
 _RECEIPT_EFFECT = re.compile(
     rf"(?P<contract>hợp đồng [^,;]+?) động sản có hiệu lực {_TIME_ORIGIN}"
@@ -257,7 +263,10 @@ def _penalty_rule(head: str, points: str, law: str) -> Rule | None:
     if bool(points) != bool(_ALTERNATIVES.search(condition)):
         return None
     condition = condition + ":\n" + points if points else _sentence(condition)
-    return Rule(condition, _IMPLICIT_BAN, _sentence(match["penalty"]), True)
+    return Rule(
+        condition, _IMPLICIT_BAN, _sentence(match["penalty"]), True,
+        penal_alternatives=law == "BLHS2015" and bool(points),
+    )
 
 
 def _remedy(condition: str, consequence: str) -> tuple[str, bool] | None:
@@ -324,7 +333,7 @@ def _direct_rule(head: str, points: str) -> Rule | None:
             _sentence(f"Khi xét hiệu lực của {validity['subject'].lower()}"),
             _sentence(head), _NO_SANCTION,
         )
-    if _UNBOUND_PENALTY.search(head):
+    if _UNBOUND_PENALTY.search(head) or re.match(r"^thời hiệu\b", head, re.I):
         return None
     modal = _MODAL.search(head)
     if not modal:
@@ -406,8 +415,11 @@ def split_statutory_clause(text: str, law: str) -> Rule | None:
         return _linked_effect(sentences)
     if "\n" in text:
         return None
-    if law == "BLDS2015" and (relation := _civil_relation(text)) is not None:
-        return relation
+    if law == "BLDS2015":
+        if limitation := _LIMITATION_PERIOD.fullmatch(text):
+            return Rule(_sentence(f"Khi {limitation['claim']}"), text, _NO_SANCTION)
+        if relation := _civil_relation(text):
+            return relation
     penalty = _penalty_rule(text, "", law)
     if penalty is not None:
         return penalty

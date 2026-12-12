@@ -40,6 +40,7 @@ from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     inspect_qppl,
     matches_exact_qppl_answer,
     requests_clause_structure_only,
+    requests_qppl_application,
     reward_grounding_issue,
     states_validity_conditions_as_prohibition,
 )
@@ -500,6 +501,10 @@ def create_app(
             bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
         )
         qppl = inspect_qppl(solving_query, bundle.evidence) if resolved_mode == ArchetypeMode.QPPL_STRUCTURE else None
+        qppl_scope_matches = qppl is not None and (
+            requests_clause_structure_only(req.query) if qppl.reason == "structured_clause"
+            else not requests_qppl_application(req.query)
+        )
         symbolic = follow_up.rejection
         if qppl is not None and qppl.early and not explicit_missing and local_reply is None:
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
@@ -548,17 +553,21 @@ def create_app(
                         and cited and cited <= permitted_ids and (not public_rule or cited == permitted_ids)):
                     symbolic = SymbolicReply("evidence_rule", conclusion)
                     rule_audit = {**checked, "audit_target": "final_answer"}
-        # Direct extraction suits a self-contained disposition. Interpretation of
-        # civil consequences, exceptions and mixed effects still needs the model.
+        # A verified clause with a complete penalty schedule can be delivered
+        # directly for a request confined to the clause's structure.
         if (
             # Explicit QPPL keeps its existing draft, audit and repair contract.
             requested_mode == "AUTO" and qppl is not None
-            and qppl.outcome == "answer"
+            and qppl.outcome == "answer" and qppl_scope_matches
             and symbolic is None and local_reply is None and not bundle.abstain.should_abstain
             and not explicit_missing
             and (
-                (qppl.reason == "structured_clause" and "không nêu chế tài trực tiếp" in qppl.answer
-                 and requests_clause_structure_only(req.query))
+                (
+                    qppl.reason == "structured_clause" and (
+                        "không nêu chế tài trực tiếp" in qppl.answer
+                        or (qppl.self_contained_penalty and not trusted_context and scope_kind != "mixed")
+                    )
+                )
                 or (qppl.reason == "concurrent_roles" and not trusted_context and role_scope_only(req.query))
             )
             and matches_exact_qppl_answer(solving_query, bundle.evidence, qppl.answer)
@@ -937,8 +946,7 @@ def create_app(
                     guardrail = tort_fallback
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
-                    if (qppl.outcome == "answer" and (
-                            qppl.reason != "structured_clause" or requests_clause_structure_only(req.query))):
+                    if qppl.outcome == "answer" and qppl_scope_matches:
                         proposed_audit = audit_answer(qppl.answer)["guardrail"]
                         if (
                             proposed_audit["total_citations"] > 0

@@ -66,6 +66,7 @@ class QPPLDecision:
     reference: str | None = None
     early: bool = False
     audit_no_sanction: bool = False
+    self_contained_penalty: bool = False
 
 
 def _normal(text: str) -> str:
@@ -373,6 +374,7 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             return QPPLDecision(
                 "answer", _render(composed, reference) + comparison_note, "structured_clause", reference,
                 audit_no_sanction=composed.audit_no_sanction and requests_clause_structure_only(query),
+                self_contained_penalty=_has_self_contained_penalty(composed),
             )
     if rule is None:
         if ":" in text or _NUMBERED.search(text) or "\n" in text:
@@ -413,6 +415,12 @@ _SECTION_SENTENCE = re.compile(r"[;]|[.!?](?=\s|$)")
 _LIST_ITEM = re.compile(r"^[ \t]*(?:[-*•]|\d+[.)])[ \t]+", re.MULTILINE)
 _PENALTY_JOIN = re.compile(r"\s+(?:hoặc|và)\s+")
 _OTHER_PENALTY = re.compile(r"(?:phạt )?(?:cảnh cáo|cải tạo không giam giữ (?:đến|tới) \d+ (?:tháng|năm))")
+_PENALTY_DEPENDENCY = re.compile(
+    r"\b(?:điều|khoản)\s+(?:\d+[a-z]?|này|trên|trước|sau)\b|\bđiểm\s+[a-zđ]\b"
+    r"|\b(?:nêu|quy định)\s+(?:trên|dưới đây)\b"
+    r"|\b(?:bộ luật|luật|nghị định)\s+(?:này|khác|số \d)\b|\btrừ\s+(?:trường hợp|khi)\b",
+    re.I,
+)
 _PENALTY_LABEL = re.compile(r"^\s*(?:chế tài|hình phạt|khung hình phạt)\s*:\s*", re.IGNORECASE)
 _PENALTY_PREFIX = re.compile(r"^(?:có thể bị |bị )")
 
@@ -472,6 +480,17 @@ def _positive_penalties(piece: str, *, allow_other: bool = False) -> set[str] | 
             # One unrecognized option can set the scope for the entire list, including negation.
             return None
     return signatures
+
+
+def _has_self_contained_penalty(rule: Rule) -> bool:
+    if not rule.penal_alternatives or _PENALTY_DEPENDENCY.search(f"{rule.condition}\n{rule.sanction}"):
+        return False
+    for option in re.split(r",\s+|\s+(?:hoặc|và)\s+", _schedule_text(rule.sanction)):
+        if " từ " in option and not re.search(r"\b(?:đến|tới)\b", option):
+            return False
+        if _positive_penalties(option, allow_other=True) is None:
+            return False
+    return True
 
 
 def _answer_sections(answer: str) -> dict[str, list[str]]:
@@ -606,8 +625,25 @@ _INTERNAL_DISTINCTION = re.compile(
 )
 
 
+_APPLICATION_REQUEST = re.compile(
+    r"\b(?:co (?:phai )?chiu|chiu) (?:trach nhiem (?:hinh su|hanh chinh|dan su)|tnhs)\b"
+    r"|\bbi (?:xu phat|truy cuu|xu ly)(?: (?:the nao|nhu the nao|khong))\b"
+    r"|\btuoi thi (?:sao|the nao)\b"
+    r"|\b(?:roi|sau do|tiep theo|dong thoi|va) (?:hay )?(?:cho biet|xac dinh|tinh|ket luan) "
+    r"(?!(?:(?:tung|cac|ba) )?bo phan\b|gia dinh\b|quy dinh\b|che tai\b|dieu kien\b|ngoai le\b)",
+)
+
+
+def requests_qppl_application(query: str) -> bool:
+    block = _BLOCK.fullmatch(query.strip())
+    task = block["task"] if block else _QUOTE.sub("", query)
+    return bool(_APPLICATION_REQUEST.search(normalize_for_search(task)))
+
+
 def requests_clause_structure_only(query: str) -> bool:
     """Do not turn an additional case question into a statutory recitation."""
+    if requests_qppl_application(query):
+        return False
     if block := _BLOCK.fullmatch(query.strip()):
         return _block_request(block)
     if _QUOTE.search(query) or re.search(r"\b(?:nếu|giả sử|giả dụ)\b", query, re.I):
