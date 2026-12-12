@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from VietLawAssist_Cloud_V2.backend.app import create_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from engine.tests.cloud_corpus_fixture import build_pinned_corpus
 
 
@@ -22,6 +24,36 @@ VALID = (
     "**Quy định**\n\nPhải được người đại diện theo pháp luật đồng ý, trừ giao dịch dân sự phục vụ nhu cầu sinh hoạt hàng ngày.\n\n"
     "**Chế tài**\n\nKhoản này không nêu chế tài trực tiếp.\n\nCăn cứ khoản 3 Điều 21 BLDS 2015."
 )
+
+
+# Keep the frozen development set and its checksum as the historical baseline.
+# Extend its expectations when the live contract can analyze a previously
+# unsupported statutory form. The query, mock replies, and original checksums
+# still come from the frozen set.
+CURRENT_EXPECTATIONS = {
+    ("BLDS2015", 21, 1): {
+        "outcome": "answer",
+        "source": "evidence_rule",
+        "ref": "Khoản 1 Điều 21 BLDS 2015",
+        "answer_contains": ["quy phạm định nghĩa"],
+        "forbidden": ["phạt tiền", "phạt tù"],
+        "parts": [
+            ["chưa đủ mười tám tuổi"],
+            ["Người chưa thành niên"],
+            ["không nêu chế tài trực tiếp"],
+        ],
+        "verification_status": "verified_official",
+    },
+}
+
+
+def current_expectations(case):
+    citation = parse_legal_query(case["query"], mode=ArchetypeMode.QPPL_STRUCTURE).citations
+    if len(citation) != 1:
+        return case
+    ref = citation[0]
+    key = (ref.law_code, ref.article_number, ref.clause_number)
+    return {**case, **CURRENT_EXPECTATIONS.get(key, {})}
 
 
 def load_cases():
@@ -87,14 +119,19 @@ def test_development_case(corpus, tmp_path, case):
     answer, calls = probe(corpus, tmp_path / "sessions.db", case)
     text = answer["answer"]
     telemetry = answer["telemetry"]
-    assert telemetry["outcome"] == case["outcome"]
-    assert telemetry["answer_source"] == case["source"]
-    if case.get("ref"):
-        assert case["ref"].casefold() in text.casefold()
-    assert all(x.casefold() in text.casefold() for x in case.get("answer_contains", []))
-    assert all(x.casefold() not in text.casefold() for x in case.get("forbidden", []))
-    parts = components(text, case)
+    expected = current_expectations(case)
+    assert telemetry["outcome"] == expected["outcome"]
+    assert telemetry["answer_source"] == expected["source"]
+    if expected.get("ref"):
+        assert expected["ref"].casefold() in text.casefold()
+    assert all(x.casefold() in text.casefold() for x in expected.get("answer_contains", []))
+    assert all(x.casefold() not in text.casefold() for x in expected.get("forbidden", []))
+    parts = components(text, expected)
     assert parts is None or all(parts)
+    if verification := expected.get("verification_status"):
+        audit = telemetry["guardrail"]
+        assert audit["total_citations"] == audit["verified_count"] == 1
+        assert audit["citations"][0]["source_verification_status"] == verification
     if case["reply"] in {"bad_clause", "no_reference"}:
         assert len(calls) == 2
         assert telemetry["self_repair_attempted"]

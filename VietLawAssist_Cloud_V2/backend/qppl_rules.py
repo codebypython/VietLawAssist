@@ -63,6 +63,7 @@ class QPPLDecision:
     reason: str
     reference: str | None = None
     early: bool = False
+    audit_no_sanction: bool = False
 
 
 def _normal(text: str) -> str:
@@ -73,6 +74,8 @@ def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
     """Check the actor and the scope of the rule before accepting a generated draft."""
     if decision.outcome != "answer" or text == decision.answer:
         return None
+    if decision.audit_no_sanction:
+        return _direct_sanction_grounding_issue(text)
     if decision.reason == "delayed_acceptance":
         return delay_grounding_issue(text)
     if decision.reason not in {"found_property", "concurrent_roles"}:
@@ -316,7 +319,10 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         return QPPLDecision("answer", answer, reason, reference)
     if doc.verification_status == "verified_official":
         if composed := split_statutory_clause(text, ref.law_code):
-            return QPPLDecision("answer", _render(composed, reference), "structured_clause", reference)
+            return QPPLDecision(
+                "answer", _render(composed, reference), "structured_clause", reference,
+                audit_no_sanction=composed.audit_no_sanction and requests_clause_structure_only(query),
+            )
     if rule is None:
         if ":" in text or _NUMBERED.search(text) or "\n" in text:
             return QPPLDecision(
@@ -426,6 +432,57 @@ def _answer_sections(answer: str) -> dict[str, list[str]]:
     return sections
 
 
+_SANCTION = r"(?:che tai|hinh phat|muc phat|phat tien|phat tu)"
+_SANCTION_DENIAL = re.compile(
+    rf"\b(?:khong|chua) (?:he )?(?:duoc |bi |the )?"
+    rf"(?:(?:de cap den|dat ra|quy dinh|neu|ap dung|bao gom|the hien|ghi nhan|co|phai|suy ra) )?"
+    rf"(?:la )?(?:mot )?(?:truc tiep )?{_SANCTION}(?: (?:hay|hoac|va) {_SANCTION})*\b"
+    rf"|\b{_SANCTION}(?: truc tiep| rieng)? (?:khong|chua) (?:duoc )?(?:quy dinh|neu|dat ra|ap dung)\b"
+)
+_SANCTION_ASSERTION = re.compile(
+    r"\b(?:che tai (?:la|gom|ngam dinh|gian tiep|duoc ap dung)|"
+    r"(?:co|quy dinh|dat ra|la|chiu|ap dung) (?:mot )?che tai|"
+    r"bi (?:xu )?phat|phat (?:tien|tu)|muc phat|hinh phat)\b"
+)
+_SHORT_SANCTION_DENIAL = re.compile(r"(?:khong|chua)(?: co| neu| quy dinh| de cap| dat ra)?(?: truc tiep)?")
+_CONTRAST = re.compile(r"\b(?:nhung|tuy nhien|song)\b")
+_CIVIL_SANCTION_EFFECT = re.compile(
+    r"\b(?:vo hieu|phai (?:tu(?: minh)? )?boi thuong|buoc (?:boi thuong|hoan tra)|tich thu)\b"
+)
+
+
+
+def _sanction_sentences(text: str):
+    for piece in _section_pieces(text):
+        yield from _CONTRAST.split(normalize_for_search(piece))
+
+
+def _direct_sanction_grounding_issue(answer: str) -> str | None:
+    sections = _answer_sections(answer)
+    pieces = list(_sanction_sentences(_SECTION_LABEL.sub(" ", answer)))
+    denial_found = False
+    for piece in pieces:
+        without_denial, count = _SANCTION_DENIAL.subn("", piece)
+        if _SANCTION_ASSERTION.search(without_denial):
+            return "Khoản đang xét không nêu chế tài trực tiếp. Giữ điều kiện và hệ quả của khoản trong đúng phần."
+        denial_found |= bool(count)
+
+    sanctions = [section for section in sections.get("chế tài", ()) if section.strip()]
+    if sanctions:
+        denial_found = True
+        for section in sanctions:
+            section_denial = False
+            for piece in _sanction_sentences(section):
+                if _SHORT_SANCTION_DENIAL.fullmatch(piece.strip()) or _SANCTION_DENIAL.search(piece):
+                    section_denial = True
+                elif _CIVIL_SANCTION_EFFECT.search(piece):
+                    return "Không gán hệ quả pháp lý hoặc nghĩa vụ trong quy định thành chế tài riêng của khoản."
+            denial_found &= section_denial
+    if not denial_found:
+        return "Nêu rõ khoản đang xét không quy định chế tài trực tiếp."
+    return None
+
+
 _VALIDITY_AS_BAN = re.compile(
     r"^(?:(?:quy pham|dieu luat) nay )?(?:nghiem cam|cam) "
     r"(?:"
@@ -488,12 +545,27 @@ def matches_exact_qppl_answer(query: str, evidence: Sequence[RetrievedDoc], answ
     return expected.outcome == "answer" and answer == expected.answer
 
 
+_CLAUSE_PART = (
+    r"(?:gia dinh|quy dinh|che tai|dieu kien (?:ap dung|phat sinh)|"
+    r"pham vi ap dung|ngoai le|he qua phap ly|nghia vu(?: boi thuong)?)"
+)
+_INTERNAL_DISTINCTION = re.compile(
+    rf"(?:hay )?phan biet {_CLAUSE_PART} (?:va|voi) {_CLAUSE_PART}"
+    r"(?: (?:cua|trong) (?:chinh )?(?:khoan|quy pham) (?:nay|dang xet))?"
+)
+
+
 def requests_clause_structure_only(query: str) -> bool:
     """Do not turn an additional case question into a statutory recitation."""
-    normalized = normalize_for_search(query)
+    if _QUOTE.search(query) or re.search(r"\b(?:nếu|giả sử|giả dụ)\b", query, re.I):
+        return False
+    normalized = " ".join(
+        clause for sentence in re.split(r"[.!?;\n]", query)
+        if (clause := normalize_for_search(sentence)) and not _INTERNAL_DISTINCTION.fullmatch(clause)
+    )
     return not re.search(
         r"\b(?:ngoai ra|ap dung|doi chieu|tinh huong|tinh so|truong hop|vi du|minh hoa|"
         r"giai thich|tai sao|so sanh|neu ly do|nhan xet|cho biet them|bao nhieu|"
         r"thuc te|trach nhiem cua|thoa thuan|phan biet|thuc tien|neu co|nguoi sau)\b",
         normalized,
-    ) and not _QUOTE.search(query)
+    )

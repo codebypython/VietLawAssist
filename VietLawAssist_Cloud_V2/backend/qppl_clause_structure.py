@@ -11,6 +11,7 @@ class Rule:
     disposition: str
     sanction: str
     implicit: bool = False
+    audit_no_sanction: bool = False
 
 
 _NO_SANCTION = "Phần điều khoản đang xét không nêu chế tài trực tiếp."
@@ -69,6 +70,28 @@ _BRANCH_BOUNDARY = re.compile(rf"\s*;\s+(?={_CIRCUMSTANCE}\b)", re.I)
 _BAN = re.compile(r"^(?:nghiêm cấm|cấm)\b", re.I)
 _DUTY_LIST = re.compile(r"\b(?:các điều kiện|các nghĩa vụ|các quyền) sau đây$", re.I)
 _VALIDITY = re.compile(r"^(?P<subject>.+?)\s+có hiệu lực\s+(?:khi|nếu)\b", re.I)
+_EXCEPTION = re.compile(r"[,;]\s+trừ (?:trường hợp|khi)\s+", re.I)
+_TIME_ORIGIN = r"(?:kể từ|từ)\s+(?:thời điểm|ngày|lúc|khi)\s+"
+_EFFECTIVE_DATE = re.compile(rf"(?P<subject>[^,;]+?)\s+có hiệu lực\s+{_TIME_ORIGIN}\S[^,;]*", re.I)
+_RISK_PHASES = re.compile(
+    r"(?:(?P<scope>đối với [^,;]+),\s+)?"
+    r"[^,;]+?\s+chịu rủi ro\b[^,;]*?\s+(?P<before>(?:trước khi|cho đến khi)\s+[^,;]+?)"
+    r"\s*[,;]\s*"
+    rf"[^,;]+?\s+chịu rủi ro\b[^,;]*?\s+(?P<after>{_TIME_ORIGIN}[^,;]+)",
+    re.I,
+)
+_DEFINITION = re.compile(
+    r"(?P<term>[^,;]+?)\s+là\s+"
+    r"(?P<definition>(?:người|cá nhân|chủ thể|tổ chức|pháp nhân|sự|việc)\s+[^;]+)",
+    re.I,
+)
+_STATUS = re.compile(
+    r"(?P<subject>[^,;]+?)\s+(?:không\s+)?được\s+(?:coi|xem)\s+là\s+[^;]+",
+    re.I,
+)
+_SELF_COMPENSATION = re.compile(
+    r"(?:(?:người|cá nhân|chủ thể|bên) (?:đó|này)\s+)?phải tự(?: mình)? bồi thường\b", re.I,
+)
 
 
 def _sentence(text: str) -> str:
@@ -94,6 +117,42 @@ def _points(text: str) -> tuple[str, str] | None:
     if "".join(point["letter"].lower() for point in parsed if point) != _POINT_ORDER[:len(lines)]:
         return None
     return head, "\n".join(f"- {line.strip()}" for line in lines)
+
+
+def _civil_relation(head: str) -> Rule | None:
+    """Recognize definitions, status, allocation and liability in a complete civil clause."""
+    if _UNBOUND_PENALTY.search(head):
+        return None
+    # A trailing exception qualifies the whole disposition, including both risk phases.
+    core = _EXCEPTION.split(head.removesuffix("."), maxsplit=1)[0]
+    disposition = _sentence(head)
+    if phases := _RISK_PHASES.fullmatch(core):
+        condition = "\n".join(
+            _sentence(phases[part]) for part in ("scope", "before", "after") if phases[part]
+        )
+        return Rule(condition, disposition, _NO_SANCTION, audit_no_sanction=True)
+    if branch := _if_then(core):
+        condition, effect = branch
+        if _DAMAGE.search(condition) and not _BREACH.search(condition) and _SELF_COMPENSATION.match(effect):
+            # The provision assigns the person who owes compensation. A separate
+            # sanction or the general grounds for liability require a separate source.
+            qualified_effect = _sentence(effect + head[len(core):])
+            return Rule(_sentence(condition), qualified_effect, _NO_SANCTION, audit_no_sanction=True)
+        return None
+    if re.match(rf"^{_CIRCUMSTANCE}\b", core, re.I):
+        return None
+    for relation in (_EFFECTIVE_DATE, _STATUS):
+        if match := relation.fullmatch(core):
+            return Rule(_sentence(match["subject"]), disposition, _NO_SANCTION, audit_no_sanction=True)
+    if definition := _DEFINITION.fullmatch(core):
+        if not _MODAL.search(definition["term"]) and not definition["term"].casefold().endswith(" không"):
+            return Rule(
+                _sentence(definition["definition"]),
+                f"{disposition} Đây là quy phạm định nghĩa.",
+                _NO_SANCTION,
+                audit_no_sanction=True,
+            )
+    return None
 
 
 def _penalty_rule(head: str, points: str, law: str) -> Rule | None:
@@ -238,6 +297,8 @@ def split_statutory_clause(text: str, law: str) -> Rule | None:
         return _linked_effect(sentences)
     if "\n" in text:
         return None
+    if law == "BLDS2015" and (relation := _civil_relation(text)) is not None:
+        return relation
     penalty = _penalty_rule(text, "", law)
     if penalty is not None:
         return penalty
