@@ -92,6 +92,16 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
         numbers.append(662)
         if re.search(r"\b(?:theo phap luat|khong (?:co|lap|de lai) di chuc)\b", text):
             numbers.extend((650, 651))
+    if civil and re.search(r"\bmua ban\b", text) and re.search(r"\bgiao\b", text):
+        # A delivery remedy supplements the reciprocal obligations, not an exact cite.
+        delivery = (
+            (437, r"\b(?:sai|khong dung|thieu|thua) so luong\b"),
+            (438, r"\bkhong dong bo\b"),
+            (439, r"\bchung loai\b"),
+        )
+        issues = [n for n, pattern in delivery if re.search(pattern, text)]
+        if issues:
+            numbers.extend((*issues, 430, 440))
     return tuple((f"BLDS2015_D{n}", "article") for n in dict.fromkeys(numbers))
 
 

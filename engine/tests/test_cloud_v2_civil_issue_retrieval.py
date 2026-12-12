@@ -40,3 +40,25 @@ def test_statutory_topic_preserved_in_sparse_search(pipeline, question, required
 def test_do_not_expand_ambiguous_historical_or_explicit_question(query):
     docs = _course_topic_documents(parse_legal_query(query, mode=detect_archetype_mode(query)))
     assert not {k for k, _ in docs if k.startswith("BLDS2015_D")}
+
+
+@pytest.mark.parametrize("issue,extra", [
+    ("giao xe sai chủng loại", 439),
+    ("giao không đúng số lượng", 437),
+    ("giao vật không đồng bộ", 438),
+])
+def test_sale_issues_retain_main_relationship_and_relevant_remedy(issue, extra):
+    q = f"Phân tích quan hệ mua bán, bên bán {issue}. Nêu nghĩa vụ của bên mua theo BLDS."
+    docs = _course_topic_documents(parse_legal_query(q, mode=detect_archetype_mode(q)))
+    assert {k for k, _ in docs} == {f"BLDS2015_D{n}" for n in (430, extra, 440)}
+
+
+@pytest.mark.parametrize("q", [
+    "BLDS. Quan hệ tặng cho tài sản, giao sai chủng loại thì xử lý thế nào?",
+    "Bên thuê nhận tài sản không đúng số lượng. Giải thích theo BLDS.",
+    "Mua bán tài sản theo Điều 430 BLDS, bên bán giao không đúng số lượng.",
+    "Giải thích việc giao xe trong quan hệ mua bán theo Bộ luật Dân sự 2005.",
+])
+def test_partial_delivery_clues_cannot_override_scope(q):
+    docs = _course_topic_documents(parse_legal_query(q, mode=detect_archetype_mode(q)))
+    assert all(k not in {"BLDS2015_D437", "BLDS2015_D438", "BLDS2015_D439"} for k, _ in docs)
