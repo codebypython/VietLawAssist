@@ -169,3 +169,64 @@ def test_unmet_notice_cannot_be_ignored_for_compliance(sources):
         "Nhận định", "Người lao động chưa nhận được thông báo. Nhận định"
     ).replace("đáp ứng giới hạn", "tuân thủ quy định về")
     assert labor_answer(query, "TRUE_FALSE", [sources[105]]) is None
+
+
+@pytest.mark.parametrize(("worker", "verb", "control", "conclude"), [
+    ("Lê Khánh", "hưởng lương mỗi tháng", "sự giám sát", "SAI"),
+    ("H", "nhận lương hằng tháng", "sự điều hành, giám sát", "SAI"),
+    ("Nguyễn Hòa", "được trả lương hàng tuần", "sự điều hành và giám sát", "ĐÚNG"),
+])
+def test_employment_reasons_state_the_worker_and_apply_each_fact(sources, worker, verb, control, conclude):
+    assertion = "văn bản này vẫn được coi là hợp đồng lao động dù mang tên khác" if conclude == "ĐÚNG" else (
+        "văn bản này không thể được coi là hợp đồng lao động vì tên gọi là thỏa thuận cộng tác"
+    )
+    query = (
+        f"Cửa hàng ký với {worker} văn bản mang tên “thỏa thuận cộng tác”. "
+        f"{worker} làm việc theo ca do cửa hàng phân công, {verb} và chịu {control} của quản lý cửa hàng. "
+        f"Nhận định “{assertion}” đúng hay sai? Giải thích."
+    )
+    answer = labor_answer(query, "TRUE_FALSE", [sources[13]])
+    assert answer and conclude in answer.splitlines()[0]
+    assert f"{worker} làm việc theo ca" in answer and verb in answer and control in answer
+    assert "phân ca thể hiện" in answer
+
+
+@pytest.mark.parametrize("change", [
+    ("do cơ sở phân công", "do công ty khác phân công"),
+    ("của cơ sở.", "của cơ sở chi nhánh khác."),
+    ("của cơ sở.", "của Dũng và của cơ sở."),
+])
+def test_employment_defers_when_supervision_or_shift_assignment_is_split(sources, change):
+    assert labor_answer(CONTRACT.replace(*change), "TRUE_FALSE", [sources[13]]) is None
+
+
+@pytest.mark.parametrize("work", [
+    "Duy làm việc cho Công ty N, nhận lương từ Công ty N và chịu sự giám sát trực tiếp.",
+    "Duy làm việc cho Công ty N, nhận lương và chịu sự giám sát của Công ty M.",
+    "Duy làm việc theo lịch do Công ty M sắp xếp, nhận lương từ Công ty N và chịu sự giám sát của Công ty M.",
+])
+def test_actor_facts_from_another_company_do_not_classify_the_named_document(sources, work):
+    query = (
+        "Công ty M ký với Duy văn bản mang tên “giấy mượn máy”. "
+        f"{work} Nhận định “văn bản này được coi là hợp đồng lao động” đúng hay sai? Giải thích."
+    )
+    assert labor_answer(query, "TRUE_FALSE", [sources[13]]) is None
+
+
+@pytest.mark.parametrize(("notice", "scope", "verdict"), [
+    ("Chưa người lao động nào được báo về lịch.", "tuân thủ quy định về", "SAI"),
+    ("Doanh nghiệp chưa thông báo lịch cho người lao động.", "tuân thủ quy định về", "SAI"),
+    ("Công ty không thông báo lịch cho người lao động.", "vi phạm quy định về", "ĐÚNG"),
+    ("Chưa có nhân viên nào được thông báo về lịch.", "đáp ứng giới hạn", "ĐÚNG"),
+])
+def test_weekly_schedule_keeps_notice_and_numerical_limits_distinct(sources, notice, scope, verdict):
+    query = (
+        "Công ty áp dụng lịch làm việc bình thường theo tuần từ thứ Hai đến thứ Sáu, mỗi ngày 9 giờ. "
+        f"{notice} Nhận định “lịch này {scope} thời giờ làm việc bình thường” đúng hay sai? Giải thích."
+    )
+    answer = labor_answer(query, "TRUE_FALSE", [sources[105]])
+    assert answer and verdict in answer.splitlines()[0] and "45 giờ" in answer
+    if "quy định" in scope:
+        assert "chưa thông báo" in answer and "khoản 2 Điều 105" in answer
+    else:
+        assert "đáp ứng cả giới hạn ngày và giới hạn tuần" in answer

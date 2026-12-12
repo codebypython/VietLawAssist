@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc, strip_vietnamese_diacritics
 
 
 _SENTENCES = re.compile(r"[.!?;\n]+|,\s*(?=(?:còn|trong khi|ngược lại)\s)", re.IGNORECASE)
@@ -45,8 +45,9 @@ _SET_RULE = re.compile(
 _REPEAT = re.compile(r"\b(?:ap dung|van dung) (?:lap lai|lap di lap lai|nhieu lan|moi lan)\b")
 _OPEN_CLASS = re.compile(r"\b(?:tat ca|moi|bat ky|cac) (?:ca nhan|to chuc|doanh nghiep|nguoi|chu the|ho so|truong hop)\b")
 _BASIS_VERB = r"(?:can cu|dua (?:vao|tren)|ap dung|van dung|chieu theo)"
-_RULE_REFERENCE = re.compile(rf"\b{_BASIS_VERB} (?:(?:theo )?{_DOCUMENT}|(?P<bare>[a-z]|i{{1,3}}|[1-9]\d?)\b)")
-_RESOLVE_CASE = re.compile(r"\b(?:giai quyet|xu ly|chap thuan|tu choi|cap phep|xac dinh|cong nhan)\b")
+_RULE_REFERENCE = rf"{_BASIS_VERB} (?:(?:theo )?{_DOCUMENT}|(?P<bare>[a-z]|i{{1,3}}|[1-9]\d?)\b)"
+_RESOLVE_CASE = r"(?:giai quyet|xu ly|chap thuan|tu choi|cap phep|xac dinh|cong nhan)"
+_DECISION_LINK = re.compile(rf"{_RULE_REFERENCE} (?:de )?(?P<case>{_RESOLVE_CASE} .+)")
 _FIXED_CASE = re.compile(
     r"\b(?:duy nhat|dich danh|cu the|doi tuong (?:da )?xac dinh)\b"
     r"|\b(?:mot |tung )?(?:vu viec|ho so|truong hop|yeu cau) (?:[\w ]{1,65} )?cua\b"
@@ -59,6 +60,7 @@ class TheoryApplication:
     concepts: tuple[str, ...]
     conclusion: str
     roles: tuple[str, ...] = ()
+    decision_case: str = ""
 
 
 def _parts(question: str) -> list[str]:
@@ -90,27 +92,45 @@ def _state_application(parts: list[str]) -> TheoryApplication | None:
     return None
 
 
-def _document_application(parts: list[str], normalized: str) -> TheoryApplication | None:
+def _document_application(question: str, normalized: str) -> TheoryApplication | None:
     if not (_CLASSROOM.search(normalized) and _DOC_REQUEST.search(normalized)):
         return None
-    identified = [match for part in parts if (match := _DOCUMENT_SUBJECT.fullmatch(part))]
-    if len(identified) != 2 or identified[0]["label"] == identified[1]["label"]:
+    parts = [part.strip() for part in _SENTENCES.split(normalize_nfc(question)) if part.strip()]
+    identified = [
+        (match, part) for part in parts if (match := _DOCUMENT_SUBJECT.fullmatch(normalize_for_search(part)))
+    ]
+    if len(identified) != 2 or identified[0][0]["label"] == identified[1][0]["label"]:
         return None
     rules, decisions = [], []
-    for match in identified:
+    for match, raw in identified:
         effect = match["effect"]
-        if _NEGATION.search(effect):
-            continue
-        if _SET_RULE.search(effect) and _REPEAT.search(effect) and _OPEN_CLASS.search(effect):
+        if not _NEGATION.search(effect) and _SET_RULE.search(effect) and _REPEAT.search(effect) and _OPEN_CLASS.search(effect):
             rules.append(match)
-        if _RULE_REFERENCE.search(effect) and _RESOLVE_CASE.search(effect) and _FIXED_CASE.search(effect):
-            decisions.append(match)
-    if len(rules) != 1 or len(decisions) != 1 or rules[0] is decisions[0]:
+        reference = _DECISION_LINK.fullmatch(effect)
+        if not reference:
+            continue
+        case = reference["case"]
+        # A question about one file may end in "có đúng hạn hay không".
+        # A conditional action or a choice between different files needs more analysis.
+        scope = re.sub(r" hay khong$", "", case)
+        if (not _FIXED_CASE.search(scope) or _NEGATION.search(scope)
+                or re.search(r"\b(?:neu|hoac|hay)\b", scope)):
+            continue
+        raw_words = list(re.finditer(r"[^\W_]+", raw))
+        word_offset = len((" ".join((match[0][:match.start("effect")], effect[:reference.start("case")]))).split())
+        if word_offset >= len(raw_words):
+            continue
+        original = raw[raw_words[word_offset].start():].strip()
+        if (normalize_for_search(original) == case
+                and re.fullmatch(r"[\w ,()/-]{1,280}", original)
+                and not _SET_RULE.search(case)):
+            decisions.append((match, reference, original))
+    if len(rules) != 1 or len(decisions) != 1:
         return None
-    rule, decision = rules[0], decisions[0]
-    reference = _RULE_REFERENCE.search(decision["effect"])
-    assert reference is not None  # A decision is selected only with an explicit rule reference.
-    if (reference["label"] or reference["bare"]) != rule["label"]:
+    rule = rules[0]
+    decision, reference, original = decisions[0]
+    if (rule is decision or (reference["label"] or reference["bare"]) != rule["label"]
+            or reference["kind"] not in (None, "van ban", rule["kind"])):
         return None
     roles = tuple(f"{_DOCUMENT_NAMES[match['kind']]} {match['label'].upper()}" for match in (rule, decision))
     return TheoryApplication(
@@ -119,6 +139,7 @@ def _document_application(parts: list[str], normalized: str) -> TheoryApplicatio
         "Hãy xét nội dung và tác dụng pháp lý của từng văn bản, "
         "nhất là phạm vi áp dụng, cách xác định đối tượng và việc đặt ra hay áp dụng quy tắc.",
         roles,
+        original,
     )
 
 
@@ -126,5 +147,5 @@ def inspect_theory_application(question: str, normalized: str) -> TheoryApplicat
     if _SPECIFIC_REMEDY.search(normalized):
         return None
     parts = _parts(question)
-    return _state_application(parts) or _document_application(parts, normalized)
+    return _state_application(parts) or _document_application(question, normalized)
 

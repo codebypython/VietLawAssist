@@ -478,7 +478,7 @@ def _render_theory(application: TheoryApplication, concepts: list[Concept], cata
         f"**{norm_label}** có nội dung của một văn bản quy phạm pháp luật. "
         f"{' '.join(rule.cells)}",
         f"**{decision_label}** là quyết định áp dụng pháp luật cá biệt. Quyết định dùng quy tắc của "
-        f"**{norm_label}** để giải quyết hồ sơ hoặc vụ việc đã xác định. "
+        f"**{norm_label}** để {application.decision_case}. "
         f"{' '.join(decision.cells)}",
         f"**Căn cứ**. {_citations(rule, catalog)}.",
     ]

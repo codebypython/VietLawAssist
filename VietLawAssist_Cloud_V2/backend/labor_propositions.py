@@ -65,7 +65,7 @@ _DAILY = re.compile(r"\b(?:theo ngay|che do ngay)\b")
 _WEEKLY = re.compile(r"\b(?:theo tuan|che do tuan)\b")
 _HOURS_SCOPE = re.compile(
     r"\b(?:gio lam them|lam them gio|tang ca|lam dem|lam bu|nghi giua gio|nghi trua|nghi le|luan phien|"
-    r"(?:khong|chua) (?:thong bao|cong bo|cho biet|lam viec)|rieng|tru|nghi|phut)\b"
+    r"(?:khong|chua) lam viec|rieng|tru|nghi|phut)\b"
 )
 _WEEKDAYS = {
     "thu hai": 0, "thu 2": 0, "thu ba": 1, "thu 3": 1, "thu tu": 2, "thu 4": 2,
@@ -83,19 +83,36 @@ _DAILY_HOURS = re.compile(
 _HOURS_CLAIM = re.compile(
     r"(?:lich(?: lam viec)? (?:nay|tren)|lich lam viec) "
     r"(?:(?P<claim>dap ung|tuan thu|phu hop(?: voi)?|khong vuot|vuot|vi pham) "
-    r"(?:cac )?(?:gioi han|muc tran|quy dinh ve) thoi (?:gio|gian) lam viec binh thuong|(?P<lawful>hop phap))"
+    r"(?:cac )?(?P<scope>gioi han|muc tran|quy dinh ve) thoi (?:gio|gian) lam viec binh thuong|(?P<lawful>hop phap))"
     r"(?: theo (?:khoan (?P<clause>[12]) )?dieu 105(?: blld ?2019| bo luat lao dong(?: nam)? 2019)?)?"
     rf"(?: vi moi ngay (?:chi )?(?:co |lam(?: viec)? )?(?P<reason>{_HOUR_NUMBER}) gio(?: lam viec)?)?"
+)
+
+_NOTICE_ABSENT = re.compile(
+    r"\b(?:chua (?:co )?(?:nguoi lao dong|nhan vien|cong nhan) nao duoc (?:thong )?bao (?:ve )?"
+    r"(?:lich|thoi gio)|(?:chua|khong) (?:he )?(?:thong bao|bao|cong bo) "
+    r"(?:ve )?(?:lich|thoi gio)\b.{0,50}\bcho (?:nguoi lao dong|nhan vien|cong nhan))"
+)
+_NOTICE_CONFIRMED = re.compile(
+    r"\b(?:da (?:thong bao|bao) (?:ve )?(?:lich|thoi gio)\b.{0,50}\bcho "
+    r"(?:nguoi lao dong|nhan vien|cong nhan)|(?:nguoi lao dong|nhan vien|cong nhan) "
+    r"da duoc (?:thong )?bao (?:ve )?(?:lich|thoi gio))\b"
 )
 
 _AGREEMENT = re.compile(r"\b(?:ky|giao ket|lap|thoa thuan)\b")
 _OTHER_TITLE = re.compile(r"\b(?:mang ten|ten goi la|goi la|dat ten)\b")
 _COORDINATOR = r"(?:, (?:va )?|va )"
+_CONTROL = r"(?:quan ly|dieu hanh|giam sat|chi dao)"
 _EMPLOYMENT_FACT = re.compile(
-    rf"\b(?:lam viec|thuc hien cong viec)\b[^,]{{0,100}} {_COORDINATOR}"
-    r"(?:(?:nhan|huong|duoc tra|duoc nhan|co) (?:tien )?(?:luong|thu lao)|duoc tra cong)"
-    rf"\b[^,]{{0,60}} {_COORDINATOR}(?:chiu|duoi|theo) (?:su )?(?:quan ly|dieu hanh|giam sat|chi dao)\b"
+    rf"(?P<work>(?:lam viec|thuc hien cong viec)\b[^,]{{0,100}}) {_COORDINATOR}"
+    r"(?P<pay>(?:(?:nhan|huong|duoc tra|duoc nhan|co) (?:tien )?(?:luong|thu lao)|duoc tra cong)"
+    rf"\b[^,]{{0,60}}) {_COORDINATOR}(?:chiu|duoi|theo) (?:su )?"
+    rf"{_CONTROL}(?:(?: ,(?: va)?| va) {_CONTROL}){{0,3}}(?: truc tiep)?"
+    r"(?: cua (?P<supervisor>[a-z0-9 ]{1,80}))?"
 )
+_ASSIGNER = re.compile(r"\btheo (?:ca|lich) do (?P<party>[a-z0-9 ]{1,55}?) (?:phan cong|sap xep|an dinh)\b")
+_WORK_RECIPIENT = re.compile(r"\b(?:lam viec|thuc hien cong viec) cho (?P<party>[a-z0-9 ]{1,80})$")
+_PAY_SOURCE = re.compile(r"\b(?:cua|tu|do) ([a-z0-9 ]{1,80})$")
 _UNCERTAIN_FACT = re.compile(
     r"\b(?:neu|gia su|khong|chua|chang|du kien|chi hua|thu viec|hoc nghe|tap nghe|thuc tap)\b"
 )
@@ -238,27 +255,39 @@ def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> 
         breaches.append("trần ngày")
     if total > 48:
         breaches.append("trần tuần")
-    # Compliance with Article 105 alone cannot establish that a schedule is lawful.
-    if claim_match["lawful"] and not breaches:
-        return None
+    covers_notice = bool(claim_match["lawful"] or claim_match["scope"] == "quy dinh ve")
+    notice_missing = covers_notice and bool(_NOTICE_ABSENT.search(facts))
+    # A numeric violation already disproves compliance. If the numbers fit,
+    # reserve a broad conclusion for facts that establish the notice outcome.
+    if not (breaches or notice_missing):
+        if claim_match["lawful"]:
+            return None
+        if covers_notice and not _NOTICE_CONFIRMED.search(facts):
+            return None
+    violates = bool(breaches or notice_missing)
     asserts_breach = claim_match["claim"] in {"vuot", "vi pham"}
     if reason := claim_match["reason"]:
-        # An incomplete rationale does not settle a compliant schedule's verdict.
-        if asserts_breach or not breaches or _hours_number(reason) != hours:
+        if asserts_breach or not violates or _hours_number(reason) != hours:
             return None
     if not _supports(evidence, 105, clause):
-        return None
-    if weekly and not breaches and re.search(
-        r"\b(?:chua|khong|chang) (?:he )?(?:(?:duoc|nhan|nhan duoc|co) )?(?:thong bao|bao truoc|thong tin)\b",
-        facts,
-    ):
         return None
     schedule_type = "tuần" if weekly else "ngày"
     result = "Lịch này vượt " + " và ".join(breaches) + "." if breaches else (
         "Lịch này đáp ứng cả giới hạn ngày và giới hạn tuần."
     )
+    if notice_missing:
+        if not _supports(evidence, 105, 2):
+            return None
+        result += (" Theo khoản 2 Điều 105 Bộ luật Lao động 2019, người sử dụng lao động phải thông báo "
+                   "cho người lao động biết lịch làm việc. Đề cho biết người sử dụng lao động "
+                   "chưa thông báo lịch nên nghĩa vụ này chưa được thực hiện.")
+    elif covers_notice and not breaches:
+        if not _supports(evidence, 105, 2):
+            return None
+        result += (" Dữ kiện đã thông báo lịch cho người lao động cũng đáp ứng yêu cầu thông báo "
+                   "tại khoản 2 Điều 105 Bộ luật Lao động 2019.")
     return _tf_answer(
-        bool(breaches) == asserts_breach, 105, clause,
+        violates == asserts_breach, 105, clause,
         f"Với chế độ làm việc theo {schedule_type}, thời giờ làm việc bình thường tối đa là "
         f"{daily_limit} giờ/ngày và 48 giờ/tuần. Lịch đã nêu có "
         f"{days} ngày × {_hours_label(hours)} giờ/ngày = {_hours_label(total)} giờ/tuần. {result}",
@@ -271,9 +300,7 @@ def _employment_relationship(facts: str, claim: str, evidence: Sequence[Retrieve
         return None
     sentences = _SENTENCE_BREAK.split(facts)
     agreements = [_norm(text) for text in sentences if _AGREEMENT.search(_norm(text)) and _OTHER_TITLE.search(_norm(text))]
-    work = [" , ".join(_norm(part) for part in text.split(",")) for text in sentences]
-    jobs = [text for text in work if _EMPLOYMENT_FACT.search(text)]
-    if len(agreements) != 1 or len(jobs) != 1:
+    if len(agreements) != 1:
         return None
     # Bind the worker to the actual agreement. A second person's job cannot
     # supply the missing employment conditions of an unrelated document.
@@ -282,19 +309,52 @@ def _employment_relationship(facts: str, claim: str, evidence: Sequence[Retrieve
         r"(?:ky|giao ket|lap) (?:voi )(?P<worker>[a-z]+(?: [a-z]+){0,3}?) "
         r"(?:mot )?(?:van ban|hop dong|thoa thuan|giay to)\b", agreements[0],
     )
-    if not parties or not jobs[0].startswith(parties["worker"] + " "):
+    if not parties:
         return None
+    jobs = []
+    for sentence in sentences:
+        labels = " , ".join(_norm(part) for part in sentence.split(","))
+        prefix = parties["worker"] + " "
+        if not labels.startswith(prefix):
+            continue
+        if job := _EMPLOYMENT_FACT.fullmatch(labels[len(prefix):]):
+            jobs.append((sentence.strip(), job))
+    if len(jobs) != 1:
+        return None
+    sentence, job = jobs[0]
+    if not re.fullmatch(r"[\w ,()/-]{1,280}", sentence):
+        return None
+
     employer = parties["employer"]
-    supervisor = re.search(r"\bcua (?:quan ly )?([a-z ]+)$", jobs[0])
-    if supervisor and not (employer + " ").startswith(supervisor[1] + " "):
+
+    def matches_employer(label: str) -> bool:
+        label = re.sub(r"^(?:nguoi )?quan ly ", "", label)
+        # "cua hang" may mean "cửa hàng", so also keep the unsplit form.
+        aliases = (label, label.removeprefix("cua "))
+        return any((employer + " ").startswith(alias + " ") for alias in aliases if alias)
+
+    assigner = _ASSIGNER.search(job["work"])
+    paid_by = _PAY_SOURCE.search(job["pay"])
+    recipient = _WORK_RECIPIENT.search(job["work"])
+    if ((assigner and not matches_employer(assigner["party"]))
+            or (paid_by and not matches_employer(paid_by[1]))
+            or (recipient and not matches_employer(recipient["party"]))
+            or (job["supervisor"] and not matches_employer(job["supervisor"]))
+            or (not job["supervisor"] and not assigner)):
         return None
+    assignment = ""
+    if assigner:
+        assignment = (" Việc phân ca thể hiện quyền quản lý công việc của bên giao việc."
+                      if "theo ca" in assigner[0]
+                      else " Việc sắp xếp lịch thể hiện quyền quản lý công việc của bên giao việc.")
     if not _supports(evidence, 13, 1):
         return None
     return _tf_answer(
         not bool(claim_match["denies"]), 13, 1,
         "Một thỏa thuận mang tên khác vẫn được coi là hợp đồng lao động nếu nội dung thể hiện "
         "việc làm có trả công, tiền lương và sự quản lý, điều hành, giám sát của một bên. "
-        "Trong tình huống này, việc làm có trả lương và chịu sự điều hành hoặc giám sát của bên giao việc. "
+        f"Theo đề, {sentence}.{assignment} Việc trả lương cho thấy công việc có trả công. "
+        "Các dữ kiện về điều hành hoặc giám sát cho thấy công việc chịu sự quản lý của bên giao việc. "
         "Vì vậy, văn bản được coi là hợp đồng lao động.",
     )
 

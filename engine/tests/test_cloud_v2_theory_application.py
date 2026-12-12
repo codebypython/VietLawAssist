@@ -76,3 +76,34 @@ def test_legal_document_roles_follow_content_instead_of_order_and_name():
 def test_incomplete_or_different_requests_stay_with_general_analysis(question):
     assert answer_study_concept(question, "GENERAL_THEORY") is None
     assert theory_application_source(question, "GENERAL_THEORY") is None
+
+
+@pytest.mark.parametrize(("rule","decision","topic","case"), [
+    ("F", "L", "hạn nộp hồ sơ", "xác định hồ sơ của chị Lệ có đúng hạn hay không"),
+    ("III", "I", "giờ đăng ký", "chấp thuận một yêu cầu đăng ký cụ thể của tổ chức Minh An"),
+    ("7", "2", "thời gian tiếp nhận", "giải quyết tình trạng đúng hạn của duy nhất hồ sơ của anh Khải"),
+])
+def test_decision_link_identifies_the_concrete_effect(rule, decision, topic, case):
+    question = (
+        f"Giả sử một cơ quan ban hành hai văn bản. Văn bản {decision} căn cứ văn bản {rule} để {case}. "
+        f"Văn bản {rule} đặt quy tắc chung về {topic}, áp dụng nhiều lần cho mọi cá nhân. "
+        "Giải thích khác biệt về phạm vi, đối tượng và tác dụng, dù cùng một cơ quan ký."
+    )
+    answer = answer_study_concept(question, "GENERAL_THEORY")
+    assert answer
+    assert case in answer
+    assert answer.index(f"**Văn bản {rule}**") < answer.index(f"**Văn bản {decision}**")
+    assert theory_application_source(question, "GENERAL_THEORY") == "TH_CH03_SEC04_LAW_SOURCES"
+
+
+@pytest.mark.parametrize("decision", [
+    "Chỉ thị S căn cứ nghị quyết R để giải quyết hồ sơ duy nhất của bà Tú.",
+    "Chỉ thị S căn cứ quyết định R và văn bản U để giải quyết hồ sơ duy nhất của bà Tú.",
+    "Chỉ thị S căn cứ quyết định R để giải quyết hồ sơ duy nhất của bà Tú hay của bà Thu.",
+])
+def test_decision_link_requires_an_unambiguous_referenced_rule_and_case(decision):
+    question = (
+        "Giả sử cùng một cơ quan ban hành hai văn bản. Quyết định R đặt quy tắc chung "
+        f"và áp dụng nhiều lần cho mọi tổ chức. {decision} Phân biệt hai văn bản."
+    )
+    assert answer_study_concept(question, "GENERAL_THEORY") is None
