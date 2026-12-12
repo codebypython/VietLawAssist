@@ -340,7 +340,10 @@ def _separate_relationship_explanation(
         f"{worker_name} làm việc cho {pay_party} và cũng nhận lương từ bên này. "
         f"Những dữ kiện đó không đủ để coi văn bản với {signing_party} "
         "là hợp đồng lao động. Muốn kết luận như vậy, cần chứng minh chính văn bản đang xét thể hiện "
-        "các dấu hiệu của quan hệ lao động giữa các bên ký."
+        "các dấu hiệu của quan hệ lao động giữa các bên ký.\n\n"
+        f"**Phản ví dụ.** Nếu chính văn bản đó quy định {signing_party} giao việc, trả lương, "
+        f"điều hành và giám sát công việc của {worker_name} thì hai bên đã giao kết hợp đồng lao động, "
+        "dù đặt tên khác cho văn bản."
     )
 
 
@@ -439,8 +442,8 @@ def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | No
         return None
     return (
         "**Khoản 1 Điều 20 Bộ luật Lao động 2019** quy định hai loại hợp đồng lao động.\n\n"
-        "- **Không xác định thời hạn.** Hai bên không ấn định thời hạn và thời điểm chấm dứt hiệu lực.\n"
-        "- **Xác định thời hạn.** Hai bên ấn định thời hạn và thời điểm chấm dứt hiệu lực. "
+        "- **Không xác định thời hạn** (điểm a khoản 1 Điều 20). Hai bên không ấn định thời hạn và thời điểm chấm dứt hiệu lực.\n"
+        "- **Xác định thời hạn** (điểm b khoản 1 Điều 20). Hai bên ấn định thời hạn và thời điểm chấm dứt hiệu lực. "
         "Thời hạn tối đa là 36 tháng kể từ thời điểm hợp đồng có hiệu lực."
         + (" Khi ngày ký khác ngày có hiệu lực, thời hạn tối đa được tính từ ngày hợp đồng có hiệu lực." if signing_date else "")
     )

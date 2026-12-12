@@ -96,3 +96,35 @@ def test_mixed_work_facts_or_title_reason_need_context(law, replacement):
         doc = corpus.get_doc_by_id("BLLD2019_D13")
     assert labor_answer(CONTRACT.replace(*replacement), "TRUE_FALSE", [doc],
                         explain_separate_relationship=True) is None
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_contract_contrast_keeps_real_parties_distinct_from_hypothetical(law, tmp_path, stream):
+    query = CONTRACT.replace("Hoa Mai", "An Bình").replace("Hoa Lan", "Nam Phương").replace("Dung", "Linh")
+    reply, stored, calls = exchange(law, tmp_path / "turn.db", query=query, mode="AUTO", stream=stream)
+    assert calls == 0
+    answer = reply["answer"]
+    assert answer == stored["content"] and answer.startswith("**SAI.")
+    facts, marker, hypothetical = answer.partition("Phản ví dụ")
+    assert marker and "không đủ" in facts
+    assert "Công ty An Bình" in hypothetical and "Linh" in hypothetical
+    assert "Nam Phương" not in hypothetical
+    assert "nếu" in hypothetical.lower() and "trả lương" in hypothetical
+    assert "giám sát" in hypothetical and "hợp đồng lao động" in hypothetical
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_contract_comparison_links_each_duration_to_its_own_point(law, tmp_path, stream):
+    reply, stored, calls = exchange(law, tmp_path / "turn.db", query=TYPES, mode="AUTO", stream=stream)
+    assert calls == 0 and stored["content"] == reply["answer"]
+    lines = reply["answer"].lower().splitlines()
+    assert any("điểm a khoản 1 điều 20" in line and "không ấn định" in line for line in lines)
+    assert any("điểm b khoản 1 điều 20" in line and "36 tháng" in line for line in lines)
+
+
+def test_no_contract_comparison_when_point_label_changes(law):
+    with CorpusStore(law) as corpus:
+        doc = corpus.get_doc_by_id("BLLD2019_D20")
+    changed = doc.content.replace("b) Hợp đồng lao động xác định", "c) Hợp đồng lao động xác định")
+    assert changed != doc.content
+    assert labor_answer(TYPES, "GENERAL_THEORY", [doc.model_copy(update={"content": changed})]) is None
