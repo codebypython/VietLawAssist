@@ -2771,10 +2771,11 @@ def resolve_symbolic_reply(
             from VietLawAssist_Cloud_V2.backend.concurrent_estates import concurrent_reply
             from VietLawAssist_Cloud_V2.backend.estate_facts import settlement_reply
             from VietLawAssist_Cloud_V2.backend.estate_in_kind import in_kind_reply
+            from VietLawAssist_Cloud_V2.backend.estate_new_heir import new_heir_reply
             from VietLawAssist_Cloud_V2.backend.estate_organization import organization_reply
 
             expanded = _expand_legal_text(query)
-            for handler in (concurrent_reply, in_kind_reply, organization_reply, settlement_reply):
+            for handler in (new_heir_reply, concurrent_reply, in_kind_reply, organization_reply, settlement_reply):
                 settlement = handler(expanded, _money_vnd, IncompleteLegalFacts)
                 if settlement is not None:
                     answer, anchor = settlement
