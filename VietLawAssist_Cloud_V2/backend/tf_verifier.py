@@ -62,15 +62,28 @@ class CivilTest:
     explanation: str
     counterexample: str
 
+    clause: int | None = 2
+    additional_sources: tuple[tuple[int, int | None], ...] = ()
+
+    @staticmethod
+    def _citation(article: int, clause: int | None) -> str:
+        prefix = f"Khoản {clause} Điều" if clause is not None else "Điều"
+        return f"{prefix} {article} BLDS 2015"
+
     @property
     def citation(self) -> str:
-        return f"Khoản 2 Điều {self.article} BLDS 2015"
+        return self._citation(self.article, self.clause)
+
+    @property
+    def required_sources(self) -> tuple[tuple[int, int | None], ...]:
+        return ((self.article, self.clause), *self.additional_sources)
 
     def render(self) -> str:
         verdict = "ĐÚNG" if self.conclusion else "SAI"
+        citations = " và ".join(self._citation(*source) for source in self.required_sources)
         return (
             f"**{verdict}.**\n\n"
-            f"**Căn cứ pháp lý** — {self.citation}.\n\n"
+            f"**Căn cứ pháp lý** — {citations}.\n\n"
             f"**Giải thích** — {self.explanation}\n\n"
             f"**Ví dụ** — {self.counterexample}"
         )
@@ -79,19 +92,43 @@ class CivilTest:
 # If the controlling part of a cited clause is absent, leave the candidate to retrieval
 # and generation. The bridge passes the actual retrieved documents rather than article IDs alone.
 _BASIS = {
-    149: ("toa an chi ap dung quy dinh ve thoi hieu", "mot ben hoac cac ben", "truoc khi toa an cap so tham"),
-    351: (
+    (149, 2): ("toa an chi ap dung quy dinh ve thoi hieu", "mot ben hoac cac ben", "truoc khi toa an cap so tham"),
+    (351, 2): (
         "khong thuc hien dung nghia vu do su kien bat kha khang", "khong phai chiu trach nhiem dan su",
         "tru truong hop co thoa thuan khac hoac phap luat co quy dinh khac",
     ),
-    393: (
+    (393, 2): (
         "su im lang cua ben duoc de nghi khong duoc coi la chap nhan de nghi giao ket hop dong",
         "tru truong hop co thoa thuan hoac theo thoi quen da duoc xac lap giua cac ben",
     ),
-    405: (
+    (405, 2): (
         "hop dong theo mau co dieu khoan khong ro rang",
         "ben dua ra hop dong theo mau phai chiu bat loi khi giai thich dieu khoan do",
     ),
+    (212, 1): ("thanh vien gia dinh cung song chung", "tai san do cac thanh vien dong gop"),
+    (212, 2): (
+        "bat dong san dong san co dang ky tai san la nguon thu nhap chu yeu",
+        "tat ca cac thanh vien gia dinh la nguoi thanh nien co nang luc hanh vi dan su day du",
+        "tru truong hop luat co quy dinh khac",
+    ),
+    (574, None): (
+        "khong co nghia vu thuc hien cong viec", "tu nguyen thuc hien",
+        "vi loi ich cua nguoi co cong viec", "khong biet hoac biet ma khong phan doi",
+    ),
+    (576, 1): (
+        "thanh toan cac chi phi hop ly", "ke ca truong hop cong viec khong dat duoc ket qua",
+    ),
+    (579, 2): (
+        "duoc loi ve tai san ma khong co can cu phap luat lam cho nguoi khac bi thiet hai",
+        "hoan tra khoan loi do cho nguoi bi thiet hai", "dieu 236",
+    ),
+    (127, None): ("do bi lua doi", "co quyen yeu cau toa an tuyen bo giao dich dan su do la vo hieu"),
+    (132, 1): (
+        "125 126 127 128 va 129", "la 02 nam", "nguoi bi nham lan bi lua doi biet hoac phai biet",
+        "giao dich duoc xac lap do bi nham lan do bi lua doi",
+    ),
+    (132, 2): ("khong co yeu cau tuyen bo giao dich dan su vo hieu", "giao dich dan su co hieu luc"),
+
 }
 
 
@@ -104,7 +141,7 @@ def _numbered_clause(content: str, clause: int) -> str:
     return ""
 
 
-def _supports(doc: RetrievedDoc, article: int) -> bool:
+def _supports(doc: RetrievedDoc, article: int, clause: int | None) -> bool:
     if (
         doc.doc_type != "article"
         or doc.law_code != "BLDS2015"
@@ -115,8 +152,21 @@ def _supports(doc: RetrievedDoc, article: int) -> bool:
         or doc.effective_date != "2017-01-01"
     ):
         return False
-    clause = _numbered_clause(doc.content, 2)
-    return all(fragment in clause for fragment in _BASIS[article])
+    content = normalize_for_search(doc.content) if clause is None else _numbered_clause(doc.content, clause)
+    return all(fragment in content for fragment in _BASIS[(article, clause)])
+
+
+_NO_LIMITATION_REQUEST = re.compile(
+    r"\b(?:(?:khong|chang) (?:co )?(?:(?:mot )?(?:ben|duong su) nao )?yeu cau"
+    r"|(?:cac ben|hai ben) deu khong yeu cau)\b"
+)
+_AUTOMATIC_LIMITATION = r"(?:tu (?:dong|minh)|mac nhien|tu ap dung)"
+_PARTY_REQUEST = re.compile(
+    r"\b(?:(?:it nhat )?(?:mot ben|cac ben|mot trong cac ben)"
+    r" (?:phai |gui |dua ra )?yeu cau|yeu cau (?:ap dung thoi hieu )?"
+    r"(?:tu|cua) (?:it nhat )?(?:mot ben|cac ben|mot trong cac ben))\b"
+)
+_BEFORE_FIRST_INSTANCE = r"\btruoc khi toa an (?:cap )?so tham (?:ra|tuyen)\b"
 
 
 def _limitation(text: str) -> CivilTest | None:
@@ -124,30 +174,30 @@ def _limitation(text: str) -> CivilTest | None:
         return None
     if "dan su" not in text and "tranh chap hop dong" not in text:
         return None
-    no_request = bool(re.search(r"\b(?:khong (?:co )?(?:(?:ben|duong su) nao )?yeu cau|du khong ben nao yeu cau)\b", text))
-    automatic = r"(?:tu (?:dong|minh)|mac nhien|tu ap dung)"
-    denied_automatic = bool(re.search(rf"\bkhong (?:duoc |the )?{automatic}\b", text))
-    necessary_only = bool(re.search(r"\bchi (?:duoc )?(?:ap dung|co the ap dung)\b", text))
-    parties = r"(?:mot ben|cac ben|mot trong cac ben)"
-    party_request = re.search(
-        rf"\b(?:{parties} (?:gui |dua ra )?yeu cau|"
-        rf"yeu cau (?:ap dung thoi hieu )?(?:tu|cua) (?:it nhat )?{parties})\b", text,
+    if re.search(r"\b(?:nguoi lam chung|co quan dieu tra|khong bat buoc tu minh)\b", text):
+        return None
+
+    no_request = _NO_LIMITATION_REQUEST.search(text)
+    automatic = re.search(rf"\b{_AUTOMATIC_LIMITATION}\b", text)
+    denied = re.search(rf"\bkhong (?:duoc |the |phai )?{_AUTOMATIC_LIMITATION}\b", text)
+    timely = not no_request and _PARTY_REQUEST.search(text) and re.search(_BEFORE_FIRST_INSTANCE, text)
+    necessary = re.search(r"\bchi (?:duoc )?(?:ap dung|co the ap dung)\b", text) or re.search(
+        r"\bde toa an ap dung .{0,72}\bphai (?:co )?yeu cau\b", text,
     )
-    timely = not no_request and party_request and re.search(r"\btruoc khi toa an (?:cap )?so tham\b", text)
-    insufficient = bool(re.search(
-        r"\b(?:chua du|khong du de|khong tu dong|chua the .{0,36}chi (?:do|vi))\b", text,
-    ))
-    if denied_automatic and (no_request or timely):
+    insufficient = re.search(r"\b(?:chua du|khong du de|khong tu dong|chua the .{0,36}chi (?:do|vi))\b", text)
+    expired = re.search(r"\b(?:da het|het thoi hieu)\b", text)
+
+    if denied and (no_request or timely):
         conclusion = True
-    elif timely and (insufficient or (necessary_only and "neu" in text)):
-        if not re.search(r"\b(?:du yeu cau|bat ke|mac du|dong thoi luon|du co hay khong)\b", text):
-            conclusion = True
-        else:
-            return None
-    elif no_request and re.search(rf"\b{automatic}\b", text) and re.search(r"\b(?:da het|het thoi hieu)\b", text):
+    elif timely and (necessary or insufficient) and not re.search(
+        r"\b(?:du yeu cau|bat ke|mac du|dong thoi|du co hay khong|van tu dong|bat buoc ap dung)\b", text,
+    ):
+        conclusion = True
+    elif no_request and automatic and expired:
         conclusion = False
     else:
         return None
+
     return CivilTest(
         149, conclusion,
         "Để Tòa án áp dụng thời hiệu, ít nhất một bên phải có yêu cầu trước khi Tòa án cấp sơ thẩm ra bản án hoặc quyết định giải quyết vụ, việc. Việc thời hiệu đã hết chỉ xác định tình trạng của thời hiệu. Tòa án còn phải kiểm tra cả yêu cầu của đương sự và thời điểm yêu cầu.",
@@ -167,11 +217,21 @@ def _silence(text: str) -> CivilTest | None:
         r"\btru (?:truong hop )?(?:khi )?co thoa thuan (?:hoac|hay) (?:co |theo )?"
         r"thoi quen da duoc xac lap giua (?:cac|hai) ben\b", text,
     )
-    ordinary_rejection = bool(re.search(r"\bkhong (?:duoc )?(?:coi|xem) la chap nhan\b", text))
-    if exception and ordinary_rejection and not _UNIVERSAL.search(text):
+    ordinary_rejection = re.search(
+        r"\bkhong (?:bao gio )?(?:(?:duoc )?(?:coi|xem|tinh) |phai )?la chap nhan\b",
+        text,
+    )
+    no_exception = re.search(
+        r"\bkhong co thoa thuan (?:va (?:cung )?khong co |(?:hoac|hay|lan) (?:khong co )?)thoi quen\b",
+        text,
+    )
+    acceptance = re.search(r"\b(?:coi la|xem la|tinh la|la) chap nhan\b", text)
+    if no_exception and acceptance:
+        conclusion = bool(ordinary_rejection)
+    elif exception and ordinary_rejection and not _UNIVERSAL.search(text):
         conclusion = True
     elif _UNIVERSAL.search(text) and not re.search(r"\b(?:thoa thuan|thoi quen|tru truong hop|tru khi)\b", text):
-        if not re.search(r"\b(?:coi|xem) la chap nhan\b", text):
+        if not acceptance:
             return None
         conclusion = bool(re.search(r"\bkhong phai moi (?:truong hop|(?:su )?im lang)\b", text))
     else:
@@ -210,7 +270,7 @@ def _force_majeure(text: str) -> CivilTest | None:
     return CivilTest(
         351, conclusion,
         "Khi bên có nghĩa vụ vi phạm do sự kiện bất khả kháng, nguyên tắc chung là được miễn trách nhiệm dân sự. Khoản này cho phép áp dụng thỏa thuận khác hoặc quy định pháp luật khác. Nếu đã có thỏa thuận hợp pháp giữ trách nhiệm trong trường hợp đó, bên vi phạm vẫn chịu trách nhiệm trong phạm vi đã cam kết.",
-        "Một bên phải giao vật đúng hạn. Nếu hai bên đã thỏa thuận hợp pháp rằng một sự kiện bất khả kháng xác định không miễn trách nhiệm giao trễ, bên giao chịu trách nhiệm theo cam kết khi việc giao trễ do sự kiện đó.",
+        "Cùng một việc giao hàng trễ do bất khả kháng, nếu thiếu cả thỏa thuận và quy định pháp luật giữ trách nhiệm thì bên giao được miễn trách nhiệm dân sự. Khi có thỏa thuận hợp pháp giữ trách nhiệm, bên giao vẫn chịu trách nhiệm trong phạm vi thỏa thuận.",
     )
 
 
@@ -226,17 +286,181 @@ def _standard_contract(text: str) -> CivilTest | None:
     return CivilTest(
         405, drafter,
         "Điều khoản trong hợp đồng theo mẫu thực sự không rõ ràng được giải thích theo hướng bất lợi cho bên đưa ra hợp đồng. Chữ ký của bên chấp nhận thể hiện việc giao kết. Quy tắc phân bổ bất lợi khi giải thích vẫn áp dụng sau khi ký.",
-        "Bên cho thuê soạn hợp đồng theo mẫu với một khoản phí 200.000 đồng, không rõ là phí cho cả thời gian thuê hay cho mỗi ngày. Nếu cả hai cách hiểu đều hợp lý và điều khoản vẫn không rõ ràng, bên cho thuê chịu bất lợi khi giải thích khoản phí.",
+        "Bên cho thuê soạn hợp đồng theo mẫu với một khoản phí 200.000 đồng, không rõ là phí cho cả thời gian thuê hay cho mỗi ngày. Nếu cả hai cách hiểu đều hợp lý và điều khoản vẫn không rõ ràng, cách hiểu thu 200.000 đồng cho cả thời gian thuê được chọn vì có lợi cho bên thuê và bất lợi cho bên cho thuê đã đưa ra mẫu.",
+    )
+
+
+
+def _reasonable_costs(text: str) -> CivilTest | None:
+    if "cong viec khong co uy quyen" not in text or "thanh toan" not in text:
+        return None
+    if re.search(r"\b(?:hoan tra|tra lai|thu lao|tam ung|tien ung truoc|uy quyen hop phap)\b", text):
+        return None
+    all_spending = re.search(r"\b(?:toan bo|tat ca|moi) (?:cac )?(?:so tien|khoan (?:tien |chi )?|chi phi)", text)
+    unconditional = _UNIVERSAL.search(text) or re.search(r"\b(?:chi vi|chi can|du bat hop ly)\b", text)
+    reasonable = re.search(r"\b(?:duoc thanh toan|phai thanh toan) (?:cac )?chi phi hop ly\b", text)
+    denies_all_spending = re.search(
+        r"\bkhong (?:phai |duong nhien )?(?:moi|toan bo|tat ca|luon|duoc thanh toan|phai thanh toan)\b",
+        text,
+    )
+    if all_spending and denies_all_spending and not reasonable:
+        conclusion = True
+    elif all_spending and unconditional and "hop ly" not in text:
+        conclusion = False
+    elif reasonable and not re.search(r"\b(?:chi khi|khong duoc thanh toan|khong phai thanh toan)\b", text):
+        conclusion = True
+    else:
+        return None
+
+    return CivilTest(
+        576, conclusion,
+        "Chế định này đòi hỏi người thực hiện vốn không có nghĩa vụ, tự nguyện làm vì lợi ích của người có công việc, và người có công việc không biết hoặc biết mà không phản đối. Khi bàn giao, chỉ chi phí hợp lý để thực hiện công việc phải được thanh toán, kể cả khi kết quả không đạt như mong muốn. Có lợi cho người khác riêng lẻ chưa đủ để phát sinh quyền đòi mọi khoản đã chi.",
+        "Hàng xóm đi vắng, một người tự thuê thợ che phần mái thủng để tránh mưa làm hỏng đồ. Tiền vật liệu và tiền công ở mức hợp lý được thanh toán khi bàn giao. Khoản tự bỏ thêm để trang trí phần mái còn nguyên vẹn nằm ngoài chi phí hợp lý của việc che mái.",
+        clause=1, additional_sources=((574, None),),
+    )
+
+
+def _unjust_enrichment(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
+    text = " ".join((*facts, assertion))
+    if re.search(r"\b(?:boi thuong|tra no|thu hoi do giao dich vo hieu|da xac lap quyen so huu)\b", assertion):
+        return None
+    if not re.search(r"\b(?:phai hoan tra|co nghia vu hoan tra|phai tra lai)\b", assertion):
+        return None
+
+    explicit_enrichment = re.search(
+        r"\bduoc loi ve tai san .{0,12}khong co can cu phap luat lam (?:cho )?(?:nguoi khac|ben kia) bi thiet hai\b", text,
+    )
+    if re.search(r"\b(?:khong chuyen nham|khong phai (?:do )?nham|khong bi thiet hai)\b", text):
+        return None
+    transfer = next((
+        match for fact in facts
+        if "nham" in fact and (match := re.search(r"\bchuyen .{0,80}?\bcho (?P<recipient>.+?)(?: va\b|$)", fact))
+    ), None)
+    if transfer and not re.search(
+        rf"(?:^|\bnen )(?:(?:{re.escape(transfer['recipient'])})|nguoi nhan(?: tien| khoan tien)?) "
+        r"(?:khong |van |se )?(?:phai hoan tra|co nghia vu hoan tra|phai tra lai)\b",
+        assertion,
+    ):
+        return None
+    mistaken_payment = transfer and re.search(
+        r"\bkhong co (?:can cu(?: phap luat)? (?:de )?(?:nhan|giu)|quyen (?:nhan|giu))\b", text,
+    )
+    if not (explicit_enrichment or mistaken_payment):
+        return None
+
+    denies_duty = re.search(r"\bkhong (?:co nghia vu hoan tra|phai hoan tra|phai tra lai)\b", assertion)
+    no_contract = re.search(r"\b(?:khong (?:co|giao ket|ky ket|ky) hop dong|khong giao ket hop dong)\b", assertion)
+    if denies_duty and not (no_contract or explicit_enrichment):
+        return None
+
+    if mistaken_payment:
+        application = (
+            "Người nhận được lợi bằng số tiền vào tài khoản, còn người chuyển mất khoản tiền tương ứng. "
+            "Đề đã xác định việc chuyển là nhầm và người nhận không có căn cứ pháp luật để hưởng khoản đó. "
+            "Người nhận phải trả lại toàn bộ khoản nhận nhầm cho người chuyển theo các dữ kiện đã cho."
+        )
+    else:
+        application = (
+            "Khi có khoản lợi về tài sản, khoản lợi thiếu căn cứ pháp luật và làm người khác bị thiệt hại, "
+            "người hưởng lợi phải hoàn trả khoản lợi cho người bị thiệt hại. Cần xem xét ngoại lệ xác lập "
+            "quyền sở hữu được dẫn chiếu tại chính khoản này nếu có dữ kiện liên quan."
+        )
+    return CivilTest(
+        579, not denies_duty,
+        application + " Nghĩa vụ hoàn trả có thể phát sinh theo luật ngay cả khi giữa hai người không có hợp đồng.",
+        "Một người chuyển trùng 2 triệu đồng sau khi đã thanh toán đủ. Nếu khoản chuyển trùng không nhằm thực hiện nghĩa vụ khác và không có căn cứ để giữ, người nhận phải hoàn trả 2 triệu đồng.",
+    )
+
+
+def _family_property(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
+    text = " ".join((*facts, assertion))
+    joint_property = re.search(
+        r"\b(?:tai san chung|cung (?:dong gop|gop tien)|cac thanh vien (?:gop tien|gop von|dong gop))\b", text,
+    )
+    category = re.search(r"\b(?:bat dong san|dong san co dang ky|nguon thu nhap chu yeu)\b", text)
+    dispose = re.search(r"\b(?:ban|dinh doat|chuyen nhuong|tang cho)\b", assertion)
+    if not (joint_property and category and dispose):
+        return None
+    if re.search(
+        r"\b(?:tai san rieng|tai san chung cua vo chong|tai san cua doanh nghiep|"
+        r"chua thanh nien|mat nang luc|han che nang luc|luat khac cho phep)\b",
+        text,
+    ):
+        return None
+    if not ("gia dinh" in text and "thanh nien" in text and re.search(
+        r"\b(?:nang luc hanh vi dan su day du|day du nang luc hanh vi dan su)\b", text,
+    )):
+        return None
+    unanimous = re.search(r"\b(?:tat ca|toan the) (?:cac )?thanh vien\b", assertion)
+    majority_is_enough = re.search(
+        r"\b(?:chi can .{0,25}da so|da so .{0,75}(?:la du|du de)|da du de .{0,35}\bdu .{0,35}phan doi)\b",
+        assertion,
+    )
+    no_other_law = re.search(r"\b(?:khong co luat (?:khac )?quy dinh|tru (?:truong hop )?luat co quy dinh khac)\b", text)
+    if majority_is_enough and not re.search(r"\b(?:khong du|khong the|chua du)\b", assertion):
+        conclusion = False
+    elif unanimous and no_other_law and re.search(r"\b(?:phai co|can co|can su)\b", assertion) and not re.search(
+        r"\b(?:khong phai co|khong can|khong bat buoc)\b", assertion,
+    ):
+        conclusion = True
+    else:
+        return None
+
+    return CivilTest(
+        212, conclusion,
+        "Tài sản do các thành viên gia đình cùng sống chung đóng góp, cùng tạo lập là tài sản của các thành viên. Định đoạt tài sản chung là bất động sản, động sản có đăng ký hoặc nguồn thu nhập chủ yếu của gia đình cần sự thỏa thuận của tất cả thành viên thành niên có năng lực hành vi dân sự đầy đủ, trừ trường hợp luật có quy định khác. Sự đồng ý của đa số không thay cho sự đồng ý của một thành viên đủ điều kiện còn phản đối.",
+        "Gia đình góp tiền mua một phương tiện có đăng ký làm tài sản chung. Nếu một thành viên đã thành niên và có đầy đủ năng lực hành vi dân sự phản đối, các thành viên còn lại chưa đủ điều kiện bán theo quy tắc này khi không có luật quy định khác.",
+        additional_sources=((212, 1),),
+    )
+
+
+def _deceit_and_invalidity(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
+    text = " ".join((*facts, assertion))
+    if not all(part in text for part in ("giao dich dan su", "bi lua doi", "vo hieu")):
+        return None
+    if re.search(
+        r"\b(?:dieu cam|dao duc xa hoi|gia tao|de doa|cuong ep|nguoi thu ba ngay tinh|"
+        r"nham lan|bat dau lai thoi hieu|gian doan)\b", text,
+    ):
+        return None
+
+    request = re.search(r"\byeu cau.{0,10}\btoa an tuyen bo\b", assertion)
+    automatic = re.search(r"\b(?:duong nhien|tu dong|mac nhien) vo hieu\b", assertion)
+    qualified = re.search(r"\bkhong (?:can|duong nhien|mac nhien|tu dong)\b", assertion)
+    duration = re.search(r"\b(?:2|02|hai) nam\b", assertion)
+    knows = re.search(r"\b(?:biet hoac phai biet|biet hay phai biet)\b", assertion)
+    signed = re.search(r"\b(?:tu ngay|ke tu ngay) (?:ky|xac lap|giao ket) (?:giao dich|hop dong)\b", assertion)
+
+    discusses_time_limit = re.match(r"^(?:thoi hieu|(?:nguoi|ben) bi lua doi co quyen)\b", assertion)
+    if discusses_time_limit and request and duration and (bool(knows) != bool(signed)) and not qualified:
+        article, clause, conclusion = 132, 1, bool(knows)
+        additional_sources = ((127, None), (132, 2))
+    elif automatic and (not request or qualified):
+        article, clause, conclusion = 127, None, bool(re.search(
+            r"\bkhong (?:duong nhien|tu dong|mac nhien) vo hieu\b", assertion,
+        ))
+        additional_sources = ((132, 1), (132, 2))
+    else:
+        return None
+
+    return CivilTest(
+        article, conclusion,
+        "Bên xác lập giao dịch do bị lừa dối có quyền yêu cầu Tòa án tuyên bố giao dịch vô hiệu theo Điều 127. Điểm b khoản 1 Điều 132 tính hai năm từ ngày người bị lừa dối biết hoặc phải biết giao dịch được xác lập do bị lừa dối. Theo khoản 2 Điều 132, khi hết thời hiệu này mà không có yêu cầu tuyên bố vô hiệu thì giao dịch có hiệu lực.",
+        "Một người ký hợp đồng ngày 5 tháng 3. Đến ngày 5 tháng 5 người đó mới biết và trước đó cũng không phải biết mình bị lừa để ký. Mốc tính hai năm là ngày 5 tháng 5. Bên bị lừa dối có quyền yêu cầu Tòa án tuyên bố vô hiệu trong thời hiệu này.",
+        clause=clause, additional_sources=additional_sources,
     )
 
 
 _QUESTION_INTRODUCTION = re.compile(
-    r"^(?:nhan dinh(?: sau(?: day)?)? )?(?:dung hay sai|dung sai|sai hay dung)"
+    r"^(?:nhan dinh(?: (?:sau(?: day)?|nay|tren))? )?(?:dung hay sai|dung sai|sai hay dung)"
     r"(?: theo (?:blds|bo luat dan su)(?: nam)? 2015)?(?: va giai thich)?$"
 )
 _FOLLOWING_INSTRUCTION = re.compile(
-    r"^(?:(?:hay |vui long )?giai thich(?: bang (?:blds|bo luat dan su)(?: nam)? 2015)?"
+    r"^(?:(?:hay |vui long )?giai thich(?:(?: bang | theo )(?:blds|bo luat dan su)(?: nam)? 2015)?"
     r"(?: va cho (?:mot )?vi du(?: ngan)?)?|cho (?:mot )?vi du(?: ngan)?)$"
+)
+_EXCEPTION_ASSUMPTION = re.compile(
+    r"^(?:gia su|gia dinh) khong (?:co luat khac quy dinh|thuoc dieu 236(?: (?:blds|bo luat dan su)(?: nam)? 2015)?)$"
 )
 _CONTINUATIONS = {
     149: re.compile(r"^(?:phai|can|can phai) co yeu cau .{0,50}truoc khi toa an (?:cap )?so tham (?:ra|tuyen) .+$"),
@@ -244,16 +468,17 @@ _CONTINUATIONS = {
 }
 
 
-def _single_proposition(parsed: ParsedQuery, article: int) -> bool:
-    parts = [
-        norm for part in _SENTENCE_END.split(parsed.raw_query)
-        if (norm := normalize_for_search(part)) and not _QUESTION_INTRODUCTION.fullmatch(norm)
-        and not _FOLLOWING_INSTRUCTION.fullmatch(norm)
-    ]
-    if len(parts) == 1:
-        return True
-    continuation = _CONTINUATIONS.get(article)
-    return bool(len(parts) == 2 and continuation and continuation.fullmatch(parts[1]))
+def _split_exam_statement(raw_query: str) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+    """Separate a clearly marked assertion from its facts and optional instructions."""
+    parts = tuple(
+        norm for part in _SENTENCE_END.split(raw_query)
+        if (norm := normalize_for_search(part)) and not _FOLLOWING_INSTRUCTION.fullmatch(norm)
+    )
+    intros = [index for index, part in enumerate(parts) if _QUESTION_INTRODUCTION.fullmatch(part)]
+    if len(intros) > 1:
+        return None
+    start = intros[0] if intros else -1
+    return parts[:max(start, 0)], parts[start + 1:]
 
 
 def verified_civil_test(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> CivilTest | None:
@@ -268,24 +493,49 @@ def verified_civil_test(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -
         return None
     if re.search(r"(?:^|\n)\s*(?:[2-9]\d*|[b-z])[).:]\s+", parsed.raw_query, re.IGNORECASE):
         return None
-    text = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b", "blds", parsed.normalized_ascii)
-    if re.search(
+
+    split = _split_exam_statement(parsed.raw_query)
+    if split is None:
+        return None
+    facts, parts = split
+    context = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b", "blds", parsed.normalized_ascii)
+    if not parts or re.search(
         r"\b(?:19\d{2}|200\d|201[0-6]|hop dong (?:lao dong|thuong mai|bao hiem)|"
-        r"hanh chinh|to tung hinh su|dong thoi luon|mat khac)\b", text,
+        r"hanh chinh|to tung hinh su|dong thoi|mat khac|ngoai ra)\b", context,
     ):
         return None
-    matches = [decision for matcher in (_limitation, _force_majeure, _silence, _standard_contract)
-               if (decision := matcher(text)) is not None]
+    assertion = parts[0]
+    after = parts[1:]
+    if len(after) == 1 and _EXCEPTION_ASSUMPTION.fullmatch(after[0]):
+        facts, after = (*facts, after[0]), ()
+
+    matches: list[CivilTest] = []
+    if not facts:
+        for matcher in (_limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs):
+            if decision := matcher(" ".join(parts)):
+                continuation = _CONTINUATIONS.get(decision.article)
+                if not after or (len(after) == 1 and continuation and continuation.fullmatch(after[0])):
+                    matches.append(decision)
+    if not after:
+        for fact_matcher in (_unjust_enrichment, _family_property, _deceit_and_invalidity):
+            if decision := fact_matcher(assertion, facts):
+                matches.append(decision)
     if len(matches) != 1:
         return None
+
     decision = matches[0]
-    if not _single_proposition(parsed, decision.article):
-        return None
+    allowed_citations = set(decision.required_sources)
+    if decision.article == 579 and any(_EXCEPTION_ASSUMPTION.fullmatch(f) and "dieu 236" in f for f in facts):
+        allowed_citations.add((236, None))
     if any(
         cited.law_code not in {None, "BLDS2015"}
-        or cited.article_number != decision.article
-        or cited.clause_number not in {None, 2}
+        or not any(
+            cited.article_number == article and (cited.clause_number is None or cited.clause_number == clause)
+            for article, clause in allowed_citations
+        )
         for cited in parsed.citations
     ):
         return None
-    return decision if any(_supports(doc, decision.article) for doc in evidence) else None
+    return decision if all(
+        any(_supports(doc, article, clause) for doc in evidence) for article, clause in decision.required_sources
+    ) else None
