@@ -6,8 +6,8 @@
 
 /* ==========================================================================
    VIETLAWASSIST ENTERPRISE DESIGN SYSTEM
-   Default: Academic Editorial Warm Light
-   Toggle:  Nordic Frost Matte Dark ([data-theme="dark"])
+   Default: Study Light
+   Toggle:  Study Dark ([data-theme="dark"])
    Single Source of Truth: VietLawAssist_Cloud_V2/frontend/tokens.json & DESIGN.md
    ========================================================================== */
 
@@ -88,34 +88,34 @@
 }
 
 :root {
-  --color-frost-canvas: 250 250 249;
-  --color-frost-rail: 245 245 244;
+  --color-frost-canvas: 253 253 254;
+  --color-frost-rail: 243 245 249;
   --color-frost-surface: 255 255 255;
   --color-frost-elevated: 245 245 244;
-  --color-frost-border: 231 229 228;
+  --color-frost-border: 222 227 235;
   --color-frost-hairline: 245 245 244;
-  --color-frost-primary: 24 24 27;
-  --color-frost-secondary: 82 82 91;
-  --color-frost-muted: 113 113 122;
-  --color-frost-accent: 29 78 216;
+  --color-frost-primary: 26 35 55;
+  --color-frost-secondary: 74 87 111;
+  --color-frost-muted: 92 104 126;
+  --color-frost-accent: 31 91 202;
   --color-frost-slate: 71 85 105;
-  --color-frost-success: 5 150 105;
-  --color-frost-warning: 217 119 6;
+  --color-frost-success: 9 116 84;
+  --color-frost-warning: 146 76 8;
   --color-frost-danger: 220 38 38;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --color-frost-canvas: 18 18 20;
-  --color-frost-rail: 22 22 26;
-  --color-frost-surface: 30 30 36;
+  --color-frost-canvas: 24 27 34;
+  --color-frost-rail: 30 34 43;
+  --color-frost-surface: 36 41 51;
   --color-frost-elevated: 38 38 46;
-  --color-frost-border: 46 46 56;
+  --color-frost-border: 61 68 82;
   --color-frost-hairline: 38 38 46;
   --color-frost-primary: 244 244 246;
   --color-frost-secondary: 226 232 240;
-  --color-frost-muted: 148 163 184;
-  --color-frost-accent: 56 189 248;
+  --color-frost-muted: 176 187 205;
+  --color-frost-accent: 133 186 255;
   --color-frost-slate: 100 116 139;
   --color-frost-success: 52 211 153;
   --color-frost-warning: 251 191 36;
@@ -137,7 +137,13 @@
     padding: 0;
     background-color: rgb(var(--color-frost-canvas));
     color: rgb(var(--color-frost-primary));
-    font-family: "Inter", "Segoe UI", "Roboto", system-ui, -apple-system, sans-serif;
+    font-family:
+      "Inter",
+      "Segoe UI",
+      "Roboto",
+      system-ui,
+      -apple-system,
+      sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
   }
@@ -180,7 +186,11 @@
     linear-gradient(to right, rgb(var(--color-frost-border) / 0.45) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--color-frost-border) / 0.45) 1px, transparent 1px);
   background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, rgb(0 0 0 / 1) 18%, transparent 100%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 80% 70% at 50% 35%,
+    rgb(0 0 0 / 1) 18%,
+    transparent 100%
+  );
   mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, rgb(0 0 0 / 1) 18%, transparent 100%);
 }
 
@@ -201,14 +211,14 @@
       rgb(var(--color-frost-accent) / 0.08),
       transparent 72%
     ),
-    radial-gradient(
-      circle,
-      rgb(var(--color-frost-accent) / 0.36) 1.25px,
-      transparent 1.35px
-    ),
+    radial-gradient(circle, rgb(var(--color-frost-accent) / 0.36) 1.25px, transparent 1.35px),
     linear-gradient(to right, rgb(var(--color-frost-accent) / 0.16) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--color-frost-accent) / 0.16) 1px, transparent 1px);
-  background-size: 100% 100%, 24px 24px, 56px 56px, 56px 56px;
+  background-size:
+    100% 100%,
+    24px 24px,
+    56px 56px,
+    56px 56px;
   -webkit-mask-image: radial-gradient(
     460px circle at var(--mx, 50%) var(--my, 35%),
     rgb(0 0 0) 0%,
@@ -228,11 +238,7 @@
       rgb(var(--color-frost-accent) / 0.13),
       transparent 72%
     ),
-    radial-gradient(
-      circle,
-      rgb(var(--color-frost-accent) / 0.36) 1.25px,
-      transparent 1.35px
-    ),
+    radial-gradient(circle, rgb(var(--color-frost-accent) / 0.36) 1.25px, transparent 1.35px),
     linear-gradient(to right, rgb(var(--color-frost-accent) / 0.16) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--color-frost-accent) / 0.16) 1px, transparent 1px);
 }
@@ -329,7 +335,9 @@
 
   .fm-card-lift:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.1), 0 2px 6px -2px rgb(0 0 0 / 0.05);
+    box-shadow:
+      0 6px 20px -6px rgb(0 0 0 / 0.1),
+      0 2px 6px -2px rgb(0 0 0 / 0.05);
   }
 
   .fm-card-lift:active {
@@ -426,7 +434,9 @@ a:hover .fm-arrow-nudge {
 
 .fm-hairline-row {
   border-bottom: 1px solid rgb(var(--color-frost-border) / 0.7);
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .fm-hairline-row:hover {

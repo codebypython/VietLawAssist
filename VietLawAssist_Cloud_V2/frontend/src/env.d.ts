@@ -1,1 +1,1 @@
-declare const __MOCK__: boolean
+declare const __MOCK__: boolean;

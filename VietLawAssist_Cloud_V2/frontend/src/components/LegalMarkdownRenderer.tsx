@@ -1,34 +1,18 @@
 import React, { useState } from "react";
 import { Check, Copy } from "lucide-react";
-import type { HighlightedEvidence, StatuteRequest } from "@/api/types";
-
-// Citations are listed by the session response, never inferred from prose.
-function renderWithCitations(text:string, ..._unused:unknown[]) {return text}
-
-function renderInlineFormatting(
-  text: string,
-  fullContext: string,
-  onOpenStatute: ((req: StatuteRequest) => void) | undefined,
-  keyPrefix = "inl",
-  highlightedEvidence: HighlightedEvidence | null = null,
-  onHighlightEvidence: ((ev: HighlightedEvidence) => void) | null = null
-): React.ReactNode {
+// Render only formatting here. Source IDs come from final provenance.
+function renderInlineFormatting(text: string, keyPrefix: string) {
   if (!text) return null;
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*(?!\s)[^*\n]+?(?<!\s)\*)/g);
+  const tokens = text.split(
+    /(\*\*[^*]+\*\*|`[^`]+`|(?<![\p{L}\p{N})])\*(?!\s)[^*\n]+?(?<!\s)\*(?![\p{L}\p{N}(]))/gu,
+  );
   return tokens.map((tok, i) => {
     if (!tok) return null;
     if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
       const inner = tok.slice(2, -2);
       return (
         <strong key={`${keyPrefix}-b-${i}`} className="font-semibold text-frost-primary">
-          {renderWithCitations(
-            inner,
-            fullContext,
-            onOpenStatute,
-            `${keyPrefix}-b-${i}`,
-            highlightedEvidence,
-            onHighlightEvidence
-          )}
+          {inner}
         </strong>
       );
     }
@@ -42,38 +26,15 @@ function renderInlineFormatting(
         </code>
       );
     }
-    if (
-      tok.startsWith("*") &&
-      tok.endsWith("*") &&
-      !tok.startsWith("**") &&
-      tok.length > 2
-    ) {
+    if (tok.startsWith("*") && tok.endsWith("*") && !tok.startsWith("**") && tok.length > 2) {
       const inner = tok.slice(1, -1);
       return (
         <em key={`${keyPrefix}-em-${i}`} className="italic text-frost-secondary">
-          {renderWithCitations(
-            inner,
-            fullContext,
-            onOpenStatute,
-            `${keyPrefix}-em-${i}`,
-            highlightedEvidence,
-            onHighlightEvidence
-          )}
+          {inner}
         </em>
       );
     }
-    return (
-      <React.Fragment key={`${keyPrefix}-t-${i}`}>
-        {renderWithCitations(
-          tok,
-          fullContext,
-          onOpenStatute,
-          `${keyPrefix}-t-${i}`,
-          highlightedEvidence,
-          onHighlightEvidence
-        )}
-      </React.Fragment>
-    );
+    return <React.Fragment key={`${keyPrefix}-t-${i}`}>{tok}</React.Fragment>;
   });
 }
 
@@ -90,14 +51,14 @@ function isNumericOrCurrencyValue(text: string): boolean {
   const clean = text.replace(/[*`]/g, "").trim();
   if (!clean) return false;
   return /^(?:[+-]?\d[\d.,\s]*%?|\d[\d.,\s]*(?:vnđ|đồng|tỷ|triệu|nghìn|người|năm|tháng|ngày|suất|điểm))/i.test(
-    clean
+    clean,
   );
 }
 
 function isNumericHeaderLabel(text: string): boolean {
   const clean = text.replace(/[*`]/g, "").trim().toLowerCase();
   return /(?:số tiền|mức hưởng|tổng|tỷ lệ|điểm|vnđ|giá trị|phần hưởng|thực nhận|suất|độ tuổi)/.test(
-    clean
+    clean,
   );
 }
 
@@ -107,9 +68,7 @@ function CodeBlockCard({ lang, content }: { lang: string; content: string }) {
   const handleCopyCode = async () => {
     if (!content) return;
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(content);
-      }
+      await navigator.clipboard.writeText(content);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch (_e) {
@@ -120,11 +79,8 @@ function CodeBlockCard({ lang, content }: { lang: string; content: string }) {
   return (
     <div className="group fm-glow-card rounded-xl border border-frost-border bg-frost-rail overflow-hidden font-sans">
       <div className="px-3.5 py-1.5 bg-frost-elevated border-b border-frost-border flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-frost-secondary">
-          Mã kiểm chứng ({lang})
-        </span>
+        <span className="text-[11px] font-medium text-frost-secondary">Đoạn mã ({lang})</span>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10.5px] text-frost-muted">AST Sandbox</span>
           <button
             type="button"
             onClick={handleCopyCode}
@@ -145,6 +101,11 @@ function CodeBlockCard({ lang, content }: { lang: string; content: string }) {
       </pre>
     </div>
   );
+}
+
+// A leading mathematical comparison in an age/amount condition is not a quote.
+function isQuote(text: string) {
+  return /^>(?!\s*(?:[=+\-]?\s*\d|=))/.test(text);
 }
 
 function parseBlocks(rawText: string): MarkdownBlock[] {
@@ -180,9 +141,9 @@ function parseBlocks(rawText: string): MarkdownBlock[] {
       continue;
     }
 
-    if (trimmed.startsWith(">")) {
+    if (isQuote(trimmed)) {
       const quoteLines: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith(">")) {
+      while (i < lines.length && isQuote(lines[i].trim())) {
         quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i += 1;
       }
@@ -200,8 +161,8 @@ function parseBlocks(rawText: string): MarkdownBlock[] {
           .trim()
           .replace(/^\|/, "")
           .replace(/\|$/, "")
-          .split("|")
-          .map((c) => c.trim());
+          .split(/(?<!\\)\|/)
+          .map((c) => c.trim().replace(/\\\|/g, "|"));
       const headers = parseRow(trimmed);
       const rows: string[][] = [];
       i += 2;
@@ -257,8 +218,8 @@ function parseBlocks(rawText: string): MarkdownBlock[] {
       i < lines.length &&
       lines[i].trim() &&
       !lines[i].trim().startsWith("```") &&
-      !lines[i].trim().startsWith(">") &&
-      !(lines[i].includes("|") && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i+1]??"")) &&
+      !isQuote(lines[i].trim()) &&
+      !(lines[i].includes("|") && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1] ?? "")) &&
       !/^(#{1,4})\s+/.test(lines[i].trim()) &&
       !/^(?:[IVX]+\.\s+[A-ZÀ-Ỹ]|Phần\s+\d+\s*[:/-])/u.test(lines[i].trim()) &&
       !/^(\s*)([-*+•]|\d+[.)])\s+/.test(lines[i]) &&
@@ -275,17 +236,9 @@ function parseBlocks(rawText: string): MarkdownBlock[] {
 
 export interface LegalMarkdownRendererProps {
   content: string;
-  onOpenStatute?: (req: StatuteRequest) => void;
-  highlightedEvidence?: HighlightedEvidence | null;
-  onHighlightEvidence?: ((ev: HighlightedEvidence) => void) | null;
 }
 
-export default function LegalMarkdownRenderer({
-  content,
-  onOpenStatute,
-  highlightedEvidence = null,
-  onHighlightEvidence = null,
-}: LegalMarkdownRendererProps) {
+export default function LegalMarkdownRenderer({ content }: LegalMarkdownRendererProps) {
   if (!content) return null;
   const blocks = parseBlocks(content);
 
@@ -300,20 +253,15 @@ export default function LegalMarkdownRenderer({
           return (
             <div
               key={idx}
-              role="heading" aria-level={block.level + 1} className={`font-sans font-semibold text-frost-primary tracking-tight ${
+              role="heading"
+              aria-level={block.level + 1}
+              className={`font-sans font-semibold text-frost-primary tracking-tight ${
                 block.level <= 2
                   ? "text-base border-b border-frost-border pb-1.5 pt-2"
                   : "text-[14.5px] pt-1"
               }`}
             >
-              {renderInlineFormatting(
-                block.content,
-                content,
-                onOpenStatute,
-                `hd-${idx}`,
-                highlightedEvidence,
-                onHighlightEvidence
-              )}
+              {renderInlineFormatting(block.content, `hd-${idx}`)}
             </div>
           );
         }
@@ -324,14 +272,7 @@ export default function LegalMarkdownRenderer({
               key={idx}
               className="border-l-2 border-frost-accent bg-frost-rail/60 pl-3.5 pr-3 py-2 rounded-r-lg text-frost-secondary whitespace-pre-line break-words"
             >
-              {renderInlineFormatting(
-                block.content,
-                content,
-                onOpenStatute,
-                `bq-${idx}`,
-                highlightedEvidence,
-                onHighlightEvidence
-              )}
+              {renderInlineFormatting(block.content, `bq-${idx}`)}
             </blockquote>
           );
         }
@@ -344,28 +285,28 @@ export default function LegalMarkdownRenderer({
           const numericCols = block.headers.map(
             (h, ci) =>
               isNumericHeaderLabel(h) ||
-              block.rows.some((r) => isNumericOrCurrencyValue(r[ci] || ""))
+              block.rows.some((r) => isNumericOrCurrencyValue(r[ci] || "")),
           );
           return (
-            <div key={idx} role="region" aria-label="Bảng trong lời giải" tabIndex={0} className="overflow-x-auto rounded-xl border border-frost-border my-2 font-sans">
+            <div
+              key={idx}
+              role="region"
+              aria-label="Bảng trong lời giải"
+              tabIndex={0}
+              className="overflow-x-auto rounded-xl border border-frost-border my-2 font-sans"
+            >
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
                   <tr className="bg-frost-rail border-b border-frost-border">
                     {block.headers.map((h, hi) => (
                       <th
                         key={hi}
+                        scope="col"
                         className={`px-3.5 py-2.5 font-semibold text-xs text-frost-secondary ${
                           numericCols[hi] ? "tabular-nums font-mono" : ""
                         }`}
                       >
-                        {renderInlineFormatting(
-                          h,
-                          content,
-                          onOpenStatute,
-                          `th-${idx}-${hi}`,
-                          highlightedEvidence,
-                          onHighlightEvidence
-                        )}
+                        {renderInlineFormatting(h, `th-${idx}-${hi}`)}
                       </th>
                     ))}
                   </tr>
@@ -382,14 +323,7 @@ export default function LegalMarkdownRenderer({
                               isNumCell ? "tabular-nums font-mono text-[12.5px]" : ""
                             }`}
                           >
-                            {renderInlineFormatting(
-                              cell,
-                              content,
-                              onOpenStatute,
-                              `td-${idx}-${ri}-${ci}`,
-                              highlightedEvidence,
-                              onHighlightEvidence
-                            )}
+                            {renderInlineFormatting(cell, `td-${idx}-${ri}-${ci}`)}
                           </td>
                         );
                       })}
@@ -414,14 +348,7 @@ export default function LegalMarkdownRenderer({
                     {/\d/.test(item.marker) ? item.marker : "•"}
                   </span>
                   <div className="flex-1 min-w-0 break-words">
-                    {renderInlineFormatting(
-                      item.content,
-                      content,
-                      onOpenStatute,
-                      `li-${idx}-${li}`,
-                      highlightedEvidence,
-                      onHighlightEvidence
-                    )}
+                    {renderInlineFormatting(item.content, `li-${idx}-${li}`)}
                   </div>
                 </li>
               ))}
@@ -431,14 +358,7 @@ export default function LegalMarkdownRenderer({
 
         return (
           <p key={idx} className="whitespace-pre-line break-words">
-            {renderInlineFormatting(
-              block.content,
-              content,
-              onOpenStatute,
-              `p-${idx}`,
-              highlightedEvidence,
-              onHighlightEvidence
-            )}
+            {renderInlineFormatting(block.content, `p-${idx}`)}
           </p>
         );
       })}

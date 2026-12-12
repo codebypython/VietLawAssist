@@ -1,149 +1,276 @@
-import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from "react"
-import {apiClient, describeError} from "@/api/client"
-import {issueSession,forgetSession,hasProof} from "@/api/session"
-import type {ApiError} from "@/api/types"
-import {currentKey, titleFrom, finishTurn, fresh, priorHistory, restore, type Session, type Turn} from "./history"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { apiClient, describeError } from "@/api/client";
+import { issueSession, forgetSession, hasProof } from "@/api/session";
+import type { ApiError } from "@/api/types";
+import {
+  currentKey,
+  reconcileDeletedSession,
+  localId,
+  titleFrom,
+  finishTurn,
+  fresh,
+  priorHistory,
+  restore,
+  type Session,
+  type Turn,
+} from "./history";
 
 function useNotebook() {
-  const [initial]=useState(()=>{
-    let snapshot:string|null=null
-    const data=restore(key=>{
-      const raw=localStorage.getItem(key)
-      if(key===currentKey)snapshot=raw
-      return raw
-    })
-    return {...data,snapshot}
-  })
-  const saved=useRef<string|null>(initial.snapshot)
-  const [conflict,flagConflict]=useState(false)
-  const [blocked,setBlocked]=useState<Record<string,boolean>>({})
-  const [sessions,setSessions]=useState(initial.sessions)
-  const [activeId,select]=useState(initial.activeId)
-  const active=sessions.find(s=>s.id===activeId)??sessions[0]
-  const [warning,warn]=useState(initial.locked?"Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab.":"")
-  const [retrySave,save]=useState(0)
-  const [features,setFeatures]=useState<{session_status?:boolean;inheritance_follow_up?:boolean}>({})
-  useEffect(()=>{
-    let current=true
-    apiClient.getHealth().then(r=>{if(current)setFeatures(r.features??{})}).catch(()=>{})
-    return ()=>{current=false}
-  },[])
-  const requests=useRef(new Map<string,AbortController>())
-  const deleting=useRef(new Set<string>())
-  const feedback=useRef(new Set<string>())
-  useEffect(()=>{
-    function changed(event:StorageEvent){
-      if((event.key===currentKey||event.key===null) && event.newValue!==saved.current) flagConflict(true)
+  const [initial] = useState(() => {
+    let snapshot: string | null = null;
+    const data = restore((key) => {
+      const raw = localStorage.getItem(key);
+      if (key === currentKey) snapshot = raw;
+      return raw;
+    });
+    return { ...data, snapshot };
+  });
+  const saved = useRef<string | null>(initial.snapshot);
+  const [conflict, flagConflict] = useState(false);
+  const [deleteWarning, setDeleteWarning] = useState("");
+  const [blocked, setBlocked] = useState<Record<string, boolean>>({});
+  const [sessions, setSessions] = useState(initial.sessions);
+  const [activeId, select] = useState(initial.activeId);
+  const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
+  const [warning, warn] = useState(
+    initial.locked
+      ? "Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab."
+      : "",
+  );
+  const [retrySave, save] = useState(0);
+  const [features, setFeatures] = useState<{
+    session_status?: boolean;
+    inheritance_follow_up?: boolean;
+  }>({});
+  useEffect(() => {
+    let current = true;
+    apiClient
+      .getHealth()
+      .then((r) => {
+        if (current) setFeatures(r.features ?? {});
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
+  const requests = useRef(new Map<string, AbortController>());
+  const deleting = useRef(new Set<string>());
+  const feedback = useRef(new Set<string>());
+  useEffect(() => {
+    function changed(event: StorageEvent) {
+      if ((event.key === currentKey || event.key === null) && event.newValue !== saved.current)
+        flagConflict(true);
     }
-    window.addEventListener("storage",changed)
-    return ()=>window.removeEventListener("storage",changed)
-  },[])
-  useEffect(()=>{
-    if(initial.locked || conflict) return
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+  useEffect(() => {
+    if (initial.locked || conflict) return;
     // Reading history in a second tab must never rewrite the first tab's state.
-    if(sessions===initial.sessions && activeId===initial.activeId && !retrySave) return
+    if (sessions === initial.sessions && activeId === initial.activeId && !retrySave) return;
     try {
-      if(localStorage.getItem(currentKey)!==saved.current){flagConflict(true);return}
-      const serialized=JSON.stringify({sessions,activeId})
-      if(serialized!==saved.current){
-        localStorage.setItem(currentKey,serialized)
-        saved.current=serialized
+      if (localStorage.getItem(currentKey) !== saved.current) {
+        flagConflict(true);
+        return;
       }
-      warn("")
-    } catch {warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.")}
-  },[sessions,activeId,retrySave,initial,conflict])
-  useEffect(()=>()=>requests.current.forEach(ctrl=>ctrl.abort()),[])
+      const serialized = JSON.stringify({ sessions, activeId });
+      if (serialized !== saved.current) {
+        localStorage.setItem(currentKey, serialized);
+        saved.current = serialized;
+      }
+      warn("");
+    } catch {
+      warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.");
+    }
+  }, [sessions, activeId, retrySave, initial, conflict]);
+  useEffect(() => () => requests.current.forEach((ctrl) => ctrl.abort()), []);
 
-  function update(id:string,change:(s:Session)=>Session){
-    setSessions(all=>all.map(s=>s.id===id?change(s):s))
+  function update(id: string, change: (s: Session) => Session) {
+    setSessions((all) => all.map((s) => (s.id === id ? change(s) : s)));
   }
-  function patch(fields:Partial<Session>,id=active.id){
-    update(id,s=>({...s,...fields,...(fields.draft!==undefined&&!s.custom&&!s.turns.length?
-        {title:fields.draft.trim()?"Nháp · "+titleFrom(fields.draft):"Bài mới"}:{})}))
+  function patch(fields: Partial<Session>, id = active.id) {
+    update(id, (s) => ({
+      ...s,
+      ...fields,
+      ...(fields.draft !== undefined && !s.custom && !s.turns.length
+        ? { title: fields.draft.trim() ? "Nháp · " + titleFrom(fields.draft) : "Bài mới" }
+        : {}),
+    }));
   }
-  function create(draft=""){
-    const next=fresh(draft)
-    setSessions(list=>[next,...list])
-    select(next.id)
+  function create(draft = "") {
+    const next = fresh(draft);
+    setSessions((list) => [
+      next,
+      ...list.filter((s) => s.turns.length || s.draft || s.pinned || s.custom),
+    ]);
+    select(next.id);
   }
-  async function remove(s:Session, localOnly:boolean) {
-    if(conflict)throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.")
-    if(requests.current.has(s.id) || deleting.current.has(s.id)) throw Error("Hãy đợi hoặc ngắt lượt đang nhận.")
-    deleting.current.add(s.id)
+  async function remove(s: Session, localOnly: boolean) {
+    if (conflict) throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.");
+    if (requests.current.has(s.id) || deleting.current.has(s.id))
+      throw Error("Hãy đợi hoặc ngắt lượt đang nhận.");
+    deleting.current.add(s.id);
     try {
       if (s.serverId && !localOnly) {
-        const result=await apiClient.clearSession(s.serverId)
-        if(result.session_id!==s.serverId || result.deleted!==true) throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.")
+        const result = await apiClient.clearSession(s.serverId);
+        if (result.session_id !== s.serverId || result.deleted !== true)
+          throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.");
       }
-      if(s.serverId)forgetSession(s.serverId)
-      const rest=sessions.filter(item=>item.id!==s.id)
-      const next=rest[0]??fresh()
-      setSessions(list=>list.length===1?[next]:list.filter(item=>item.id!==s.id))
-      if(s.id===active.id) select(next.id)
-    } finally {deleting.current.delete(s.id)}
+      if (s.serverId) forgetSession(s.serverId);
+      // DELETE may have yielded to another tab. Remove only the confirmed
+      // session from the latest snapshot and leave other drafts untouched.
+      if (!initial.locked) {
+        try {
+          const latest = localStorage.getItem(currentKey);
+          if (latest !== saved.current) {
+            flagConflict(true);
+            if (latest !== null) {
+              const next = reconcileDeletedSession(latest, s);
+              if (next !== latest) localStorage.setItem(currentKey, next);
+            }
+          }
+        } catch {
+          setDeleteWarning(
+            "Chưa cập nhật được bản lưu sau khi xóa. Hãy tải lại và kiểm tra lịch sử trên máy.",
+          );
+        }
+      }
+      const rest = sessions.filter((item) => item.id !== s.id);
+      const next = rest[0] ?? fresh();
+      setSessions((list) => (list.length === 1 ? [next] : list.filter((item) => item.id !== s.id)));
+      if (s.id === active.id) select(next.id);
+    } finally {
+      deleting.current.delete(s.id);
+    }
   }
-  function changeTurn(id:string,tid:string,fields:Partial<Turn>){
-    update(id,s=>({...s,turns:s.turns.map(t=>t.id===tid?{...t,...fields}:t)}))
+  function changeTurn(id: string, tid: string, fields: Partial<Turn>) {
+    update(id, (s) => ({
+      ...s,
+      turns: s.turns.map((t) => (t.id === tid ? { ...t, ...fields } : t)),
+    }));
   }
-  const last=active.turns[active.turns.length-1]
-  const needsCheck=last?.state==="failed" && features.session_status===true && active.serverId && hasProof(active.serverId)
-  const cannotSend=Boolean(conflict || last?.expired || (needsCheck && blocked[last.id]!==false))
-  function blockTurn(tid:string,value:boolean){
-    setBlocked(prev=>({...prev,[tid]:value}))
+  const last = active.turns[active.turns.length - 1];
+  const needsCheck =
+    last?.state === "failed" &&
+    features.session_status === true &&
+    active.serverId &&
+    hasProof(active.serverId);
+  const cannotSend = Boolean(
+    conflict || last?.expired || (needsCheck && blocked[last.id] !== false),
+  );
+  function blockTurn(tid: string, value: boolean) {
+    setBlocked((prev) => ({ ...prev, [tid]: value }));
   }
-  async function submit(retry?:Turn) {
-    const {id,serverId,mode,action,draft}=active
-    const query=(retry?.query??draft).trim()
-    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id)) return
-    if (last?.state==="failed" && query===last.query && !window.confirm("Máy chủ có thể đã lưu lượt này. Gửi lại cùng câu hỏi trong phiên này?"))return
-    const ctrl=new AbortController()
-    requests.current.set(id,ctrl)
-    const turn:Turn={id:crypto.randomUUID(),query,state:"waiting",mode:retry?.mode??mode,action:retry?.action??action,notice:"Đang gửi đề"}
-    update(id,s=>({...s,turns:[...s.turns,turn],draft:retry && s.draft!==query?s.draft:"",action:"auto",
-      title:s.turns.length || s.custom?s.title:titleFrom(query)}))
+  async function submit(retry?: Turn) {
+    const { id, serverId, mode, action, draft } = active;
+    const query = (retry?.query ?? draft).trim();
+    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id)) return;
+    if (
+      last?.state === "failed" &&
+      query === last.query &&
+      !window.confirm("Máy chủ có thể đã lưu lượt này. Gửi lại cùng câu hỏi trong phiên này?")
+    )
+      return;
+    const ctrl = new AbortController();
+    requests.current.set(id, ctrl);
+    const turn: Turn = {
+      id: localId(),
+      query,
+      state: "waiting",
+      mode: retry?.mode ?? mode,
+      action: retry?.action ?? action,
+      notice: "Đang gửi đề",
+    };
+    update(id, (s) => ({
+      ...s,
+      turns: [...s.turns, turn],
+      draft: retry && s.draft !== query ? s.draft : "",
+      action: "auto",
+      title: s.turns.length || s.custom ? s.title : titleFrom(query),
+    }));
     try {
-      const issued=serverId?undefined:await issueSession(features.session_status===true)
-      if(issued)patch({serverId:issued.id},id)
-      const result=await apiClient.streamChat({
-        query,sessionId:serverId??issued?.id??null,messages:priorHistory(active),archetypeMode:turn.mode,inheritanceCaseAction:turn.action,
-        signal:ctrl.signal,onSession:serverId=>patch({serverId},id),
-        onStage:notice=>changeTurn(id,turn.id,{notice})
-      })
-      ctrl.signal.throwIfAborted()
-      const done=finishTurn(turn,result)
-      changeTurn(id,turn.id,done)
-      if(done.state==="failed") update(id,s=>({...s,draft:s.draft||query}))
-    } catch(e){
-      const expired=[404,410].includes((e as ApiError)?.status??0)
-      const notice=ctrl.signal.aborted?"Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý.":describeError(e)
-      changeTurn(id,turn.id,{state:"failed",expired,notice})
-      update(id,s=>({...s,draft:s.draft||query}))
-    } finally {requests.current.delete(id)}
+      const issued = serverId ? undefined : await issueSession(features.session_status === true);
+      if (issued) patch({ serverId: issued.id }, id);
+      const result = await apiClient.streamChat({
+        query,
+        sessionId: serverId ?? issued?.id ?? null,
+        messages: priorHistory(active),
+        archetypeMode: turn.mode,
+        inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
+        signal: ctrl.signal,
+        onSession: (serverId) => patch({ serverId }, id),
+        onStage: (notice) => changeTurn(id, turn.id, { notice }),
+      });
+      ctrl.signal.throwIfAborted();
+      const done = finishTurn(turn, result);
+      changeTurn(id, turn.id, done);
+      if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
+    } catch (e) {
+      const expired = [404, 410].includes((e as ApiError)?.status ?? 0);
+      const notice = ctrl.signal.aborted
+        ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý."
+        : describeError(e);
+      changeTurn(id, turn.id, { state: "failed", expired, notice });
+      update(id, (s) => ({ ...s, draft: s.draft || query }));
+    } finally {
+      requests.current.delete(id);
+    }
   }
-  async function rate(t:Turn,rating:1|-1,note?:string){
-    if(t.rating || feedback.current.has(t.id)) return
-    feedback.current.add(t.id)
+  async function rate(t: Turn, rating: 1 | -1, note?: string) {
+    if (t.rating || feedback.current.has(t.id)) return;
+    feedback.current.add(t.id);
     try {
-      const result=await apiClient.submitFeedback({query:t.query,rating,session_id:t.sessionId,turn_id:t.telemetry?.turn_id,
-        mode:t.telemetry?.mode??t.provenance?.mode??t.mode,correction_note:note||undefined})
-      if(result.status!=="recorded") throw Error("Chưa xác nhận phản hồi.")
-      changeTurn(active.id,t.id,{rating})
-    } finally {feedback.current.delete(t.id)}
+      const result = await apiClient.submitFeedback({
+        query: t.query,
+        rating,
+        session_id: t.sessionId,
+        turn_id: t.telemetry?.turn_id,
+        mode: t.telemetry?.mode ?? t.provenance?.mode ?? t.mode,
+        correction_note: note || undefined,
+      });
+      if (result.status !== "recorded") throw Error("Chưa xác nhận phản hồi.");
+      changeTurn(active.id, t.id, { rating });
+    } finally {
+      feedback.current.delete(t.id);
+    }
   }
-  function download(){
-    const link=document.createElement("a")
-    link.href=URL.createObjectURL(new Blob([JSON.stringify(active,null,2)],{type:"application/json"}))
-    link.download="VietLaw-"+new Date().toISOString().slice(0,10)+".json"
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  function download() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(active, null, 2)], { type: "application/json" }),
+    );
+    link.download = "VietLaw-" + new Date().toISOString().slice(0, 10) + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
-  return {active,features,sessions,select,create,remove,patch,submit,rate,download,cannotSend,blockTurn,warning:conflict?"Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp rồi tải lại.":warning,
-    retrySave:conflict || initial.locked?undefined:()=>save(n=>n+1),
-    stop:()=>requests.current.get(active.id)?.abort()}
+  return {
+    active,
+    features,
+    sessions,
+    select,
+    create,
+    remove,
+    patch,
+    submit,
+    rate,
+    download,
+    cannotSend,
+    blockTurn,
+    warning:
+      deleteWarning ||
+      (conflict
+        ? "Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp rồi tải lại."
+        : warning),
+    retrySave: conflict || initial.locked ? undefined : () => save((n) => n + 1),
+    stop: () => requests.current.get(active.id)?.abort(),
+  };
 }
-const Context=createContext<ReturnType<typeof useNotebook>|null>(null)
-export function WorkspaceSessionProvider({children}:{children:ReactNode}){
-  const value=useNotebook()
-  return <Context.Provider value={value}>{children}</Context.Provider>
+const Context = createContext<ReturnType<typeof useNotebook> | null>(null);
+export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
+  const value = useNotebook();
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-export function useWorkspaceSessions(){return useContext(Context)!}
+export function useWorkspaceSessions() {
+  return useContext(Context)!;
+}

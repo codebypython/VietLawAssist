@@ -1,41 +1,125 @@
-import {useState} from "react"
-import {Search} from "lucide-react"
-import {apiClient} from "@/api/client"
-import type {Unit} from "@/api/types"
-import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer"
-import {useResource} from "./useResource"
-export default function CurriculumHub({ask}:{ask:(q:string)=>void}){
-  const [q,search]=useState("")
-  const [text,set]=useState("")
-  const [index,select]=useState(0)
-  const [unit,pick]=useState<Unit>()
-  const {data,status}=useResource(apiClient.getCurriculumChapters)
-  const matched=useResource(()=>q?apiClient.searchCurriculum(q,20):Promise.resolve({results:[]}),q)
-  const chapter=data?.chapters[index]
-  const items=q?matched.data?.results??[]:chapter?[...chapter.theory_units,...chapter.barem_sections]:[]
-  const selected=unit??items[0]
-  const heading=selected?.chapter_title??chapter?.chapter_title
-  return <div className="library">
-    <h1>Giáo trình</h1><p className="lead">Đọc theo chương hoặc ôn lại một khái niệm.</p>
-    <form className="filters" onSubmit={e=>{e.preventDefault();search(text.trim());pick(undefined)}}>
-      <input className="field" aria-label="Tìm giáo trình" placeholder="Tìm trong giáo trình…" value={text} onChange={e=>set(e.target.value)}/>
-      <button className="primary"><Search/>Tìm</button>
-      <select value={q?"":index} className="field" aria-label="Chọn chương" onChange={e=>{select(+e.target.value);pick(undefined);search("");set("")}}>
-        {q && <option value="" disabled>Kết quả tìm kiếm</option>}
-        {data?.chapters.map((ch,i)=><option key={ch.chapter_number} value={i}>Chương {ch.chapter_number} · {ch.chapter_title}</option>)}
-      </select>
-      {q && <button className="quiet" type="button" onClick={()=>{pick(undefined);search("");set("")}}>Xem theo chương</button>}
-    </form>
-    {q?matched.status:status}
-    {!(q?matched.status:status) && (!selected?<p>Không có nội dung phù hợp. Thử từ khóa khác.</p>:
-      <div className="chapters">
-        <div className="units" aria-label="Các mục trong chương">{items.map(u=>
-          <button key={u.chunk_id} aria-current={u===selected?"true":undefined} onClick={()=>pick(u)}>{u.section_title}</button>)}</div>
-        <article key={selected.chunk_id}>
-          <div className="eyebrow">{heading}</div><h2>{selected.section_title}</h2>
-          <LegalMarkdownRenderer content={selected.content}/>
-          <button className="soft mt-5" onClick={()=>ask("Dựa trên mục “"+selected.section_title+"” ("+heading+"), hãy giải thích và cho ví dụ.\n\n"+selected.content)}>Hỏi về mục này</button>
-        </article>
-      </div>)}
-  </div>
+import { useState } from "react";
+import { Search } from "lucide-react";
+import { apiClient } from "@/api/client";
+import type { Unit } from "@/api/types";
+import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
+import { useResource } from "./useResource";
+export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
+  const [q, search] = useState("");
+  const [text, set] = useState("");
+  const [index, select] = useState(0);
+  const [unit, pick] = useState<Unit>();
+  const { data, status } = useResource(apiClient.getCurriculumChapters);
+  const matched = useResource(
+    () => (q ? apiClient.searchCurriculum(q, 20) : Promise.resolve({ results: [] })),
+    q,
+  );
+  const chapter = data?.chapters[index];
+  const items = q
+    ? (matched.data?.results ?? [])
+    : chapter
+      ? [...chapter.theory_units, ...chapter.barem_sections]
+      : [];
+  const selected = unit ?? items[0];
+  const heading = selected?.chapter_title ?? chapter?.chapter_title;
+  return (
+    <div className="library">
+      <h1>Giáo trình</h1>
+      <p className="lead">Đọc theo chương hoặc ôn lại một khái niệm.</p>
+      <form
+        className="filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search(text.trim());
+          pick(undefined);
+        }}
+      >
+        <input
+          className="field"
+          aria-label="Tìm giáo trình"
+          placeholder="Tìm trong giáo trình…"
+          value={text}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button className="primary">
+          <Search />
+          Tìm
+        </button>
+        <select
+          value={q ? "" : index}
+          className="field"
+          aria-label="Chọn chương"
+          onChange={(e) => {
+            select(+e.target.value);
+            pick(undefined);
+            search("");
+            set("");
+          }}
+        >
+          {q && (
+            <option value="" disabled>
+              Kết quả tìm kiếm
+            </option>
+          )}
+          {data?.chapters.map((ch, i) => (
+            <option key={ch.chapter_number} value={i}>
+              Chương {ch.chapter_number} · {ch.chapter_title}
+            </option>
+          ))}
+        </select>
+        {q && (
+          <button
+            className="quiet"
+            type="button"
+            onClick={() => {
+              pick(undefined);
+              search("");
+              set("");
+            }}
+          >
+            Xem theo chương
+          </button>
+        )}
+      </form>
+      {q ? matched.status : status}
+      {!(q ? matched.status : status) &&
+        (!selected ? (
+          <p>Không có nội dung phù hợp. Thử từ khóa khác.</p>
+        ) : (
+          <div className="chapters">
+            <div className="units" aria-label="Các mục trong chương">
+              {items.map((u) => (
+                <button
+                  key={u.chunk_id}
+                  aria-current={u === selected ? "true" : undefined}
+                  onClick={() => pick(u)}
+                >
+                  {u.section_title}
+                </button>
+              ))}
+            </div>
+            <article key={selected.chunk_id}>
+              <div className="eyebrow">{heading}</div>
+              <h2>{selected.section_title}</h2>
+              <LegalMarkdownRenderer content={selected.content} />
+              <button
+                className="soft mt-5"
+                onClick={() =>
+                  ask(
+                    "Dựa trên mục “" +
+                      selected.section_title +
+                      "” (" +
+                      heading +
+                      "), hãy giải thích và cho ví dụ.\n\n" +
+                      selected.content,
+                  )
+                }
+              >
+                Hỏi về mục này
+              </button>
+            </article>
+          </div>
+        ))}
+    </div>
+  );
 }

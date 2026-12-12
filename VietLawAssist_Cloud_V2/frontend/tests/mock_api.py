@@ -150,7 +150,7 @@ Chủ thể tham gia giao dịch dân sự.
 
 Giả thiết di sản riêng là **600.000.000 đồng** và nghĩa vụ tài sản là **60.000.000 đồng**.
 
-> 600.000.000 − 60.000.000 = **540.000.000 đồng**.
+> Di sản ròng = 600.000.000 − 60.000.000 = **540.000.000 đồng**.
 
 ## 2. Suất theo pháp luật
 

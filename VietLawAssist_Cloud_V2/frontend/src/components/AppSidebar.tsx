@@ -1,68 +1,218 @@
-import {useState} from "react"
-import {BookOpen, BookText, CheckCheck, Ellipsis, FilePenLine, History, MessageSquare, Pin, Scale, SquarePen, Trash2, Activity} from "lucide-react"
-import {useWorkspaceSessions} from "@/context/WorkspaceSessionContext"
-import type {Session} from "@/context/history"
-import {describeError} from "@/api/client"
-import {Dialog,DialogContent,DialogTitle,DialogDescription} from "./ui/dialog"
-import {focusEditor} from "@/views/reasoning/constants"
+import { useState } from "react";
+import {
+  BookOpen,
+  BookText,
+  CheckCheck,
+  Ellipsis,
+  FilePenLine,
+  History,
+  MessageSquare,
+  Pin,
+  Scale,
+  SquarePen,
+  Trash2,
+  Activity,
+} from "lucide-react";
+import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import type { Session } from "@/context/history";
+import { describeError } from "@/api/client";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
+import { focusEditor } from "@/views/reasoning/constants";
 
-export const routes=[
-  {path:"/",name:"Giải đề",icon:SquarePen},
-  {path:"/corpus",name:"Tra cứu luật",icon:BookText},
-  {path:"/curriculum",name:"Giáo trình",icon:BookOpen},
-  {path:"/verifiers",name:"Kiểm chứng",icon:CheckCheck},
-  {path:"/telemetry",name:"Hệ thống",icon:Activity}
-]
-export type Go=(path:string)=>void
-function SessionDialog({s,close}:{s:Session;close:()=>void}){
-  const {patch,remove}=useWorkspaceSessions()
-  const [title,set]=useState(s.title)
-  const [confirm,ask]=useState(false)
-  const [error,fail]=useState("")
-  const [busy,wait]=useState(false)
-  const [localOnly,local]=useState(false)
-  async function destroy(){
-    wait(true)
-    try {await remove(s,localOnly);close()} catch(e){fail(describeError(e));wait(false)}
+export const routes = [
+  { path: "/", name: "Giải đề", icon: SquarePen },
+  { path: "/corpus", name: "Tra cứu luật", icon: BookText },
+  { path: "/curriculum", name: "Giáo trình", icon: BookOpen },
+  { path: "/verifiers", name: "Kiểm chứng", icon: CheckCheck },
+  { path: "/telemetry", name: "Hệ thống", icon: Activity },
+];
+export type Go = (path: string) => void;
+function SessionDialog({ s, close }: { s: Session; close: () => void }) {
+  const { patch, remove } = useWorkspaceSessions();
+  const [title, set] = useState(s.title);
+  const [confirm, ask] = useState(false);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const [localOnly, local] = useState(false);
+  async function destroy() {
+    wait(true);
+    try {
+      await remove(s, localOnly);
+      close();
+    } catch (e) {
+      fail(describeError(e));
+      wait(false);
+    }
   }
-  return <Dialog open onOpenChange={v=>{if(!v && !busy)close()}}><DialogContent>
-    <DialogTitle>{confirm?"Xóa bài học?":"Quản lý bài học"}</DialogTitle>
-    <DialogDescription className="mt-2">{s.serverId?"Lịch sử trên máy này có liên kết phiên máy chủ.":"Bài chỉ lưu trong trình duyệt này."}</DialogDescription>
-    {confirm?<div className="stack">
-      <p className="line-title">{s.title}</p>
-      {s.serverId && <label><input type="checkbox" checked={localOnly} onChange={e=>local(e.target.checked)}/> Chỉ xóa bản lưu trên máy này</label>}
-      <p>{s.serverId&&!localOnly?"Xóa cả phiên máy chủ và bản trên máy. ":"Xóa lịch sử và bản nháp trên máy. "}Bạn không thể hoàn tác.</p>
-      {error && <div role="alert" className="caution">{error} Bản trên máy vẫn được giữ.</div>}
-      <div className="actions"><button className="soft" autoFocus disabled={busy} onClick={()=>ask(false)}>Quay lại</button>
-      <button className="danger" disabled={busy} onClick={destroy}>{busy?"Đang xóa…":"Xác nhận xóa"}</button></div>
-    </div>:<form className="stack" onSubmit={e=>{e.preventDefault();if(title.trim()){patch({title:title.trim(),custom:true},s.id);close()}}}>
-      <label>Tên bài học<input autoFocus className="field" value={title} onChange={e=>set(e.target.value)}/></label>
-      <div className="actions"><button className="primary" disabled={!title.trim()}>Lưu tên</button>
-        <button type="button" className="quiet" onClick={()=>{patch({pinned:!s.pinned},s.id);close()}}><Pin/>{s.pinned?"Bỏ ghim":"Ghim bài"}</button>
-        <button type="button" className="quiet bad" onClick={()=>ask(true)} disabled={s.turns.some(t=>t.state==="waiting")}><Trash2/>Xóa bài</button>
-      </div>
-    </form>}
-  </DialogContent></Dialog>
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !busy) close();
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>{confirm ? "Xóa bài học?" : "Quản lý bài học"}</DialogTitle>
+        <DialogDescription className="mt-2">
+          {s.serverId
+            ? "Lịch sử trên máy này có liên kết phiên máy chủ."
+            : "Bài chỉ lưu trong trình duyệt này."}
+        </DialogDescription>
+        {confirm ? (
+          <div className="stack">
+            <p className="line-title">{s.title}</p>
+            {s.serverId && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={localOnly}
+                  onChange={(e) => local(e.target.checked)}
+                />{" "}
+                Chỉ xóa bản lưu trên máy này
+              </label>
+            )}
+            <p>
+              {s.serverId && !localOnly
+                ? "Xóa cả phiên máy chủ và bản trên máy. "
+                : "Xóa lịch sử và bản nháp trên máy. "}
+              Bạn không thể hoàn tác.
+            </p>
+            {error && (
+              <div role="alert" className="caution">
+                {error} Bản trên máy vẫn được giữ.
+              </div>
+            )}
+            <div className="actions">
+              <button className="soft" autoFocus disabled={busy} onClick={() => ask(false)}>
+                Quay lại
+              </button>
+              <button className="danger" disabled={busy} onClick={destroy}>
+                {busy ? "Đang xóa…" : "Xác nhận xóa"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (title.trim()) {
+                patch({ title: title.trim(), custom: true }, s.id);
+                close();
+              }
+            }}
+          >
+            <label>
+              Tên bài học
+              <input className="field" value={title} onChange={(e) => set(e.target.value)} />
+            </label>
+            <div className="actions">
+              <button className="primary" disabled={!title.trim()}>
+                Lưu tên
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  patch({ pinned: !s.pinned }, s.id);
+                  close();
+                }}
+              >
+                <Pin />
+                {s.pinned ? "Bỏ ghim" : "Ghim bài"}
+              </button>
+              <button
+                type="button"
+                className="quiet bad"
+                onClick={() => ask(true)}
+                disabled={s.turns.some((t) => t.state === "waiting")}
+              >
+                <Trash2 />
+                Xóa bài
+              </button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
-export default function AppSidebar({path,go,ready}:{path:string;go:Go;ready?:boolean}){
-  const {active,sessions,select,create}=useWorkspaceSessions()
-  const [edit,manage]=useState<Session|null>(null)
-  const list=sessions.filter(s=>s.custom || s.pinned || s.draft || s.turns.length).sort((a,b)=>Number(b.pinned)-Number(a.pinned))
-  return <aside className="side">
-    <div className="brand"><span><Scale size={23}/></span>VietLaw</div>
-    <button className="primary new" onClick={()=>{create();go("/");focusEditor()}}><FilePenLine/>Bài mới</button>
-    <nav aria-label="Học tập">{routes.slice(0,4).map(({path:href,name,icon:Icon},i)=>
-      <button key={href} aria-current={path===href?"page":undefined} onClick={()=>go(href)} title={name+" · Alt+"+(i+1)}><Icon/>{name}</button>)}</nav>
-    <div className="history-head"><History size={15}/>Lịch sử trên máy</div>
-    <div className="history">{!list.length && <p>Bài học của bạn sẽ hiện ở đây.</p>}
-      {list.map(s=><div key={s.id} className={"session "+(active===s&&path==="/"?"active":"")}>
-        <button title={s.title} onClick={()=>{select(s.id);go("/")}}>{s.pinned?<Pin/>:<MessageSquare/>}<span>{s.title}</span>
-        {s.turns.some(t=>t.state==="waiting") && <i aria-label="Đang nhận"/>}</button>
-        <button className="icon" aria-label={"Quản lý "+s.title} onClick={()=>manage(s)}><Ellipsis/></button>
-      </div>)}
-    </div>
-    <button className="health" onClick={()=>go("/telemetry")} aria-current={path==="/telemetry"?"page":undefined}><Activity/><span>Hệ thống</span>
-      <small className={ready===true?"good":ready===false?"caution":"sub"}>{ready===true?"Sẵn sàng":ready===false?"Cần kiểm tra":"Đang kiểm tra"}</small></button>
-    {edit && <SessionDialog s={edit} close={()=>manage(null)}/>}
-  </aside>
+export default function AppSidebar({ path, go, ready }: { path: string; go: Go; ready?: boolean }) {
+  const { active, sessions, select, create } = useWorkspaceSessions();
+  const [edit, manage] = useState<Session | null>(null);
+  const list = sessions
+    .filter((s) => s.custom || s.pinned || s.draft || s.turns.length)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  return (
+    <aside className="side">
+      <div className="brand">
+        <span>
+          <Scale size={23} />
+        </span>
+        VietLaw
+      </div>
+      <button
+        className="primary new"
+        onClick={() => {
+          create();
+          go("/");
+          focusEditor();
+        }}
+      >
+        <FilePenLine />
+        Bài mới
+      </button>
+      <nav aria-label="Học tập">
+        {routes.slice(0, 4).map(({ path: href, name, icon: Icon }, i) => (
+          <button
+            key={href}
+            aria-current={path === href ? "page" : undefined}
+            onClick={() => go(href)}
+            title={name + " · Alt+" + (i + 1)}
+          >
+            <Icon />
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div className="history-head">
+        <History size={15} />
+        Lịch sử trên máy
+      </div>
+      <div className="history">
+        {!list.length && <p>Bài học của bạn sẽ hiện ở đây.</p>}
+        {list.map((s) => (
+          <div key={s.id} className={"session " + (active === s && path === "/" ? "active" : "")}>
+            <button
+              title={s.title}
+              onClick={() => {
+                select(s.id);
+                go("/");
+              }}
+            >
+              {s.pinned ? <Pin /> : <MessageSquare />}
+              <span>{s.title}</span>
+              {s.turns.some((t) => t.state === "waiting") && <i aria-label="Đang nhận" />}
+            </button>
+            <button className="icon" aria-label={"Quản lý " + s.title} onClick={() => manage(s)}>
+              <Ellipsis />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        className="health"
+        onClick={() => go("/telemetry")}
+        aria-current={path === "/telemetry" ? "page" : undefined}
+      >
+        <Activity />
+        <span>Hệ thống</span>
+        <small className={ready === true ? "good" : ready === false ? "caution" : "sub"}>
+          {ready === true ? "Sẵn sàng" : ready === false ? "Cần kiểm tra" : "Đang kiểm tra"}
+        </small>
+      </button>
+      {edit && <SessionDialog s={edit} close={() => manage(null)} />}
+    </aside>
+  );
 }

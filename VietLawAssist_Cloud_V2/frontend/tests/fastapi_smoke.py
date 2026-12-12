@@ -1,4 +1,5 @@
 """Run the built client against the checked-out FastAPI app without model access."""
+import json
 import socket
 import sqlite3
 import sys
@@ -59,6 +60,14 @@ def browse(origin):
         expect(page.locator(".mock")).to_have_count(0)
         expect(page.locator(".health small")).to_have_text("Sẵn sàng")
         page.evaluate("document.fonts.ready")
+        timing=page.evaluate("""() => {
+          const nav=performance.getEntriesByType("navigation")[0]
+          const js=performance.getEntriesByType("resource").filter(r=>r.name.endsWith(".js"))
+          return {dom_loaded_ms:Math.round(nav.domContentLoadedEventEnd),initial_js_bytes:js.reduce((s,r)=>s+r.decodedBodySize,0),
+                  verifier_loaded:js.some(r=>r.name.includes("SymbolicVerifiersLab"))}
+        }""")
+        assert not timing["verifier_loaded"]
+        print("Local Chromium baseline, cold production page",timing)
         page.locator("textarea").first.fill("Xin chào")
         with page.expect_response("**/api/v1/chat") as req:
             page.get_by_role("button",name="Gửi đề").click()
@@ -76,6 +85,50 @@ def browse(origin):
         page.get_by_role("button",name="Giải đề",exact=True).click()
         page.reload()
         expect(page.locator(".answer-body")).to_be_visible()
+        # Exercise two additional student questions and compare the full published response.
+        bodies=[]
+        def record(route):
+            response=route.fetch()
+            bodies.append(response.text())
+            route.fulfill(response=response)
+        page.route("**/api/v1/chat",record)
+        for index,mode in enumerate(["CIVIL_INHERIT","CRIMINAL_AGE"]):
+            page.get_by_role("button",name="Bài mới",exact=True).click()
+            page.locator(".example").nth(6+index).click()
+            with page.expect_response("**/api/v1/chat") as trial:
+                page.locator(".send").click()
+            expect(page.locator(".answer-body")).to_be_visible()
+            assert trial.value.ok
+            frames=[json.loads(line[6:]) for line in bodies[-1].splitlines() if line.startswith("data: {")]
+            metrics=next(f["data"] for f in frames if f["type"]=="telemetry")
+            assert metrics["mode"]==mode
+            answer=next(f["content"] for f in frames if f["type"]=="answer")
+            published=page.evaluate("JSON.parse(localStorage.vietlaw_cloud_v2_sessions_v3).sessions[0].turns[0]")
+            assert published["answer"]==answer and published["sessionId"]==metrics["final_provenance"]["session_id"]
+            if metrics["outcome"] in ("clarification","abstain"):
+                expect(page.locator(".turn .callout")).to_be_visible()
+            print("Verified FastAPI response",mode,metrics["outcome"],metrics["answer_source"])
+            page.locator(".session.active .icon").click()
+            page.get_by_role("button",name="Xóa bài",exact=True).click()
+            page.get_by_role("button",name="Xác nhận xóa").click()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("button",name="Kiểm chứng").click()
+        for tab,route in [("Thừa kế","inheritance"),("Độ tuổi TNHS","criminal-age"),("Trích dẫn","guardrail"),("Sửa OCR","preprocess")]:
+            page.get_by_role("tab",name=tab,exact=True).click()
+            with page.expect_response("**/verify/"+route) as api:
+                page.locator(".lab form:visible button[type=submit]").first.click()
+            assert api.value.ok, (route,api.value.status)
+            obj=api.value.json()
+            if route=="inheritance":
+                expect(page.locator(".lab .legal")).to_be_visible()
+                assert obj["solution_text"]
+            if route=="criminal-age":
+                expect(page.locator(".lab")).to_contain_text(obj["conclusion"][:25])
+                assert obj["solution_text"]
+            if route=="preprocess":
+                expect(page.locator(".lab")).to_contain_text(obj["normalized_query"][:25])
+            print("Verified built client",route,api.value.status)
+        page.get_by_role("button",name="Về bài đang giải").click()
         page.locator(".session .icon").click()
         page.get_by_role("button",name="Xóa bài").click()
         page.get_by_role("button",name="Xác nhận xóa").click()

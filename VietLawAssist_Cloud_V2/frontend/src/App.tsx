@@ -1,103 +1,259 @@
-import {lazy,Suspense,useCallback,useEffect,useState} from "react"
-import {ArrowLeft,Download,Menu,Moon,PanelLeft,Search,Sun} from "lucide-react"
-import {WorkspaceSessionProvider,useWorkspaceSessions} from "@/context/WorkspaceSessionContext"
-import {apiClient} from "@/api/client"
-import type {StatuteRequest} from "@/api/types"
-import AppSidebar,{routes} from "@/components/AppSidebar"
-import CommandPalette from "@/components/CommandPalette"
-import {Dialog,DialogContent,DialogDescription,DialogTitle} from "@/components/ui/dialog"
-import ErrorBoundary from "@/components/ErrorBoundary"
-import StatuteDrawer from "@/components/StatuteDrawer"
-import ReasoningWorkspace from "@/views/ReasoningWorkspace"
-import CurriculumHub from "@/views/CurriculumHub"
-import CorpusExplorer from "@/views/CorpusExplorer"
-import SystemTelemetryOps from "@/views/SystemTelemetryOps"
-import {focusEditor} from "@/views/reasoning/constants"
-const Lab=lazy(()=>import("@/views/SymbolicVerifiersLab"))
-function locationPath(){
-  if(location.hash==="#system" || location.pathname==="/demo")return "/telemetry"
-  return routes.find(r=>r.path===location.pathname)?.path??"/"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import { apiClient } from "@/api/client";
+import type { StatuteRequest } from "@/api/types";
+import AppSidebar, { routes } from "@/components/AppSidebar";
+import CommandPalette from "@/components/CommandPalette";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import ErrorBoundary from "@/components/ErrorBoundary";
+import StatuteDrawer from "@/components/StatuteDrawer";
+import ReasoningWorkspace from "@/views/ReasoningWorkspace";
+import CurriculumHub from "@/views/CurriculumHub";
+import CorpusExplorer from "@/views/CorpusExplorer";
+import SystemTelemetryOps from "@/views/SystemTelemetryOps";
+import { focusEditor } from "@/views/reasoning/constants";
+const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
+function locationPath() {
+  if (location.hash === "#system" || location.pathname === "/demo") return "/telemetry";
+  return routes.find((r) => r.path === location.pathname)?.path ?? "/";
 }
-function Shell(){
-  const {active,patch,create,download,warning,retrySave}=useWorkspaceSessions()
-  const [path,setPath]=useState(locationPath)
-  const [visited,visit]=useState(new Set([path]))
-  const [menu,showMenu]=useState(false)
-  const [folded,fold]=useState(false)
-  const [search,showSearch]=useState(false)
-  const [statute,open]=useState<StatuteRequest|null>(null)
-  const [ready,setReady]=useState<boolean>()
-  const [dark,theme]=useState(()=>{try{return localStorage.getItem("vietlaw_ui_theme_v1")==="dark"}catch{return false}})
-  useEffect(()=>{
-    const value=dark?"dark":"light"
-    document.documentElement.dataset.theme=value
-    try{localStorage.setItem("vietlaw_ui_theme_v1",value)}catch{/* optional preference */}
-  },[dark])
-  useEffect(()=>{
-    let live=true
-    const refresh=()=>apiClient.getHealthReady().then(r=>{if(live)setReady(r.ready===true)}).catch(()=>{if(live)setReady(false)})
-    void refresh()
-    const timer=setInterval(refresh,60000)
-    return ()=>{live=false;clearInterval(timer)}
-  },[])
-  const navigate=useCallback((target:string)=>{
-    showMenu(false);showSearch(false);open(null)
-    setPath(target);visit(prev=>new Set([...prev,target]))
-    requestAnimationFrame(()=>document.getElementById("content")?.focus({preventScroll:true}))
-  },[])
-  const go=useCallback((target:string)=>{
-    if(target!==locationPath()) history.pushState(null,"",target==="/telemetry"?"/#system":target)
-    navigate(target)
-  },[navigate])
-  useEffect(()=>{
-    const pop=()=>navigate(locationPath())
-    function key(e:KeyboardEvent){
-      if(document.querySelector('[role="dialog"]'))return
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();showSearch(true)}
-      if(e.altKey && /^[1-5]$/.test(e.key)){e.preventDefault();go(routes[+e.key-1].path)}
-      if(e.key==="/" && !(e.target as HTMLElement)?.matches("textarea, input, select, [contenteditable]")){
-        const input=document.querySelector<HTMLElement>(".page:not([hidden]) :is(textarea,input:not([type=checkbox]))")
-        if(input){e.preventDefault();input.focus()}
+function Shell() {
+  const { active, patch, create, download, warning, retrySave } = useWorkspaceSessions();
+  const [path, setPath] = useState(locationPath);
+  const [visited, visit] = useState(new Set([path]));
+  const [menu, showMenu] = useState(false);
+  const [folded, fold] = useState(false);
+  const [search, showSearch] = useState(false);
+  const [statute, open] = useState<StatuteRequest | null>(null);
+  const [ready, setReady] = useState<boolean>();
+  const [dark, theme] = useState(() => {
+    try {
+      return localStorage.getItem("vietlaw_ui_theme_v1") === "dark";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const value = dark ? "dark" : "light";
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.dataset.theme = value;
+    const id = requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("theme-switching")),
+    );
+    try {
+      localStorage.setItem("vietlaw_ui_theme_v1", value);
+    } catch {
+      /* optional preference */
+    }
+    return () => cancelAnimationFrame(id);
+  }, [dark]);
+  useEffect(() => {
+    let live = true;
+    const refresh = () =>
+      apiClient
+        .getHealthReady()
+        .then((r) => {
+          if (live) setReady(r.ready === true);
+        })
+        .catch(() => {
+          if (live) setReady(false);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+  const navigate = useCallback((target: string) => {
+    showMenu(false);
+    showSearch(false);
+    open(null);
+    setPath(target);
+    visit((prev) => new Set([...prev, target]));
+    requestAnimationFrame(() => document.getElementById("content")?.focus({ preventScroll: true }));
+  }, []);
+  const go = useCallback(
+    (target: string) => {
+      if (target !== locationPath())
+        history.pushState(null, "", target === "/telemetry" ? "/#system" : target);
+      navigate(target);
+    },
+    [navigate],
+  );
+  useEffect(() => {
+    const pop = () => navigate(locationPath());
+    function key(e: KeyboardEvent) {
+      if (document.querySelector('[role="dialog"]')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        showSearch(true);
+      }
+      if (e.altKey && /^[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        go(routes[+e.key - 1].path);
+      }
+      if (
+        e.key === "/" &&
+        !(e.target as HTMLElement)?.matches("textarea, input, select, [contenteditable]")
+      ) {
+        const input = document.querySelector<HTMLElement>(
+          ".page:not([hidden]) :is(textarea,input:not([type=checkbox]))",
+        );
+        if (input) {
+          e.preventDefault();
+          input.focus();
+        }
       }
     }
-    addEventListener("popstate",pop);addEventListener("keydown",key)
-    return ()=>{removeEventListener("popstate",pop);removeEventListener("keydown",key)}
-  },[go,navigate])
-  function ask(text:string){
-    if(active.draft.trim())create(text)
-    else patch({draft:text,mode:"AUTO",action:"auto"})
-    go("/");focusEditor()
+    addEventListener("popstate", pop);
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("popstate", pop);
+      removeEventListener("keydown", key);
+    };
+  }, [go, navigate]);
+  function ask(text: string) {
+    if (active.draft.trim()) create(text);
+    else patch({ draft: text, mode: "AUTO", action: "auto" });
+    go("/");
+    focusEditor();
   }
-  const sidebar=<AppSidebar path={path} go={go} ready={ready}/>
-  return <div className="shell">
-    <a className="skip" href="#content" onClick={e=>{e.preventDefault();document.getElementById("content")?.focus()}}>Đến nội dung</a>
-    {!folded && <div className="desktop">{sidebar}</div>}
-    <Dialog open={menu} onOpenChange={showMenu}><DialogContent className="sheet">
-      <DialogTitle className="sr-only">Điều hướng</DialogTitle><DialogDescription className="sr-only">Học tập và lịch sử</DialogDescription>
-      {sidebar}
-    </DialogContent></Dialog>
-    <div className="stage">
-      <header className="bar">
-        <button className="icon mobile" aria-label="Mở menu" onClick={()=>showMenu(true)}><Menu/></button>
-        <button className="icon desktop" aria-label="Ẩn hoặc hiện thanh bên" aria-expanded={!folded} onClick={()=>fold(v=>!v)}><PanelLeft/></button>
-        {path!=="/" && <button className="icon" aria-label="Về bài đang giải" title="Về bài đang giải" onClick={()=>go("/")}><ArrowLeft/></button>}
-        <strong className="bar-title">{path==="/"&&active.turns.length?active.title:routes.find(r=>r.path===path)?.name}</strong>
-        {__MOCK__ && <span className="mock">Mô phỏng</span>}
-        <button className="quiet find" aria-label="Tìm nhanh" onClick={()=>showSearch(true)}><Search/><span>Tìm nhanh</span><kbd>Ctrl K</kbd></button>
-        {path==="/" && <button className="icon" title="Xuất bài JSON" aria-label="Xuất bài JSON" onClick={download}><Download/></button>}
-        <button className="icon" aria-label={dark?"Giao diện sáng":"Giao diện tối"} onClick={()=>theme(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>
-      </header>
-      {warning && <div className="callout" role="alert">{warning} {retrySave && <button className="quiet" onClick={retrySave}>Lưu lại</button>}</div>}
-      <main id="content" tabIndex={-1}>
-        <div className="page" hidden={path!=="/"}><ErrorBoundary><ReasoningWorkspace open={open}/></ErrorBoundary></div>
-        {visited.has("/corpus") && <div className="page" hidden={path!=="/corpus"}><ErrorBoundary><CorpusExplorer open={open} ask={ask}/></ErrorBoundary></div>}
-        {visited.has("/curriculum") && <div className="page" hidden={path!=="/curriculum"}><ErrorBoundary><CurriculumHub ask={ask}/></ErrorBoundary></div>}
-        {visited.has("/verifiers") && <div className="page lab" hidden={path!=="/verifiers"}><ErrorBoundary><Suspense fallback={<p role="status">Đang tải công cụ…</p>}><Lab onOpenStatute={open} onSendToWorkspace={ask}/></Suspense></ErrorBoundary></div>}
-        {path==="/telemetry" && <div className="page"><ErrorBoundary><SystemTelemetryOps setReady={setReady}/></ErrorBoundary></div>}
-      </main>
+  const sidebar = <AppSidebar path={path} go={go} ready={ready} />;
+  return (
+    <div className="shell">
+      <a
+        className="skip"
+        href="#content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("content")?.focus();
+        }}
+      >
+        Đến nội dung
+      </a>
+      {!folded && <div className="desktop">{sidebar}</div>}
+      <Dialog open={menu} onOpenChange={showMenu}>
+        <DialogContent className="sheet">
+          <DialogTitle className="sr-only">Điều hướng</DialogTitle>
+          <DialogDescription className="sr-only">Học tập và lịch sử</DialogDescription>
+          {sidebar}
+        </DialogContent>
+      </Dialog>
+      <div className="stage">
+        <header className="bar">
+          <button className="icon mobile" aria-label="Mở menu" onClick={() => showMenu(true)}>
+            <Menu />
+          </button>
+          <button
+            className="icon desktop"
+            aria-label="Ẩn hoặc hiện thanh bên"
+            aria-expanded={!folded}
+            onClick={() => fold((v) => !v)}
+          >
+            <PanelLeft />
+          </button>
+          {path !== "/" && (
+            <button
+              className="icon"
+              aria-label="Về bài đang giải"
+              title="Về bài đang giải"
+              onClick={() => go("/")}
+            >
+              <ArrowLeft />
+            </button>
+          )}
+          <strong className="bar-title">
+            {path === "/" && active.turns.length
+              ? active.title
+              : routes.find((r) => r.path === path)?.name}
+          </strong>
+          {__MOCK__ && <span className="mock">Mô phỏng</span>}
+          <button
+            className="quiet find"
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={() => showSearch(true)}
+          >
+            <Search />
+            <span className="find-label">Tìm nhanh</span> <kbd>Ctrl K</kbd>
+          </button>
+          {path === "/" && (
+            <button
+              className="icon"
+              title="Xuất bài JSON"
+              aria-label="Xuất bài JSON"
+              onClick={download}
+            >
+              <Download />
+            </button>
+          )}
+          <button
+            className="icon"
+            aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+            onClick={() => theme((v) => !v)}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </header>
+        {warning && (
+          <div className="callout" role="alert">
+            {warning}{" "}
+            {retrySave && (
+              <button className="quiet" onClick={retrySave}>
+                Lưu lại
+              </button>
+            )}
+          </div>
+        )}
+        <main id="content" tabIndex={-1}>
+          <div className="page" hidden={path !== "/"}>
+            <ErrorBoundary>
+              <ReasoningWorkspace open={open} />
+            </ErrorBoundary>
+          </div>
+          {visited.has("/corpus") && (
+            <div className="page" hidden={path !== "/corpus"}>
+              <ErrorBoundary>
+                <CorpusExplorer open={open} ask={ask} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {visited.has("/curriculum") && (
+            <div className="page" hidden={path !== "/curriculum"}>
+              <ErrorBoundary>
+                <CurriculumHub ask={ask} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {visited.has("/verifiers") && (
+            <div className="page lab" hidden={path !== "/verifiers"}>
+              <ErrorBoundary>
+                <Suspense fallback={<p role="status">Đang tải công cụ…</p>}>
+                  <Lab onOpenStatute={open} onSendToWorkspace={ask} />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
+          {path === "/telemetry" && (
+            <div className="page">
+              <ErrorBoundary>
+                <SystemTelemetryOps setReady={setReady} />
+              </ErrorBoundary>
+            </div>
+          )}
+        </main>
+      </div>
+      {search && <CommandPalette go={go} close={() => showSearch(false)} />}
+      {statute && <StatuteDrawer request={statute} close={() => open(null)} ask={ask} />}
     </div>
-    {search && <CommandPalette go={go} close={()=>showSearch(false)}/>}
-    {statute && <StatuteDrawer request={statute} close={()=>open(null)} ask={ask}/>}
-  </div>
+  );
 }
-export default function App(){return <WorkspaceSessionProvider><Shell/></WorkspaceSessionProvider>}
+export default function App() {
+  return (
+    <WorkspaceSessionProvider>
+      <Shell />
+    </WorkspaceSessionProvider>
+  );
+}

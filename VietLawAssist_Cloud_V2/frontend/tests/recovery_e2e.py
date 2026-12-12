@@ -171,6 +171,109 @@ def multi_tab(browser):
     expect(other.get_by_role("alert")).to_contain_text("tab khác")
     ctx.close()
     print("PASS stale tab cannot overwrite newer history")
+    page=browser.new_page()
+    page.goto(ORIGIN)
+    page.locator(".composer textarea").fill("[slow] Gián đoạn")
+    page.locator(".send").click()
+    expect(page.locator(".waiting")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("alert")).to_contain_text("gián đoạn")
+    expect(page.locator(".composer textarea")).to_have_value("[slow] Gián đoạn")
+    page.close()
+    print("PASS reload during generation")
+
+def integrity(browser):
+    page=browser.new_page()
+    page.set_default_timeout(5000)
+    def answer(route):
+        source={"session_id":"sess_integrity","verified_parts":{"source_ids":["only_id"]},
+                "statutory_hits":[{"doc_type":"article","article_id":"ref","title":"Văn bản tham khảo"}]}
+        frames=[{"type":"provenance","data":source},
+                {"type":"answer","content":"## Đối chiếu\n**Phép tính** 2*3*4 = 24.\n\n> 18 và < 20\n\n*Giả định* dùng để minh họa."},
+                {"type":"telemetry","data":{"turn_id":2,"outcome":"answer","final_provenance":source}}]
+        content="".join("data: "+json.dumps(f,ensure_ascii=False)+"\n\n" for f in frames)+"data: [DONE]\n\n"
+        route.fulfill(content_type="text/event-stream",body=content)
+    page.route("**/api/v1/chat",answer)
+    page.goto(ORIGIN)
+    page.locator(".composer textarea").fill("Công thức")
+    page.locator(".send").click()
+    expect(page.locator(".answer-body")).to_be_visible()
+    body=page.locator(".answer-body").inner_text()
+    assert "2*3*4 = 24" in body and "> 18 và < 20" in body, body
+    expect(page.locator(".answer-body em")).to_have_text("Giả định")
+    expect(page.locator(".sources")).to_contain_text("only_id")
+    expect(page.locator(".sources button")).to_have_count(1)
+    page.close()
+    print("PASS formula symbols preserved and no inferred article route")
+
+def concurrent_deletion(browser):
+    ctx=browser.new_context()
+    page=ctx.new_page()
+    page.goto(ORIGIN)
+    page.locator(".composer textarea").fill("Cần xóa")
+    page.locator(".send").click()
+    expect(page.locator(".answer-body")).to_be_visible()
+    other=ctx.new_page()
+    other.goto(ORIGIN)
+    expect(other.locator(".answer-body")).to_be_visible()
+    pending=[]
+    page.route("**/api/v1/chat/session/*",lambda route:pending.append(route))
+    page.locator(".session.active .icon").click()
+    page.get_by_text("Xóa bài",exact=True).click()
+    with page.expect_request("**/api/v1/chat/session/*"):
+        page.get_by_text("Xác nhận xóa",exact=True).click()
+    other.get_by_role("button",name="Bài mới").click()
+    other.locator(".composer textarea").fill("Giữ đề mới")
+    expect(page.get_by_text("Lịch sử đã thay đổi",exact=False)).to_be_visible()
+    pending[0].continue_()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".history")).to_contain_text("Giữ đề mới")
+    assert "Cần xóa" not in page.locator(".history").inner_text(), "Deleted entry reappeared"
+    ctx.close()
+    print("PASS delete reconciled with newer draft on another tab")
+
+def completed_error(browser):
+    page=browser.new_page()
+    page.route("**/health",lambda r:r.fulfill(json={"features":{"session_status":True}}))
+    page.goto(ORIGIN,wait_until="networkidle")
+    page.locator(".composer textarea").fill("[error] Lượt đã nhận")
+    page.locator(".send").click()
+    check=page.get_by_text("Kiểm tra lượt trên máy chủ",exact=True)
+    expect(check).to_be_visible()
+    ident=page.evaluate("JSON.parse(localStorage.vietlaw_cloud_v2_sessions_v3_mock).sessions[0].turns[0].telemetry.turn_id")
+    page.route("**/api/v1/chat/session/*/status",lambda r:r.fulfill(json={"exists":True,"pending":False,"state":"complete","last_turn_id":ident}))
+    check.click()
+    expect(page.get_by_role("alert")).to_contain_text("trên máy chủ.")
+    assert page.get_by_role("button",name="Thử lại").is_enabled(), "Known error is not an unseen answer"
+    page.unroute("**/api/v1/chat/session/*/status")
+    page.route("**/api/v1/chat/session/*/status",lambda r:r.fulfill(json={"exists":True,"pending":False,"state":"complete","last_turn_id":ident+2}))
+    check.click()
+    expect(page.get_by_role("alert")).to_contain_text("lượt trùng")
+    expect(page.get_by_role("button",name="Thử lại")).to_be_disabled()
+    page.close()
+    print("PASS known failed turn can retry, unseen response blocked")
+
+def pending_verification(browser):
+    page=browser.new_page()
+    page.goto(ORIGIN+"/verifiers")
+    page.get_by_role("tab",name="Độ tuổi TNHS").click()
+    pending=[]
+    page.route("**/verify/criminal-age",lambda r:pending.append(r))
+    with page.expect_request("**/verify/criminal-age"):
+        page.locator(".lab form:visible button[type=submit]").click()
+    field=page.locator("#age-input")
+    locked=field.is_disabled()
+    if not locked:
+        field.fill("Dữ kiện đã đổi")
+    pending[0].continue_()
+    page.wait_for_load_state("networkidle")
+    assert locked, "Form editable while a different input is being checked"
+    expect(page.locator(".lab .legal")).to_be_visible()
+    field.fill("Đề mới")
+    expect(page.locator(".lab .legal")).to_have_count(0)
+    page.close()
+    print("PASS verifier inputs bound to submitted request")
 
 def diagnostics(browser):
     page=browser.new_page()
@@ -198,6 +301,10 @@ if __name__=="__main__":
         browser=launch(driver)
         try:
             multi_tab(browser)
+            integrity(browser)
+            pending_verification(browser)
+            completed_error(browser)
+            concurrent_deletion(browser)
             diagnostics(browser)
             exercise(browser)
             storage(browser)
