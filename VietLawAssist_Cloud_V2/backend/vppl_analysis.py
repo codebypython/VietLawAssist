@@ -1,0 +1,445 @@
+"""Evidence-gated analyses for selected Vietnamese VPPL exercises."""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+import re
+from typing import Literal
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc, strip_vietnamese_diacritics
+from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.legal_topics import third_party_negligence
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
+
+FaultKind = Literal["direct_intent", "indirect_intent", "intentional_omission", "overconfidence", "carelessness"]
+Category = Literal["civil", "administrative"]
+Action = Literal["action", "omission"]
+
+
+@dataclass(frozen=True)
+class FaultAssessment:
+    kind: FaultKind
+    label: str
+    awareness: str
+    volition: str
+    source_text: str
+
+
+@dataclass(frozen=True)
+class VPPLAssessment:
+    answer: str | None
+    guidance: str
+    source_ids: tuple[str, ...]
+    fault: FaultAssessment | None
+    reason: str
+    category: Category | None = None
+    conduct: Action | None = None
+
+
+def _plain(text: str) -> str:
+    # The folded text has the same character offsets as its NFC counterpart.
+    return strip_vietnamese_diacritics(text).lower()
+
+
+_OMISSION = r"(?:quyet dinh|co tinh|chu dong|nhat quyet|lua chon) khong"
+_KNOWN_DUTY = r"(?:biet(?: ro)?(?: ve)? (?:nghia vu|trach nhiem|da den han|den han)|nhan thong bao nghia vu)"
+_UNCERTAIN = re.compile(
+    r"\b(?:chua ro|chua xac dinh|khong ro|khong biet lieu|chua biet|nghi ngo|co the la)\b"
+)
+_CONDITIONAL = re.compile(r"(?:^|[.!?;])\s*(?:neu|gia su|gia dinh rang)\b")
+_UNSEEN = r"\bkhong (?:he )?(?:thay truoc|nghi|luong truoc|nhan ra|biet)\b"
+_FORESEEN = r"\b(?<!khong )(?<!chua )(?:thay truoc|luong truoc)\b"
+_DUTY_TO_FORESEE = r"\b(?<!khong )phai (?:biet|thay truoc|luong truoc)\b"
+_CAN_FORESEE = r"\b(?<!khong )co the (?:biet|thay truoc|luong truoc)\b"
+_KNOWS_DANGER = r"\b(?:nhan thuc|biet)(?: ro)? [^.!?;]{0,48}(?:nguy hiem|gay hai)\b"
+_MOTIVE = re.compile(r"\bde (?P<goal>[^,.!?;\n]{4,90})")
+_INCONSISTENT_ACTORS = re.compile(
+    r"\b(?:hai nguoi|nguoi thu hai|nguoi con lai|moi nguoi|tung nguoi|tung chu the|doi voi ca hai)\b"
+)
+
+
+def _make_fault(kind: FaultKind, source_text: str) -> FaultAssessment:
+    labels: dict[FaultKind, tuple[str, str, str]] = {
+        "direct_intent": (
+            "cố ý trực tiếp",
+            "Nhận thức được tính nguy hiểm và thấy trước hậu quả.",
+            "Mong muốn hậu quả xảy ra.",
+        ),
+        "indirect_intent": (
+            "cố ý gián tiếp",
+            "Nhận thức được tính nguy hiểm và thấy trước hậu quả có thể xảy ra.",
+            "Không mong muốn hậu quả nhưng có ý thức để mặc hậu quả xảy ra.",
+        ),
+        "intentional_omission": (
+            "cố ý đối với việc bỏ nghĩa vụ",
+            "Biết mình có nghĩa vụ và có khả năng thực hiện.",
+            "Chủ động lựa chọn không thực hiện nghĩa vụ.",
+        ),
+        "overconfidence": (
+            "vô ý vì quá tự tin",
+            "Thấy trước hậu quả có thể xảy ra.",
+            "Tin hậu quả sẽ không xảy ra hoặc mình có thể ngăn ngừa được.",
+        ),
+        "carelessness": (
+            "vô ý do cẩu thả",
+            "Thực tế không thấy trước hậu quả dù trong hoàn cảnh đó phải và có thể thấy trước.",
+            "Thiếu sự thận trọng cần thiết. Dữ kiện ấy không đủ để gán ý chí mong muốn hay để mặc hậu quả.",
+        ),
+    }
+    return FaultAssessment(kind, *labels[kind], source_text)
+
+
+def _fault_kinds(statement: str) -> set[FaultKind]:
+    kinds: set[FaultKind] = set()
+    unseen = re.search(_UNSEEN, statement)
+    # Foreseeability in the duty or capability clause does not describe actual foresight.
+    actual = re.split(r"\b(?:mac du|tuy nhien|nhung trong|du trong)\b", statement, maxsplit=1)[0]
+    foreseen = re.search(_FORESEEN, actual)
+    if unseen and re.search(_DUTY_TO_FORESEE, statement) and re.search(_CAN_FORESEE, statement):
+        if not re.search(r"\b(?:khong phai|khong the|khong co kha nang) (?:biet|thay truoc|luong truoc)\b", statement):
+            kinds.add("carelessness")
+    if foreseen and not unseen:
+        lets_happen = re.search(r"\b(?<!khong )(?<!chua )de mac\b", statement)
+        wants = re.search(r"\b(?<!khong )(?<!chua )mong muon\b", statement)
+        believes = re.search(
+            r"\b(?<!khong )(?<!chua )(?:tin|cho)(?: rang)? "
+            r"(?:(?:hau qua )?(?:se )?khong xay ra|"
+            r"(?:(?:minh|ban than) )?(?:co the )?(?:ngan ngua|ngan chan|kiem soat) duoc)\b",
+            statement,
+        )
+        if re.search(_KNOWS_DANGER, statement):
+            if lets_happen and re.search(r"\bkhong mong muon\b", statement):
+                kinds.add("indirect_intent")
+            if wants:
+                kinds.add("direct_intent")
+        if believes:
+            kinds.add("overconfidence")
+    if re.search(_KNOWN_DUTY, statement) and re.search(rf"\b{_OMISSION}\b", statement):
+        if re.search(r"\b(?:co kha nang|co the|du kha nang|du dieu kien)\b", statement) and not re.search(
+            r"\b(?:khong|chua) (?:co kha nang|co the|du kha nang|du dieu kien)\b", statement
+        ):
+            kinds.add("intentional_omission")
+    return kinds
+
+
+def classify_fault(question: str) -> FaultAssessment | None:
+    """Classify stated facts where the necessary recognition and volition cues co-occur."""
+    text = normalize_nfc(question)
+    plain = _plain(text)
+    if _INCONSISTENT_ACTORS.search(plain):
+        return None
+    matches: dict[FaultKind, str] = {}
+    for raw in re.split(r"[.!?;\n]", text):
+        statement = _plain(raw.strip())
+        if not statement or _UNCERTAIN.search(statement) or _CONDITIONAL.search(statement):
+            continue
+        for kind in _fault_kinds(statement):
+            matches[kind] = raw.strip()
+    if len(matches) != 1:
+        return None
+    kind, source = next(iter(matches.items()))
+    return _make_fault(kind, source)
+
+
+_ADULT = re.compile(r"\b(?:(?:da )?thanh nien|(?:[2-9]\d|1[89]) tuoi|tu du 18 tuoi|nguoi truong thanh)\b")
+_MINOR = re.compile(r"\b(?:chua thanh nien|chua du 18 tuoi|(?:[1-9]|1[0-7]) tuoi)\b")
+_CAPACITY = re.compile(r"\b(?:day )?du nang luc\b")
+_NO_CAPACITY = re.compile(r"\b(?:khong|chua) (?:day )?du nang luc\b")
+_PAST_DEADLINE = re.compile(
+    r"\b(?:han|thoi han)(?: [a-z]+){0,4} (?:da |vua )?(?:het|qua)\b"
+    r"|\b(?:het|qua) (?:han|thoi han)\b"
+    r"|\b(?:cho|hoi cho|phien cho|su kien|trien lam) da mo\b"
+)
+_DEADLINE_UNCONFIRMED = re.compile(
+    r"\b(?:chua den han|chua het han|(?:han|thoi han)(?: [a-z]+){0,3} (?:van con|chua het)|chua den ngay)\b"
+)
+_OTHER_ACTOR = re.compile(
+    r"\b(?:khach tham du|khach den|nguoi tham quan|nguoi quan sat|ben mua [^.!?;]*biet ro nghia vu)\b"
+)
+_PAST_CAPACITY = re.compile(r"\b(?:mat nang luc|han che nang luc|kho khan trong nhan thuc)\b")
+_EXCEPTION = re.compile(
+    r"\b(?:khong co|khong do|khong xay ra) (?:su kien )?bat kha khang"
+    r" (?:hay|hoac|va) (?:hoan toan do )?loi cua (?:chu (?:do|tai san|vat)|nguoi bi thiet hai|ben bi thiet hai)\b"
+)
+_CIVIL_SALE = re.compile(
+    r"\b(?:hop dong (?:mua ban )?dan su hop phap|hop dong mua ban (?:hop phap|co hieu luc))\b"
+)
+_SELLER = re.compile(r"\b(?:ben ban|nguoi ban)\b")
+_WARRANTY_DEADLINE_PASSED = re.compile(
+    r"\b(?:han|thoi han) sua(?: chua)? (?:da |vua )?(?:het|qua)\b"
+    r"|\b(?:da )?(?:het|qua) (?:han|thoi han) sua(?: chua)?\b"
+)
+_SALE_BREACH = re.compile(rf"\b{_OMISSION} sua(?: chua)?\b")
+_WARRANTY_TRIGGER = re.compile(r"\b(?:thuoc (?:pham vi|dien|trach nhiem) bao hanh|da xac nhan [^.!?;]{0,40}bao hanh)\b")
+_WARRANTY_BAR = re.compile(
+    r"\b(?:ngoai (?:pham vi|dien) bao hanh|chua (?:yeu cau|thong bao)|"
+    r"hop dong (?:vo hieu|chua co hieu luc)|tiep tuc gia han|duoc mien (?:sua|bao hanh))\b"
+)
+_HYPOTHETICAL = re.compile(r"\b(?:quy pham (?:gia dinh|da cho)|(?:bai|tinh huong) gia dinh)\b")
+_SUBMISSION = r"(?:gui|nop|chuyen|bao cao|khai bao|thong bao|dang ky|niem yet|ban giao)"
+_HYP_DUTY = re.compile(
+    rf"\b(?:buoc|yeu cau) (?P<role>nguoi [^.!?;]{{2,48}}?) "
+    rf"(?P<verb>{_SUBMISSION}) (?P<object>[^.!?;]{{3,90}}?) "
+    rf"(?P<deadline>truoc (?:ngay|khi|moc) [^.!?;,]{{2,58}}?)(?=,|\.| va (?:quy dinh|xu phat)|$)"
+)
+_HYP_SANCTION = re.compile(
+    r"\b(?:quy dinh [^.!?;]{0,75}(?:xu phat hanh chinh|bi xu phat hanh chinh)|"
+    rf"xu phat hanh chinh [^.!?;]{{0,75}}(?:ca nhan|nguoi))[^.!?;]{{0,65}}"
+    rf"\bco y khong (?P<verb>{_SUBMISSION})\b"
+    r"(?P<object>[^.!?;,]{0,68}?)\s+(?:dung han|truoc (?:ngay|khi|moc))\b"
+)
+_HYP_OMISSION = re.compile(rf"\b{_OMISSION} (?P<verb>{_SUBMISSION})\b(?P<object>[^,.!?;]{{0,100}})")
+_OMITTED_TASK = re.compile(
+    r"\bkhong (?!(?:nghi|biet|thay|luong|nhan|co|phai|the|du|muon)\b)"
+    r"(?P<task>[^,.!?;]{2,70}?)(?=\s+(?:du|mac du|khi|vi|de|va co the)\b|[,.;!?]|$)"
+)
+_DAMAGE_EVENT = re.compile(
+    r"\b(?P<cause>[^,.!?;\n]{1,90}?(?:truc tiep )?lam (?:hu|hong|vo|nut|mop|me|rach|be)"
+    r"(?: [^,.!?;\n]{2,100}))"
+)
+_UNRELATED_CATEGORIES = re.compile(r"\b(?:toi danh|pham toi|trach nhiem hinh su|xu phat hanh chinh|ky luat)\b")
+
+
+def _assured_adult(plain: str) -> bool:
+    return bool(
+        _ADULT.search(plain)
+        and _CAPACITY.search(plain)
+        and not (_MINOR.search(plain) or _NO_CAPACITY.search(plain) or _PAST_CAPACITY.search(plain))
+    )
+
+
+def _official_articles(evidence: Sequence[RetrievedDoc], numbers: tuple[int, ...]) -> tuple[str, ...]:
+    present = {
+        doc.article_number: doc.doc_id for doc in evidence
+        if doc.doc_type == "article"
+        and doc.law_code == "BLDS2015"
+        and doc.source_doc == "91/2015/QH13"
+        and doc.effective_date == "2017-01-01"
+        and doc.verification_status == "verified_official"
+        and doc.is_active
+        and doc.content.strip()
+    }
+    return tuple(present[number] for number in numbers) if all(n in present for n in numbers) else ()
+
+
+def _civil_scope(parsed: ParsedQuery) -> bool:
+    return not parsed.historical_laws and not parsed.out_of_corpus_law_mentioned and set(
+        parsed.mentioned_laws
+    ) <= {"BLDS2015"}
+
+
+def _motivation(fault: FaultAssessment) -> str:
+    if fault.kind == "intentional_omission" and (match := _MOTIVE.search(_plain(fault.source_text))):
+        goal = fault.source_text[match.start("goal"):match.end("goal")].strip()
+        return f"Động cơ được nêu trong đề là {goal}."
+    return "Đề chưa nêu động cơ riêng."
+
+
+def _answer(
+    *,
+    category: Category,
+    conduct: Action,
+    act: str,
+    rule: str,
+    objective: str,
+    fault: FaultAssessment,
+    actor: str,
+    interest: str,
+    consequence: str,
+) -> str:
+    action = "không hành động" if conduct == "omission" else "hành động"
+    label = "dân sự" if category == "civil" else "hành chính"
+    return (
+        "**Phần 1. Xác định vi phạm pháp luật**\n"
+        f"- **Hành vi** {act} Đây là dạng {action}.\n"
+        f"- **Tính trái pháp luật** {rule}\n"
+        f"- **Lỗi** Chủ thể có lỗi {fault.label}.\n"
+        f"- **Năng lực trách nhiệm pháp lý** {actor}\n\n"
+        "**Phần 2. Phân tích cấu thành**\n"
+        f"- **Khách quan** {objective}\n"
+        f"- **Chủ quan** Lý trí — {fault.awareness} Ý chí — {fault.volition} {_motivation(fault)}\n"
+        f"- **Chủ thể** {actor}\n"
+        f"- **Khách thể** {interest}\n\n"
+        "**Phần 3. Xác định loại vi phạm**\n"
+        f"Đây là vi phạm {label}. {consequence}"
+    )
+
+
+def _warranty(plain: str, fault: FaultAssessment | None, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    if "bao hanh" not in plain or not _SELLER.search(plain):
+        return None
+    guidance = (
+        "Đối chiếu hiệu lực thỏa thuận bảo hành, khuyết tật thuộc diện bảo hành, yêu cầu hoặc nghĩa vụ "
+        "sửa đã phát sinh, thời hạn sửa chữa và khả năng thực hiện của bên bán. "
+        "Việc đã biết và chủ động bỏ nghĩa vụ là dữ kiện về lỗi. "
+        "Chỉ xác định biện pháp dân sự trong phạm vi có căn cứ và điều kiện."
+    )
+    sources = _official_articles(evidence, (351, 446, 447, 448))
+    seller_facts = _plain(fault.source_text) if fault else ""
+    facts_proved = (
+        _CIVIL_SALE.search(plain) and _WARRANTY_TRIGGER.search(plain) and _SALE_BREACH.search(seller_facts)
+        and _SELLER.search(seller_facts) and _assured_adult(seller_facts) and _WARRANTY_DEADLINE_PASSED.search(plain)
+        and not (_WARRANTY_BAR.search(plain) or _DEADLINE_UNCONFIRMED.search(plain)
+                 or _OTHER_ACTOR.search(plain) or _UNRELATED_CATEGORIES.search(plain))
+        and re.search(r"\b(?:loi|khuyet tat) [^.!?;]{0,70}duoc xac nhan\b", plain)
+        and re.search(r"\b(?:thoi han bao hanh|tuan thu|thang thu)\b", plain)
+    )
+    if not (sources and fault and fault.kind == "intentional_omission" and facts_proved):
+        return VPPLAssessment(None, guidance, sources, fault, "warranty_conditions_unproved")
+    return VPPLAssessment(
+        _answer(
+            category="civil", conduct="omission",
+            act="Bên bán đã không sửa vật thuộc diện bảo hành khi hết hạn sửa.",
+            rule="Điều 351 và các điều từ Điều 446 đến Điều 448 BLDS 2015 điều chỉnh nghĩa vụ bảo hành đã thỏa thuận và trách nhiệm khi không thực hiện.",
+            objective="Khuyết tật thuộc phạm vi bảo hành được xác nhận. Thời hạn sửa đã hết mà bên bán vẫn bỏ việc sửa, làm bên mua không được thực hiện quyền bảo hành.",
+            fault=fault,
+            actor="Bên bán là người thành niên có đầy đủ năng lực theo dữ kiện.",
+            interest="Quan hệ hợp đồng mua bán và lợi ích được bảo hành của bên mua.",
+            consequence="Bên mua có thể yêu cầu biện pháp theo Điều 447 và khoản 3 Điều 448 phù hợp điều kiện của vụ việc. Đề chưa cho căn cứ định lượng thiệt hại.",
+        ),
+        guidance, sources, fault, "contractual_warranty", "civil", "omission",
+    )
+
+
+def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    if not third_party_negligence(parsed):
+        return None
+    plain = _plain(text)
+    damage = _DAMAGE_EVENT.search(plain)
+    omission = _OMITTED_TASK.search(plain)
+    guidance = (
+        "Kiểm tra tài sản thuộc người khác, hành vi gây thiệt hại thực tế, "
+        "quan hệ nhân quả, các trường hợp loại trừ và năng lực bồi thường. "
+        "Hậu quả không quyết định thay cho phân tích lỗi."
+    )
+    sources = _official_articles(evidence, (584, 585, 586))
+    if not (sources and fault and fault.kind == "carelessness" and damage and omission
+            and _assured_adult(plain) and _EXCEPTION.search(plain)):
+        return VPPLAssessment(None, guidance, sources, fault, "tort_conditions_unproved")
+    omission_text = text[omission.start():omission.end()].strip()
+    damage_text = text[damage.start("cause"):damage.end("cause")].strip()
+    return VPPLAssessment(
+        _answer(
+            category="civil", conduct="omission",
+            act=f"Chủ thể {omission_text} khi thực hiện công việc, bỏ biện pháp thận trọng cần thiết.",
+            rule="Khoản 1 Điều 584 BLDS 2015 đặt căn cứ bồi thường khi xâm phạm tài sản người khác và gây thiệt hại.",
+            objective=f"Đề mô tả hậu quả trực tiếp. {damage_text[:1].upper() + damage_text[1:]}. Thiệt hại tài sản thực tế gắn với việc bỏ biện pháp thận trọng.",
+            fault=fault,
+            actor="Người trực tiếp thực hiện là người thành niên, đủ năng lực và tự chịu trách nhiệm bồi thường theo khoản 1 Điều 586 BLDS 2015.",
+            interest="Quan hệ xã hội bảo vệ quyền sở hữu và lợi ích hợp pháp đối với tài sản của người khác.",
+            consequence="Phát sinh trách nhiệm bồi thường ngoài hợp đồng. Xác định mức bồi thường theo thiệt hại thực tế và Điều 585 BLDS 2015; đề không cho cơ sở để ấn định một số tiền.",
+        ),
+        guidance, sources, fault, "civil_property_damage", "civil", "omission",
+    )
+
+
+def _same_submission(left: str, right: str) -> bool:
+    return left == right or {left, right} <= {"nop", "gui", "chuyen"}
+
+
+def _same_stipulated_object(duty: str, candidate: str) -> bool:
+    # An omitted repeated noun may refer to the sole duty just given in the question.
+    object_facts = re.split(
+        r"(?:^|\s+)(?:de|vi|cho nen|boi vi)\b", candidate.strip(), maxsplit=1
+    )[0]
+    return not object_facts or object_facts == duty or duty.startswith(object_facts + " ")
+
+
+def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None) -> VPPLAssessment | None:
+    plain = _plain(text)
+    if not _HYPOTHETICAL.search(plain) or parsed.citations or parsed.mentioned_laws or parsed.out_of_corpus_law_mentioned:
+        return None
+    guidance = (
+        "Lấy quy phạm giả định do đề cho làm căn cứ. Đối chiếu người có nghĩa vụ, hành vi, "
+        "thời hạn, lỗi và điều kiện xử phạt đã nêu. Không gán mức phạt thực tế cho tình huống này."
+    )
+    duty = _HYP_DUTY.search(plain)
+    sanction = _HYP_SANCTION.search(plain)
+    omission = _HYP_OMISSION.search(plain)
+    if not (
+        duty and sanction and omission and duty.end() <= sanction.start() < omission.start()
+        and fault and fault.kind == "intentional_omission"
+        and _assured_adult(plain) and _PAST_DEADLINE.search(plain)
+        and not (_OTHER_ACTOR.search(plain) or _DEADLINE_UNCONFIRMED.search(plain)
+                 or re.search(r"\b(?:chua|khong) quy dinh (?:viec )?xu phat\b", plain))
+        and _same_submission(duty["verb"], omission["verb"])
+        and _same_submission(duty["verb"], sanction["verb"])
+    ):
+        return VPPLAssessment(None, guidance, (), fault, "stipulated_conditions_unproved")
+    if any(not _same_stipulated_object(duty["object"], m["object"]) for m in (sanction, omission)):
+        return VPPLAssessment(None, guidance, (), fault, "stipulated_object_unmatched")
+    duty_text = text[duty.start("verb"):duty.end("deadline")].strip()
+    role = text[duty.start("role"):duty.end("role")].strip()
+    return VPPLAssessment(
+        _answer(
+            category="administrative", conduct="omission",
+            act=f"Người có nghĩa vụ đã không thực hiện yêu cầu {duty_text}.",
+            rule="Quy phạm giả định trong đề quy định xử phạt hành chính cá nhân có năng lực cố ý bỏ nghĩa vụ đúng hạn.",
+            objective=f"Thời hạn đã qua và việc phải làm chưa được thực hiện. Quy phạm đề cho xử phạt vì bỏ nghĩa vụ đúng hạn. Đề chưa xác lập thiệt hại vật chất.",
+            fault=fault,
+            actor=f"Người có nghĩa vụ theo vai trò {role} là người thành niên, đủ năng lực chịu trách nhiệm theo đề.",
+            interest=f"Trật tự quản lý hành chính được bảo đảm qua yêu cầu {duty_text}.",
+            consequence="Áp dụng kết luận theo quy phạm giả định trong đề. Hình thức xử phạt cụ thể và mức phạt không được xác định trong dữ kiện.",
+        ),
+        guidance, (), fault, "stipulated_administrative_omission", "administrative", "omission",
+    )
+
+
+def inspect_vppl(question: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    """Assess grounded patterns when called after VPPL routing and actual retrieval."""
+    text = normalize_nfc(question)
+    parsed = parse_legal_query(text, mode=ArchetypeMode.VPPL_ELEMENTS)
+    fault = classify_fault(text)
+    if result := _hypothetical(text, parsed, fault):
+        return result
+    if _civil_scope(parsed):
+        if result := _warranty(_plain(text), fault, evidence) or _tort(text, parsed, fault, evidence):
+            return result
+    if fault:
+        return VPPLAssessment(
+            None,
+            f"Dữ kiện về lỗi hỗ trợ {fault.label}. Lý trí — {fault.awareness} Ý chí — {fault.volition} "
+            "Kiểm riêng nghĩa vụ, hậu quả, quan hệ nhân quả, năng lực và căn cứ của từng loại trách nhiệm.",
+            (), fault, "fault_only",
+        )
+    return None
+
+
+_CATEGORY_ASSERTION = re.compile(
+    r"\b(?:loai vi pham(?: (?:la|duoc xac dinh la))?|(?:day|do) la|"
+    r"ket luan(?: la)?|thuoc loai) (?:mot )?(?:vi pham )?(dan su|hanh chinh|hinh su|ky luat)\b"
+)
+_CONDUCT_ASSERTION = re.compile(r"\b(?:dang thuc|hinh thuc)(?: la)? (khong hanh dong|hanh dong)\b")
+_FAULT_ASSERTIONS = {
+    "co y truc tiep": "direct_intent", "co y gian tiep": "indirect_intent",
+    "vo y vi qua tu tin": "overconfidence", "vo y do cau tha": "carelessness",
+}
+_CATEGORY_WORDS = {"civil": "dan su", "administrative": "hanh chinh"}
+
+
+def vppl_draft_conflict(answer: str, assessment: VPPLAssessment) -> str | None:
+    """Flag explicit inconsistencies with a resolved analysis or a factual fault cue."""
+    for sentence in re.split(r"[.!?;\n]", answer):
+        normalized = normalize_for_search(sentence)
+        if not normalized or re.search(r"\b(?:neu|gia su|co the|hay khong|tuy|hoac)\b", normalized):
+            continue
+        if assessment.category and (category := _CATEGORY_ASSERTION.search(normalized)):
+            if category[1] != _CATEGORY_WORDS[assessment.category]:
+                return "Loại vi phạm trong lời đáp mâu thuẫn với căn cứ và dữ kiện đã xác định."
+        if assessment.conduct and (form := _CONDUCT_ASSERTION.search(normalized)):
+            if (form[1] == "khong hanh dong") != (assessment.conduct == "omission"):
+                return "Dạng thức hành vi mâu thuẫn với nghĩa vụ đã bị bỏ trong tình huống."
+        if assessment.fault:
+            for label, kind in _FAULT_ASSERTIONS.items():
+                claim = re.search(rf"\b(?:loi|mac loi|thuoc dang) (?:la )?{label}\b", normalized)
+                if not claim or re.search(
+                    r"\b(?:khong|chua)(?: (?:co|mac|mang|phai)){0,2} $", normalized[:claim.start()]
+                ):
+                    continue
+                expected = assessment.fault.kind
+                if expected == "intentional_omission" and kind in {"direct_intent", "indirect_intent"}:
+                    continue
+                if kind != expected:
+                    return "Loại lỗi trong lời đáp mâu thuẫn với dữ kiện về lý trí và ý chí."
+    return None
