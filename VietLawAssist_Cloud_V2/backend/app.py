@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
-from VietLawAssist_Cloud_V2.backend.answer_scope import requested_clause_issue
+from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
 from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (

@@ -88,7 +88,7 @@ def test_inline_comparison_still_allowed(corpus, tmp_path, text):
 ])
 def test_only_requested_provision_can_satisfy_target(question):
     from types import SimpleNamespace
-    from VietLawAssist_Cloud_V2.backend.answer_scope import requested_clause_issue
+    from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
 
     article = SimpleNamespace(doc_type="article", law_code="BLDS2015", article_number=21)
     ref = dict(verified=True, law_code="BLDS2015", article_number=21, clause_number=2)
