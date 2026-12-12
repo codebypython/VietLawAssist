@@ -82,12 +82,57 @@ _UNSUPPORTED_VERDICT = re.compile(
 _PRESUMED_INNOCENT = re.compile(
     r"(?:bi cao|nguoi bi buoc toi) van duoc suy doan vo toi khi ban an ket toi chua co hieu luc phap luat"
 )
+_AGE_STATE = r"(?:(?:da|chua|khong) )?(?:du tuoi|dat dieu kien (?:ve )?(?:do )?tuoi)"
+_OFFICE = r"(?: dai bieu (?:quoc hoi|hoi dong nhan dan))?"
 _AGE = re.compile(
-    r"(?P<name>[a-z]{1,16}) la cong dan viet nam (?:dung|du) (?P<age>[1-9][0-9]?) tuoi"
+    r"(?P<name>[a-z]{1,16}) la cong dan viet nam (?:(?:dung|du) )?(?P<age>[1-9][0-9]?) tuoi(?: tron)?"
+    r"(?: (?P<asof>(?:vao |tinh den )?ngay \d{1,2} \d{1,2} \d{4}))?"
     r"(?: va dap ung cac dieu kien (?:khac|ngoai do tuoi)(?: de thuc hien quyen bau cu ung cu dai bieu quoc hoi)?)?"
-    r" nhan dinh (?P=name) (?:da )?du tuoi (?:de )?bau cu nhung chua du tuoi (?:de )?ung cu"
-    r"(?: dai bieu quoc hoi| dai bieu hoi dong nhan dan)?" + _TAIL
+    r" (?:nhan dinh|menh de) (?P=name) "
+    rf"(?P<vote>{_AGE_STATE}) (?:de )?(?:bau cu|bo phieu bau){_OFFICE} "
+    rf"(?:nhung|va)(?: cung)? (?P<stand>{_AGE_STATE}) (?:de )?ung cu{_OFFICE}"
+    + _TAIL + r"(?: neu can cu(?: phap ly)?)?"
 )
+_NEGLIGENT_ACTS = re.compile(
+    r"(?P<one>[a-z]+) va (?P<two>[a-z]+) (?:lam viec|tac nghiep|hanh dong) (?:doc lap|rieng(?: re)?) "
+    r"(?:moi nguoi )?(?:deu )?vo y (?:vi pham quy tac an toan|bo sot (?:mot )?buoc an toan) "
+    r"(?:va )?(?:moi (?:sai sot|thieu sot|hanh vi)|hanh vi cua moi nguoi) (?:deu )?"
+    r"gop (?:vao|phan (?:gay ra|dan den)) (?:cung )?mot hau qua "
+    r"(?:vi (?:co hau qua chung|hau qua co nguyen nhan tu ca hai nguoi) nen )?"
+    r"(?:(?:bat buoc|phai|co the) (?:xem|coi) )?(?:ho|(?:ca )?hai nguoi) la dong pham"
+    r"(?: ket luan (?:do|nay))?" + _TAIL
+)
+
+
+def _age_finding(query: str, voter: re.Match[str]) -> Finding | None:
+    # Search normalization collapses Hà and Hạ. Compare the labels in the
+    # original clauses before using the age of the person described.
+    tokens = re.findall(r"[^\W_]+", query.casefold())
+    words = [normalize_for_search(token) for token in tokens]
+    subjects = [tokens[i] for i in range(len(tokens)) if words[i] == voter["name"] and (
+        words[i+1:i+4] == ["la", "cong", "dan"] or words[i-2:i] in (["nhan", "dinh"], ["menh", "de"])
+    )]
+    if len(subjects) != 2 or subjects[0] != subjects[1]:
+        return None
+    if stamp := voter["asof"]:
+        if not _valid_date(stamp.split()[-3:]):
+            return None
+        if _DATE.match(normalize_for_search(query)):
+            return None
+    age = int(voter["age"])
+    assertions = tuple(not voter[key].startswith(("chua ", "khong ")) for key in ("vote", "stand"))
+    conditions = age >= 18, age >= 21
+    result = "ĐÚNG" if conditions == assertions else "SAI"
+    vote, stand = ("đủ" if meets else "chưa đủ" for meets in conditions)
+    checks = ["đúng" if actual == claim else "sai" for actual, claim in zip(conditions, assertions)]
+    return Finding(("HP2013_D27",), (
+        f"{result}.\n\nĐiều 27 Hiến pháp 2013 quy định công dân từ đủ 18 tuổi được bầu cử, "
+        "từ đủ 21 tuổi được ứng cử vào Quốc hội, Hội đồng nhân dân. Việc thực hiện các quyền này do luật định.\n\n"
+        f"Ở tuổi {age}, người này {vote} tuổi bầu cử (vế thứ nhất {checks[0]}) "
+        f"và {stand} tuổi ứng cử (vế thứ hai {checks[1]}). Nhận định chỉ đúng khi cả hai vế cùng đúng. "
+        "Ví dụ, công dân vừa đủ 18 tuổi đã đạt điều kiện tuổi bầu cử nhưng còn thiếu ba năm để đạt "
+        "điều kiện tuổi ứng cử. Đạt ngưỡng tuổi không tự bảo đảm việc thực hiện quyền."
+    ))
 
 
 def _split(norm: str) -> tuple[str, str]:
@@ -98,13 +143,17 @@ def _split(norm: str) -> tuple[str, str]:
     return facts, re.sub(_TAIL + "$", "", claim)
 
 
+def _valid_date(parts: Sequence[str]) -> bool:
+    try:
+        day, month, year = map(int, parts)
+        return date(2018, 1, 1) <= date(year, month, day) <= date.today()
+    except ValueError:
+        return False
+
+
 def _undated(norm: str) -> str | None:
     if match := _DATE.match(norm):
-        try:
-            day, month, year = map(int, match.groups())
-            if not (date(2018, 1, 1) <= date(year, month, day) <= date.today()):
-                return None
-        except ValueError:
+        if not _valid_date(match.groups()):
             return None
         norm = norm[match.end():]
     return norm
@@ -121,19 +170,16 @@ def classify(query: str) -> Finding | None:
     norm = _undated(norm)
     if not norm:
         return None
+    if voter := _AGE.fullmatch(norm):
+        return _age_finding(query, voter)
     if re.search(r"\b(?:19|20)\d{2}\b", norm):
         return None
-    if voter := _AGE.fullmatch(norm):
-        age = int(voter["age"])
-        result = "ĐÚNG" if 18 <= age < 21 else "SAI"
-        vote, stand = ("đủ" if age >= 18 else "chưa đủ"), ("đủ" if age >= 21 else "chưa đủ")
-        return Finding(("HP2013_D27",), (
-            f"{result}.\n\nĐiều 27 Hiến pháp 2013 quy định công dân từ đủ 18 tuổi được bầu cử, "
-            "từ đủ 21 tuổi được ứng cử vào Quốc hội, Hội đồng nhân dân. Việc thực hiện các quyền này do luật định.\n\n"
-            f"Đối chiếu ở tuổi {age}, người này {vote} tuổi bầu cử và {stand} tuổi ứng cử. "
-            "Chỉ người từ đủ 18 đến dưới 21 tuổi mới đồng thời đạt ngưỡng thứ nhất và chưa đạt ngưỡng thứ hai. "
-            "Chẳng hạn, công dân vừa đủ 21 tuổi đã đạt cả hai điều kiện về tuổi."
-        ))
+    if acts := _NEGLIGENT_ACTS.fullmatch(norm):
+        if acts["one"] == acts["two"]:
+            return None
+        return Finding(("BLHS2015_D17",), "SAI.\n\n" + _INTENT +
+                       "\n\nTrong đề, mỗi người hành động độc lập và đều vô ý. "
+                       "Hậu quả chung có nguyên nhân từ cả hai hành vi, nhưng thiếu yếu tố cùng cố ý.")
     facts, claim = _split(norm)
     judgment = re.fullmatch(
         r"toa an (?:cap )?so tham tuyen ban an ket toi (?P<party>[a-z]+) "
