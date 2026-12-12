@@ -2301,6 +2301,14 @@ def run_criminal_age_verification(
                     raise IncompleteLegalFacts("mức độ tội phạm khớp với khoản đã nêu")
     res = solve_criminal_age(inp, art_417_applied=art_417, db_penalty=penalty, db_path=db_path)
     res, special = _historical_youth_rule(clean_q, inp, res, db_path)
+    # Omit a default clause chosen without an explicit basis. A cap on a
+    # juvenile's sentence is not the statutory maximum of the offence.
+    maximum = f"{inp.max_penalty_years} năm tù" if inp.max_penalty_years else None
+    if inp.offense_article_blhs and inp.offense_clause_blhs:
+        bracket = completed_penalty_brackets(inp.offense_article_blhs, db_path=db_path).get(inp.offense_clause_blhs)
+        if bracket and bracket.severity == res.severity_resolved:
+            maximum = bracket.maximum_label
+    basis = _classification_basis(res.severity_resolved.value, maximum)
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]
@@ -2329,7 +2337,8 @@ def run_criminal_age_verification(
         "art_417_applied": res.art_417_applied,
         "applicable_articles": res.applicable_articles,
         "clause_2_article_12_catalog": catalog_labels,
-        "solution_text": res.reasoning_summary,
+        "classification_basis": basis,
+        "solution_text": f"{basis} {res.reasoning_summary}",
         "v2_result": res.model_dump(mode="json"),
     }
 
@@ -2384,6 +2393,19 @@ _SEVERITY_VI = {
     "VERY_SERIOUS": "rất nghiêm trọng",
     "EXTREMELY_SERIOUS": "đặc biệt nghiêm trọng",
 }
+
+
+def _classification_basis(severity: str, maximum: Optional[str]) -> str:
+    point, band = {
+        "LESS_SERIOUS": ("a", "phạt tiền, cải tạo không giam giữ hoặc phạt tù đến 3 năm"),
+        "SERIOUS": ("b", "trên 3 năm đến 7 năm tù"),
+        "VERY_SERIOUS": ("c", "trên 7 năm đến 15 năm tù"),
+        "EXTREMELY_SERIOUS": ("d", "trên 15 năm đến 20 năm tù, tù chung thân hoặc tử hình"),
+    }[severity]
+    scope = f"điểm {point} khoản 1 Điều 9 BLHS 2015"
+    if maximum:
+        return f"Mức cao nhất của khung là {maximum}, thuộc phạm vi {band} theo {scope}."
+    return f"Theo {scope}, loại này có mức cao nhất của khung là {band}."
 
 
 def _resolve_age_penalty_options(
@@ -2501,7 +2523,8 @@ def _verify_age_penalty_options(
         assessment = "đáp ứng điều kiện tuổi" if row["age_requirement_met"] else "không đáp ứng điều kiện tuổi"
         lines.append(
             f"- Nếu áp dụng **Khoản {row['clause_number']} Điều {article} BLHS**, "
-            f"mức cao nhất là {row['maximum_label']}, thuộc loại tội phạm {severity_vi}. "
+            f"đây là tội phạm {severity_vi}. "
+            f"{_classification_basis(row['severity_resolved'], row['maximum_label'])} "
             f"Trong trường hợp này, người thực hiện hành vi {assessment}."
         )
     lines.extend([
@@ -2544,7 +2567,7 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         age_fact += f" {outcome['art_417_rule']}."
     lines = [
         f"**Tuổi:** {age_fact}",
-        f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}.",
+        f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}. {data['classification_basis']}",
         f"**Đối chiếu Điều 12 BLHS 2015.** {outcome['reasoning_summary']}",
         "**Căn cứ:** " + "; ".join(citations) + ".",
     ]
