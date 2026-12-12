@@ -216,6 +216,33 @@ def _render(rule: Rule, reference: str) -> str:
     ))
 
 
+# Treat a blank-line-delimited statutory block like an explicit quotation.
+# Never discard arbitrary text or a second question after the block.
+_BLOCK = re.compile(
+    r"(?P<lead>[^:\n]{1,250}?(?:toàn văn|nguyên văn|trích|sau đây|sau)[^:\n]*):[ \t]*\r?\n\s*"
+    r"(?P<number>\d+)\.[ \t]+(?P<text>.+?)\r?\n[ \t]*\r?\n(?P<task>.+)", re.S | re.I,
+)
+_STRUCTURE_TASK = re.compile(
+    r"(?:phan tich (?:lan luot )?(?:ca hai doan van cua khoan nay|cac dieu kien ve chu the "
+    r"o ca hai phia cua quan he) )?(?:hay )?(?:xac dinh|tach|phan tich) "
+    r"(?:cac bo phan )?gia dinh quy dinh va che tai"
+    r"(?: neu duoc the hien trong (?:chinh )?doan trich)?(?: neu can cu tu cac ve cua doan trich)?"
+)
+
+
+def _block_request(block: re.Match[str]) -> bool:
+    lead = normalize_for_search(block["lead"])
+    return bool(
+        re.fullmatch(
+            r"(?:(?:ap dung|theo) (?:blds|bo luat dan su) 2015 "
+            r"(?:(?:tai )?ngay \d{1,2} \d{1,2} (?:201[789]|202[0-6]) )?)?"
+            r"(?:doc )?(?:toan van|nguyen van|trich) khoan \d+ dieu \d+(?: blds 2015)?",
+            lead,
+        )
+        and _STRUCTURE_TASK.fullmatch(normalize_for_search(block["task"]))
+    )
+
+
 def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
     parsed = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)
     compare_reward = reward_contrast(parsed)
@@ -263,6 +290,12 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         else None
     )
     rule = _split_rule(text, ref.law_code)
+    if block := _BLOCK.fullmatch(query.strip()):
+        if int(block["number"]) != ref.clause_number or _normal(block["text"]) != _normal(text):
+            return QPPLDecision(
+                "clarification", "Số khoản hoặc nội dung trích dẫn không khớp khoản được dẫn. "
+                "Vui lòng đối chiếu lại nguyên văn.", "quote_mismatch", early=True,
+            )
     quotes = [m[1] or m[2] for m in _QUOTE.finditer(query)]
     if quotes:
         if len(quotes) != 1 or _normal(quotes[0]) not in _normal(text):
@@ -575,6 +608,8 @@ _INTERNAL_DISTINCTION = re.compile(
 
 def requests_clause_structure_only(query: str) -> bool:
     """Do not turn an additional case question into a statutory recitation."""
+    if block := _BLOCK.fullmatch(query.strip()):
+        return _block_request(block)
     if _QUOTE.search(query) or re.search(r"\b(?:nếu|giả sử|giả dụ)\b", query, re.I):
         return False
     normalized = " ".join(

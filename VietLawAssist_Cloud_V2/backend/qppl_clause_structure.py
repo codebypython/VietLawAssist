@@ -179,6 +179,21 @@ def _civil_relation(head: str) -> Rule | None:
     source = head.removesuffix(".")
     core = _EXCEPTION.split(source, maxsplit=1)[0]
     disposition = _sentence(head)
+    reclaim = re.fullmatch(
+        r"(?P<owner>Chủ sở hữu, chủ thể có quyền khác đối với tài sản) có quyền đòi lại tài sản từ "
+        r"(?P<holder>người chiếm hữu, người sử dụng tài sản, người được lợi về tài sản) "
+        r"không có căn cứ pháp luật", source, re.I,
+    )
+    if reclaim:
+        return Rule(
+            f"Bên yêu cầu là chủ sở hữu hoặc chủ thể có quyền khác đối với tài sản. "
+            f"Bên bị yêu cầu là {reclaim['holder']}. Điều kiện “không có căn cứ pháp luật” "
+            "áp dụng cho việc chiếm hữu, sử dụng hoặc được lợi đó.",
+            "Cụm “có quyền đòi lại tài sản” trao quyền lựa chọn yêu cầu hoàn trả cho bên có quyền. "
+            "Đây không phải nghĩa vụ buộc họ phải đòi lại tài sản.",
+            _NO_SANCTION + " Việc được quyền yêu cầu hoàn trả không phải là hình phạt.",
+            audit_no_sanction=True,
+        )
     if phases := _RISK_PHASES.fullmatch(core):
         assumptions = (_risk_scope(phases), _sentence(phases["before"]), _sentence(phases["after"]))
         condition = "\n".join(part for part in assumptions if part)
@@ -350,6 +365,28 @@ def _linked_effect(sentences: list[str]) -> Rule | None:
     return Rule("\\n".join(conditions), " ".join(operative), _sentence(terminal))
 
 
+def _parallel_duties(sentences: list[str]) -> Rule | None:
+    """Keep the actor and each independent triggering circumstance with its own duty."""
+    if not 2 <= len(sentences) <= 4:
+        return None
+    conditions, duties = [], []
+    for n, sentence in enumerate(sentences, 1):
+        if re.search(
+            r"\b(?:bị phạt|xử phạt|bồi thường|vi phạm|không thực hiện|trừ trường hợp|"
+            r"tại khoản|nêu trên|trường hợp này|nếu|sau đây|quyền yêu cầu)\b", sentence, re.I,
+        ):
+            return None
+        match = re.fullmatch(
+            r"(?P<trigger>Khi [^.;]+?)(?: thì |, )(?P<actor>chủ sở hữu (?:công trình|tài sản đó|tài sản|"
+            r"bất động sản)|người sử dụng đất|chủ đầu tư) (?P<duty>phải [^.;]+)\.", sentence, re.I,
+        )
+        if not match:
+            return None
+        conditions.append(f"- Đoạn {n}. {match['trigger']}. Chủ thể là {match['actor']}.")
+        duties.append(f"- Đoạn {n}. {match['actor'].capitalize()} {match['duty']}.")
+    return Rule("\n".join(conditions), "\n".join(duties), _NO_SANCTION, audit_no_sanction=True)
+
+
 def split_statutory_clause(text: str, law: str) -> Rule | None:
     """Recognize complete, structurally unambiguous provisions from exact retrieval."""
     if not text.endswith(".") or len(text) > 3600 or "..." in text or "…" in text or _NUMBERED.search(text):
@@ -364,6 +401,8 @@ def split_statutory_clause(text: str, law: str) -> Rule | None:
         return _penalty_rule(head, points, law) or _direct_rule(head, points)
     sentences = _NEXT_SENTENCE.split(text)
     if len(sentences) > 1:
+        if law == "BLDS2015" and (parallel := _parallel_duties(sentences)):
+            return parallel
         return _linked_effect(sentences)
     if "\n" in text:
         return None
