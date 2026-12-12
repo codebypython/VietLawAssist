@@ -71,3 +71,29 @@ def test_historical_reference_not_rewritten_as_current_law(corpus, tmp_path):
     answer, source, posts = interact(corpus, tmp_path, "So sánh cầm cố và thế chấp theo BLDS 2005.")
     assert source["answer_source"] != "evidence_rule"
     assert all("ĐỐI CHIẾU KHÁI NIỆM" not in p[0]["content"] for p in posts)
+
+
+@pytest.mark.parametrize("reason", ["ABSTAIN_LOW_CONFIDENCE", "ABSTAIN_EMPTY_RESULTS",
+                                    "ABSTAIN_OUT_OF_CORPUS_LAW", "ABSTAIN_MISSING_ARTICLE"])
+def test_prompt_budget_recovers_only_weak_retrieval(corpus, tmp_path, monkeypatch, reason):
+    from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision
+    from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
+
+    def weak(self, query, mode):
+        return EvidenceBundle(query=query, mode=mode, corpus_sha256=self.store.corpus_sha256,
+                              abstain=AbstainDecision(should_abstain=True, reason=reason,
+                                                     message_vi="Không đủ nguồn"))
+
+    monkeypatch.setattr(RAGPipelineV2, "retrieve", weak)
+    _, proof, posts = interact(corpus, tmp_path,
+                               "So sánh cầm cố và thế chấp khi bên bảo đảm là cá nhân. Nêu ví dụ.")
+    if reason in {"ABSTAIN_OUT_OF_CORPUS_LAW", "ABSTAIN_MISSING_ARTICLE"}:
+        assert not posts and proof["answer_source"] == "retrieval_abstain"
+    else:
+        assert posts
+        system = posts[0][0]["content"]
+        assert "ABSTAIN GATE" not in system
+        assert "BLDS2015 | Điều 309" in system and "BLDS2015 | Điều 317" in system
+        assert "ĐỐI CHIẾU KHÁI NIỆM" in system
+        assert proof["retrieval_telemetry"]["concept_context_chars"] <= 6500
+        assert proof["retrieval_telemetry"]["original_gate"] == reason

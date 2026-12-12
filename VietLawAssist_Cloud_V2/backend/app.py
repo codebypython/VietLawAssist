@@ -182,6 +182,54 @@ def _build_default_rag(settings: CloudV2Settings, store: CorpusStore) -> RAGPipe
     return RAGPipelineV2(store, dense_index=dense_index, encoder=encoder, reranker=reranker)
 
 
+def _concept_bundle(
+    bundle: EvidenceBundle, note: str, references: List[RetrievedDoc], budget: int,
+) -> EvidenceBundle:
+    """Budget concept outlines together with actual extracts, preserving cited provisions."""
+    weak = bundle.abstain.reason in {
+        AbstainReason.ABSTAIN_EMPTY_RESULTS, AbstainReason.ABSTAIN_LOW_CONFIDENCE,
+    }
+    if bundle.abstain.should_abstain and (not weak or not references):
+        return bundle
+    outline = (
+        "\n\n[ĐỐI CHIẾU KHÁI NIỆM]\n" + note
+        + "\nÁp dụng vào từng dữ kiện và trả lời đủ các ý trong đề. "
+        "Khi so sánh, nêu điểm chung rồi đặt hai bên trên cùng tiêu chí, chỉ rõ căn cứ từng bên. "
+        "Khi giải thích, chỉ rõ điều kiện, ngoại lệ và minh họa. "
+        "Không biến ví dụ giả định thành sự kiện của đề."
+    )
+    keep: List[RetrievedDoc] = []
+    seen = set()
+    # Preserve the pipeline's complete original context on exact requests.
+    primary = list(bundle.evidence) if bundle.abstain.has_exact_hit else []
+    for doc in [*primary, *references[:2], *bundle.evidence, *references[2:]]:
+        if doc.doc_id in seen:
+            continue
+        if len(RAGPipelineV2._format_context([*keep, doc])) + len(outline) > budget:
+            if doc in primary or doc in references[:2]:
+                return bundle
+            continue
+        keep.append(doc)
+        seen.add(doc.doc_id)
+    if not keep:
+        return bundle
+    context = RAGPipelineV2._format_context(keep) + outline
+    decision = bundle.abstain
+    if weak:
+        decision = decision.model_copy(update={
+            "reason": AbstainReason.PASS_EVIDENCE, "should_abstain": False,
+            "message_vi": "Đã đối chiếu nguồn của khái niệm trong kho luật.",
+        })
+    return bundle.model_copy(update={
+        "formatted_context": context, "abstain": decision, "evidence": keep,
+        "telemetry": {
+            **bundle.telemetry, "original_gate": bundle.abstain.reason.value,
+            "concept_context_chars": len(context), "prompt_document_ids": [d.doc_id for d in keep],
+            "concept_article_ids": [d.doc_id for d in references],
+        },
+    })
+
+
 def create_app(
     *,
     settings: Optional[CloudV2Settings] = None,
@@ -392,6 +440,7 @@ def create_app(
         concept_audit = None
         concept_docs = []
         if (symbolic is None and local_reply is None and not explicit_missing
+                and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
                 and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
                 and scope_kind in {"default", "natural_evidence"} and not trusted_context):
             concept_note = study_concept_context(req.query, resolved_mode.value)
@@ -419,6 +468,10 @@ def create_app(
                         symbolic = SymbolicReply("evidence_rule", direct)
                         concept_docs.extend(checked.get("expanded_docs", ()))
                         concept_audit = {**audit, "audit_target": "final_answer"}
+        if concept_note and symbolic is None:
+            bundle = _concept_bundle(bundle, concept_note, concept_docs, getattr(rag, "max_context_chars", 6500))
+            if "concept_context_chars" not in bundle.telemetry:
+                concept_docs = []
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
@@ -597,14 +650,6 @@ def create_app(
                         else [{"role": m.role, "content": m.content} for m in req.messages]
                     ),
                 )
-                if concept_note:
-                    llm_messages[0]["content"] += (
-                        "\n\n[ĐỐI CHIẾU KHÁI NIỆM]\n" + concept_note
-                        + "\nÁp dụng vào từng dữ kiện và trả lời đủ các ý trong đề. "
-                        "Khi so sánh, nêu điểm chung rồi đặt hai bên trên cùng tiêu chí, chỉ rõ căn cứ từng bên. "
-                        "Khi giải thích, chỉ rõ điều kiện, ngoại lệ và minh họa. "
-                        "Không gán ví dụ giả định thành sự kiện đã có trong đề."
-                    )
                 if scope_kind == "mixed":
                     llm_messages[0]["content"] += (
                         "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
