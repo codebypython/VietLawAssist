@@ -506,7 +506,9 @@ def create_app(
             requests_clause_structure_only(req.query) if qppl.reason == "structured_clause"
             else not requests_qppl_application(req.query)
         )
-        civil_structure = qppl is not None and qppl.reason in {"found_property", "delayed_acceptance"}
+        civil_structure = qppl is not None and qppl.reason in {
+            "found_property", "delayed_acceptance", "reward_entitlement",
+        }
         if civil_structure:
             qppl_scope_matches = civil_structure_scope(req.query, qppl.reason)
         symbolic = follow_up.rejection

@@ -662,6 +662,22 @@ _DELAYED_ACCEPTANCE_FACTS = re.compile(
 def civil_structure_scope(query: str, reason: str) -> bool:
     """Limit complete civil-rule analyses to tasks covered by the rendered sections."""
     text = normalize_for_search(query)
+    if reason == "reward_entitlement":
+        # A comparison of equal finish times is part of the supplied rule
+        # only when the second passage has also been retrieved and matched.
+        if requests_qppl_application(query) or re.search(
+            r"\b(?:trieu|dong viet nam|bao nhieu|muc thuong|tinh tien|hay tinh|moi nguoi duoc|"
+            r"rut lai|huy bo|hop tac|cung lam|cung thuc hien chung|thoa thuan khac|tranh chap|"
+            r"vi du|minh hoa|tinh huong|van dung|ap dung|gia su|nhan xet|kien|giai quyet|"
+            r"het han|thoi hieu|thoi han|truoc ngay|sau ngay|giao dich|thuc tien|"
+            r"(?:phan tich|tach|xac dinh) (?:rieng |ca )?khoan 3|"
+            r"khoan (?![23]\b)\d+|dieu (?!572\b)\d+)\b", text,
+        ):
+            return False
+        if re.search(r"\b(?:doi chieu|so sanh|chia thuong|cung luc|khoan 3)\b", text):
+            if not reward_contrast(parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)):
+                return False
+        return bool(re.search(r"\b(?:bo phan|gia dinh|che tai|cau truc|co cau|phan tich quy pham)\b", text))
     if requests_qppl_application(query) or re.search(
         r"\b(?:so sanh|lien he|vi du|minh hoa|ap dung vao|ap dung cho|giai quyet|tranh chap|"
         r"tinh huong|thuc tien|bao nhieu|muc phat|muc boi thuong|tinh tien|doi chieu|"

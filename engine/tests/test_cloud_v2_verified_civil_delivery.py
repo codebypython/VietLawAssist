@@ -76,3 +76,35 @@ def test_no_unqualified_rule_when_facts_or_task_are_incomplete(engine, tmp_path,
     monkeypatch.setenv(SETTING, "1")
     reply, _, _ = exchange(engine[1], tmp_path / "facts.db", query=query, mode="AUTO")
     assert reply["telemetry"]["answer_source"] != "evidence_rule"
+
+
+REWARD = "Phân tích ba bộ phận của quy phạm ở khoản 2 Điều 572 BLDS 2015."
+TIE = " Đối chiếu với khoản 3 Điều 572 về hoàn thành cùng lúc."
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize("extra", ["", TIE, " Nêu thêm cách chia thưởng nếu những người tham gia hoàn thành cùng lúc."])
+def test_prefer_verified_reward_with_exact_support(engine, tmp_path, monkeypatch, stream, extra):
+    monkeypatch.setenv(SETTING, "1")
+    reply, stored, calls = exchange(engine[1], tmp_path / "reward.db", query=REWARD + extra,
+                                    stream=stream, mode="AUTO")
+    assert calls == 0
+    assert stored["content"] == reply["answer"]
+    assert reply["telemetry"]["answer_source"] == "evidence_rule"
+    assert not reply["telemetry"]["raw_llm_used"]
+    assert reply["telemetry"]["guardrail"]["verified_count"] == (2 if extra else 1)
+    assert ("chia đều" in stored["content"]) == bool(extra)
+
+
+@pytest.mark.parametrize("extra", [
+    " Hãy tính phần thưởng của mỗi người nếu tiền thưởng là 6 triệu đồng.",
+    " Người hứa thưởng muốn rút lại tuyên bố thì sao?",
+    " Nếu cùng hợp tác làm công việc thì được thưởng thế nào?",
+    " Hãy cho một ví dụ.",
+    " Phân tích riêng khoản 3 Điều 572.",
+    TIE + " Vậy Mai được nhận bao nhiêu?",
+])
+def test_reward_extra_task_kept_for_full_analysis(engine, tmp_path, monkeypatch, extra):
+    monkeypatch.setenv(SETTING, "1")
+    reply, _, calls = exchange(engine[1], tmp_path / "extra.db", query=REWARD + extra, mode="AUTO")
+    assert reply["telemetry"]["answer_source"] != "evidence_rule"
