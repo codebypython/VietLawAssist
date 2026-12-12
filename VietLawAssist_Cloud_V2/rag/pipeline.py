@@ -145,6 +145,10 @@ def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
             and laws <= {"BLLD2019"} and "lam them" in norm and "luong" in norm
             and re.search(r"\b(?:tinh|xac dinh|toi thieu|it nhat)\b", norm)):
         return supports("BLLD2019_D98")
+    if (laws <= {"BLHS2015"} and re.search(r"\bvo y\b", norm)
+            and re.search(r"\b(?:lam hong|gay thiet hai|lam hu hong) (?:den )?tai san\b", norm)
+            and not re.search(r"\b(?:boi thuong|dan su|hop dong|dieu khien xe|giao thong|chay no)\b", norm)):
+        return supports("BLHS2015_D180", "BLHS2015_D11")
     if parsed.mode == ArchetypeMode.QHPL_STRUCTURE and laws <= {"BLDS2015"}:
         if (re.search(r"\bhop dong mua ban\b", norm)
                 and re.search(r"\b(?:ben ban|gia|thanh toan|giao hang)\b", norm)
@@ -658,6 +662,13 @@ class RAGPipelineV2:
                     if sale.minor_party or sale.possible_minor_seller else
                     tuple(dict.fromkeys((*_scenario_sources(parsed), *GENERAL_SALE_ARTICLES)))
                 )
+        # Full traffic articles can be longer than the entire context window.
+        # A generic FTS hit on "xe" or a fine amount must not displace other laws.
+        road = candidates.get("ND1682024_D7")
+        if (road and not road.exact_match and "ND1682024" not in parsed.mentioned_laws
+                and not re.search(r"\b(?:xe (?:may|gan may|mo to)|mo to|giao thong|mu bao hiem|"
+                                  r"vuot den|giay phep lai xe|nong do con|duong bo)\b", parsed.normalized_ascii)):
+            candidates.pop(road.doc_id)
         scenario_ids = tuple(key for key, _ in course_docs)
         administrative = scenario_ids in (HELMET_SOURCES, ORDER_SOURCES)
         if administrative:

@@ -102,3 +102,33 @@ def relevant_excerpt(doc: RetrievedDoc) -> RetrievedDoc | None:
     ):
         return None
     return doc.model_copy(update={"content": text})
+
+
+def point_in_scope(query: ParsedQuery, document: RetrievedDoc, clause: int | None, preceding: str) -> bool:
+    """Enforce the actual excerpt for a scoped VPPL answer, not merely article existence."""
+    if query.mode != ArchetypeMode.VPPL_ELEMENTS or query.citations or document.doc_id not in _EXCERPTS:
+        return True
+    norm = query.normalized_ascii
+    if order_at_event(query):
+        scope = ORDER_SOURCES
+    elif (single_incident(query) and re.search(r"\b(?:mu bao hiem|dau tran)\b", norm)
+          and re.search(r"\b(?:mo to|xe (?:gan )?may)\b", norm)
+          and re.search(r"\b(?:lai xe|dieu khien)\b", norm) and re.search(r"\b202[56]\b", norm)
+          and not re.search(r"\b(?:19\d\d|20[01]\d|202[0-4])\b", norm)):
+        scope = HELMET_SOURCES
+    else:
+        return True
+    if document.doc_id not in scope:
+        return True
+    expected, points = _EXCERPTS[document.doc_id]
+    if not relevant_excerpt(document) or clause not in (None, expected):
+        return False
+    point = re.search(r"\bđiểm\s+([a-zđ])\)?\s*,?\s*$", preceding, re.I)
+    if not point:
+        return True
+    mark = point[1].casefold()
+    if mark == "i" and document.doc_id == "ND1682024_D7" and not re.search(
+        r"\b(?:cho nguoi|cho [a-z]+ ngoi|nguoi ngoi|nguoi duoc cho|hanh khach|ngoi sau)\b", norm,
+    ):
+        return False
+    return mark in points and clause == expected

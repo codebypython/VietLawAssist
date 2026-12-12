@@ -36,7 +36,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.qhpl_roles import role_conflict, sale_roles
-from VietLawAssist_Cloud_V2.rag.administrative import ORDER_LAW, order_at_event, relevant_excerpt
+from VietLawAssist_Cloud_V2.rag.administrative import ORDER_LAW, order_at_event, point_in_scope, relevant_excerpt
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
@@ -3261,6 +3261,8 @@ def audit_citations_against_corpus(
     expanded_docs: List[Any] = []
     seen_expanded_ids: set[str] = set()
     expanded_count = 0
+    scope = parse_legal_query(query, mode=mode) if query and mode == ArchetypeMode.VPPL_ELEMENTS else None
+    cursor = 0
     for cit in parsed.citations:
         label = cit.label()
         corpus_hits = []
@@ -3278,6 +3280,15 @@ def audit_citations_against_corpus(
                     "ND1442021", 7, clause_number=2, include_inactive=True
                 ) if d.doc_id == ORDER_LAW and relevant_excerpt(d)]
             reason = "MISSING_IN_CORPUS" if not corpus_hits else "OUTSIDE_CONTEXT"
+            if scope and allowed_doc_ids is not None and cit.raw_match:
+                offset = parsed.normalized_nfc.find(cit.raw_match, cursor)
+                lead = parsed.normalized_nfc[cursor:offset] if offset >= 0 else ""
+                if offset >= 0:
+                    cursor = offset + len(cit.raw_match)
+                original = corpus_hits
+                corpus_hits = [d for d in original if point_in_scope(scope, d, cit.clause_number, lead)]
+                if original and not corpus_hits:
+                    reason = "OUTSIDE_CONTEXT"
         hits = corpus_hits if allowed_doc_ids is None else [
             hit for hit in corpus_hits if hit.doc_id in allowed_doc_ids
         ]

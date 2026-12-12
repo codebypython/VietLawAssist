@@ -85,3 +85,36 @@ def test_present_day_questions_cannot_authorize_historical_article(law):
         for q in [ORDER + " Nếu áp dụng pháp luật hiện hành thì sao?", ORDER.replace("hò hét", "đi bộ").replace("mất trật tự", "mệt")]:
             bundle = RAGPipelineV2(db).retrieve(q, mode=ArchetypeMode.VPPL_ELEMENTS)
             assert "ND1442021_D7" not in {d.doc_id for d in bundle.evidence}
+
+
+@pytest.mark.parametrize("case,citation,valid", [
+    (ORDER, "điểm z khoản 2 Điều 7 Nghị định 144/2021/NĐ-CP", False),
+    (ORDER, "điểm b khoản 2 Điều 7 Nghị định 144/2021/NĐ-CP", False),
+    (TRAFFIC, "điểm z khoản 2 Điều 7 Nghị định 168/2024/NĐ-CP", False),
+    (TRAFFIC, "khoản 1 Điều 7 Nghị định 168/2024/NĐ-CP", False),
+    (TRAFFIC, "điểm i khoản 2 Điều 7 Nghị định 168/2024/NĐ-CP", False),
+    (TRAFFIC, "điểm h khoản 2 Điều 7 Nghị định 168/2024/NĐ-CP", True),
+    (TRAFFIC, "điểm b khoản 1 Điều 5 Luật Xử lý vi phạm hành chính", False),
+    (TRAFFIC, "điểm a khoản 1 Điều 5 Luật Xử lý vi phạm hành chính", True),
+])
+def test_references_outside_retrieved_points(law, case, citation, valid):
+    from VietLawAssist_Cloud_V2.backend.symbolic_bridge import audit_citations_against_corpus
+    with CorpusStore(law) as db:
+        bundle = RAGPipelineV2(db).retrieve(case, mode=ArchetypeMode.VPPL_ELEMENTS)
+        audit = audit_citations_against_corpus(
+            citation, db, allowed_doc_ids={d.doc_id for d in bundle.evidence},
+            query=case, mode=ArchetypeMode.VPPL_ELEMENTS, allow_corpus_expansion=True,
+        )["guardrail"]
+        assert audit["total_citations"] == 1
+        assert audit["verified_count"] == int(valid)
+
+
+@pytest.mark.parametrize("query", [
+    "Nhân viên vô ý gây thiệt hại tài sản người khác khi dùng xe đẩy hàng, trị giá 125 triệu đồng. Đối chiếu căn cứ hình sự.",
+    "Kho hàng cháy do vô ý làm hỏng tài sản người khác, thiệt hại 130 triệu đồng. Điều luật nào xử lý việc vô ý gây thiệt hại tài sản?",
+])
+def test_oversized_traffic_noise_cannot_evict_property_law(law, query):
+    with CorpusStore(law) as db:
+        result = RAGPipelineV2(db).retrieve(query,mode=ArchetypeMode.GENERAL_THEORY)
+        assert "BLHS2015_D180" in {d.doc_id for d in result.evidence}
+        assert len(result.formatted_context) <= 6500
