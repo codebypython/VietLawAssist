@@ -63,12 +63,46 @@ def _inheritance_partition_articles(query: str) -> list[int]:
     return articles
 
 
+def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
+    """Keep governing civil provisions together, without manufacturing explicit citations."""
+    if (parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+            or not set(parsed.mentioned_laws) <= {"BLDS2015"}):
+        return ()
+    text = parsed.normalized_ascii
+    if re.search(r"\b(?:bo luat dan su|blds) (?:1995|2005)\b", text):
+        return ()
+    numbers = []
+    civil = bool(parsed.mentioned_laws) or re.search(r"\b(?:giao dich dan su|hop dong)\b", text)
+    if civil and re.search(r"\b(?:giao dich|hop dong|ky ket|luc ky|thoi diem ky|xac lap)\b", text):
+        # Article 132 supplies the limitation period for the grounds in Arts 125–129.
+        if re.search(r"\bkhong nhan thuc (?:duoc )?va (?:khong )?lam chu (?:duoc )?hanh vi\b", text):
+            numbers.extend((128, 132))
+        if re.search(r"\b(?:giao dich|hop dong) (?:dan su )?(?:vo hieu )?do nham lan\b", text):
+            numbers.extend((126, 132))
+    if civil and re.search(r"\b(?:bao dam|nghia vu|hop dong|bien phap|so sanh|phan biet|gioi han)\b", text):
+        for phrase, number in (("dat coc", 328), ("ky cuoc", 329), ("ky quy", 330),
+                               ("bao luu quyen so huu", 331), ("bao lanh", 335)):
+            if re.search(rf"\b{phrase}\b", text):
+                numbers.append(number)
+    if re.search(r"\b(?:di san|thua ke)\b", text) and (
+        re.search(r"\b(?:nguoi thua ke moi|bac bo quyen thua ke)\b", text)
+        or (re.search(r"\b(?:da (?:duoc )?(?:phan )?chia|sau khi chia)\b", text)
+            and re.search(r"\b(?:chia lai|hien vat|thanh toan cho nguoi thua ke)\b", text))
+    ):
+        numbers.append(662)
+        if re.search(r"\b(?:theo phap luat|khong (?:co|lap|de lai) di chuc)\b", text):
+            numbers.extend((650, 651))
+    return tuple((f"BLDS2015_D{n}", "article") for n in dict.fromkeys(numbers))
+
+
 def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     """Select sources for recognized doctrinal issues without deciding the answer."""
     if articles := injury_articles(parsed):
         return tuple((f"BLHS2015_D{number}", "article") for number in articles)
     if is_oral_will_question(parsed):
         return (("BLDS2015_D630", "article"), ("BLDS2015_D629", "article"))
+    if civil_docs := _civil_issue_documents(parsed):
+        return civil_docs
     if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
         return ()
     query = parsed.normalized_ascii
