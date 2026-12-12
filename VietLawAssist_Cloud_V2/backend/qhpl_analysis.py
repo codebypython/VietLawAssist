@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 
+from VietLawAssist_Cloud_V2.backend.qhpl_loan import identify_goods_loan
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
@@ -39,6 +40,11 @@ _OFFICIAL_CONTENT = {
     439: ("tai san duoc giao khong dung chung loai", "2 yeu cau giao tai san dung chung loai va boi thuong thiet hai",
           "3 huy bo hop dong"),
     440: ("nghia vu thanh toan tien theo thoi han dia diem va muc tien",),
+    463: ("ben cho vay giao tai san cho ben vay", "tai san cung loai theo dung so luong chat luong",
+          "chi phai tra lai neu co thoa thuan hoac phap luat co quy dinh"),
+    464: ("ben vay tro thanh chu so huu tai san vay ke tu thoi diem nhan tai san do",),
+    465: ("giao tai san cho ben vay day du dung chat luong so luong vao thoi diem va dia diem da thoa thuan",),
+    466: ("neu tai san la vat thi phai tra vat cung loai dung so luong chat luong",),
     457: ("chuyen quyen so huu cho ben duoc tang cho", "khong yeu cau den bu"),
     462: ("truoc hoac sau khi tang cho", "ben tang cho phai thanh toan nghia vu ma ben duoc tang cho da thuc hien",
           "co quyen doi lai tai san va yeu cau boi thuong thiet hai"),
@@ -428,6 +434,46 @@ def _ordinary_sale(text: str, facts: str) -> _Case | None:
     )
 
 
+def _loan_case(question: str) -> _Case | None:
+    loan = identify_goods_loan(question)
+    if loan is None or loan.repayment is None:
+        return None
+    interest = {
+        "free": (
+            "Theo dữ kiện về thỏa thuận, chưa có căn cứ tính lãi trong hạn. "
+            "Điều 463 vẫn áp dụng nếu luật có quy định về lãi."
+        ),
+        "agreed": f"{loan.borrower} có nghĩa vụ trả lãi theo thỏa thuận hợp pháp.",
+        None: "Lãi chỉ phát sinh nếu có thỏa thuận hoặc pháp luật có quy định.",
+    }[loan.interest]
+    repayment = (
+        f"{loan.borrower} có nghĩa vụ trả đủ {loan.asset} và đã hoàn trả đúng hạn theo dữ kiện."
+        if loan.repayment.performed
+        else f"{loan.borrower} có nghĩa vụ trả đủ {loan.asset} {loan.repayment.due} theo thỏa thuận."
+    )
+    demand = (
+        f" Yêu cầu đơn phương của {loan.lender} về việc nhận chính vật đã giao "
+        "không làm thay đổi nội dung hoàn trả đã thỏa thuận."
+        if loan.unilateral_demand else ""
+    )
+    return _Case(
+        "loan_goods",
+        (463, 464, 465, 466),
+        "Đối chiếu quyền sở hữu khi nhận vật, nghĩa vụ giao theo thỏa thuận và nghĩa vụ hoàn trả vật tương đương.",
+        _sections(
+            "Quan hệ dân sự phát sinh từ hợp đồng vay tài sản là vật",
+            "Điều 463, Điều 464, khoản 1 Điều 465 và khoản 1 Điều 466 BLDS 2015",
+            f"- **Bên cho vay** — {loan.lender}.\n- **Bên vay** — {loan.borrower}.",
+            f"- {loan.lender} có nghĩa vụ giao đủ vật, đúng số lượng, chất lượng, thời điểm và địa điểm đã thỏa thuận. "
+            f"{loan.borrower} có quyền nhận đúng vật vay và trở thành chủ sở hữu từ khi nhận tài sản.\n"
+            f"- {loan.lender} có quyền yêu cầu {loan.borrower} trả vật cùng loại, đúng số lượng và chất lượng. "
+            f"{repayment}{demand} {interest}",
+            f"Vật vay là {loan.asset}. {loan.borrower} hướng đến lợi ích sử dụng, định đoạt vật vay "
+            f"theo quyền sở hữu. {loan.lender} hướng đến lợi ích nhận lại vật cùng loại theo thỏa thuận.",
+        ),
+    )
+
+
 def _case(question: str) -> _Case | None:
     parsed = parse_legal_query(question, mode=ArchetypeMode.QHPL_STRUCTURE)
     if (
@@ -444,6 +490,8 @@ def _case(question: str) -> _Case | None:
     text = normalize_for_search(facts)
     matches = [case for matcher in (_safekeeping, _passage, _wrong_kind, _gift, _ordinary_sale)
                if (case := matcher(text, facts)) is not None]
+    if (loan := _loan_case(norm)) is not None:
+        matches.append(loan)
     if len(matches) != 1:
         return None
     selected = matches[0]
