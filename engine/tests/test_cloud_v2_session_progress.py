@@ -3,6 +3,8 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import secrets
+import re
+from pathlib import Path
 import threading
 
 import pytest
@@ -110,3 +112,20 @@ def test_status_does_not_expose_legacy_sessions(client):
     assert client.get(url, headers=identity()[1]).status_code == 403
     assert client.get("/api/v1/chat/session/không/status", headers=identity()[1]).status_code == 403
 
+
+
+def test_demo_status_is_a_narrow_authenticated_read_only_route():
+    caddy = (Path(__file__).parents[2]/"VietLawAssist_Cloud_V2/deploy/Caddyfile.demo").read_text(encoding="utf8")
+    start = caddy.index("@session_status {")
+    assert caddy.index("basic_auth bcrypt") < start
+    rule = caddy[start:caddy.index("handle @session_status")]
+    assert re.search(r"(?m)^\s*method GET\s*$", rule)
+    pattern = re.search(r"path_regexp session_status (\S+)", rule)[1]
+    route = "/api/v1/chat/session/sess_" + "a"*64
+    assert re.search(pattern, route + "/status")
+    for other in [route, route+"/history", route+"/status/", route+"0/status", route[:-1]+"/status",
+                  "/api/v1/chat/session/shared/status", route.upper()+"/status"]:
+        assert not re.search(pattern, other)
+    assert "import cloud_v2" in caddy.split("handle @session_status {")[1].split("}")[0]
+    assert not re.search(r"(?m)^\s*(log|debug)\b", caddy)
+    assert "header_up -Authorization" in caddy and "X-VietLaw-Session-Key" not in caddy
