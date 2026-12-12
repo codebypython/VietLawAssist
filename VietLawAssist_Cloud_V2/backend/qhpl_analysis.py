@@ -1,0 +1,338 @@
+"""Evidence-backed civil relationship analyses with explicit control of facts and scope."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+import re
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+
+@dataclass(frozen=True)
+class QhplAssessment:
+    answer: str | None
+    guidance: str
+    source_ids: tuple[str, ...]
+    reason: str
+
+
+@dataclass(frozen=True)
+class _Case:
+    reason: str
+    provisions: tuple[int, ...]
+    guidance: str
+    answer: str
+
+
+_OFFICIAL_CONTENT = {
+    245: ("bat dong san chiu huong quyen", "nham phuc vu cho viec khai thac mot bat dong san khac"),
+    254: ("khong co hoac khong du loi di ra duong cong cong", "loi di hop ly", "phai den bu",
+          "tru truong hop co thoa thuan khac", "vi tri gioi han chieu dai chieu rong chieu cao"),
+    430: ("ben ban chuyen quyen so huu tai san cho ben mua", "ben mua tra tien cho ben ban"),
+    439: ("tai san duoc giao khong dung chung loai", "2 yeu cau giao tai san dung chung loai va boi thuong thiet hai",
+          "3 huy bo hop dong"),
+    440: ("nghia vu thanh toan tien theo thoi han dia diem va muc tien",),
+    457: ("chuyen quyen so huu cho ben duoc tang cho", "khong yeu cau den bu"),
+    462: ("truoc hoac sau khi tang cho", "ben tang cho phai thanh toan nghia vu ma ben duoc tang cho da thuc hien",
+          "co quyen doi lai tai san va yeu cau boi thuong thiet hai"),
+    554: ("nhan tai san cua ben gui de bao quan", "tra lai chinh tai san do", "ben gui phai tra tien cong"),
+    555: ("bao ngay cho ben giu biet tinh trang tai san", "tra du tien cong"),
+    557: ("bao quan tai san theo dung thoa thuan", "theo dung tinh trang nhu khi nhan giu", "tru truong hop bat kha khang"),
+    559: ("tra lai chinh tai san da nhan", "tra lai tai san dung thoi han"),
+}
+# The heading and requested dimensions belong to the user. Match facts before
+# those requests so an example listed in the prompt cannot become a case fact.
+_REQUEST = re.compile(r"(?i)(?<!\w)(?:hãy\s+)?(?:phân tích|xác định|trình bày|cho biết|chỉ ra)\b")
+_AMOUNT = r"\d+(?:[.,]\d+)*(?:\s+(?:tỷ|tỉ|triệu|nghìn|ngàn))?\s*(?:đồng|VNĐ)"
+_CURRENT_BLDS = re.compile(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b")
+_EARLIER_DATE = re.compile(r"\b(?:19\d{2}|200\d|201[0-6])\b")
+
+
+def _amount(text: str, label: str) -> str | None:
+    match = re.search(rf"\b(?:{label})(?:\s+(?:là|mức|số tiền))*\s+(?P<amount>{_AMOUNT})(?!\w)", text, re.I)
+    return match["amount"] if match else None
+
+
+def _sections(nature: str, basis: str, parties: str, content: str, object_and_interests: str) -> str:
+    return "\n\n".join((
+        f"**{nature}**",
+        f"**Căn cứ pháp lý** — {basis}.",
+        f"**1. Chủ thể**\n{parties}",
+        f"**2. Nội dung quyền và nghĩa vụ**\n{content}",
+        f"**3. Khách thể và đối tượng**\n{object_and_interests}",
+    ))
+
+
+def _safekeeping(text: str, facts: str) -> _Case | None:
+    if (
+        not all(term in text for term in ("bao quan", "tra lai chinh"))
+        or not re.search(r"\b(?:da giao nhan|giao nhan hop le|da giao .{0,65} de bao quan|da nhan giu)\b", text)
+        or re.search(r"\b(?:sua chua|cam do|cam co|muon|van chuyen|cham tra|da lam (?:mat|hong))\b", text)
+    ):
+        return None
+    actor = re.search(
+        r"^(?P<sender>[^.!?;\d]{1,35}?)\s+thuê\s+(?P<keeper>[^.!?;\d]{1,75}?)\s+bảo quản\b", facts, re.I,
+    )
+    if actor:
+        parties = f"- **Bên gửi** — {actor['sender']}.\n- **Bên giữ** — phía {actor['keeper']}."
+    else:
+        parties = "- **Bên gửi** — Người giao tài sản.\n- **Bên giữ** — Phía nhận để bảo quản."
+    if "ho kinh doanh" in text:
+        parties += ("\nTên hộ kinh doanh xác định phía nhận giữ. Đề chưa làm rõ ai đứng tên giao kết "
+                    "và ký nhân danh mình hay với tư cách đại diện.")
+    fee = _amount(facts, "tiền công|tiền giữ")
+    free = bool(re.search(r"\b(?:khong (?:phai )?tra tien cong|khong lay tien cong|gui giu mien phi)\b", text))
+    if free and fee:
+        return None
+    payment = (
+        f"Bên gửi có nghĩa vụ trả {fee} theo thỏa thuận, tương ứng với quyền nhận tiền công của bên giữ."
+        if fee else
+        ("Hai bên đã xác định việc gửi giữ miễn tiền công." if free else
+         "Nếu việc gửi giữ có tiền công, bên gửi trả đủ theo thỏa thuận và bên giữ có quyền nhận khoản tiền đó.")
+    )
+    property_ref = re.search(r"\btrả lại chính\s+(?P<asset>[^.!?,;\n]{2,65}?)(?=\s+(?:vào|cuối|khi|đúng hạn)\b|[.!?,;\n]|$)", facts, re.I)
+    specific = f" ({property_ref['asset'].strip()})" if property_ref else ""
+    duration = re.search(r"\btrong\s+(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+(giờ|ngày|tuần|tháng|năm)\b", facts, re.I)
+    agreed_duration = f" {duration[0]}" if duration else ""
+    liability = "Nếu làm mất hoặc hư hỏng tài sản, bên giữ phải bồi thường, trừ trường hợp bất khả kháng."
+    if re.search(r"\b(?:chua co hanh vi vi pham|chua xay ra vi pham|chua vi pham)\b", text):
+        liability += " Chưa có hành vi vi phạm theo đề nên chưa phát sinh nghĩa vụ bồi thường."
+    answer = _sections(
+        "Quan hệ dân sự phát sinh từ hợp đồng gửi giữ tài sản",
+        "Điều 554, Điều 555, Điều 557 và Điều 559 BLDS 2015",
+        parties,
+        f"- Bên gửi có quyền yêu cầu bảo quản theo thỏa thuận{agreed_duration} và nhận lại chính tài sản đúng hạn, "
+        "đúng tình trạng khi gửi. Bên giữ có các nghĩa vụ tương ứng.\n"
+        "- Bên gửi có nghĩa vụ thông báo tình trạng và cách bảo quản thích hợp khi giao tài sản. "
+        f"{payment}\n- {liability}",
+        f"Tài sản được giao bảo quản và hoàn trả là chính vật đã nhận{specific}. Khách thể đối với bên gửi "
+        "là lợi ích được bảo quản tài sản an toàn và nhận lại đúng hạn. "
+        + ("Nếu có tiền công, khách thể của bên giữ gồm lợi ích nhận khoản tiền theo thỏa thuận." if not free else
+           "Hai bên thỏa thuận việc bảo quản và hoàn trả theo điều kiện gửi giữ miễn công."),
+    )
+    return _Case("safekeeping", (554, 555, 557, 559),
+                 "Xác định người giao là bên gửi và phía nhận bảo quản là bên giữ. Ghép bảo quản, hoàn trả, tiền công "
+                 "thành các cặp quyền và nghĩa vụ. Đối chiếu Điều 554, 555, 557 và 559 BLDS 2015. Giữ riêng "
+                 "chủ thể pháp lý đứng tên và tên gọi hộ kinh doanh khi dữ kiện còn thiếu.", answer)
+
+
+def _passage(text: str, facts: str) -> _Case | None:
+    if (
+        not all(term in text for term in ("loi di", "vay boc", "duong cong cong", "thoa thuan hop le"))
+        or not re.search(r"\bkhong (?:co|du) loi (?:di |ra )?\b", text)
+        or re.search(r"\b(?:chia (?:thanh )?nhieu phan|tranh chap|chua thoa thuan|khong thoa thuan)\b", text)
+    ):
+        return None
+    inner = re.search(r"\b(?i:thửa(?:\s+đất)?)\s+(?P<parcel>[A-Z0-9][A-Z0-9-]{0,12})\s+(?:(?i:đang)\s+)?(?i:bị vây bọc)", facts)
+    outer = re.search(r"\b(?i:(?:mở|dành)\s+lối(?:\s+đi)?\s+qua(?:\s+thửa(?:\s+đất)?)?)\s+(?P<parcel>[A-Z0-9][A-Z0-9-]{0,12})(?![\w-])", facts)
+    a = "chủ bất động sản bị vây bọc"
+    b = "chủ bất động sản có lối đi qua"
+    land = "bất động sản liền kề chịu hưởng quyền"
+    if inner and outer:
+        if inner["parcel"] == outer["parcel"]:
+            return None
+        liable = re.escape(normalize_for_search(outer["parcel"]))
+        if re.search(rf"\bchu(?: thua(?: dat)?)? {liable} (?:phai |co nghia vu |se )?den bu\b", text):
+            return None
+        a, b = f"chủ {inner['parcel']}", f"chủ {outer['parcel']}"
+        land = f"thửa {outer['parcel']}"
+    fee = _amount(facts, "đền bù|bồi hoàn")
+    waived = bool(re.search(r"\b(?:khong den bu|mien den bu)\b", text))
+    if waived and fee:
+        return None
+    capital_a = a[0].upper() + a[1:]
+    capital_b = b[0].upper() + b[1:]
+    if waived:
+        compensation = f"Thỏa thuận xác định {a} không đền bù cho {b}. Khoản 1 Điều 254 cho phép các bên thỏa thuận khác về đền bù."
+    else:
+        amount = f" {fee}" if fee else " theo thỏa thuận"
+        compensation = (f"{capital_a} có nghĩa vụ đền bù"
+                        f"{amount} cho {b}. {capital_b} có quyền nhận khoản đền bù đó.")
+    answer = _sections(
+        "Quan hệ dân sự về quyền có lối đi qua bất động sản liền kề",
+        "Điều 245 và khoản 1, khoản 2 Điều 254 BLDS 2015",
+        f"- **Bên hưởng quyền** — {a}.\n- **Bên chịu hưởng quyền** — {b}.",
+        f"- {capital_a} được đi qua phần đất đã thỏa thuận để ra đường công cộng. "
+        f"{capital_b} phải dành lối đi đúng thỏa thuận và có quyền yêu cầu sử dụng đúng vị trí, phạm vi.\n"
+        f"- {compensation}\n"
+        "- Các bên thực hiện theo vị trí và giới hạn lối đi đã thống nhất, bảo đảm thuận tiện và giảm thiệt hại cho thửa chịu hưởng quyền.",
+        f"Phần diện tích làm lối đi trên {land} là đối tượng vật chất. Khách thể của bên hưởng quyền là lợi ích có đường ra công cộng "
+        "và khai thác bất động sản. Khách thể của bên chịu hưởng quyền gồm lợi ích hạn chế ảnh hưởng tới đất của mình"
+        + ("." if waived else " và nhận khoản đền bù.")
+        + " Quyền đi qua được thực hiện trên phần đất đã thỏa thuận và quyền sử dụng đất của bên chịu hưởng quyền được giữ nguyên.",
+    )
+    return _Case("adjacent_passage", (254, 245),
+                 "Tách chủ thửa hưởng quyền và chủ thửa chịu hưởng quyền. Khoản 1 Điều 254 BLDS 2015 đặt nghĩa vụ "
+                 "đền bù cho bên hưởng quyền, có ngoại lệ nếu các bên thỏa thuận khác. Tách phần đất làm lối và lợi ích đi lại.", answer)
+
+
+_BOUGHT_ASSET = re.compile(
+    r"\b(?:mua|đặt mua)\s+(?:từ\s+|của\s+)?[^0-9.!?,;\n]{0,55}?"
+    r"(?P<count>\d+)\s+(?P<asset>[^.!?,;\n]{2,60}?)(?=\s+(?:để|cho|với|theo)\b|[.!?,;\n]|$)", re.I,
+)
+_SALE_PARTIES = re.compile(
+    r"^(?P<buyer>[^0-9.!?,;\n]{1,65}?)\s+(?i:mua|đặt mua)\s+(?i:của|từ)\s+"
+    r"(?P<seller>[^0-9.!?,;\n]{1,65}?)\s+\d+\s",
+)
+_DELIVERED_ASSET = re.compile(
+    r"\bđã\s+giao\s+(?P<count>\d+)\s+(?P<asset>[^.!?,;\n]{2,60}?)(?=\s+(?:thay|cho|để|theo)\b|[.!?,;\n]|$)", re.I,
+)
+
+
+def _wrong_kind(text: str, facts: str) -> _Case | None:
+    if (
+        not all(term in text for term in ("mua", "chung loai", "da giao", "hop dong"))
+        or not re.search(r"\b(?:hop dong(?: dan su| mua ban)? co hieu luc|giao dich hop le)\b", text)
+        or not re.search(r"\b(?:muon|co quyen|yeu cau) (?:yeu cau )?(?:giao (?:tai san )?dung chung loai)\b", text)
+        or re.search(r"\b(?:da (?:co )?thoa thuan thay the|nhieu chung loai|da huy bo hop dong|hop dong vo hieu|cho rang|tranh cai|tranh chap)\b", text)
+    ):
+        return None
+    agreed, given = _BOUGHT_ASSET.search(facts), _DELIVERED_ASSET.search(facts)
+    explicit_kind_error = re.search(r"\b(?:da giao|giao) (?:tai san )?(?:sai|khong dung) chung loai\b", text)
+    stated_mismatch = (
+        agreed is not None and given is not None and agreed["count"] == given["count"]
+        and normalize_for_search(agreed["asset"]) != normalize_for_search(given["asset"])
+        and re.search(r"\b(?:chua|khong) (?:co )?thoa thuan thay the\b", text)
+    )
+    if not (stated_mismatch or explicit_kind_error):
+        return None
+    contract_asset = f"{agreed['count']} {agreed['asset'].strip()}" if agreed is not None else "tài sản đúng chủng loại đã thỏa thuận"
+    delivered = f"Bên bán đã giao {given['count']} {given['asset'].strip()}." if given is not None else "Bên bán đã giao tài sản sai chủng loại."
+    if actors := _SALE_PARTIES.search(facts):
+        parties = f"- **Bên mua** — {actors['buyer']}.\n- **Bên bán** — {actors['seller']}."
+    else:
+        parties = ("- **Bên mua** — Chủ thể giao kết để nhận tài sản và thanh toán.\n"
+                   "- **Bên bán** — Chủ thể giao kết để giao tài sản và nhận tiền.")
+    if re.search(r"\b(?:to chuc|co so kinh doanh|hoi)\b", text):
+        parties += ("\nTên gọi của tổ chức hoặc cơ sở kinh doanh chưa đủ để khẳng định tư cách pháp nhân "
+                    "hay xác định người đại diện.")
+    answer = _sections(
+        "Quan hệ mua bán tài sản khi đã giao sai chủng loại",
+        "Điều 430, khoản 2 Điều 439 và Điều 440 BLDS 2015",
+        parties,
+        f"- Bên mua có quyền nhận {contract_asset}, tương ứng với nghĩa vụ giao đúng tài sản và chuyển quyền sở hữu của bên bán.\n"
+        "- Bên mua có nghĩa vụ thanh toán theo hợp đồng, tương ứng với quyền nhận tiền của bên bán.\n"
+        f"- {delivered} Theo khoản 2 Điều 439, bên mua được yêu cầu giao đúng chủng loại để tiếp tục thực hiện hợp đồng "
+        "và có thể yêu cầu bồi thường nếu đủ căn cứ. Bên bán vẫn phải thực hiện nghĩa vụ giao đúng chủng loại.",
+        f"Đối tượng mua bán là {contract_asset}. Khách thể của bên mua là lợi ích nhận quyền sở hữu và sử dụng tài sản "
+        "đúng mục đích đã giao kết. Khách thể của bên bán là nhận tiền. Yêu cầu hiện tại nhằm bảo đảm lợi ích nhận đúng tài sản.",
+    )
+    return _Case("nonconforming_kind", (439, 430, 440),
+                 "Tách nghĩa vụ giao đúng chủng loại và nghĩa vụ trả giá theo hợp đồng. Kiểm tra khoản 2 Điều 439 BLDS "
+                 "2015 cho yêu cầu tiếp tục thực hiện, và điều kiện riêng tại khoản 3 cho quyền hủy bỏ. Đừng lấy vật giao sai "
+                 "làm đối tượng đã thỏa thuận hoặc suy tư cách pháp nhân từ tên loại hình.", answer)
+
+
+def _gift(text: str, facts: str) -> _Case | None:
+    if (
+        not re.search(r"\btang\b.{0,115}\bdieu kien\b", text)
+        or not re.search(r"\bdieu kien (?:nay )?hop phap\b", text)
+        or re.search(r"\b(?:di tang|di chuc|chua den han|chua het han|gia han|vi pham dieu cam|bi luat cam)\b", text)
+    ):
+        return None
+    after = bool(re.search(r"\bsau khi (?:nhan|tang cho|duoc tang cho)\b", text))
+    before = bool(re.search(r"\btruoc khi (?:nhan|tang cho|duoc tang cho)\b", text))
+    if after == before:
+        return None
+    parties = ("- **Bên tặng cho** — Người cam kết giao tài sản của mình.\n"
+               "- **Bên được tặng cho** — Người đồng ý nhận tài sản và thực hiện điều kiện.")
+    asset = re.search(r"\btặng\s+(?!cho\b)(?P<asset>[^.!?,;\n]{2,60}?)(?=\s+(?:thuộc sở hữu|cho|với điều kiện)\b)", facts, re.I)
+    asset_wording = asset["asset"] if asset else "vật các bên thỏa thuận chuyển giao"
+    task = re.search(r"\bsau khi nhận\s+phải\s+(?P<action>[^.!?,;\n]{2,120})", facts, re.I)
+    performance = task["action"] if task else "thực hiện công việc đã thỏa thuận"
+    object_and_interests = (
+        f"Tài sản tặng cho là {asset_wording}. Lợi ích của bên được tặng là nhận quyền sở hữu tài sản. "
+        "Lợi ích mà bên tặng hướng đến gồm việc nghĩa vụ đã thỏa thuận được thực hiện."
+    )
+    if after and re.search(r"\b(?:da giao|da nhan tai san)\b", text) and re.search(
+        r"\b(?:den han|het han|qua han)\b.{0,66}\b(?:chua|khong) thuc hien\b", text,
+    ):
+        answer = _sections(
+            "Quan hệ tặng cho tài sản kèm điều kiện thực hiện sau khi nhận tài sản",
+            "Điều 457, khoản 1 và khoản 3 Điều 462 BLDS 2015",
+            parties,
+            "- Bên tặng cho đã giao tài sản theo hợp đồng và có quyền yêu cầu bên nhận thực hiện điều kiện đã cam kết.\n"
+            f"- Bên được tặng có quyền nhận tài sản, đồng thời có nghĩa vụ {performance} sau khi nhận.\n"
+            "- Đã đến hạn mà bên được tặng chưa thực hiện. Bên tặng cho có quyền đòi lại tài sản và yêu cầu bồi thường "
+            "thiệt hại nếu đủ căn cứ. Đề chưa xác định giá trị thiệt hại. Việc đòi lại tài sản là quyền của bên tặng cho.",
+            object_and_interests,
+        )
+        return _Case("gift_after_condition", (462, 457),
+                     "Áp dụng khoản 3 Điều 462 BLDS 2015 nếu bên được tặng đã nhận tài sản mà không thực hiện điều kiện "
+                     "sau khi tặng cho. Nêu quyền đòi lại tài sản và bồi thường nếu đủ căn cứ. Giữ phạm vi giữa hai bên.", answer)
+    if before and re.search(r"\bda (?:hoan thanh|thuc hien xong) nghia vu\b", text) and re.search(
+        r"\b(?:khong|chua) giao tai san\b", text,
+    ):
+        answer = _sections(
+            "Quan hệ tặng cho tài sản kèm điều kiện đã hoàn thành trước khi giao tài sản",
+            "Điều 457, khoản 1 và khoản 2 Điều 462 BLDS 2015",
+            parties,
+            "- Bên được tặng cho đã hoàn thành nghĩa vụ phải thực hiện trước khi tặng cho.\n"
+            "- Khi bên tặng cho không giao tài sản, khoản 2 Điều 462 buộc bên tặng cho thanh toán nghĩa vụ mà "
+            "bên được tặng cho đã thực hiện. Bên được tặng cho có quyền yêu cầu khoản thanh toán tương ứng.",
+            object_and_interests + " Trong tình huống này, lợi ích thực tế cần bảo đảm cho bên được tặng là được thanh toán nghĩa vụ đã thực hiện.",
+        )
+        return _Case("gift_before_condition", (462, 457),
+                     "Đối chiếu khoản 2 Điều 462 BLDS 2015 khi bên được tặng đã hoàn thành điều kiện trước khi tặng "
+                     "nhưng chưa được giao tài sản. Xác định quyền yêu cầu thanh toán nghĩa vụ đã thực hiện.", answer)
+    return None
+
+
+def _case(question: str) -> _Case | None:
+    parsed = parse_legal_query(question, mode=ArchetypeMode.QHPL_STRUCTURE)
+    if (
+        parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+        or set(parsed.mentioned_laws) - {"BLDS2015"}
+        or _EARLIER_DATE.search(_CURRENT_BLDS.sub("", parsed.normalized_ascii))
+    ):
+        return None
+    norm = normalize_nfc(question)
+    request = _REQUEST.search(norm)
+    facts = norm[:request.start()].strip() if request else norm
+    if not facts:
+        return None
+    text = normalize_for_search(facts)
+    matches = [case for matcher in (_safekeeping, _passage, _wrong_kind, _gift)
+               if (case := matcher(text, facts)) is not None]
+    if len(matches) != 1:
+        return None
+    selected = matches[0]
+    if any(citation.article_number not in selected.provisions
+           for citation in parsed.citations):
+        return None
+    return selected
+
+
+def qhpl_article_ids(question: str) -> tuple[str, ...]:
+    """Propose article IDs for this relationship, leaving relevance validation to retrieval."""
+    case = _case(question)
+    return tuple(f"BLDS2015_D{n}" for n in case.provisions) if case else ()
+
+
+def _supports(doc: RetrievedDoc, article: int) -> bool:
+    if (
+        doc.doc_type != "article" or doc.doc_id != f"BLDS2015_D{article}" or doc.law_code != "BLDS2015"
+        or doc.article_number != article or not doc.is_active
+        or doc.verification_status != "verified_official" or doc.effective_date != "2017-01-01"
+    ):
+        return False
+    normalized = normalize_for_search(doc.content)
+    return all(fragment in normalized for fragment in _OFFICIAL_CONTENT[article])
+
+
+def inspect_qhpl(question: str, evidence: Sequence[RetrievedDoc]) -> QhplAssessment | None:
+    """Assess a supported case using the exact verified articles passed by the app."""
+    case = _case(question)
+    if case is None:
+        return None
+    found = tuple(number for number in case.provisions if any(_supports(doc, number) for doc in evidence))
+    source_ids = tuple(f"BLDS2015_D{number}" for number in found)
+    missing = tuple(str(number) for number in case.provisions if number not in found)
+    if missing:
+        guidance = f"{case.guidance} Cần bổ sung văn bản đã xác minh của Điều {', '.join(missing)} BLDS 2015."
+        return QhplAssessment(None, guidance, source_ids, case.reason)
+    return QhplAssessment(case.answer, case.guidance, source_ids, case.reason)
