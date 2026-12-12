@@ -33,6 +33,18 @@ _NARRATIVE_MODES = frozenset(
     }
 )
 
+# Instructional wording can occur in both a request and an unrelated statute.
+_GENERIC_REQUEST_BIGRAMS = frozenset(
+    {
+        ("chi", "tiet"),
+        ("giai", "thich"),
+        ("huong", "dan"),
+        ("phan", "biet"),
+        ("phan", "tich"),
+        ("so", "sanh"),
+    }
+)
+
 
 def format_abstain_response(
     decision: "AbstainDecision",
@@ -233,7 +245,9 @@ class AbstainGate:
         else:
             lexical_match = max_overlap >= 2
             if lexical_match and parsed.mode in (ArchetypeMode.AUTO, ArchetypeMode.FREE_CHAT):
-                query_phrases = self._content_bigrams(parsed.normalized_nfc)
+                query_phrases = (
+                    self._content_bigrams(parsed.normalized_nfc) - _GENERIC_REQUEST_BIGRAMS
+                )
                 lexical_match = any(
                     query_phrases & self._content_bigrams(doc.passage_text()) for doc in evidence
                 )
