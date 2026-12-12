@@ -13,7 +13,8 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
 CANONICAL = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2/data/canonical_2026"
 ARTICLE_ID = "BLDS2015_D658"
-SOURCE = "https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/95942"
+SOURCE = "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942"
+GATEWAY = "https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/95942"
 TITLE = "Điều 658. Thứ tự ưu tiên thanh toán"
 PREAMBLE = "Các nghĩa vụ tài sản và các khoản chi phí liên quan đến thừa kế được thanh toán theo thứ tự sau đây:"
 PRIORITIES = (
@@ -48,7 +49,7 @@ def test_article_658_seed_has_official_source_and_clauses():
     assert article["verification_status"] == "verified_official"
     assert article["verification_source"] == SOURCE
     audit = json.loads((CANONICAL / "art658_source_audit.json").read_bytes())
-    assert audit["source_url"] == SOURCE
+    assert audit["source_url"] == GATEWAY
     assert audit["official_number"] == civil["official_number"] == "91/2015/QH13"
     assert audit["effective_from"] == civil["effective_from"] == "2017-01-01"
     assert audit["title_and_text_sha256"] == sha256(f"{TITLE}\n{ARTICLE_TEXT}".encode()).hexdigest()

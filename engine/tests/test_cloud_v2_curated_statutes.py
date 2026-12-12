@@ -71,7 +71,11 @@ def test_curated_criminal_code_articles_are_indexed(tmp_path):
         )
         assert "hai phần ba suất" in d644.content
 
-        [unverified] = store.exact_article_lookup("BLDS2015", 16)
+        [civil_capacity] = store.exact_article_lookup("BLDS2015", 16)
+        assert civil_capacity.verification_status == "verified_official"
+        assert "Năng lực pháp luật dân sự" in civil_capacity.title
+
+        [unverified] = store.exact_article_lookup("BLHS2015", 132)
         assert unverified.verification_status == "curated_unverified"
 
 
