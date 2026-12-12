@@ -119,7 +119,13 @@ def _norm(text: str) -> str:
     return normalize_for_search(re.sub(r"(?<=\d)[,.](?=\d)", " phay ", text))
 
 
-def _applies_on_requested_date(query: str) -> bool:
+_WRITTEN_DATE = re.compile(
+    r"(?<!\d)(\d{1,4})\s*([./-])\s*(\d{1,2})\s*\2\s*(\d{1,4})(?!\d)"
+)
+
+
+def _applies_on_requested_date(raw: str) -> bool:
+    query = _norm(raw)
     if _OTHER_LAW.search(query) or any(year != "2019" for year in _LAW_VERSION.findall(query)):
         return False
     dated_query = _LAW_VERSION.sub("", query)
@@ -127,6 +133,10 @@ def _applies_on_requested_date(query: str) -> bool:
     if any(not _EFFECTIVE.year <= int(year) <= today.year for year in _CALENDAR_YEAR.findall(dated_query)):
         return False
     dates = _CALENDAR_DATE.findall(dated_query)
+    for first, _, middle, last in _WRITTEN_DATE.findall(raw):
+        if (len(first), len(last)) not in {(4, 1), (4, 2), (1, 4), (2, 4)}:
+            return False
+        dates.append((first, middle, last))
     for first, middle, last in dates:
         year, month, day = (first, middle, last) if len(first) == 4 else (last, middle, first)
         try:
@@ -231,6 +241,11 @@ def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> 
             return None
     if not _supports(evidence, 105, clause):
         return None
+    if weekly and not breaches and re.search(
+        r"\b(?:chua|khong|chang) (?:he )?(?:(?:duoc|nhan|nhan duoc|co) )?(?:thong bao|bao truoc|thong tin)\b",
+        facts,
+    ):
+        return None
     schedule_type = "tuần" if weekly else "ngày"
     result = "Lịch này vượt " + " và ".join(breaches) + "." if breaches else (
         "Lịch này đáp ứng cả giới hạn ngày và giới hạn tuần."
@@ -248,10 +263,23 @@ def _employment_relationship(facts: str, claim: str, evidence: Sequence[Retrieve
     if not claim_match or _UNCERTAIN_FACT.search(_norm(facts)):
         return None
     sentences = _SENTENCE_BREAK.split(facts)
-    normalized_sentences = (_norm(text) for text in sentences)
-    if not any(_AGREEMENT.search(text) and _OTHER_TITLE.search(text) for text in normalized_sentences):
+    agreements = [_norm(text) for text in sentences if _AGREEMENT.search(_norm(text)) and _OTHER_TITLE.search(_norm(text))]
+    work = [" , ".join(_norm(part) for part in text.split(",")) for text in sentences]
+    jobs = [text for text in work if _EMPLOYMENT_FACT.search(text)]
+    if len(agreements) != 1 or len(jobs) != 1:
         return None
-    if not any(_EMPLOYMENT_FACT.search(" , ".join(_norm(part) for part in text.split(","))) for text in sentences):
+    # Bind the worker to the actual agreement. A second person's job cannot
+    # supply the missing employment conditions of an unrelated document.
+    parties = re.search(
+        r"(?:^| )(?P<employer>(?:co so|cua hang|cong ty|doanh nghiep|xuong)(?: [a-z]+){0,4}?) "
+        r"(?:ky|giao ket|lap) (?:voi )(?P<worker>[a-z]+(?: [a-z]+){0,3}?) "
+        r"(?:mot )?(?:van ban|hop dong|thoa thuan|giay to)\b", agreements[0],
+    )
+    if not parties or not jobs[0].startswith(parties["worker"] + " "):
+        return None
+    employer = parties["employer"]
+    supervisor = re.search(r"\bcua (?:quan ly )?([a-z ]+)$", jobs[0])
+    if supervisor and not (employer + " ").startswith(supervisor[1] + " "):
         return None
     if not _supports(evidence, 13, 1):
         return None
@@ -290,7 +318,7 @@ def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | No
 def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     """Return a scoped answer only when a matching provision is in the evidence."""
     normalized = _norm(query)
-    if not _applies_on_requested_date(normalized):
+    if not _applies_on_requested_date(query):
         return None
     explicit_articles = {int(number) for number in _ARTICLE.findall(normalized)}
     if mode == ArchetypeMode.TRUE_FALSE and (parts := _tf_parts(query)):

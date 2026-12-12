@@ -77,7 +77,7 @@ _TRUE_BASIS = re.compile(
 )
 _UNSUPPORTED_VERDICT = re.compile(
     r"chi can (?:toa an (?:da )?tuyen ban an ket toi thi nguyen tac suy doan vo toi "
-    r"khong con ap dung(?: voi \w+)?|co ban an so tham ket toi la co the coi nguoi bi buoc toi la co toi)"
+    r"khong con ap dung(?: voi (?P<target>[a-z]+))?|co ban an so tham ket toi la co the coi nguoi bi buoc toi la co toi)"
 )
 _PRESUMED_INNOCENT = re.compile(
     r"(?:bi cao|nguoi bi buoc toi) van duoc suy doan vo toi khi ban an ket toi chua co hieu luc phap luat"
@@ -102,7 +102,7 @@ def _undated(norm: str) -> str | None:
     if match := _DATE.match(norm):
         try:
             day, month, year = map(int, match.groups())
-            if not (date(2018, 1, 1) <= date(year, month, day) <= date(2026, 12, 31)):
+            if not (date(2018, 1, 1) <= date(year, month, day) <= date.today()):
                 return None
         except ValueError:
             return None
@@ -135,11 +135,14 @@ def classify(query: str) -> Finding | None:
             "Chẳng hạn, công dân vừa đủ 21 tuổi đã đạt cả hai điều kiện về tuổi."
         ))
     facts, claim = _split(norm)
-    if not facts or re.fullmatch(
+    judgment = re.fullmatch(
         r"toa an (?:cap )?so tham tuyen ban an ket toi (?P<party>[a-z]+) "
         r"(?:de bai xac dinh )?ban an chua co hieu luc phap luat", facts,
-    ):
-        if _UNSUPPORTED_VERDICT.fullmatch(claim):
+    )
+    if not facts or judgment:
+        if verdict := _UNSUPPORTED_VERDICT.fullmatch(claim):
+            if verdict["target"] and (not judgment or verdict["target"] != judgment["party"]):
+                return None
             return Finding(("HP2013_D31",), "SAI.\n\n" + _INNOCENCE)
         if _PRESUMED_INNOCENT.fullmatch(claim):
             return Finding(("HP2013_D31",), "ĐÚNG.\n\n" + _INNOCENCE)

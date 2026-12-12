@@ -109,3 +109,28 @@ def test_distinguish_branches_and_the_actual_law(law, tmp_path, query, sources, 
 def test_combined_or_person_specific_issue_is_not_covered(query):
     from VietLawAssist_Cloud_V2.backend.public_propositions import explain
     assert not explain(query)
+
+
+def test_do_not_assume_future_law(monkeypatch):
+    from datetime import date
+    from VietLawAssist_Cloud_V2.backend import public_propositions as policy
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2025, 6, 3)
+
+    monkeypatch.setattr(policy, "date", FixedDate)
+    text = ("Áp dụng pháp luật Việt Nam tại ngày 04/06/2025. Lan là công dân Việt Nam, đủ 18 tuổi. "
+            "Nhận định Lan đủ tuổi bầu cử nhưng chưa đủ tuổi ứng cử đúng hay sai?")
+    assert policy.classify(text) is None
+    assert policy.classify(text.replace("04/06", "03/06")) is not None
+
+
+def test_innocence_facts_and_claim_must_match():
+    from VietLawAssist_Cloud_V2.backend.public_propositions import classify
+    q = ("Tòa án sơ thẩm tuyên bản án kết tội Sơn. Bản án chưa có hiệu lực pháp luật. "
+         "Nhận định chỉ cần Tòa án tuyên bản án kết tội thì nguyên tắc suy đoán vô tội "
+         "không còn áp dụng với Hà đúng hay sai?")
+    assert classify(q) is None
+    assert classify(q.replace("Hà", "Sơn")) is not None

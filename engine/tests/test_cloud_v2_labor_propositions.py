@@ -145,3 +145,27 @@ def test_does_not_change_curated_source_metadata(sources):
     state_before = article.model_dump()
     assert labor_answer(WEEKLY, "TRUE_FALSE", [article])
     assert article.model_dump() == state_before
+
+
+@pytest.mark.parametrize("suffix", [
+    "31/12/2020", "2020-12-31", "29/02/2023", "30.02.2024", "01/01/2100",
+])
+def test_calendar_dates_without_a_prefix_are_validated(sources, suffix):
+    assert labor_answer(suffix + ". " + DAILY, "TRUE_FALSE", [sources[105]]) is None
+
+
+@pytest.mark.parametrize("replacement", [
+    ("An làm việc", "Hồng làm việc"),
+    ("của cơ sở.", "của một bên thứ ba."),
+    ("ký với An", "ký với Anh"),
+    ("của cơ sở.", "của Dũng."),
+])
+def test_contract_must_be_linked_to_the_work_and_supervisor(sources, replacement):
+    assert labor_answer(CONTRACT.replace(*replacement), "TRUE_FALSE", [sources[13]]) is None
+
+
+def test_unmet_notice_cannot_be_ignored_for_compliance(sources):
+    query = DAILY.replace("theo ngày", "theo tuần").replace(
+        "Nhận định", "Người lao động chưa nhận được thông báo. Nhận định"
+    ).replace("đáp ứng giới hạn", "tuân thủ quy định về")
+    assert labor_answer(query, "TRUE_FALSE", [sources[105]]) is None
