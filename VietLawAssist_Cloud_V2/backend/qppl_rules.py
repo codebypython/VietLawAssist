@@ -10,7 +10,7 @@ from VietLawAssist_Cloud_V2.backend.civil_compensation import compensation_secti
 from VietLawAssist_Cloud_V2.backend.qppl_clause_structure import (
     Rule, matching_registration_timing, split_statutory_clause,
 )
-from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_sections
+from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_address_branch, found_property_sections
 from VietLawAssist_Cloud_V2.backend.qppl_roles import concurrent_role_sections
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
@@ -647,6 +647,18 @@ def requests_qppl_application(query: str) -> bool:
     return bool(_APPLICATION_REQUEST.search(normalized))
 
 
+_CIVIL_CASE_TIMING = re.compile(
+    r"\b(?:nam (?:19|20)\d{2}|(?:ngay )?\d{1,2} \d{1,2} (?:19|20)\d{2}|"
+    r"chuyen tiep|truoc ngay co hieu luc|thoi diem co hieu luc)\b"
+)
+_DELAYED_ACCEPTANCE_FACTS = re.compile(
+    r"\b(?:nguoi (?:mua|ban|nhan hang|giao hang)|ben (?:mua|ban|dat hang|giao hang|nhan hang)|"
+    r"nhan (?:hang )?(?:som|muon|truoc han|sau han)|giao (?:hang )?(?:som|muon|truoc han|sau han)|"
+    r"tu choi (?:tiep )?nhan|gia han|thoa thuan khac)\b"
+    r"|\b(?:da|chua) (?:ganh|chiu) (?:rui ro|chi phi)\b"
+)
+
+
 def civil_structure_scope(query: str, reason: str) -> bool:
     """Limit complete civil-rule analyses to tasks covered by the rendered sections."""
     text = normalize_for_search(query)
@@ -658,7 +670,15 @@ def civil_structure_scope(query: str, reason: str) -> bool:
         r"xu ly|thoi hieu|khoi kien|xac lap quyen so huu|thuong cho|chia gia tri)\b", text,
     ):
         return False
-    if reason == "found_property" and re.search(r"\b(?:rui ro|chi phi|boi thuong|phat tien)\b", text):
+    without_law_year = re.sub(r"\b(?:blds|bo luat dan su) (?:nam )?2015\b", "", text)
+    if _CIVIL_CASE_TIMING.search(without_law_year):
+        return False
+    if reason == "found_property" and (
+        found_property_address_branch(query) is None
+        or re.search(r"\b(?:rui ro|chi phi|boi thuong|phat tien)\b", text)
+    ):
+        return False
+    if reason == "delayed_acceptance" and _DELAYED_ACCEPTANCE_FACTS.search(text):
         return False
     return bool(re.search(r"\b(?:cau truc|co cau|bo phan|gia dinh|che tai|phan tich (?:quy pham|qppl))\b", text))
 

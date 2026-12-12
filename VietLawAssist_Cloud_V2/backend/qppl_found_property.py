@@ -1,5 +1,6 @@
 """Analyze the two address cases and the separate duties in Article 230(1)."""
 import re
+from typing import Literal
 
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 
@@ -17,6 +18,21 @@ _FOUND_PROPERTY = re.compile(
 _QUOTE = re.compile(r'"[^"]*"|“[^”]*”|«[^»]*»')
 _UNKNOWN = r"(?:khong|chua) (?:biet(?: duoc| ro)?|ro) (?:duoc )?dia chi"
 _KNOWN = r"(?:da )?biet(?: duoc| ro)? dia chi"
+_ADDRESS_KNOWLEDGE = re.compile(rf"\b(?:(?P<unknown>{_UNKNOWN})|{_KNOWN})\b")
+_FINDER = re.compile(
+    r"\b(?:nguoi (?:phat hien|tim thay)(?: tai san| do| vat)?|(?:nguoi|ben) nhat"
+    r"(?: duoc)?(?: tai san| do| vat)?)"
+    r"(?: nhung| ma| va| thi)?$"
+)
+_IMPLICIT_FINDER = re.compile(
+    r"^(?:(?:chi xet |(?:phan tich|tach|giai|trinh bay|xac dinh) [^.!?;]+ ))?"
+    r"(?:neu|khi|truong hop)$"
+)
+_OTHER_ADDRESS_HOLDER = re.compile(r"\b(?:co quan|cong an|uy ban|chu so huu|nguoi giao nop)\b")
+_OWNER_ADDRESS = re.compile(
+    r"^(?:(?:cua )?(?:nguoi (?:danh roi|lam roi|lam mat|bi mat|bo quen|quen do)|chu so huu|chu tai san)"
+    r"(?: hoac bo quen)?)(?=$| (?:thi|nen|phai|co the)\b)"
+)
 _BOTH = re.compile(
     r"\b(?:ca hai (?:truong hop|nhanh|tinh huong)|"
     r"biet(?: duoc| ro)? (?:hay|hoac|va) (?:khong|chua) biet(?: duoc| ro)? dia chi)\b"
@@ -35,18 +51,37 @@ _PUBLIC_NOTICE = (
 _SANCTION = "Khoản 1 không quy định chế tài trực tiếp đối với việc vi phạm các nghĩa vụ được nêu trong khoản."
 
 
+def found_property_address_branch(query: str) -> Literal["known", "unknown", "both"] | None:
+    """Select a branch only when address knowledge belongs to the finder."""
+    question = _QUOTE.sub(" ", query)
+    if _BOTH.search(normalize_for_search(question)):
+        return "both"
+
+    branches = set()
+    for raw in re.split(r"[.!?;\n]", question):
+        clause = normalize_for_search(raw)
+        for knowledge in _ADDRESS_KNOWLEDGE.finditer(clause):
+            subject = clause[:knowledge.start()].strip()
+            target = clause[knowledge.end():].strip()
+            if not (_FINDER.search(subject) or (
+                _IMPLICIT_FINDER.fullmatch(subject) and not _OTHER_ADDRESS_HOLDER.search(subject)
+            )):
+                return None
+            if target and not _OWNER_ADDRESS.match(target) and not re.match(r"^(?:thi|nen|phai)\b", target):
+                return None
+            branches.add("unknown" if knowledge["unknown"] else "known")
+    return next(iter(branches)) if len(branches) == 1 else "both"
+
+
 def found_property_sections(query: str, text: str) -> tuple[str, str, str] | None:
     """Read one address case when specified, or explain both from the full clause."""
     if not _FOUND_PROPERTY.fullmatch(normalize_for_search(text)):
         return None
 
-    question = normalize_for_search(_QUOTE.sub(" ", query))
-    unknown = bool(re.search(rf"\b{_UNKNOWN}\b", question))
-    known = bool(re.search(rf"\b{_KNOWN}\b", re.sub(rf"\b{_UNKNOWN}\b", " ", question)))
-
-    if unknown != known and not _BOTH.search(question):
-        if unknown:
-            return f"{_SUBJECT} nhưng không biết địa chỉ của người đó", f"{_REPORT}.\n\n{_PUBLIC_NOTICE}", _SANCTION
+    branch = found_property_address_branch(query)
+    if branch == "unknown":
+        return f"{_SUBJECT} nhưng không biết địa chỉ của người đó", f"{_REPORT}.\n\n{_PUBLIC_NOTICE}", _SANCTION
+    if branch == "known":
         return f"{_SUBJECT} và biết địa chỉ của người đó", f"{_DIRECT}.", _SANCTION
 
     disposition = (
