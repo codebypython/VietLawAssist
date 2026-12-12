@@ -64,7 +64,11 @@
         "việc giao tài sản",
         "giao tài sản",
         "ai giữ tài sản",
-        "quyền sở hữu"
+        "người nắm giữ tài sản",
+        "việc nắm giữ tài sản",
+        "quyền sở hữu",
+        "hậu quả khi nghĩa vụ được bảo đảm không được thực hiện",
+        "hậu quả nếu nghĩa vụ được bảo đảm không được thực hiện"
       ]
     },
     "debt": {
@@ -340,10 +344,10 @@
       "cells": [
         "Giao tài sản thuộc quyền sở hữu của bên cầm cố để bảo đảm thực hiện nghĩa vụ. Việc giao tài sản cầm cố không làm chuyển quyền sở hữu.",
         "Bên cầm cố và bên nhận cầm cố.",
-        "Tài sản được giao cho bên nhận cầm cố. Với tài sản thông thường, việc nắm giữ tài sản làm phát sinh hiệu lực đối kháng với người thứ ba theo khoản 2 Điều 310.",
+        "Bên nhận cầm cố nắm giữ tài sản kể từ khi bên cầm cố giao. Theo khoản 2 Điều 310, đối với động sản, cầm cố có hiệu lực đối kháng với người thứ ba từ khi bên nhận cầm cố nắm giữ tài sản.",
         "Khi cầm cố chấm dứt theo luật thì trả lại tài sản, giấy tờ liên quan. Khi có căn cứ xử lý tài sản bảo đảm, bên nhận cầm cố có quyền xử lý theo phương thức thỏa thuận hoặc theo luật."
       ],
-      "example": "Một người giao chiếc đồng hồ thuộc sở hữu của mình cho bên cho vay để bảo đảm trả khoản vay."
+      "example": "Người vay giao chiếc đồng hồ thuộc sở hữu của mình cho bên cho vay giữ để bảo đảm trả nợ. Trong thời gian cầm cố, người vay vẫn là chủ sở hữu đồng hồ."
     },
     {
       "key": "mortgage",
@@ -367,6 +371,10 @@
         ],
         [
           "civil",
+          321
+        ],
+        [
+          "civil",
           322
         ],
         [
@@ -380,7 +388,7 @@
         "Bên thế chấp không giao tài sản cho bên nhận thế chấp. Bên thế chấp giữ tài sản. Các bên có thể thỏa thuận để người thứ ba giữ tài sản. Hiệu lực đối kháng với người thứ ba kể từ thời điểm đăng ký.",
         "Khi có căn cứ xử lý, bên nhận thế chấp có quyền xử lý tài sản. Khi thế chấp chấm dứt, bên nhận thế chấp trả lại giấy tờ nếu đã giữ theo thỏa thuận."
       ],
-      "example": "Bên vay dùng tài sản thuộc sở hữu của mình để bảo đảm khoản vay nhưng tiếp tục giữ và sử dụng tài sản."
+      "example": "Người vay thế chấp chiếc xe máy thuộc sở hữu của mình để bảo đảm trả nợ. Người vay vẫn sở hữu, giữ và sử dụng xe trong thời gian thế chấp."
     },
     {
       "key": "deposit",
@@ -453,7 +461,7 @@
       "cells": [
         "Người thứ ba cam kết với bên có quyền thực hiện thay cho bên có nghĩa vụ khi đến hạn mà bên đó không thực hiện hoặc thực hiện không đúng.",
         "Ba vị trí gồm bên bảo lãnh, bên có quyền nhận bảo lãnh và bên có nghĩa vụ được bảo lãnh.",
-        "Phạm vi có thể là một phần hoặc toàn bộ nghĩa vụ, mặc định gồm lãi nợ gốc, tiền phạt, bồi thường và lãi chậm trả, trừ thỏa thuận khác.",
+        "Bảo đảm bằng cam kết thực hiện nghĩa vụ thay của người thứ ba trong phạm vi một phần hoặc toàn bộ nghĩa vụ. Phạm vi gồm cả tiền lãi trên nợ gốc, tiền phạt, tiền bồi thường thiệt hại và lãi chậm trả, trừ thỏa thuận khác.",
         "Đến hạn, bên nhận bảo lãnh có thể yêu cầu bên bảo lãnh thực hiện trong phạm vi cam kết khi đủ điều kiện. Bên đã thực hiện bảo lãnh có quyền yêu cầu bên được bảo lãnh hoàn lại trong phạm vi đã thực hiện, trừ thỏa thuận khác."
       ],
       "example": "Một người cam kết với chủ nợ trả thay một phần nợ khi đến hạn mà người vay không thực hiện.",

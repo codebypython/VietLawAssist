@@ -16,7 +16,15 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
 _CATALOG_PATH = Path(__file__).resolve().parents[1] / "data" / "study_concepts.json"
 _SUPPORTED_MODES = frozenset({"GENERAL_THEORY", "FREE_CHAT", "COMPARE", "EXPLAIN"})
-_COMPARE = r"(?:so sanh|phan biet|doi chieu)"
+_COMPARE_VERB = r"(?:so sanh|phan biet|doi chieu)"
+_COMPARE = (
+    rf"(?:{_COMPARE_VERB}|(?:neu|chi ra|trinh bay) (?:cac )?"
+    r"diem giong(?: nhau)? va (?:diem )?khac(?: nhau)?)"
+)
+_AXIS_INTRO = (
+    r"(?:(?:xet )?ve(?: (?:mat|(?:cac )?(?:khia canh|tieu chi)))?"
+    r"|(?:xet )?theo (?:cac )?tieu chi|tren cac phuong dien)"
+)
 _EXPLAIN = r"(?:giai thich|trinh bay|neu|dinh nghia|khai niem|the nao la)"
 _LAW = r"(?:blds|bo luat dan su|blhs|bo luat hinh su)"
 _EDITION = rf"{_LAW}(?: nam)? 2015(?: da)?(?: sua doi(?: bo sung)?(?: nam)? (?:2017|2025))?"
@@ -264,9 +272,11 @@ def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
         re.escape(normalize_for_search(axis))
         for axis in sorted((*family.axes, *family.axis_aliases), key=len, reverse=True)
     )
+    topic = rf"(?:{topics})"
+    introduction = rf"(?:{_AXIS_INTRO} |{_POLITE}{_COMPARE_VERB} (?:{_AXIS_INTRO} )?)"
+    additional_topic = rf" (?:(?:va|cung nhu) )?(?:{_AXIS_INTRO} )?{topic}"
     return bool(re.fullmatch(
-        rf"(?:{_BASIS} )?(?:ve |xet ve |theo tieu chi )(?:{topics})"
-        rf"(?:(?: va)? (?:{topics}))*(?: {modifiers})?",
+        rf"(?:{_BASIS} )?{introduction}{topic}(?:{additional_topic})*(?: {modifiers})?",
         tail,
     ))
 
