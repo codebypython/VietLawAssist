@@ -47,6 +47,14 @@
       "label": "Hiến pháp 2013",
       "law": "HP2013",
       "effective_from": "2014-01-01"
+    },
+    "normStructure": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 4, mục Khái niệm và cơ cấu quy phạm pháp luật",
+      "unit_code": "TH_CH04_SEC01_QPPL_STRUCTURE"
+    },
+    "relationshipTheory": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 4, mục Điều kiện phát sinh và thành phần của quan hệ pháp luật",
+      "unit_code": "TH_CH04_SEC03_QHPL_ELEMENTS"
     }
   },
   "families": {
@@ -243,15 +251,36 @@
     "ruleNorm": {
       "common": "Đều là chuẩn mực xã hội điều chỉnh hành vi và có thể cùng tác động đến một hành vi.",
       "axes": [
-        "Nguồn hình thành",
-        "Phạm vi áp dụng",
-        "Cơ chế bảo đảm"
+        "Bản chất và nguồn hình thành",
+        "Phạm vi",
+        "Cấu thành và bảo đảm thực hiện"
       ],
       "axis_aliases": [
         "nguồn gốc",
         "phạm vi",
         "hình thức",
-        "chế tài"
+        "chế tài",
+        "bản chất",
+        "phạm vi áp dụng",
+        "cơ chế bảo đảm",
+        "cấu thành",
+        "ví dụ"
+      ],
+      "pairs": [
+        {
+          "concepts": [
+            "legalRule",
+            "moralRule"
+          ],
+          "introduction": "Đều là chuẩn mực xã hội điều chỉnh hành vi và có thể cùng tác động đến một hành vi."
+        },
+        {
+          "concepts": [
+            "legalRule",
+            "legalRelationship"
+          ],
+          "introduction": "Cả hai gắn với việc pháp luật điều chỉnh quan hệ xã hội. Quy phạm đặt ra khuôn mẫu xử sự chung. Khi có chủ thể đủ năng lực và sự kiện pháp lý tương ứng, quy phạm điều chỉnh quyền và nghĩa vụ của các bên trong quan hệ cụ thể."
+        }
       ]
     },
     "lawDocs": {
@@ -1325,16 +1354,40 @@
       ],
       "refs": [
         [
+          "normStructure",
+          null
+        ],
+        [
           "norms",
           null
         ]
       ],
       "cells": [
-        "Do Nhà nước ban hành hoặc thừa nhận theo pháp luật.",
+        "Là quy tắc xử sự chung có tính bắt buộc do Nhà nước ban hành hoặc thừa nhận.",
         "Có hiệu lực bắt buộc chung trong phạm vi đối tượng, thời gian và không gian mà quy phạm điều chỉnh.",
         "Được Nhà nước bảo đảm thực hiện, trong đó có biện pháp cưỡng chế khi đủ căn cứ theo pháp luật."
       ],
-      "example": "Quy tắc yêu cầu các bên thực hiện nghĩa vụ dân sự đã được pháp luật xác lập."
+      "example": "Trong ví dụ về thuê máy chiếu, quy tắc chung về thuê tài sản xác định bên cho thuê giao tài sản để bên thuê sử dụng và bên thuê có nghĩa vụ trả tiền thuê."
+    },
+    {
+      "key": "legalRelationship",
+      "family": "ruleNorm",
+      "term": "Quan hệ pháp luật",
+      "aliases": [
+        "qhpl"
+      ],
+      "refs": [
+        [
+          "relationshipTheory",
+          null
+        ]
+      ],
+      "cells": [
+        "Quan hệ xã hội được quy phạm pháp luật điều chỉnh. Các bên tham gia có quyền và nghĩa vụ pháp lý được Nhà nước bảo đảm thực hiện.",
+        "Gắn với các bên cụ thể có năng lực chủ thể và sự kiện pháp lý mà quy phạm điều chỉnh.",
+        "Cấu thành bởi chủ thể, khách thể và nội dung. Nội dung gồm quyền và nghĩa vụ pháp lý của các bên."
+      ],
+      "example": "Một cửa hàng và một khách giao kết hợp đồng thuê máy chiếu hợp lệ. Cửa hàng có nghĩa vụ giao máy cho khách sử dụng và có quyền nhận tiền thuê. Khách có quyền sử dụng máy theo thỏa thuận và có nghĩa vụ trả tiền thuê."
     },
     {
       "key": "moralRule",

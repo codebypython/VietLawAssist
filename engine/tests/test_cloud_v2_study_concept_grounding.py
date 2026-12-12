@@ -159,3 +159,37 @@ def test_explicit_constitutional_version_is_respected():
     question = "Giải thích bình đẳng trước pháp luật theo Hiến pháp năm 1992."
     assert answer_study_concept(question, MODE) is None
     assert study_concept_context(question, MODE) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "left", "right"),
+    [
+        ("Đối chiếu quy phạm pháp luật với quan hệ pháp luật theo bản chất, phạm vi và ví dụ.",
+         "Quy phạm pháp luật", "Quan hệ pháp luật"),
+        ("Phân biệt QHPL và QPPL về phạm vi và bản chất. Cho ví dụ.",
+         "Quan hệ pháp luật", "Quy phạm pháp luật"),
+    ],
+)
+def test_rule_and_relationship_comparison_uses_one_linked_example(question, left, right):
+    answer = answer_study_concept(question, MODE)
+
+    assert answer
+    assert f"| Tiêu chí | {left} | {right} |" in answer
+    assert "quy tắc xử sự chung" in answer
+    assert "quyền và nghĩa vụ" in answer
+    assert "sự kiện pháp lý" in answer
+    assert "thuê máy chiếu" in answer and "trả tiền thuê" in answer
+    assert "Khái niệm và cơ cấu quy phạm pháp luật" in answer
+    assert "Điều kiện phát sinh và thành phần của quan hệ pháp luật" in answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Không so sánh quy phạm pháp luật và quan hệ pháp luật.",
+        "So sánh quy phạm đạo đức với quan hệ pháp luật.",
+        "So sánh QPPL với QHPL rồi giải quyết hợp đồng thuê của tôi.",
+    ],
+)
+def test_rule_and_relationship_comparison_remains_scoped(question):
+    assert answer_study_concept(question, MODE) is None

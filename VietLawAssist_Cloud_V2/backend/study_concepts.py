@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
 from itertools import zip_longest
@@ -23,7 +23,7 @@ _COMPARE = (
 )
 _AXIS_INTRO = (
     r"(?:(?:xet )?ve(?: (?:mat|(?:cac )?(?:khia canh|tieu chi)))?"
-    r"|(?:xet )?theo (?:cac )?tieu chi|tren cac phuong dien)"
+    r"|(?:xet )?theo(?: (?:cac )?tieu chi)?|tren cac phuong dien)"
 )
 _EXPLAIN = r"(?:giai thich|trinh bay|neu|dinh nghia|khai niem|the nao la)"
 _LAW = r"(?:blds|bo luat dan su|blhs|bo luat hinh su)"
@@ -114,6 +114,7 @@ class Family:
     common: str
     axes: tuple[str, ...]
     axis_aliases: tuple[str, ...] = ()
+    pair_introductions: dict[frozenset[str], str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,12 @@ def _catalog() -> Catalog:
         for key, source in raw["sources"].items()
     }
     families = {
-        key: Family(family["common"], tuple(family["axes"]), tuple(family.get("axis_aliases", ())))
+        key: Family(
+            family["common"],
+            tuple(family["axes"]),
+            tuple(family.get("axis_aliases", ())),
+            {frozenset(pair["concepts"]): pair["introduction"] for pair in family.get("pairs", ())},
+        )
         for key, family in raw["families"].items()
     }
     aliases: dict[str, Concept] = {}
@@ -275,8 +281,10 @@ def _render_comparison(concepts: list[Concept], catalogs: Catalog) -> str:
     def row(cells: list[str]) -> str:
         return "| " + " | ".join(cells) + " |"
 
+    keys = frozenset(concept.key for concept in concepts)
+    introduction = family.pair_introductions.get(keys, family.common)
     lines = [
-        f"**Điểm chung**. {family.common}",
+        f"**Điểm chung**. {introduction}",
         "",
         row(["Tiêu chí", *(concept.term for concept in concepts)]),
         "|" + "---|" * (len(concepts) + 1),
@@ -333,13 +341,16 @@ def answer_study_concept(question: str, mode: str) -> str | None:
     prefix = normalized[:first.start].strip()
     tail = normalized[first.end:].strip()
     if len(set(concepts)) > 1:
+        family = catalog.families[left.family]
+        keys = frozenset(concept.key for concept in concepts)
         joins = [normalized[a.end:b.start].strip() for a, b in zip(mentions, mentions[1:])]
         connectors = {"va", "voi", "so voi", "cung"}
         if (
-            len(set(concepts)) == len(concepts) and all(concept.family == left.family for concept in concepts)
+            len(keys) == len(concepts) and all(concept.family == left.family for concept in concepts)
+            and (not family.pair_introductions or keys in family.pair_introductions)
             and re.fullmatch(rf"(?:{_BASIS} )?{_POLITE}{_COMPARE}(?: giua)?", prefix)
             and joins[-1] in connectors and all(join in connectors or not join for join in joins[:-1])
-            and _compare_tail(normalized[mentions[-1].end:].strip(), catalog.families[left.family], left.family)
+            and _compare_tail(normalized[mentions[-1].end:].strip(), family, left.family)
         ):
             return _render_comparison(concepts, catalog)
         return None
