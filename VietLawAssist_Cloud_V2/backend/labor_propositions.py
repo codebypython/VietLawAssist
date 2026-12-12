@@ -107,7 +107,7 @@ _NOTICE_CONFIRMED = re.compile(
 )
 
 _AGREEMENT = re.compile(
-    rf"(?P<employer>{_EMPLOYER}(?: [a-z]+){{0,4}}?) (?:ky|giao ket|lap) "
+    rf"(?:mot )?(?P<employer>{_EMPLOYER}(?: [a-z]+){{0,4}}?) (?:ky|giao ket|lap) "
     r"(?:voi )?(?P<worker>[a-z]+(?: [a-z]+){0,3}?) (?:mot )?"
     r"(?:van ban|hop dong|thoa thuan|giay to) (?:mang ten|ten goi la|goi la|dat ten)"
 )
@@ -233,10 +233,12 @@ def _tf_parts(query: str) -> tuple[str, str] | None:
 
 
 def _case_sentences(facts: str) -> list[str]:
-    return [
-        sentence.strip() for sentence in _SENTENCE_BREAK.split(facts)
-        if (normalized := _norm(sentence)) and not _CASE_DATE.fullmatch(normalized)
-    ]
+    sentences = [sentence.strip() for sentence in _SENTENCE_BREAK.split(facts) if _norm(sentence)]
+    if sentences:
+        introduction, _, remainder = sentences[0].partition(",")
+        if _CASE_DATE.fullmatch(_norm(introduction)):
+            sentences[:1] = [remainder.strip()] if remainder.strip() else []
+    return sentences
 
 
 def _day_count(schedule: str) -> int | None:
@@ -455,7 +457,7 @@ def _employment_relationship(
 
 
 def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
-    sentences = [normalized for sentence in _SENTENCE_BREAK.split(query) if (normalized := _norm(sentence))]
+    sentences = [_norm(sentence) for sentence in _case_sentences(query)]
     if not sentences:
         return None
     comparison, *extra = sentences

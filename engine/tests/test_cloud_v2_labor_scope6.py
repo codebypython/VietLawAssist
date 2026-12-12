@@ -46,6 +46,9 @@ def law(tmp_path_factory):
     (13, AGREEMENT + JOB.replace("nhận lương", "nhận lương từ Công ty Sao")
      .replace("của Công ty Sao Việt.", "của Công ty Sao.") + CONTRACT_CLAIM),
     (20, SPECIAL_COMPARISON),
+    (20, "Áp dụng pháp luật Việt Nam tại ngày 14/03/2025. " + SPECIAL_COMPARISON),
+    (105, "Ngày 4/2/2025, " + SCHEDULE_EXCEPTION.replace("Công ty", "công ty", 1)),
+    (13, "Một " + SEPARATE_DOCUMENT.replace("Công ty", "công ty", 1)),
     (20, "Đừng " + COMPARISON[0].lower() + COMPARISON[1:] + ANGLE),
     (20, COMPARISON + " và cho biết có bắt buộc lập thành văn bản không?"),
     (20, COMPARISON + ". Có bắt buộc lập thành văn bản không?"),
@@ -59,10 +62,14 @@ def test_direct_labor_rule_defers_unhandled_scope(law, article, query):
 
 @pytest.mark.parametrize("article,query,expected", [
     (105, HOURS + "." + HOURS_CLAIM, "50 giờ/tuần"),
+    (105, "Ngày 4/2/2025, " + HOURS.replace("Công ty áp dụng lịch", "công ty công bố thời giờ")
+     .replace("10 giờ", "9 giờ") + "." + HOURS_CLAIM, "45 giờ/tuần"),
     (105, HOURS.replace("10 giờ", "9 giờ") + ". Công ty đã thông báo lịch này cho người lao động."
      + HOURS_CLAIM.replace("đáp ứng giới hạn", "tuân thủ quy định về"), "**ĐÚNG.**"),
     (13, AGREEMENT + JOB + CONTRACT_CLAIM, "**ĐÚNG.**"),
+    (13, "Một " + AGREEMENT.replace("Công ty", "công ty", 1) + JOB + CONTRACT_CLAIM, "**ĐÚNG.**"),
     (20, COMPARISON + ANGLE, "36 tháng"),
+    (20, "Áp dụng pháp luật Việt Nam tại ngày 14/03/2025. " + COMPARISON + ANGLE, "36 tháng"),
     (20, COMPARISON + ANGLE + " Hợp đồng có thời hạn được ấn định tối đa bao lâu và tính từ mốc nào?",
      "kể từ thời điểm hợp đồng có hiệu lực"),
 ])
