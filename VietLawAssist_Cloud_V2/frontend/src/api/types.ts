@@ -56,23 +56,61 @@ export interface HealthReadyResponse {
   };
 }
 
+export type CaseAction = "auto" | "continue" | "new"
 export interface SymbolicAnchor {
-  mode: string;
-  verdict: string;
-  structured_table: Array<Record<string, unknown>>;
-  citations: string[];
-  assumptions?: string[];
-  scenarios?: Array<{
-    condition: string;
-    structured_table: Array<Record<string, unknown>>;
-  }>;
+  status?:string
+  mode?:string
+  verdict?:string
+  structured_table?:Record<string,unknown>[]
+  assumptions?:string[]
+  citations?:string[]
+  scenarios?:{condition:string;structured_table:Record<string,unknown>[]}[]
 }
-
-export interface StreamErrorPayload {
-  code: string;
-  message: string;
-  retryable: boolean;
+export interface Hit {
+  doc_id?:string
+  doc_type?:string
+  article_id?:string
+  law_code?:string
+  law_name?:string
+  article_number?:number
+  chapter?:string
+  title?:string
+  content?:string
+  deprecation_warning?:string
 }
+export interface Provenance {
+  session_id?:string
+  mode?:string
+  verified_parts?:{source_ids?:string[];symbolic_calculation?:string}
+  statutory_hits?:Hit[]
+  textbook_hits?:Hit[]
+  expanded_evidence?:Hit[]
+  extraction_missing_fields?:string[]
+  symbolic_proof?:SymbolicAnchor
+  abstain?:{should_abstain?:boolean}
+  answer_source?:string
+}
+export interface Telemetry {
+  turn_id?:number
+  mode?:string
+  outcome?:string
+  total_ms?:number
+  answer_source?:string
+  extraction_missing_fields?:string[]
+  final_provenance?:Provenance
+}
+export interface StreamErrorPayload { code:string; retryable:boolean }
+export interface ChatResult {
+  answer:string
+  sessionId:string
+  error?:StreamErrorPayload
+  provenance:Provenance
+  anchor?:SymbolicAnchor
+  telemetry:Telemetry
+}
+export interface ArticleList { items:StatuteArticle[];total:number }
+export interface Unit {chunk_id:string;chapter_number?:number;chapter_title?:string;section_title:string;content:string}
+export interface Chapter {chapter_number:number;chapter_title:string;theory_units:Unit[];barem_sections:Unit[]}
 
 export interface StatuteRequest {
   articleId?: string;
@@ -90,6 +128,9 @@ export interface HighlightedEvidence {
 }
 
 export interface StatuteArticle {
+  deprecation_warning?:string;
+  is_active?:number|boolean;
+  doc_type?:string;
   article_id: string;
   law_code: string;
   law_name?: string;

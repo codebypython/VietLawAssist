@@ -2,225 +2,8 @@ import React, { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import type { HighlightedEvidence, StatuteRequest } from "@/api/types";
 
-const LAW_SUFFIX_SOURCE =
-  "(?:(?:của\\s+)?(?:Hiến\\s+pháp(?:\\s+(?:năm\\s+)?\\d{4})?|(?:Nghị\\s+định|NĐ)(?:\\s+số)?\\s*144(?:\\/\\d{4}\\/(?:NĐ-CP|ND-CP))?|(?:Bộ\\s+luật|Luật)\\s+(?:Dân\\s+sự|Hình\\s+sự|Lao\\s+động|Hôn\\s+nhân\\s+và\\s+Gia\\s+đình|Xử\\s+lý\\s+vi\\s+phạm\\s+hành\\s+chính|Đất\\s+đai|Ban\\s+hành\\s+văn\\s+bản\\s+quy\\s+phạm\\s+pháp\\s+luật|Phòng,?\\s*chống\\s+tham\\s+nhũng)(?:\\s+(?:năm\\s+)?\\d{4})?|(?:BLDS|BLHS|BLLĐ|BLĐ|HNGĐ|LHNGĐ|HP|XLVPHC|VBQPPL|PCTN|LĐĐ)(?:\\s+(?:năm\\s+)?\\d{4})?))";
-
-const STATUTE_GROUP_REGEX = new RegExp(
-  `((Điều\\s+\\d+(?:\\s*(?:,|và|hoặc|cùng)\\s*(?:Điều\\s+)?\\d+)*)(?:\\s+${LAW_SUFFIX_SOURCE})?)`,
-  "gi"
-);
-
-const CONTRACTUAL_PROSE_FOLLOW_REGEX =
-  /^\s*(?:trong\s+hợp\s+đồng|của\s+hợp\s+đồng|hợp\s+đồng|của\s+thỏa\s+thuận|của\s+biên\s+bản|của\s+điều\s+lệ|của\s+nội\s+quy)\b/i;
-
-const EXTERNAL_STATUTE_CONTEXT_REGEX =
-  /\b(?:(?:bộ\s+luật\s+)?tố\s+tụng\s+(?:hình\s+sự|dân\s+sự|hành\s+chính)|bltths|blttds|bltthc|ltths|lttds|ltthc|blhh|(?:luật\s+)?tổ\s+chức\s+(?:tòa\s+án\s+nhân\s+dân|viện\s+kiểm\s+sát\s+nhân\s+dân|quốc\s+hội|chính\s+phủ|chính\s+quyền\s+địa\s+phương)|(?:luật\s+)?cán\s+bộ,?\s*công\s+chức|(?:luật\s+)?viên\s+chức|(?:luật\s+)?(?:doanh\s+nghiệp|thương\s+mại|đầu\s+tư|giáo\s+dục|nhà\s+ở|xây\s+dựng|giao\s+thông\s+đường\s+bộ|an\s+ninh\s+mạng|cư\s+trú|quản\s+lý\s+thuế)|(?:nghị\s+định|nđ)(?:\s+số)?\s*(?!144\b)\d+(?:\/\d{4}\/[^\s,;)]+)?|(?:thông\s+tư|nghị\s+quyết|quyết\s+định)(?:\s+số)?\s*\d+(?:\/\d{4}\/[^\s,;)]+)?)\b/gi;
-
-const EXTERNAL_STATUTE_FOLLOW_REGEX =
-  /^\s*(?:của\s+)?(?:(?:bộ\s+luật|luật|pháp\s+lệnh)\s+(?:tố\s+tụng|tổ\s+chức|cán\s+bộ|viên\s+chức|giao\s+thông|doanh\s+nghiệp|thương\s+mại|đầu\s+tư|bảo\s+hiểm|an\s+ninh|cư\s+trú|phòng\s+cháy|quản\s+lý\s+thuế|giáo\s+dục|nhà\s+ở|xây\s+dựng|thi\s+hành\s+án|ngân\s+sách)|(?:bltths|blttds|bltthc|ltths|lttds|ltthc|blhh)\b|(?:nghị\s+định|nđ)(?:\s+số)?\s*(?!144\b)\d+|(?:thông\s+tư|tt|nghị\s+quyết|nq|quyết\s+định|qđ)(?:\s+số)?\s*\d+)/i;
-
-function matchLawCodeDirect(text: string): string {
-  if (!text) return "";
-  const sanitized = text.replace(EXTERNAL_STATUTE_CONTEXT_REGEX, " ");
-  const low = sanitized.toLowerCase();
-  if (low.includes("hiến pháp") || /(?:^|\W)hp(?:\s*\d{4})?(?:$|\W)/i.test(sanitized)) return "HP2013";
-  if (low.includes("144")) return "ND1442021";
-  if (low.includes("xử lý vi phạm hành chính") || low.includes("xlvphc")) return "XLVPHC2012";
-  if (low.includes("tham nhũng") || low.includes("pctn")) return "PCTN2018";
-  if (low.includes("quy phạm pháp luật") || low.includes("vbqppl")) return "VBQPPL2015";
-  if (low.includes("đất đai") || low.includes("lđđ")) return "LDD2013";
-  if (low.includes("hôn nhân") || low.includes("hngđ")) return "HNGD2014";
-  if (low.includes("lao động") || low.includes("bllđ")) return "BLLD2019";
-  if (low.includes("dân sự") || low.includes("blds")) return "BLDS2015";
-  if (low.includes("hình sự") || low.includes("blhs")) return "BLHS2015";
-  return "";
-}
-
-function inferLawCodeFromSnippet(
-  snippet: string,
-  localAfter = "",
-  localClause = "",
-  fullContext = ""
-): string {
-  const direct = matchLawCodeDirect(snippet);
-  if (direct) return direct;
-
-  const afterCut = (localAfter || "").split(/[.;\n]|(?:\bvà\s+Điều\b)|(?:\bcùng\s+Điều\b)/i)[0];
-  if (EXTERNAL_STATUTE_FOLLOW_REGEX.test(afterCut)) return "";
-  const afterMatch = matchLawCodeDirect(afterCut);
-  if (afterMatch) return afterMatch;
-
-  const clauseMatch = matchLawCodeDirect(localClause);
-  if (clauseMatch) return clauseMatch;
-  if (new RegExp(EXTERNAL_STATUTE_CONTEXT_REGEX.source, "i").test(localClause || "")) return "";
-
-  const globalDirect = matchLawCodeDirect(fullContext);
-  if (globalDirect) return globalDirect;
-
-  const s = `${snippet} ${fullContext}`.toLowerCase();
-  if (s.includes("thừa kế") || s.includes("di chúc") || s.includes("di sản")) return "BLDS2015";
-  if (s.includes("trách nhiệm hình sự") || s.includes("tội phạm")) return "BLHS2015";
-  return "";
-}
-
-function isCitationHighlighted(
-  highlightedEvidence: HighlightedEvidence | null,
-  artNum: number,
-  inferredCode: string
-): boolean {
-  if (!highlightedEvidence || !Number.isFinite(artNum)) return false;
-  if (Number(highlightedEvidence.articleNumber) !== artNum) return false;
-  if (highlightedEvidence.lawCode && inferredCode && highlightedEvidence.lawCode !== inferredCode) {
-    return false;
-  }
-  return true;
-}
-
-function renderWithCitations(
-  text: string,
-  fullContext: string,
-  onOpenStatute: ((req: StatuteRequest) => void) | undefined,
-  keyPrefix: string,
-  highlightedEvidence: HighlightedEvidence | null = null,
-  onHighlightEvidence: ((ev: HighlightedEvidence) => void) | null = null
-): React.ReactNode {
-  if (!text) return null;
-  if (!onOpenStatute) return text;
-
-  const nodes: React.ReactNode[] = [];
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  STATUTE_GROUP_REGEX.lastIndex = 0;
-
-  while ((match = STATUTE_GROUP_REGEX.exec(text)) !== null) {
-    const groupText = match[1];
-    const afterText = text.slice(match.index + groupText.length, match.index + groupText.length + 95);
-    const clauseWindow = text.slice(
-      Math.max(0, match.index - 45),
-      Math.min(text.length, match.index + groupText.length + 95)
-    );
-
-    if (match.index > lastIdx) {
-      nodes.push(text.slice(lastIdx, match.index));
-    }
-
-    const explicitLaw = matchLawCodeDirect(groupText);
-    if (
-      (!explicitLaw &&
-        (CONTRACTUAL_PROSE_FOLLOW_REGEX.test(afterText) ||
-          EXTERNAL_STATUTE_FOLLOW_REGEX.test(afterText))) ||
-      /^\/\d{4}\//.test(afterText)
-    ) {
-      nodes.push(groupText);
-      lastIdx = match.index + groupText.length;
-      continue;
-    }
-
-    const inferredCode = inferLawCodeFromSnippet(groupText, afterText, clauseWindow, fullContext);
-    const artPrefix = match[2] || "";
-    const numberItems = [...artPrefix.matchAll(/(?:Điều\s+)?(\d+)/gi)];
-    if (numberItems.length <= 1) {
-      const artNum = numberItems[0] ? parseInt(numberItems[0][1], 10) : NaN;
-      if (Number.isFinite(artNum) && artNum >= 1 && artNum <= 2500) {
-        const isHighlighted = isCitationHighlighted(highlightedEvidence, artNum, inferredCode);
-        nodes.push(
-          <button
-            key={`${keyPrefix}-cite-${match.index}`}
-            type="button"
-            onClick={() => {
-              if (onHighlightEvidence) {
-                onHighlightEvidence({
-                  articleNumber: artNum,
-                  lawCode: inferredCode,
-                  label: groupText,
-                });
-              }
-              onOpenStatute({
-                articleNumber: artNum,
-                lawCode: inferredCode,
-                context: `${groupText} ${afterText}`,
-                label: groupText,
-              });
-            }}
-            title="Nhấn để đối chiếu nguyên văn điều luật thực định và đồng bộ X-Ray"
-            className={`inline font-sans text-[13px] font-medium px-2 py-0.5 mx-0.5 rounded-full border transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer ${
-              isHighlighted
-                ? "border-frost-accent bg-frost-accent/20 text-frost-primary font-semibold"
-                : "border-frost-accent/35 bg-frost-accent/10 text-frost-accent hover:bg-frost-accent/20 hover:border-frost-accent"
-            }`}
-          >
-            {groupText}
-          </button>
-        );
-      } else {
-        nodes.push(groupText);
-      }
-    } else {
-      let subCursor = 0;
-      numberItems.forEach((nm, nIdx) => {
-        const rawTok = nm[0];
-        const artNum = parseInt(nm[1], 10);
-        const tokIdx = nm.index ?? 0;
-
-        if (tokIdx > subCursor) {
-          nodes.push(groupText.slice(subCursor, tokIdx));
-        }
-        const isLastStatute = nIdx === numberItems.length - 1;
-
-        if (Number.isFinite(artNum) && artNum >= 1 && artNum <= 2500) {
-          const isHighlighted = isCitationHighlighted(highlightedEvidence, artNum, inferredCode);
-          nodes.push(
-            <button
-              key={`${keyPrefix}-mcite-${match!.index}-${nIdx}`}
-              type="button"
-              onClick={() => {
-                if (onHighlightEvidence) {
-                  onHighlightEvidence({
-                    articleNumber: artNum,
-                    lawCode: inferredCode,
-                    label: `${rawTok.toLowerCase().startsWith("điều") ? rawTok : `Điều ${artNum}`}${
-                      inferredCode ? ` (${inferredCode})` : ""
-                    }`,
-                  });
-                }
-                onOpenStatute({
-                  articleNumber: artNum,
-                  lawCode: inferredCode,
-                  context: `${groupText} ${afterText}`,
-                  label: `${rawTok.toLowerCase().startsWith("điều") ? rawTok : `Điều ${artNum}`}${
-                    inferredCode ? ` (${inferredCode})` : ""
-                  }`,
-                });
-              }}
-              title="Nhấn để đối chiếu nguyên văn điều luật thực định và đồng bộ X-Ray"
-              className={`inline font-sans text-[13px] font-medium px-2 py-0.5 mx-0.5 rounded-full border transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer ${
-                isHighlighted
-                  ? "border-frost-accent bg-frost-accent/20 text-frost-primary font-semibold"
-                  : "border-frost-accent/35 bg-frost-accent/10 text-frost-accent hover:bg-frost-accent/20 hover:border-frost-accent"
-              }`}
-            >
-              {isLastStatute ? groupText.slice(tokIdx) : rawTok}
-            </button>
-          );
-          subCursor = isLastStatute ? groupText.length : tokIdx + rawTok.length;
-        } else if (subCursor < groupText.length) {
-          nodes.push(rawTok);
-          subCursor = tokIdx + rawTok.length;
-        }
-      });
-      if (subCursor < groupText.length) {
-        nodes.push(groupText.slice(subCursor));
-      }
-    }
-
-    lastIdx = match.index + groupText.length;
-  }
-
-  if (lastIdx < text.length) {
-    nodes.push(text.slice(lastIdx));
-  }
-  return nodes;
-}
+// Citations are listed by the session response, never inferred from prose.
+function renderWithCitations(text:string, ..._unused:unknown[]) {return text}
 
 function renderInlineFormatting(
   text: string,
@@ -294,17 +77,6 @@ function renderInlineFormatting(
   });
 }
 
-function sanitizeLeakedArtifacts(rawText: string): string {
-  if (!rawText) return "";
-  return String(rawText)
-    .replace(/<\{?think>[\s\S]*?<\/\{?think>/gi, "")
-    .replace(/\{think>[\s\S]*?<\/\{?think>/gi, "")
-    .replace(/<\/?\{?think>/gi, "")
-    .replace(/\buniform_user_input\b/gi, "")
-    .replace(/([.!?\s])[a-z]+(?:_[a-z0-9]+){2,}\s*$/gm, "$1")
-    .trim();
-}
-
 type MarkdownBlock =
   | { type: "hr" }
   | { type: "heading"; level: number; content: string }
@@ -376,7 +148,7 @@ function CodeBlockCard({ lang, content }: { lang: string; content: string }) {
 }
 
 function parseBlocks(rawText: string): MarkdownBlock[] {
-  const lines = sanitizeLeakedArtifacts(rawText).replace(/\r\n/g, "\n").split("\n");
+  const lines = rawText.replace(/\r\n/g, "\n").split("\n");
   const blocks: MarkdownBlock[] = [];
   let i = 0;
 
@@ -486,6 +258,7 @@ function parseBlocks(rawText: string): MarkdownBlock[] {
       lines[i].trim() &&
       !lines[i].trim().startsWith("```") &&
       !lines[i].trim().startsWith(">") &&
+      !(lines[i].includes("|") && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i+1]??"")) &&
       !/^(#{1,4})\s+/.test(lines[i].trim()) &&
       !/^(?:[IVX]+\.\s+[A-ZÀ-Ỹ]|Phần\s+\d+\s*[:/-])/u.test(lines[i].trim()) &&
       !/^(\s*)([-*+•]|\d+[.)])\s+/.test(lines[i]) &&
@@ -517,7 +290,7 @@ export default function LegalMarkdownRenderer({
   const blocks = parseBlocks(content);
 
   return (
-    <div className="space-y-3.5 font-serif text-[15px] leading-7 text-frost-primary break-words">
+    <div className="legal space-y-3.5 font-serif text-[17px] leading-7 text-frost-primary break-words">
       {blocks.map((block, idx) => {
         if (block.type === "hr") {
           return <hr key={idx} className="border-t border-frost-border my-4" />;
@@ -527,7 +300,7 @@ export default function LegalMarkdownRenderer({
           return (
             <div
               key={idx}
-              className={`font-sans font-semibold text-frost-primary tracking-tight ${
+              role="heading" aria-level={block.level + 1} className={`font-sans font-semibold text-frost-primary tracking-tight ${
                 block.level <= 2
                   ? "text-base border-b border-frost-border pb-1.5 pt-2"
                   : "text-[14.5px] pt-1"
@@ -574,7 +347,7 @@ export default function LegalMarkdownRenderer({
               block.rows.some((r) => isNumericOrCurrencyValue(r[ci] || ""))
           );
           return (
-            <div key={idx} className="overflow-x-auto rounded-xl border border-frost-border my-2 font-sans">
+            <div key={idx} role="region" aria-label="Bảng trong lời giải" tabIndex={0} className="overflow-x-auto rounded-xl border border-frost-border my-2 font-sans">
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
                   <tr className="bg-frost-rail border-b border-frost-border">

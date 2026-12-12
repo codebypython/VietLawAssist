@@ -2,9 +2,11 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-const apiTarget = process.env.VITE_API_TARGET || "http://127.0.0.1:8012";
-
-export default defineConfig({
+export default defineConfig(({mode, command}) => {
+  const mock = command === "serve" && mode === "mock"
+  const apiTarget = mock ? "http://127.0.0.1:18012" : process.env.VITE_API_TARGET || "http://127.0.0.1:8012"
+  return {
+  define: { __MOCK__: JSON.stringify(mock) },
   plugins: [react()],
   resolve: {
     alias: {
@@ -12,8 +14,9 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
-    host: "0.0.0.0",
+    port: 15173,
+    strictPort: true,
+    host: "127.0.0.1",
     proxy: {
       "/api": {
         target: apiTarget,
@@ -25,4 +28,5 @@ export default defineConfig({
       },
     },
   },
+  }
 });

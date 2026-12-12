@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
-import { apiClient } from "@/api/client";
+import { apiClient,describeError } from "@/api/client";
 import type {
   HeirStatus,
   InheritanceCaseState,
@@ -237,7 +237,7 @@ export default function SymbolicVerifiersLab({
         });
       }
     } catch (err: any) {
-      setLabError(err?.message || "Không thể thực thi bộ kiểm chứng thừa kế V2.");
+      setLabError(describeError(err) || "Không thể thực thi bộ kiểm chứng thừa kế V2.");
     } finally {
       setInhLoading(false);
     }
@@ -252,7 +252,7 @@ export default function SymbolicVerifiersLab({
       const res = await apiClient.verifyCriminalAge(targetQuery);
       setAgeResult(res);
     } catch (err: any) {
-      setLabError(err?.message || "Không thể thực thi bộ tính tuổi chịu TNHS.");
+      setLabError(describeError(err) || "Không thể thực thi bộ tính tuổi chịu TNHS.");
     } finally {
       setAgeLoading(false);
     }
@@ -276,7 +276,7 @@ export default function SymbolicVerifiersLab({
       });
       setGuardResult(res);
     } catch (err: any) {
-      setLabError(err?.message || "Không thể thực thi kiểm toán Citation Guardrail.");
+      setLabError(describeError(err) || "Không thể thực thi kiểm toán Citation Guardrail.");
     } finally {
       setGuardLoading(false);
     }
@@ -291,7 +291,7 @@ export default function SymbolicVerifiersLab({
       const res = await apiClient.verifyPreprocess(targetQuery);
       setPrepResult(res);
     } catch (err: any) {
-      setLabError(err?.message || "Không thể thực thi bộ tiền xử lý OCR.");
+      setLabError(describeError(err) || "Không thể thực thi bộ tiền xử lý OCR.");
     } finally {
       setPrepLoading(false);
     }
@@ -422,7 +422,7 @@ export default function SymbolicVerifiersLab({
   );
 
   const normalizedGuardCitations: Array<{
-    is_verified: boolean;
+    is_verified: boolean; verified?: boolean; article_id?:string; raw?:string;
     raw_text: string;
     details: string;
   }> = guardResult
@@ -447,7 +447,7 @@ export default function SymbolicVerifiersLab({
   const guardPrecision = guardResult?.guardrail?.precision;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-frost-canvas">
+    <div>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
         <Tabs
           value={activeTool}
@@ -462,20 +462,20 @@ export default function SymbolicVerifiersLab({
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="fm-eyebrow text-[11px] font-mono uppercase tracking-wider text-frost-muted mb-1">
-                  NEURO-SYMBOLIC VERIFIERS V2
+                  CÔNG CỤ HỌC TẬP
                 </div>
                 <h2 className="text-lg font-semibold text-frost-primary">
-                  Phòng Kiểm chứng Tất định
+                  Kiểm chứng dữ kiện
                 </h2>
                 <p className="text-xs text-frost-secondary mt-0.5">
-                  Động cơ tính toán độc lập không ảo giác: Python AST Thừa kế (Fraction + Hamilton), Tuổi TNHS, Citation Guardrail và OCR.
+                  Kiểm tra riêng phép chia, tuổi, trích dẫn hoặc nội dung đề đã quét.
                 </p>
               </div>
 
               <TabsList aria-label="Công cụ kiểm chứng tất định" className="flex-wrap">
                 <TabsTrigger value="inheritance">
                   <Calculator className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Thừa kế AST</span>
+                  <span>Thừa kế</span>
                 </TabsTrigger>
                 <TabsTrigger value="age">
                   <Calendar className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
@@ -483,7 +483,7 @@ export default function SymbolicVerifiersLab({
                 </TabsTrigger>
                 <TabsTrigger value="guardrail">
                   <ShieldAlert className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Guardrail</span>
+                  <span>Trích dẫn</span>
                 </TabsTrigger>
                 <TabsTrigger value="preprocess">
                   <Sparkles className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
@@ -875,7 +875,7 @@ export default function SymbolicVerifiersLab({
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-frost-border">
                       <Badge variant={isEstateConserved ? "success" : "warning"}>
                         {isEstateConserved
-                          ? "Bảo toàn di sản 100% (Sai số 0 VNĐ)"
+                          ? "Đã đối chiếu tổng di sản"
                           : "Cần kiểm tra lại cân đối"}
                       </Badge>
                       <div className="flex items-center gap-2">
@@ -926,10 +926,10 @@ export default function SymbolicVerifiersLab({
                                   Bảo toàn Hamilton
                                 </span>
                                 <span className="text-frost-primary font-semibold block">
-                                  {v2Res.conservation_verified ? "Đạt 100%" : "Chưa khớp"}
+                                  {v2Res.conservation_verified ? "Đã khớp" : "Chưa khớp"}
                                 </span>
                                 <span className="text-[10.5px] text-frost-accent">
-                                  {v2Res.conservation_verified ? "Sai số 0 VNĐ" : "Kiểm tra lại"}
+                                  {v2Res.conservation_verified ? "Đã đối chiếu" : "Kiểm tra lại"}
                                 </span>
                               </div>
                               <div className="p-2.5 rounded-lg bg-frost-rail border border-frost-border">
@@ -1346,10 +1346,10 @@ export default function SymbolicVerifiersLab({
                           key={idx}
                           className="p-3 rounded-xl bg-frost-rail border border-frost-border flex flex-wrap items-center justify-between gap-2"
                         >
-                          <Badge variant={c.is_verified ? "success" : "danger"}>
-                            {c.is_verified ? "Tìm thấy tham chiếu" : "Tham chiếu chưa khớp"}
+                          <Badge variant={(c.is_verified ?? c.verified) ? "success" : "danger"}>
+                            {(c.is_verified ?? c.verified) ? "Tìm thấy tham chiếu" : "Tham chiếu chưa khớp"}
                           </Badge>
-                          <span className="font-mono text-xs text-frost-primary">{c.raw_text}</span>
+                          <span className="font-mono text-xs text-frost-primary">{c.raw_text || c.raw || c.article_id}</span>
                           <span className="w-full text-[11px] text-frost-muted break-words">
                             {c.details}
                           </span>
@@ -1520,6 +1520,6 @@ export default function SymbolicVerifiersLab({
           </TabsContent>
         </Tabs>
       </div>
-    </main>
+    </div>
   );
 }

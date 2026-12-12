@@ -1,420 +1,105 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { apiClient } from "@/api/client";
-import type { ChatMessage } from "@/api/types";
-import {
-  cleanLeakedArtifacts,
-  createInitialSession,
-  loadSavedSessions,
-  STORAGE_KEY,
-  type WorkspaceSession,
-} from "@/views/reasoning/constants";
+import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from "react"
+import {apiClient, describeError} from "@/api/client"
+import type {ApiError} from "@/api/types"
+import {currentKey, finishTurn, fresh, priorHistory, restore, type Session, type Turn} from "./history"
 
-export interface WorkspaceSessionContextValue {
-  sessions: WorkspaceSession[];
-  activeSession: WorkspaceSession;
-  activeSessionId: string;
-  setActiveSessionId: (id: string) => void;
-  inputQuery: string;
-  setInputQuery: (q: string) => void;
-  archetypeMode: string;
-  setArchetypeMode: (mode: string) => void;
-  isStreaming: boolean;
-  selectedMessageId: string | null;
-  setSelectedMessageId: (id: string | null) => void;
-  createSession: () => void;
-  renameSession: (id: string, title: string) => void;
-  togglePinSession: (id: string) => void;
-  deleteSession: (id: string) => Promise<void>;
-  exportSession: (activeModel: string) => void;
-  submitQuery: (overrideQuery?: string, activeModel?: string, onTelemetryDone?: (t: any) => void) => Promise<void>;
-  submitMessageFeedback: (msgId: string, query: string, mode: string, rating: 1 | -1, note?: string) => Promise<void>;
-  stopStream: () => void;
-}
+function useNotebook() {
+  const [initial]=useState(()=>restore(key=>localStorage.getItem(key)))
+  const [sessions,setSessions]=useState(initial.sessions)
+  const [activeId,select]=useState(initial.activeId)
+  const active=sessions.find(s=>s.id===activeId)??sessions[0]
+  const [warning,warn]=useState(initial.locked?"Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab.":"")
+  const [retrySave,save]=useState(0)
+  const requests=useRef(new Map<string,AbortController>())
+  const deleting=useRef(new Set<string>())
+  const feedback=useRef(new Set<string>())
+  useEffect(()=>{
+    if(initial.locked) return
+    try {
+      localStorage.setItem(currentKey,JSON.stringify({sessions,activeId}))
+      warn("")
+    } catch {warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.")}
+  },[sessions,activeId,retrySave,initial])
+  useEffect(()=>()=>requests.current.forEach(ctrl=>ctrl.abort()),[])
 
-const WorkspaceSessionContext = createContext<WorkspaceSessionContextValue | null>(null);
-
-export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
-  const [initialSessions] = useState<WorkspaceSession[]>(loadSavedSessions);
-  const [sessions, setSessions] = useState<WorkspaceSession[]>(initialSessions);
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => initialSessions[0].id);
-  const [inputQuery, setInputQuery] = useState("");
-  const [archetypeMode, setArchetypeMode] = useState("AUTO");
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
-
-  const abortRef = useRef<AbortController | null>(null);
-  const storageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const activeSession =
-    sessions.find((s) => s.id === activeSessionId) || sessions[0] || createInitialSession(1);
-
-  useEffect(() => {
-    if (isStreaming) return;
-    if (storageTimerRef.current) clearTimeout(storageTimerRef.current);
-    storageTimerRef.current = setTimeout(() => {
-      try {
-        const pinned = sessions.filter((s) => s.pinned);
-        const unpinned = sessions.filter((s) => !s.pinned);
-        const ordered = [...pinned, ...unpinned];
-        const clean = ordered.slice(0, 15).map((s) => ({
-          ...s,
-          messages: s.messages.slice(-24).map((m) => ({ ...m, isStreaming: false })),
-        }));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-      } catch (_e) {
-        // ignore storage quota errors
-      }
-    }, 400);
-    return () => {
-      if (storageTimerRef.current) clearTimeout(storageTimerRef.current);
-    };
-  }, [sessions, isStreaming]);
-
-  const updateSessionMessages = useCallback(
-    (sessionId: string, updater: (msgs: ChatMessage[]) => ChatMessage[]) => {
-      setSessions((prev) =>
-        prev.map((s) => {
-          if (s.id !== sessionId) return s;
-          const nextMsgs = updater(s.messages);
-          const firstUser = nextMsgs.find((m) => m.role === "user");
-          const nextTitle =
-            !s.isCustomTitle && firstUser
-              ? (firstUser.content || "").slice(0, 42) +
-                ((firstUser.content || "").length > 42 ? "..." : "")
-              : s.title;
-          return { ...s, title: nextTitle, messages: nextMsgs };
-        })
-      );
-    },
-    []
-  );
-
-  const createSession = useCallback(() => {
-    if (isStreaming) return;
-    const next = createInitialSession(sessions.length + 1);
-    setSessions((prev) => {
-      const pinned = prev.filter((s) => s.pinned);
-      const unpinned = prev.filter((s) => !s.pinned);
-      return [...pinned, next, ...unpinned];
-    });
-    setActiveSessionId(next.id);
-    setSelectedMessageId(null);
-  }, [isStreaming, sessions.length]);
-
-  const renameSession = useCallback((sessionId: string, title: string) => {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === sessionId ? { ...s, title: trimmed, isCustomTitle: true } : s
-      )
-    );
-  }, []);
-
-  const togglePinSession = useCallback((sessionId: string) => {
-    setSessions((prev) => {
-      const toggled = prev.map((s) =>
-        s.id === sessionId ? { ...s, pinned: !s.pinned } : s
-      );
-      const pinned = toggled.filter((s) => s.pinned);
-      const unpinned = toggled.filter((s) => !s.pinned);
-      return [...pinned, ...unpinned];
-    });
-  }, []);
-
-  const deleteSession = useCallback(
-    async (sessionId: string) => {
-      if (isStreaming) return;
-      try {
-        await apiClient.clearSession(sessionId);
-      } catch (_e) {
-        // non-fatal
-      }
-      setSessions((prev) => {
-        const remaining = prev.filter((s) => s.id !== sessionId);
-        if (remaining.length === 0) {
-          const fresh = createInitialSession(1);
-          setActiveSessionId(fresh.id);
-          setSelectedMessageId(null);
-          return [fresh];
-        }
-        if (activeSessionId === sessionId) {
-          setActiveSessionId(remaining[0].id);
-          setSelectedMessageId(null);
-        }
-        return remaining;
-      });
-    },
-    [activeSessionId, isStreaming]
-  );
-
-  const exportSession = useCallback(
-    (activeModel: string) => {
-      const payload = {
-        exported_at: new Date().toISOString(),
-        session_id: activeSession.id,
-        title: activeSession.title,
-        pinned: Boolean(activeSession.pinned),
-        active_model: activeModel,
-        turns: activeSession.messages.filter((m) => m.id !== "welcome"),
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `vietlaw_session_${activeSession.id}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    },
-    [activeSession]
-  );
-
-  const stopStream = useCallback(() => {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  }, []);
-
-  const submitQuery = useCallback(
-    async (
-      overrideQuery?: string,
-      activeModel = "cloud-v2",
-      onTelemetryDone?: (t: any) => void
-    ) => {
-      const queryText = (overrideQuery !== undefined ? overrideQuery : inputQuery).trim();
-      if (!queryText || isStreaming) return;
-
-      const targetSessionId = activeSession.id;
-      const priorHistory = activeSession.messages
-        .filter((m) => m.id !== "welcome" && (m.role === "user" || m.role === "assistant"))
-        .slice(-8)
-        .map((m) => ({
-          role: m.role,
-          content: m.role === "user" ? m.content || "" : m.answer || "",
-        }));
-
-      const userMsg: ChatMessage = {
-        id: `usr_${Date.now()}`,
-        role: "user",
-        content: queryText,
-        timestamp: new Date().toLocaleTimeString("vi-VN"),
-      };
-
-      const aiMsgId = `ast_${Date.now() + 1}`;
-      const aiMsg: ChatMessage = {
-        id: aiMsgId,
-        role: "assistant",
-        think: "",
-        answer: "",
-        provenance: null,
-        telemetry: null,
-        isStreaming: true,
-        activeStageIndex: 0,
-        timestamp: new Date().toLocaleTimeString("vi-VN"),
-      };
-
-      updateSessionMessages(targetSessionId, (msgs) => [...msgs, userMsg, aiMsg]);
-      setSelectedMessageId(aiMsgId);
-      setInputQuery("");
-      setIsStreaming(true);
-
-      const controller = new AbortController();
-      abortRef.current = controller;
-      let thinkAcc = "";
-      let answerAcc = "";
-      let flushTimer: ReturnType<typeof setTimeout> | null = null;
-
-      const flushAccumulators = () => {
-        if (flushTimer) {
-          clearTimeout(flushTimer);
-          flushTimer = null;
-        }
-        const nextThink = thinkAcc;
-        const nextAnswer = cleanLeakedArtifacts(answerAcc);
-        updateSessionMessages(targetSessionId, (msgs) =>
-          msgs.map((m) =>
-            m.id === aiMsgId
-              ? { ...m, think: nextThink, answer: nextAnswer, activeStageIndex: 3 }
-              : m
-          )
-        );
-      };
-
-      const scheduleFlush = () => {
-        if (flushTimer) return;
-        flushTimer = setTimeout(flushAccumulators, 70);
-      };
-
-      try {
-        await apiClient.streamChat({
-          query: queryText,
-          sessionId: targetSessionId,
-          messages: priorHistory,
-          modelType: activeModel || "cloud-v2",
-          archetypeMode: archetypeMode || "AUTO",
-          signal: controller.signal,
-          onProvenance: (prov) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, provenance: prov, activeStageIndex: 2 } : m
-              )
-            );
-          },
-          onSymbolicAnchor: (anchor) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, symbolicAnchor: anchor, activeStageIndex: 3 } : m
-              )
-            );
-          },
-          onReset: () => {
-            if (flushTimer) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            thinkAcc = "";
-            answerAcc = "";
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) => (m.id === aiMsgId ? { ...m, think: "", answer: "" } : m))
-            );
-          },
-          onThink: (delta) => {
-            thinkAcc += delta;
-            scheduleFlush();
-          },
-          onAnswer: (delta) => {
-            answerAcc += delta;
-            scheduleFlush();
-          },
-          onAnswerReplace: (corrected) => {
-            if (flushTimer) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            answerAcc = cleanLeakedArtifacts(corrected);
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, answer: answerAcc, activeStageIndex: 4 } : m
-              )
-            );
-          },
-          onError: (streamErr) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) => (m.id === aiMsgId ? { ...m, streamError: streamErr } : m))
-            );
-          },
-          onTelemetry: (telem) => {
-            flushAccumulators();
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId
-                  ? {
-                      ...m,
-                      telemetry: telem,
-                      provenance: telem?.provenance || m.provenance,
-                      activeStageIndex: 5,
-                    }
-                  : m
-              )
-            );
-            if (onTelemetryDone) onTelemetryDone(telem);
-          },
-        });
-        flushAccumulators();
-      } catch (err: any) {
-        if (controller.signal.aborted || err?.name === "AbortError") {
-          updateSessionMessages(targetSessionId, (msgs) =>
-            msgs.map((m) =>
-              m.id === aiMsgId
-                ? { ...m, answer: m.answer || "Đã dừng sinh văn bản theo yêu cầu.", isStreaming: false }
-                : m
-            )
-          );
-        } else {
-          updateSessionMessages(targetSessionId, (msgs) =>
-            msgs.map((m) =>
-              m.id === aiMsgId
-                ? {
-                    ...m,
-                    streamError: {
-                      code: "CONNECTION_ERROR",
-                      message: err?.message || "Không thể kết nối Backend FastAPI V2.",
-                      retryable: true,
-                    },
-                    isStreaming: false,
-                  }
-                : m
-            )
-          );
-        }
-      } finally {
-        abortRef.current = null;
-        setIsStreaming(false);
-        updateSessionMessages(targetSessionId, (msgs) =>
-          msgs.map((m) => (m.id === aiMsgId ? { ...m, isStreaming: false } : m))
-        );
-      }
-    },
-    [activeSession, archetypeMode, inputQuery, isStreaming, updateSessionMessages]
-  );
-
-  const submitMessageFeedback = useCallback(
-    async (msgId: string, query: string, mode: string, rating: 1 | -1, note?: string) => {
-      const targetSessionId = activeSession.id;
-      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
-      const turnId = typeof targetMsg?.telemetry?.turn_id === "number" ? targetMsg.telemetry.turn_id : null;
-      await apiClient.submitFeedback({
-        session_id: targetSessionId,
-        turn_id: turnId,
-        query: query || "(Truy vấn không rõ)",
-        mode: mode || "AUTO",
-        rating,
-        error_category: rating === -1 ? "user_flagged" : undefined,
-        correction_note: note,
-      });
-      updateSessionMessages(targetSessionId, (msgs) =>
-        msgs.map((m) => (m.id === msgId ? { ...m, feedbackSubmitted: rating } : m))
-      );
-    },
-    [activeSession, updateSessionMessages]
-  );
-
-  return (
-    <WorkspaceSessionContext.Provider
-      value={{
-        sessions,
-        activeSession,
-        activeSessionId,
-        setActiveSessionId,
-        inputQuery,
-        setInputQuery,
-        archetypeMode,
-        setArchetypeMode,
-        isStreaming,
-        selectedMessageId,
-        setSelectedMessageId,
-        createSession,
-        renameSession,
-        togglePinSession,
-        deleteSession,
-        exportSession,
-        submitQuery,
-        submitMessageFeedback,
-        stopStream,
-      }}
-    >
-      {children}
-    </WorkspaceSessionContext.Provider>
-  );
-}
-
-export function useWorkspaceSessions(): WorkspaceSessionContextValue {
-  const ctx = useContext(WorkspaceSessionContext);
-  if (!ctx) {
-    throw new Error("useWorkspaceSessions must be used within WorkspaceSessionProvider");
+  function update(id:string,change:(s:Session)=>Session){
+    setSessions(all=>all.map(s=>s.id===id?change(s):s))
   }
-  return ctx;
+  function patch(fields:Partial<Session>,id=active.id){
+    update(id,s=>({...s,...fields}))
+  }
+  function create(draft=""){
+    const next=fresh(draft)
+    setSessions(list=>[next,...list])
+    select(next.id)
+  }
+  async function remove(s:Session, localOnly:boolean) {
+    if(requests.current.has(s.id) || deleting.current.has(s.id)) throw Error("Hãy đợi hoặc ngắt lượt đang nhận.")
+    deleting.current.add(s.id)
+    try {
+      if (s.serverId && !localOnly) {
+        const result=await apiClient.clearSession(s.serverId)
+        if(result.session_id!==s.serverId || result.deleted!==true) throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.")
+      }
+      const rest=sessions.filter(item=>item.id!==s.id)
+      const next=rest[0]??fresh()
+      setSessions(list=>list.length===1?[next]:list.filter(item=>item.id!==s.id))
+      if(s.id===active.id) select(next.id)
+    } finally {deleting.current.delete(s.id)}
+  }
+  function changeTurn(id:string,tid:string,fields:Partial<Turn>){
+    update(id,s=>({...s,turns:s.turns.map(t=>t.id===tid?{...t,...fields}:t)}))
+  }
+  async function submit(retry?:Turn) {
+    const {id,serverId,mode,action,draft}=active
+    const query=(retry?.query??draft).trim()
+    if (!query || requests.current.has(id) || deleting.current.has(id)) return
+    const ctrl=new AbortController()
+    requests.current.set(id,ctrl)
+    const turn:Turn={id:crypto.randomUUID(),query,state:"waiting",mode:retry?.mode??mode,action:retry?.action??action,notice:"Đang gửi đề"}
+    update(id,s=>({...s,turns:[...s.turns,turn],draft:retry && s.draft!==query?s.draft:"",action:"auto",
+      title:s.turns.length || s.custom?s.title:query.replace(/\s+/g," ").slice(0,58)}))
+    try {
+      const result=await apiClient.streamChat({
+        query,sessionId:serverId??null,messages:priorHistory(active),archetypeMode:turn.mode,inheritanceCaseAction:turn.action,
+        signal:ctrl.signal,onSession:serverId=>patch({serverId},id),
+        onStage:notice=>changeTurn(id,turn.id,{notice})
+      })
+      ctrl.signal.throwIfAborted()
+      const done=finishTurn(turn,result)
+      changeTurn(id,turn.id,done)
+      if(done.state==="failed") update(id,s=>({...s,draft:s.draft||query}))
+    } catch(e){
+      const expired=[404,410].includes((e as ApiError)?.status??0)
+      const notice=ctrl.signal.aborted?"Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý.":describeError(e)
+      changeTurn(id,turn.id,{state:"failed",expired,notice})
+      update(id,s=>({...s,draft:s.draft||query}))
+    } finally {requests.current.delete(id)}
+  }
+  async function rate(t:Turn,rating:1|-1,note?:string){
+    if(t.rating || feedback.current.has(t.id)) return
+    feedback.current.add(t.id)
+    try {
+      const result=await apiClient.submitFeedback({query:t.query,rating,session_id:t.sessionId,turn_id:t.telemetry?.turn_id,
+        mode:t.telemetry?.mode??t.provenance?.mode??t.mode,correction_note:note||undefined})
+      if(result.status!=="recorded") throw Error("Chưa xác nhận phản hồi.")
+      changeTurn(active.id,t.id,{rating})
+    } finally {feedback.current.delete(t.id)}
+  }
+  function download(){
+    const link=document.createElement("a")
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(active,null,2)],{type:"application/json"}))
+    link.download="VietLaw-"+new Date().toISOString().slice(0,10)+".json"
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
+  return {active,sessions,select,create,remove,patch,submit,rate,download,warning,
+    retrySave:initial.locked?undefined:()=>save(n=>n+1),
+    stop:()=>requests.current.get(active.id)?.abort()}
 }
+const Context=createContext<ReturnType<typeof useNotebook>|null>(null)
+export function WorkspaceSessionProvider({children}:{children:ReactNode}){
+  const value=useNotebook()
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+export function useWorkspaceSessions(){return useContext(Context)!}

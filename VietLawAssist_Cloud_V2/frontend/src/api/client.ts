@@ -1,7 +1,3 @@
-/**
- * VietLawAssist Cloud V2 API & 8-Event SSE Client (TypeScript)
- */
-
 import type {
   ApiError,
   CriminalAgeInput,
@@ -10,90 +6,148 @@ import type {
   InheritanceCaseState,
   ModelStatusResponse,
   PatchOperation,
-  QuotaSnapshot,
+  ArticleList, Chapter, Unit, Hit, ChatResult, Provenance, Telemetry, StatuteArticle, CaseAction,
   StreamErrorPayload,
   SymbolicAnchor,
 } from "./types";
 
-const quotaListeners = new Set<(snapshot: QuotaSnapshot) => void>();
-let latestQuotaSnapshot: QuotaSnapshot = {
-  limit: 30,
-  remaining: 30,
-  resetSeconds: 0,
-  updatedAt: null,
-};
 
-export function subscribeQuota(listener: (snapshot: QuotaSnapshot) => void): () => void {
-  quotaListeners.add(listener);
-  listener(latestQuotaSnapshot);
-  return () => {
-    quotaListeners.delete(listener);
-  };
+const invalid = () => new Error("Phản hồi không đúng định dạng. Hãy kiểm tra kết nối với VietLaw.")
+const interrupted = () => new Error("Chưa nhận đủ lời giải. Máy chủ có thể đã lưu lượt này.")
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
-
-function extractQuotaHeaders(headers?: Headers): void {
-  if (!headers) return;
-  const limit = headers.get("X-RateLimit-Limit") || headers.get("x-ratelimit-limit");
-  const remaining = headers.get("X-RateLimit-Remaining") || headers.get("x-ratelimit-remaining");
-  const reset = headers.get("X-RateLimit-Reset") || headers.get("x-ratelimit-reset");
-
-  if (limit !== null || remaining !== null) {
-    latestQuotaSnapshot = {
-      limit: limit !== null ? Number(limit) : latestQuotaSnapshot.limit,
-      remaining: remaining !== null ? Number(remaining) : latestQuotaSnapshot.remaining,
-      resetSeconds: reset !== null ? Number(reset) : 0,
-      updatedAt: new Date().toLocaleTimeString("vi-VN"),
-    };
-    quotaListeners.forEach((fn) => fn(latestQuotaSnapshot));
+export function describeError(error: unknown): string {
+  const e = error as ApiError
+  const delay = Number(e?.retryAfter)
+  switch (e?.status) {
+    case 401: case 403: return "Bạn chưa có quyền truy cập. Hãy kiểm tra phiên đăng nhập."
+    case 404: case 410: return "Không tìm thấy dữ liệu hoặc phiên đã hết hạn."
+    case 409: return "Phiên có thay đổi. Kiểm tra lịch sử trước khi gửi lại hoặc mở bài mới."
+    case 422: case 400: return "Dữ liệu không hợp lệ. Kiểm tra đề và dạng bài đã chọn."
+    case 429: return "Quá nhiều yêu cầu. " + (delay > 0 ? "Thử lại sau " + delay + " giây." : "Vui lòng thử lại sau.")
+    default:
+      if (e?.status) return "Dịch vụ chưa sẵn sàng (HTTP " + e.status + "). Thử lại sau."
+      if (e instanceof Error && e.name === "Error") return e.message
+      return "Không kết nối được với VietLaw. Kiểm tra mạng và thử lại."
   }
 }
-
-async function requestJson<T = any>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-  });
-
-  extractQuotaHeaders(res.headers);
-
-  let payload: any = null;
-  const contentType = res.headers.get("content-type") || "";
-  if (contentType.includes("application/json")) {
-    payload = await res.json();
-  } else {
-    const text = await res.text();
-    payload = { detail: text };
+async function request<T>(url: string, options: RequestInit, consume: (response: Response)=>Promise<T>, timeoutMs=20000) {
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  if (options.signal?.aborted) abort()
+  options.signal?.addEventListener("abort",abort,{once:true})
+  const timer = setTimeout(()=>ctrl.abort(new DOMException("timeout","TimeoutError")),timeoutMs)
+  try {
+    const res = await fetch(url,{...options, signal:ctrl.signal, headers:options.body ? {"Content-Type":"application/json"} : {}})
+    if (!res.ok) {
+      const err: ApiError = new Error("HTTP "+res.status)
+      err.status = res.status
+      err.retryAfter = res.headers.get("Retry-After")
+      if (url === "/health/ready" && res.status === 503) err.payload = await res.json().catch(()=>null)
+      throw err
+    }
+    return await consume(res)
+  } catch(e) {
+    if (ctrl.signal.reason?.name === "TimeoutError") throw new Error("Đã hết thời gian chờ. Kiểm tra kết nối trước khi thử lại.")
+    throw e
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener("abort",abort)
   }
-
-  if (!res.ok) {
-    const err = new Error(payload?.detail || `HTTP ${res.status}`) as ApiError;
-    err.status = res.status;
-    err.retryAfter = res.headers.get("Retry-After") || res.headers.get("retry-after");
-    err.payload = payload;
-    throw err;
-  }
-
-  return payload as T;
 }
-
+function requestJson<T = Record<string,unknown>>(url:string, options:RequestInit={}) {
+  return request(url,options,async res=>{
+    if (!res.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) throw invalid()
+    const data:unknown = await res.json().catch(()=>null)
+    if (!object(data)) throw invalid()
+    return data as T
+  })
+}
 export interface StreamChatParams {
-  query: string;
-  sessionId: string;
-  messages: Array<{ role: string; content: string }>;
-  modelType?: string;
-  archetypeMode?: string;
-  signal?: AbortSignal;
-  onProvenance?: (data: any) => void;
-  onSymbolicAnchor?: (anchor: SymbolicAnchor) => void;
-  onThink?: (delta: string) => void;
-  onAnswer?: (delta: string) => void;
-  onAnswerReplace?: (replacedAnswer: string, reason?: string) => void;
-  onReset?: (reason?: string) => void;
-  onTelemetry?: (telemetry: any) => void;
-  onError?: (err: StreamErrorPayload) => void;
+  query:string
+  sessionId:string|null
+  messages:{role:string;content:string}[]
+  modelType?:string
+  archetypeMode?:string
+  inheritanceCaseAction?:CaseAction
+  signal?:AbortSignal
+  timeoutMs?:number
+  onSession?:(id:string)=>void
+  onStage?:(stage:string)=>void
+}
+
+// Publish an atomic turn only after the final answer, telemetry and end marker.
+async function readChat(res:Response, params:StreamChatParams):Promise<ChatResult> {
+  if (!res.body || !res.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream")) throw invalid()
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder("utf-8",{fatal:true})
+  let buffer = "", answer:string|undefined, provenance:Provenance|undefined, telemetry:Telemetry|undefined
+  let anchor:SymbolicAnchor|undefined, error:StreamErrorPayload|undefined
+  let sid:string|undefined
+  function acceptSession(id:unknown) {
+    if (id === undefined) return
+    if (typeof id !== "string" || !id.trim() || (sid && id !== sid) || (params.sessionId && id!==params.sessionId)) throw invalid()
+    sid = id
+    params.onSession?.(sid)
+  }
+  function frame(payload:string) {
+    let event:unknown
+    try { event=JSON.parse(payload) } catch {throw invalid()}
+    if (!object(event) || typeof event.type!=="string") throw invalid()
+    switch(event.type) {
+      case "provenance":
+        if (!object(event.data)) throw invalid()
+        provenance = event.data
+        acceptSession(provenance.session_id)
+        params.onStage?.("Đã nhận thông tin nguồn, đang chờ lời giải")
+        break
+      case "symbolic_anchor":
+        anchor=event
+        params.onStage?.("Đã nhận kết quả kiểm tra, đang chờ lời giải")
+        break
+      case "answer":
+        if (answer!==undefined || typeof event.content!=="string") throw invalid()
+        answer=event.content
+        params.onStage?.("Đang nhận kết quả cuối")
+        break
+      case "telemetry":
+        if (!object(event.data) || telemetry) throw invalid()
+        telemetry=event.data
+        if (telemetry.final_provenance!==undefined) {
+          if (!object(telemetry.final_provenance)) throw invalid()
+          provenance=telemetry.final_provenance
+          acceptSession(provenance.session_id)
+        }
+        break
+      case "error":
+        error={code:typeof event.code==="string"?event.code:"STREAM_ERROR", retryable:event.retryable===true}
+        break
+      case "think": break
+      default: throw invalid()
+    }
+  }
+  try {
+    for (;;) {
+      const {value,done}=await reader.read()
+      buffer+=decoder.decode(value,{stream:!done})
+      const frames=buffer.split(/\r?\n\r?\n/)
+      buffer=frames.pop()!
+      for (const raw of frames) {
+        const lines=raw.split(/\r?\n/).filter(l=>!l.startsWith(":") && l.trim())
+        if (!lines.length) continue
+        const data=lines.filter(l=>l.startsWith("data:")).map(l=>l.slice(5).trimStart()).join("\n")
+        if (data.trim()==="[DONE]") {
+          if (answer===undefined || !telemetry || !provenance || !sid) throw interrupted()
+          return {answer,anchor,provenance,telemetry,error,sessionId:sid}
+        }
+        frame(data)
+      }
+      if (done) throw interrupted()
+    }
+  } finally {
+    await reader.cancel().catch(()=>{})
+  }
 }
 
 export const apiClient = {
@@ -107,22 +161,6 @@ export const apiClient = {
     throw error;
   }),
   getModelStatus: () => requestJson<ModelStatusResponse>("/api/v1/model/status"),
-  switchModel: (modelType: string) =>
-    requestJson<{ active_model?: string; message: string }>("/api/v1/model/switch", {
-      method: "POST",
-      body: JSON.stringify({ model_type: modelType }),
-    }),
-  wakeModel: (modelType = "cloud-v2") =>
-    requestJson<{ success?: boolean; message: string }>("/api/v1/model/wake", {
-      method: "POST",
-      body: JSON.stringify({ model_type: modelType }),
-    }),
-  stopModel: () =>
-    requestJson<{ stopped?: boolean; message?: string }>("/api/v1/model/stop", {
-      method: "POST",
-    }),
-  getTelemetry: () => requestJson("/api/v1/telemetry"),
-
   submitFeedback: (payload: FeedbackPayload) =>
     requestJson<{ status: string; feedback_id: number }>("/api/v1/feedback", {
       method: "POST",
@@ -130,138 +168,18 @@ export const apiClient = {
     }),
 
   clearSession: (sessionId: string) =>
-    requestJson(`/api/v1/chat/session/${encodeURIComponent(sessionId)}`, {
+    requestJson<{deleted:boolean;session_id:string}>(`/api/v1/chat/session/${encodeURIComponent(sessionId)}`, {
       method: "DELETE",
     }),
 
-  streamChat: async ({
-    query,
-    sessionId,
-    messages,
-    modelType = "cloud-v2",
-    archetypeMode = "AUTO",
-    signal,
-    onProvenance,
-    onSymbolicAnchor,
-    onThink,
-    onAnswer,
-    onAnswerReplace,
-    onReset,
-    onTelemetry,
-    onError,
-  }: StreamChatParams): Promise<void> => {
-    const res = await fetch("/api/v1/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify({
-        query,
-        session_id: sessionId,
-        messages,
-        model_type: modelType,
-        archetype_mode: archetypeMode,
-        stream: true,
-      }),
-    });
 
-    extractQuotaHeaders(res.headers);
-
-    if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const errJson = await res.json();
-        detail = errJson.detail || detail;
-      } catch (_e) {
-        // ignore parse fallback
-      }
-      const err = new Error(detail) as ApiError;
-      err.status = res.status;
-      err.retryAfter = res.headers.get("Retry-After") || res.headers.get("retry-after");
-      throw err;
-    }
-
-    if (!res.body) {
-      throw new Error("Trình duyệt không hỗ trợ ReadableStream SSE.");
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let sseBuffer = "";
-
-    const dispatchLine = (rawLine: string): boolean => {
-      const line = rawLine.trim();
-      if (!line || !line.startsWith("data: ")) return false;
-      const rawPayload = line.slice(6).trim();
-      if (rawPayload === "[DONE]") {
-        return true;
-      }
-      try {
-        const event = JSON.parse(rawPayload);
-        if (event.type === "provenance" && onProvenance) {
-          onProvenance(event.data);
-        } else if (event.type === "symbolic_anchor" && onSymbolicAnchor) {
-          onSymbolicAnchor({
-            mode: event.mode,
-            verdict: event.verdict,
-            structured_table: event.structured_table || [],
-            citations: event.citations || [],
-            assumptions: event.assumptions,
-            scenarios: event.scenarios,
-          });
-        } else if (event.type === "control" && event.action === "reset" && onReset) {
-          onReset(event.reason);
-        } else if (event.type === "think" && onThink) {
-          onThink(event.content || "");
-        } else if (event.type === "answer" && onAnswer) {
-          onAnswer(event.content || "");
-        } else if (
-          (event.type === "answer_replace" || event.type === "correction") &&
-          onAnswerReplace
-        ) {
-          onAnswerReplace(event.answer || "", event.reason);
-        } else if (event.type === "telemetry" && onTelemetry) {
-          onTelemetry(event.data);
-        } else if (event.type === "error" && onError) {
-          onError({
-            code: event.code || "STREAM_ERROR",
-            message: event.message || "Lỗi luồng suy luận.",
-            retryable: Boolean(event.retryable),
-          });
-        }
-      } catch (_parseErr) {
-        // Ignore malformed chunk fragment
-      }
-      return false;
-    };
-
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) {
-          sseBuffer += decoder.decode();
-          if (dispatchLine(sseBuffer)) return;
-          throw new Error("Luồng trả lời bị ngắt trước khi nhận tín hiệu hoàn tất.");
-        }
-
-        sseBuffer += decoder.decode(value, { stream: true });
-        const lines = sseBuffer.split("\n");
-        sseBuffer = lines.pop() || "";
-
-        for (const rawLine of lines) {
-          if (dispatchLine(rawLine)) {
-            return;
-          }
-        }
-      }
-    } finally {
-      try {
-        await reader.cancel();
-      } catch (_cancelErr) {
-        // stream already closed
-      }
-    }
-  },
-
+  streamChat: (params:StreamChatParams) => request("/api/v1/chat",{
+    method:"POST",signal:params.signal,body:JSON.stringify({
+      query:params.query, session_id:params.sessionId, messages:params.messages,
+      model_type:params.modelType ?? "cloud-v2", archetype_mode:params.archetypeMode ?? "AUTO",
+      inheritance_case_action:params.inheritanceCaseAction ?? "auto", stream:true
+    })
+  },res=>readChat(res,params), params.timeoutMs ?? 180000),
   searchHybrid: ({
     query,
     topK = 6,
@@ -271,7 +189,7 @@ export const apiClient = {
     topK?: number;
     denseMode?: string;
   }) =>
-    requestJson("/api/v1/search", {
+    requestJson<{results:Hit[]}>("/api/v1/search", {
       method: "POST",
       body: JSON.stringify({
         query,
@@ -280,7 +198,7 @@ export const apiClient = {
       }),
     }),
 
-  getCorpusCodes: () => requestJson("/api/v1/corpus/codes"),
+  getCorpusCodes: () => requestJson<{codes:{law_code:string;law_name:string;article_count:number}[]}>("/api/v1/corpus/codes"),
 
   getCorpusArticles: ({
     lawCode = "",
@@ -298,11 +216,11 @@ export const apiClient = {
     if (q) params.set("q", q);
     params.set("limit", String(limit));
     params.set("offset", String(offset));
-    return requestJson(`/api/v1/corpus/articles?${params.toString()}`);
+    return requestJson<ArticleList>(`/api/v1/corpus/articles?${params.toString()}`);
   },
 
   getArticleById: (articleId: string) =>
-    requestJson(`/api/v1/corpus/articles/${encodeURIComponent(articleId)}`),
+    requestJson<StatuteArticle>(`/api/v1/corpus/articles/${encodeURIComponent(articleId)}`),
 
   lookupStatute: ({
     articleNumber,
@@ -320,19 +238,19 @@ export const apiClient = {
     return requestJson(`/api/v1/corpus/lookup?${params.toString()}`);
   },
 
-  getCurriculumChapters: () => requestJson("/api/v1/curriculum/chapters"),
+  getCurriculumChapters: () => requestJson<{chapters:Chapter[]}>("/api/v1/curriculum/chapters"),
 
   searchCurriculum: (q: string, topK = 5) =>
-    requestJson(`/api/v1/curriculum/search?q=${encodeURIComponent(q)}&top_k=${topK}`),
+    requestJson<{results:Unit[]}>(`/api/v1/curriculum/search?q=${encodeURIComponent(q)}&top_k=${topK}`),
 
   verifyPreprocess: (query: string) =>
-    requestJson("/api/v1/verify/preprocess", {
+    requestJson<any>("/api/v1/verify/preprocess", {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
 
   verifyInheritance: (query: string, slotsOverride: Record<string, unknown> | null = null) =>
-    requestJson("/api/v1/verify/inheritance", {
+    requestJson<any>("/api/v1/verify/inheritance", {
       method: "POST",
       body: JSON.stringify({
         query,
@@ -341,7 +259,7 @@ export const apiClient = {
     }),
 
   verifyInheritanceV2: (caseState: InheritanceCaseState, patches: PatchOperation[] = []) =>
-    requestJson("/api/v1/verify/inheritance", {
+    requestJson<any>("/api/v1/verify/inheritance", {
       method: "POST",
       body: JSON.stringify({
         case_state: caseState,
@@ -350,13 +268,13 @@ export const apiClient = {
     }),
 
   verifyCriminalAge: (query: string) =>
-    requestJson("/api/v1/verify/criminal-age", {
+    requestJson<any>("/api/v1/verify/criminal-age", {
       method: "POST",
       body: JSON.stringify({ query }),
     }),
 
   verifyCriminalAgeV2: (structuredInput: CriminalAgeInput) =>
-    requestJson("/api/v1/verify/criminal-age", {
+    requestJson<any>("/api/v1/verify/criminal-age", {
       method: "POST",
       body: JSON.stringify({ structured_input: structuredInput }),
     }),
@@ -370,7 +288,7 @@ export const apiClient = {
     query?: string;
     archetype?: string;
   }) =>
-    requestJson("/api/v1/verify/guardrail", {
+    requestJson<any>("/api/v1/verify/guardrail", {
       method: "POST",
       body: JSON.stringify({ text, query, archetype }),
     }),
