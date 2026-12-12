@@ -238,7 +238,7 @@ def _gift(text: str, facts: str) -> _Case | None:
     before = bool(re.search(r"\btruoc khi (?:nhan|tang cho|duoc tang cho)\b", text))
     if after == before:
         return None
-    parties = ("- **Bên tặng cho** — Người cam kết giao tài sản của mình.\n"
+    parties = ("- **Bên tặng cho** — Người chuyển giao tài sản của mình và quyền sở hữu cho bên nhận, không yêu cầu đền bù. Điều kiện kèm theo không phải là giá mua tài sản.\n"
                "- **Bên được tặng cho** — Người đồng ý nhận tài sản và thực hiện điều kiện.")
     asset = re.search(r"\btặng\s+(?!cho\b)(?P<asset>[^.!?,;\n]{2,60}?)(?=\s+(?:thuộc sở hữu|cho|với điều kiện)\b)", facts, re.I)
     asset_wording = asset["asset"] if asset else "vật các bên thỏa thuận chuyển giao"

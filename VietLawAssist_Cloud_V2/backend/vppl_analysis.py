@@ -390,6 +390,14 @@ def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None)
         return VPPLAssessment(None, guidance, (), fault, "stipulated_conditions_unproved")
     if any(not _same_stipulated_object(duty["object"], m["object"]) for m in (sanction, omission)):
         return VPPLAssessment(None, guidance, (), fault, "stipulated_object_unmatched")
+    if re.search(r"\b(?:khong|chua) (?:duoc )?(?:biet|ro)(?: ve)? (?:thoi han|han|nghia vu)\b", plain):
+        return VPPLAssessment(None, guidance, (), None, "stipulated_conditions_unproved")
+    if re.search(r"\b(?:biet|ro)[^.?!;\n]{0,42}\b(?:thoi han|den han|han nop|han gui)\b", plain):
+        fault = FaultAssessment(
+            fault.kind, fault.label,
+            "Biết mình có nghĩa vụ, biết thời hạn phải thực hiện và có khả năng làm đúng hạn.",
+            fault.volition, fault.source_text,
+        )
     duty_text = text[duty.start("verb"):duty.end("deadline")].strip()
     role = text[duty.start("role"):duty.end("role")].strip()
     return VPPLAssessment(

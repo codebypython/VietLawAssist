@@ -76,6 +76,11 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     if re.search(r"\b(?:bo luat dan su|blds) (?:1995|2005)\b", text):
         return ()
     numbers = list(obligation_provisions(parsed))
+    # A gift can name the object between the verb and the recipient.
+    if (parsed.mode == ArchetypeMode.QHPL_STRUCTURE
+            and re.search(r"\btang\b.{0,100}\bcho\b.{0,60}\bdieu kien\b", text)
+            and not re.search(r"\b(?:di tang|di chuc)\b", text)):
+        numbers.extend((462, 457))
     civil = bool(parsed.mentioned_laws) or re.search(r"\b(?:giao dich dan su|hop dong)\b", text)
     if civil and re.search(r"\b(?:giao dich|hop dong|ky ket|luc ky|thoi diem ky|xac lap)\b", text):
         # Article 132 supplies the limitation period for the grounds in Arts 125–129.

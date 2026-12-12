@@ -115,6 +115,21 @@ def reward_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
         rf"\b{first} (?:thi )?khong (?:co quyen|duoc)\b", folded
     ):
         return "Đối chiếu lại điều kiện thực hiện độc lập và quyền nhận thưởng của người hoàn thành đầu tiên."
+    # A negative first statement does not excuse an invented implicit sanction later.
+    for part in re.split(r"[.!?;\n]|\b(?:nhung|tuy nhien|song)\b", text.casefold()):
+        clause = normalize_for_search(part)
+        for assertion in re.finditer(
+            r"\b(?:che tai (?:ngam|gian tiep)|(?:ngam dinh|ham y) (?:rang|cam|la|mot che tai)|"
+            r"co the suy ra (?:mot )?che tai)\b", clause,
+        ):
+            # Only a negation governing this assertion can cancel it.
+            if re.search(
+                r"\b(?:khong|chua) (?:(?:co |du |co du )?(?:can cu |co so )?(?:de )?"
+                r"(?:duoc |the |nen |phai |ton tai )?(?:suy ra |ket luan |co )?(?:mot )?)?$",
+                clause[:assertion.start()],
+            ):
+                continue
+            return "Quyền hưởng thưởng không phải chế tài. Không suy ra hình phạt hay lệnh cấm ngầm định."
     no_penalty = (
         r"\b(?:khong|chua) (?:phai (?:la )?|co |neu |dat ra |quy dinh |the hien |bao gom |ghi nhan )?"
         r"(?:truc tiep )?(?:mot )?(?:che tai|hinh phat)\b"

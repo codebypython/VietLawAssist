@@ -74,7 +74,8 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)
     relationship = qhpl or re.search(r"\b(?:quan he|hop dong|giao dich|tang cho|gui giu|loi di qua|mua ban|cho thue|cho vay)\b", norm)
     qhpl_components = (
-        relationship and re.search(r"\bchu the\b", norm) and re.search(r"\bkhach the\b", norm)
+        (relationship or re.search(r"\btang\b.{1,100}\bcho\b.{1,90}\bdieu kien\b", norm))
+        and re.search(r"\bchu the\b", norm) and re.search(r"\bkhach the\b", norm)
         and (re.search(r"\bnoi dung\b", norm) or (
             re.search(r"\bquyen\b", norm) and re.search(r"\bnghia vu\b", norm)
         ))
