@@ -400,14 +400,24 @@ def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None)
         )
     duty_text = text[duty.start("verb"):duty.end("deadline")].strip()
     role = text[duty.start("role"):duty.end("role")].strip()
+    identified = re.search(
+        r"(?:^|[.!?])\s*((?:(?:Bà|Ông|Anh|Chị)\s+)?[A-ZÀ-ỸĐ][^\W\d_]*(?:\s+[A-ZÀ-ỸĐ][^\W\d_]*){0,3}"
+        r",?\s+(?:1[89]|[2-9]\d)\s+tuổi)(?=\s*,\s*(?:có )?đủ năng lực)",
+        text[sanction.end():omission.start()],
+    )
+    subject = identified[1] if identified else "Người có nghĩa vụ"
+    milestone = ""
+    opening = re.search(r"\b((?:hội )?chợ|triển lãm|sự kiện) đã mở đúng ngày\b", text[omission.end():], re.I)
+    if opening and re.search(r"\b" + re.escape(_plain(opening[1])) + r"\b", duty["deadline"]):
+        milestone = f"{opening[0]} nên đã qua mốc {text[duty.start('deadline'):duty.end('deadline')]}. "
     return VPPLAssessment(
         _answer(
             category="administrative", conduct="omission",
-            act=f"Người có nghĩa vụ đã không thực hiện yêu cầu {duty_text}.",
+            act=f"{subject} đã không thực hiện yêu cầu {duty_text}.",
             rule="Quy phạm giả định trong đề quy định xử phạt hành chính cá nhân có năng lực cố ý bỏ nghĩa vụ đúng hạn.",
-            objective=f"Thời hạn đã qua và việc phải làm chưa được thực hiện. Quy phạm đề cho xử phạt vì bỏ nghĩa vụ đúng hạn. Đề chưa xác lập thiệt hại vật chất.",
+            objective=f"{milestone or 'Thời hạn đã qua. '}Việc phải làm chưa được thực hiện. Quy phạm đề cho xử phạt vì bỏ nghĩa vụ đúng hạn. Đề chưa xác lập thiệt hại vật chất.",
             fault=fault,
-            actor=f"Người có nghĩa vụ theo vai trò {role} là người thành niên, đủ năng lực chịu trách nhiệm theo đề.",
+            actor=f"{subject}, với vai trò {role}, là người thành niên, đủ năng lực chịu trách nhiệm theo đề.",
             interest=f"Trật tự quản lý hành chính được bảo đảm qua yêu cầu {duty_text}.",
             consequence="Áp dụng kết luận theo quy phạm giả định trong đề. Hình thức xử phạt cụ thể và mức phạt không được xác định trong dữ kiện.",
         ),

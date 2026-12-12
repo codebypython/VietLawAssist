@@ -15,6 +15,7 @@ from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements
+from VietLawAssist_Cloud_V2.backend.qhpl_analysis import qhpl_article_ids
 from VietLawAssist_Cloud_V2.rag.legal_topics import (
     PROPERTY_DAMAGE_ARTICLES,
     injury_articles,
@@ -76,11 +77,6 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     if re.search(r"\b(?:bo luat dan su|blds) (?:1995|2005)\b", text):
         return ()
     numbers = list(obligation_provisions(parsed))
-    # A gift can name the object between the verb and the recipient.
-    if (parsed.mode == ArchetypeMode.QHPL_STRUCTURE
-            and re.search(r"\btang\b.{0,100}\bcho\b.{0,60}\bdieu kien\b", text)
-            and not re.search(r"\b(?:di tang|di chuc)\b", text)):
-        numbers.extend((462, 457))
     civil = bool(parsed.mentioned_laws) or re.search(r"\b(?:giao dich dan su|hop dong)\b", text)
     if civil and re.search(r"\b(?:giao dich|hop dong|ky ket|luc ky|thoi diem ky|xac lap)\b", text):
         # Article 132 supplies the limitation period for the grounds in Arts 125–129.
@@ -128,6 +124,11 @@ def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
         # Multiple clauses of one article share a context slot. Only the solver
         # verifies content and applicability after retrieval.
         return tuple(dict.fromkeys((f"BLDS2015_D{n}", "article") for n, _ in requirements))
+    if (parsed.mode == ArchetypeMode.QHPL_STRUCTURE and not parsed.citations
+            and not parsed.historical_laws and not parsed.out_of_corpus_law_mentioned
+            and set(parsed.mentioned_laws) <= {"BLDS2015"}):
+        if related := qhpl_article_ids(parsed.normalized_nfc):
+            return tuple((doc_id, "article") for doc_id in related)
     if civil_docs := _civil_issue_documents(parsed):
         return civil_docs
     if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:

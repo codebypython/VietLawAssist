@@ -202,6 +202,7 @@ def _wrong_kind(text: str, facts: str) -> _Case | None:
         return None
     contract_asset = f"{agreed['count']} {agreed['asset'].strip()}" if agreed is not None else "tài sản đúng chủng loại đã thỏa thuận"
     delivered = f"Bên bán đã giao {given['count']} {given['asset'].strip()}." if given is not None else "Bên bán đã giao tài sản sai chủng loại."
+    substitute = f"{given['count']} {given['asset'].strip()}" if given is not None else "tài sản giao sai"
     if actors := _SALE_PARTIES.search(facts):
         parties = f"- **Bên mua** — {actors['buyer']}.\n- **Bên bán** — {actors['seller']}."
     else:
@@ -216,7 +217,8 @@ def _wrong_kind(text: str, facts: str) -> _Case | None:
         parties,
         f"- Bên mua có quyền nhận {contract_asset}, tương ứng với nghĩa vụ giao đúng tài sản và chuyển quyền sở hữu của bên bán.\n"
         "- Bên mua có nghĩa vụ thanh toán theo hợp đồng, tương ứng với quyền nhận tiền của bên bán.\n"
-        f"- {delivered} Theo khoản 2 Điều 439, bên mua được yêu cầu giao đúng chủng loại để tiếp tục thực hiện hợp đồng "
+        f"- {delivered} Bên mua có quyền từ chối nhận {substitute} thay cho tài sản đã thỏa thuận. "
+        "Theo khoản 2 Điều 439, bên mua được yêu cầu giao đúng chủng loại để tiếp tục thực hiện hợp đồng "
         "và có thể yêu cầu bồi thường nếu đủ căn cứ. Bên bán vẫn phải thực hiện nghĩa vụ giao đúng chủng loại.",
         f"Đối tượng mua bán là {contract_asset}. Khách thể của bên mua là lợi ích nhận quyền sở hữu và sử dụng tài sản "
         "đúng mục đích đã giao kết. Khách thể của bên bán là nhận tiền. Yêu cầu hiện tại nhằm bảo đảm lợi ích nhận đúng tài sản.",
@@ -231,7 +233,7 @@ def _gift(text: str, facts: str) -> _Case | None:
     if (
         not re.search(r"\btang\b.{0,115}\bdieu kien\b", text)
         or not re.search(r"\bdieu kien (?:nay )?hop phap\b", text)
-        or re.search(r"\b(?:di tang|di chuc|chua den han|chua het han|gia han|vi pham dieu cam|bi luat cam)\b", text)
+        or re.search(r"\b(?:di tang|di chuc|chua den han|chua het han|gia han|vi pham dieu cam|bi luat cam|trai dao duc xa hoi)\b", text)
     ):
         return None
     after = bool(re.search(r"\bsau khi (?:nhan|tang cho|duoc tang cho)\b", text))
@@ -244,6 +246,11 @@ def _gift(text: str, facts: str) -> _Case | None:
     asset_wording = asset["asset"] if asset else "vật các bên thỏa thuận chuyển giao"
     task = re.search(r"\bsau khi nhận\s+phải\s+(?P<action>[^.!?,;\n]{2,120})", facts, re.I)
     performance = task["action"] if task else "thực hiện công việc đã thỏa thuận"
+    lawful_condition = (
+        "- Khoản 1 Điều 462 cho phép đặt nghĩa vụ trước hoặc sau khi tặng cho nếu điều kiện "
+        "không vi phạm điều cấm của luật, không trái đạo đức xã hội. Đề xác nhận điều kiện hợp pháp "
+        "nên có căn cứ xét nghĩa vụ theo thời điểm đã thỏa thuận.\n"
+    )
     object_and_interests = (
         f"Tài sản tặng cho là {asset_wording}. Lợi ích của bên được tặng là nhận quyền sở hữu tài sản. "
         "Lợi ích mà bên tặng hướng đến gồm việc nghĩa vụ đã thỏa thuận được thực hiện."
@@ -255,7 +262,7 @@ def _gift(text: str, facts: str) -> _Case | None:
             "Quan hệ tặng cho tài sản kèm điều kiện thực hiện sau khi nhận tài sản",
             "Điều 457, khoản 1 và khoản 3 Điều 462 BLDS 2015",
             parties,
-            "- Bên tặng cho đã giao tài sản theo hợp đồng và có quyền yêu cầu bên nhận thực hiện điều kiện đã cam kết.\n"
+            lawful_condition + "- Bên tặng cho đã giao tài sản theo hợp đồng và có quyền yêu cầu bên nhận thực hiện điều kiện đã cam kết.\n"
             f"- Bên được tặng có quyền nhận tài sản, đồng thời có nghĩa vụ {performance} sau khi nhận.\n"
             "- Đã đến hạn mà bên được tặng chưa thực hiện. Bên tặng cho có quyền đòi lại tài sản và yêu cầu bồi thường "
             "thiệt hại nếu đủ căn cứ. Đề chưa xác định giá trị thiệt hại. Việc đòi lại tài sản là quyền của bên tặng cho.",
@@ -271,7 +278,7 @@ def _gift(text: str, facts: str) -> _Case | None:
             "Quan hệ tặng cho tài sản kèm điều kiện đã hoàn thành trước khi giao tài sản",
             "Điều 457, khoản 1 và khoản 2 Điều 462 BLDS 2015",
             parties,
-            "- Bên được tặng cho đã hoàn thành nghĩa vụ phải thực hiện trước khi tặng cho.\n"
+            lawful_condition + "- Bên được tặng cho đã hoàn thành nghĩa vụ phải thực hiện trước khi tặng cho.\n"
             "- Khi bên tặng cho không giao tài sản, khoản 2 Điều 462 buộc bên tặng cho thanh toán nghĩa vụ mà "
             "bên được tặng cho đã thực hiện. Bên được tặng cho có quyền yêu cầu khoản thanh toán tương ứng.",
             object_and_interests + " Trong tình huống này, lợi ích thực tế cần bảo đảm cho bên được tặng là được thanh toán nghĩa vụ đã thực hiện.",
