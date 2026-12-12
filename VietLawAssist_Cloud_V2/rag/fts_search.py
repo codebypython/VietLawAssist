@@ -32,6 +32,7 @@ class RetrievedDoc(BaseModel):
     verification_source: Optional[str] = None
     keywords: Optional[str] = None
     exact_match: bool = False
+    comparison_content: Optional[str] = None
     fts_score: float = 0.0
     dense_score: float = 0.0
     rrf_score: float = 0.0

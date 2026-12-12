@@ -20,7 +20,9 @@ from VietLawAssist_Cloud_V2.rag.legal_topics import (
     is_oral_will_question,
     obligation_provisions,
     property_damage_scope,
+    third_party_negligence,
 )
+from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
@@ -149,6 +151,25 @@ def _selected_clauses(content: str, numbers: set[int]) -> str:
     return "\n\n".join(excerpts) if found == numbers else ""
 
 
+_FAULT_GUIDE = "TH_CH05_SEC04_ERROR_CLASSIFICATION"
+_CIVIL_DAMAGE = (
+    ("BLDS2015_D584", "article"),
+    ("BLDS2015_D585", "article"),
+    ("BLDS2015_D586", "article"),
+    (_FAULT_GUIDE, "textbook"),
+)
+_CONTRAST = "Căn cứ đối chiếu riêng, ngoài khoản đang phân tích"
+
+
+def _negligence_section(doc: RetrievedDoc) -> RetrievedDoc:
+    """Keep the textbook's explanation of negligence, without other offenses' examples."""
+    section = re.search(
+        r"(?im)^\d+\.\s*LỖI VÔ Ý DO CẨU THẢ:[^\n]*\n"
+        r"[ \t]*- Về lý trí:[^\n]+\n[ \t]*- Về ý chí:[^\n]+", doc.content,
+    )
+    return doc.model_copy(update={"content": section[0]}) if section else doc
+
+
 class EvidenceBundle(BaseModel):
     """Complete auditable output of RAGPipelineV2.retrieve()."""
 
@@ -199,7 +220,10 @@ class RAGPipelineV2:
                 header = f"[{idx}] [{doc.law_code} | Điều {doc.article_number} | Hiệu lực: {doc.effective_date or 'N/A'}]"
                 if doc.deprecation_warning:
                     header += f" [CẢNH BÁO HIỆU LỰC: {doc.deprecation_warning}]"
-                blocks.append(f"{header}\n{doc.title}\n{doc.content}")
+                body = f"{header}\n{doc.title}\n{doc.content}"
+                if doc.comparison_content:
+                    body += f"\n\n{_CONTRAST}\n{doc.comparison_content}"
+                blocks.append(body)
             else:
                 header = f"[{idx}] [GIÁO TRÌNH | Chương {doc.chapter_number} | {doc.chapter}]"
                 blocks.append(f"{header}\n{doc.title}\n{doc.content}")
@@ -330,6 +354,8 @@ class RAGPipelineV2:
         used_chars = 0
         for d in chosen:
             block_len = len(d.title) + len(d.content) + 80
+            if d.comparison_content:
+                block_len += len(_CONTRAST) + len(d.comparison_content) + 3
             if final and used_chars + block_len > self.max_context_chars:
                 continue
             final.append(d)
@@ -378,9 +404,20 @@ class RAGPipelineV2:
             if None in scopes:
                 continue
             doc = exact_docs[doc_id]
-            excerpt = _selected_clauses(doc.content, {number for number in scopes if number is not None})
+            contrast = doc.law_code == "BLDS2015" and doc.article_number == 572 and reward_contrast(parsed)
+            primary = {2} if contrast else {number for number in scopes if number is not None}
+            excerpt = _selected_clauses(doc.content, primary)
             if excerpt:
-                exact_docs[doc_id] = doc.model_copy(update={"content": excerpt})
+                update = {"content": excerpt}
+                if contrast:
+                    companion = _selected_clauses(doc.content, {3})
+                    if companion and len(self._format_context([
+                        doc.model_copy(update={"content": excerpt, "comparison_content": companion})
+                    ])) <= self.max_context_chars:
+                        update["comparison_content"] = companion
+                    else:
+                        missing_citations.append("Khoản 3 Điều 572 BLDS 2015 (đối chiếu)")
+                exact_docs[doc_id] = doc.model_copy(update=update)
             else:
                 missing_citations.extend(exact_references[doc_id])
                 del exact_docs[doc_id]
@@ -507,8 +544,11 @@ class RAGPipelineV2:
 
         rubric_ids: set[str] = set()
         course_docs = _course_topic_documents(parsed)
-        damage_scope = property_damage_scope(parsed)
-        if damage_scope:
+        negligent_damage = third_party_negligence(parsed)
+        damage_scope = None if negligent_damage else property_damage_scope(parsed)
+        if negligent_damage:
+            course_docs = _CIVIL_DAMAGE
+        elif damage_scope:
             course_docs = tuple((doc_id, "article") for doc_id in PROPERTY_DAMAGE_ARTICLES[damage_scope])
             if damage_scope == "civil_only":
                 candidates = {key: doc for key, doc in candidates.items() if doc.law_code != "BLHS2015"}
@@ -540,7 +580,7 @@ class RAGPipelineV2:
         for doc_id, doc_type in course_docs:
             doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
             if doc is not None and doc.is_active:
-                candidates[doc_id] = doc
+                candidates[doc_id] = _negligence_section(doc) if doc_id == _FAULT_GUIDE else doc
                 rubric_ids.add(doc_id)
         if (
             mode == ArchetypeMode.CIVIL_INHERIT

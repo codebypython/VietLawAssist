@@ -62,6 +62,102 @@ PROPERTY_DAMAGE_ARTICLES = {
 }
 
 
+# Preserve sentence boundaries for the relation between conduct, harm and its object.
+_CARELESSNESS = re.compile(
+    r"\bkhong (?:he )?(?:nghi|biet|thay truoc|luong truoc|nhan ra|nhan thay)\b"
+    r"[^.!?;\n]{1,110}\b(?:nhung|(?:mac )?du)\b[^.!?;\n]{0,110}\b"
+    r"phai(?: biet| thay truoc| luong truoc)? va co the (?:biet|thay truoc|luong truoc)\b"
+)
+_MATERIAL_DAMAGE = re.compile(
+    r"\b(?:lam|gay|khien) (?:truc tiep )?(?:hu(?: hong)?|hong|vo|nut|mop|me|rach|be)\s+"
+    r"(?P<object>[^.!?;\n]{1,125})",
+)
+_PHYSICAL_OBJECT = re.compile(
+    rf"\b(?:{_PROPERTY_ASSET}|vat dung|do(?: go| dac| vat| dung)?|kinh|tu|ghe|ban|ke|may|"
+    r"cong|mai|tuong|hang rao|cua|chau|den|do gom|cay|hoa mau)\b"
+)
+_THIRD_PARTY_HOLDER = re.compile(
+    r"\b(?:cua|thuoc (?:quyen )?so huu(?: cua)?) (?:nguoi (?:khac|di duong|bi thiet hai)|"
+    r"(?:nguoi |nha )?hang xom|chu so huu|chu tai san)\b"
+)
+_NEIGHBOR_PLACEMENT = re.compile(
+    r"\b(?:duoc )?dat(?: hop phap)? (?:o|tren|tai) "
+    r"(?:san|hien|nha)(?: nha)?(?: ben canh| lien ke| hang xom)\b"
+)
+_OWNER_FAULT = r"loi cua (?:(?:nguoi|ben) bi thiet hai|chu (?:so huu|tai san|do|vat|xe|nha|tu \w+))\b"
+_EXCEPTIONS = re.compile(
+    r"\bkhong co (?:su kien )?bat kha khang(?: (?:hay|hoac|va) " + _OWNER_FAULT + r")?"
+    r"|\bkhong co " + _OWNER_FAULT
+)
+_OTHER_DAMAGE_SCOPE = re.compile(
+    r"\b(?:hinh su|dinh toi|toi danh|phat tu|toi pham|hop dong|"
+    r"chay|thieu rui|hoa hoan|phong hoa|tu vong|co y|chu y|"
+    r"bat kha khang|thien tai|tinh the cap thiet|phong ve chinh dang|"
+    r"dong pham|tung nguoi|moi nguoi|nguoi con lai)\b"
+    r"|\b(?:theo|ap dung|can cu) (?:(?:bo )?luat|nghi dinh|thong tu|phap lenh)\b"
+    r"|\b(?:19\d{2}|200\d|201[0-6])\b"
+    r"|\b[0-9]+(?:[., ]\d+)*\s*(?:ty|trieu|nghin|ngan|dong|vnd|vndong|d)\b"
+    r"|\b(?:thiet hai|hau qua)(?: (?:vat chat|thuc te))? (?:chua xay ra|khong xay ra)\b"
+    r"|\b(?:chua ro|chua xac dinh|chua biet|khong ro|dang tranh chap)\b"
+    r"[^.!?;\n]{0,40}\b(?:loi|trach nhiem|nguyen nhan|thiet hai|hau qua)\b"
+    r"|\b" + _OWNER_FAULT
+)
+_UNCONFIRMED_CAUSE = re.compile(
+    r"\b(?:khong|chua|suyt|co the|se|nguy co|neu|gia su|gia dinh|nghi|nghi ngo|"
+    r"du doan|lo ngai|lo rang|chua ro|phan bac)\b"
+)
+_SELF_PROPERTY = re.compile(
+    r"\b(?:cua|thuoc (?:quyen )?so huu(?: cua)?) (?:chinh|minh|ban than|anh ay|chi ay)\b"
+)
+_DENIED_DAMAGE = re.compile(r"\b(?:khong|chua) (?:bi )?(?:hu|hong|vo|thiet hai)\b")
+
+
+def third_party_negligence(parsed: ParsedQuery) -> bool:
+    """Find expressed carelessness and actual material harm to a third party.
+
+    The signal selects sources for studying non-contractual damages. The
+    amount, other elements of liability and the type of violation are separate.
+    """
+    if (
+        parsed.mode != ArchetypeMode.VPPL_ELEMENTS
+        or parsed.citations
+        or parsed.historical_laws
+        or parsed.out_of_corpus_law_mentioned
+        or set(parsed.mentioned_laws) - {"BLDS2015"}
+    ):
+        return False
+
+    folded = strip_vietnamese_diacritics(parsed.normalized_nfc).lower()
+    text = re.sub(r"[ \t]+", " ", folded)
+    # A cited version of the civil code does not identify the date of the conduct.
+    text = re.sub(r"\b(?:blds|bo luat dan su)(?: (?:nam )?2015)?\b(?! (?:nam )?\d{4}\b)", "", text)
+    exclusions = _EXCEPTIONS.sub(" ", re.sub(r"\bngoai hop dong\b", "", text))
+    if (
+        _OTHER_DAMAGE_SCOPE.search(exclusions)
+        or _INJURY.search(text)
+        or _SPECIAL_INJURY.search(text)
+        or _PROPERTY_FORESEEN.search(text)
+        or not _CARELESSNESS.search(text)
+    ):
+        return False
+
+    for sentence in re.split(r"[.!?;\n]", text):
+        damage = _MATERIAL_DAMAGE.search(sentence)
+        if damage is None or _UNCONFIRMED_CAUSE.search(sentence[:damage.start()]):
+            continue
+        damaged_object = damage["object"].split(",", 1)[0]
+        if _SELF_PROPERTY.search(damage["object"]) or _DENIED_DAMAGE.search(damage["object"]):
+            continue
+        if not _PHYSICAL_OBJECT.search(damaged_object):
+            continue
+        if _THIRD_PARTY_HOLDER.search(damaged_object) or (
+            _NEIGHBOR_PLACEMENT.search(damaged_object)
+            and re.search(r"\b(?:chu (?:do|vat|tai san|tu)|nguoi bi thiet hai)\b", text)
+        ):
+            return True
+    return False
+
+
 def property_damage_scope(parsed: ParsedQuery) -> str | None:
     """Identify which property-damage provisions to compare, without deciding liability."""
     if (

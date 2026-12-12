@@ -9,6 +9,7 @@ from typing import Sequence
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
 
@@ -22,6 +23,17 @@ _CIVIL = re.compile(
 )
 _NEXT_SENTENCE = re.compile(r"[.!?]\s+[A-ZÀ-ỸĐ]")
 _NUMBERED = re.compile(r"(?:^|\n)\s*(?:\d+\.|[a-zđ]\))\s+", re.IGNORECASE)
+_REWARD_RULE = re.compile(
+    r"Khi (?P<condition>một công việc được hứa thưởng do nhiều người cùng thực hiện "
+    r"nhưng mỗi người thực hiện độc lập với nhau),?\s+thì\s+"
+    r"(?P<right>người hoàn thành đầu tiên được nhận thưởng)\.",
+    re.IGNORECASE,
+)
+_REWARD_TIE = re.compile(
+    r"Khoản 3\.\s+(?P<rule>Trường hợp nhiều người cùng hoàn thành công việc được hứa thưởng "
+    r"vào cùng một thời điểm,?\s+thì phần thưởng được chia đều cho những người đó\.)",
+    re.IGNORECASE,
+)
 
 
 _VALIDITY_LEAD = re.compile(
@@ -123,7 +135,8 @@ def _render(rule: Rule, reference: str) -> str:
 
 def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
     parsed = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)
-    if len(parsed.citations) != 1 or parsed.out_of_corpus_law_mentioned:
+    compare_reward = reward_contrast(parsed)
+    if parsed.out_of_corpus_law_mentioned or (len(parsed.citations) != 1 and not compare_reward):
         return QPPLDecision("clarification", "Cần xác định rõ một điều, khoản và văn bản cần phân tích.", "scope")
     ref = parsed.citations[0]
     matches = [
@@ -151,6 +164,11 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
     if not doc.content.startswith(prefix):
         return QPPLDecision("clarification", "Cần đoạn có đủ chủ thể, điều kiện, ngoại lệ và hậu quả nếu có.", "missing_clause")
     text = doc.content[len(prefix):].strip()
+    reward = (
+        _REWARD_RULE.fullmatch(text)
+        if (ref.law_code, ref.article_number, ref.clause_number) == ("BLDS2015", 572, 2)
+        else None
+    )
     rule = _split_rule(text, ref.law_code)
     quotes = [m[1] or m[2] for m in _QUOTE.finditer(query)]
     if quotes:
@@ -174,6 +192,27 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             )
     if ref.law_code == "BLDS2015" and (validity := _split_validity_conditions(text)) is not None:
         return QPPLDecision("answer", _render(validity, reference), "validity_conditions", reference)
+    if reward:
+        condition = reward["condition"]
+        right = reward["right"]
+        reward_rule = Rule(
+            condition[0].upper() + condition[1:],
+            f"Quy phạm xác lập rằng {right}. Quyền hưởng thưởng tương ứng với nghĩa vụ trả thưởng.",
+            "Khoản này không quy định chế tài trực tiếp.",
+            False,
+        )
+        answer = _render(reward_rule, reference)
+        reason = "reward_entitlement"
+        if compare_reward:
+            comparison = _REWARD_TIE.fullmatch(doc.comparison_content or "")
+            if comparison is None:
+                reason = "reward_comparison_missing"
+                answer += "\n\n**Đối chiếu**\n\nChưa có đoạn chính văn cần thiết để đối chiếu Khoản 3 Điều 572 BLDS 2015."
+            else:
+                answer += (
+                    f"\n\n**Đối chiếu**\n\nKhoản 3 Điều 572 BLDS 2015. {comparison['rule']}"
+                )
+        return QPPLDecision("answer", answer, reason, reference)
     if rule is None:
         if ":" in text or _NUMBERED.search(text) or "\n" in text:
             return QPPLDecision(
