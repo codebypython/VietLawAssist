@@ -70,10 +70,18 @@ def _sections(nature: str, basis: str, parties: str, content: str, object_and_in
     ))
 
 
+_SAFEKEEPING_CONFLICT = re.compile(
+    r"(?<!khong phai )(?<!khong phai la )\b(?:hop dong vay|ben vay|vay tai san)\b"
+    r"|\b(?:khong|chua|chang) (?:(?:phai|can|duoc|(?:bat )?buoc|co (?:nghia vu|trach nhiem))(?: phai)? )?tra lai chinh\b"
+    r"|\bchi phai (?:tra|hoan tra|giao lai) (?!(?:lai )?chinh\b).{0,65}\bcung loai\b"
+)
+
+
 def _safekeeping(text: str, facts: str) -> _Case | None:
     if (
         not all(term in text for term in ("bao quan", "tra lai chinh"))
         or not re.search(r"\b(?:da giao nhan|giao nhan hop le|da giao .{0,65} de bao quan|da nhan giu)\b", text)
+        or _SAFEKEEPING_CONFLICT.search(text)
         or re.search(r"\b(?:sua chua|cam do|cam co|muon|van chuyen|cham tra|da lam (?:mat|hong))\b", text)
     ):
         return None
