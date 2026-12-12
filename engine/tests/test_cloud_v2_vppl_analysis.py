@@ -173,4 +173,3 @@ def test_conflict_checks_require_an_explicit_contradictory_claim():
     assert not vppl_draft_conflict("Đây là vi phạm dân sự, không phải vi phạm hành chính.", assessment)
     assert not vppl_draft_conflict("Nếu còn dữ kiện khác mới xem có vi phạm hành chính hay không.", assessment)
     assert not vppl_draft_conflict("Không có lỗi vô ý do cẩu thả. Đây là lỗi cố ý.", assessment)
-
