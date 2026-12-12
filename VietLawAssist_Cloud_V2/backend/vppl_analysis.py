@@ -176,7 +176,7 @@ _WARRANTY_BAR = re.compile(
     r"\b(?:ngoai (?:pham vi|dien) bao hanh|chua (?:yeu cau|thong bao)|"
     r"hop dong (?:vo hieu|chua co hieu luc)|tiep tuc gia han|duoc mien (?:sua|bao hanh))\b"
 )
-_HYPOTHETICAL = re.compile(r"\b(?:quy pham (?:gia dinh|da cho)|(?:bai|tinh huong) gia dinh)\b")
+_HYPOTHETICAL = re.compile(r"\b(?:quy pham (?:gia dinh|da cho)|(?:bai|de|tinh huong) gia dinh)\b")
 _SUBMISSION = r"(?:gui|nop|chuyen|bao cao|khai bao|thong bao|dang ky|niem yet|ban giao)"
 _HYP_DUTY = re.compile(
     rf"\b(?:buoc|yeu cau) (?P<role>nguoi [^.!?;]{{2,48}}?) "
@@ -367,6 +367,117 @@ def _same_stipulated_object(duty: str, candidate: str) -> bool:
     return not object_facts or object_facts == duty or duty.startswith(object_facts + " ")
 
 
+_SKIPPED = re.compile(
+    r"\b(?:co tinh|chu y|chu dong|co y) bo (?:qua )?(?P<task>[^,.!?;]{2,55}?)"
+    r"(?= de | vi |[.!?;,]|$)"
+)
+_DOUBTFUL_OMISSION = re.compile(
+    r"\b(?:(?:khong|chua) (?:co y|co tinh|chu y|chu dong|biet|lam duoc|cam ket|du kha nang|du dieu kien)"
+    r"|khong the|khong co kha nang|bat kha khang|duoc mien|gia han|da thuc hien dung|bi ep buoc"
+    r"|khong phai nguoi|khong thuoc doi tuong|chua co hieu luc)\b"
+)
+
+
+def _deliberate_skip(text: str) -> FaultAssessment | None:
+    plain = _plain(text)
+    if (
+        not _assured_adult(plain) or _INCONSISTENT_ACTORS.search(plain) or _UNCERTAIN.search(plain)
+        or _DOUBTFUL_OMISSION.search(plain) or _CONDITIONAL.search(plain)
+        or _DEADLINE_UNCONFIRMED.search(plain) or _OTHER_ACTOR.search(plain)
+    ):
+        return None
+    for sentence in re.split(r"[.!?;\n]", text):
+        line = _plain(sentence)
+        if re.search(_KNOWN_DUTY, line) and re.search(r"\b(?:lam duoc|du kha nang thuc hien|co the thuc hien)\b", line):
+            if _SKIPPED.search(line) or re.search(r"\b(?:co tinh|chu y|chu dong|co y) bo qua(?: de | vi |$)", line):
+                return _make_fault("intentional_omission", sentence.strip())
+    return None
+
+
+def _contract_omission(text: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    """Separate a missed contractual act from the subsequent question of damages."""
+    plain = _plain(text)
+    if (
+        not re.search(r"\bchi (?:xet|phan tich) vi pham hop dong\b", plain)
+        or not re.search(r"\b(?:khong|chua) (?:co |gay (?:ra )?)?thiet hai\b", plain)
+        or re.search(r"\b(?:lao dong|vo hieu|chua co hieu luc|khong co hieu luc|hoan toan do loi|bao hanh)\b", plain)
+        or _UNRELATED_CATEGORIES.search(plain) or plain.count("cam ket") != 1
+    ):
+        return None
+    duty = re.search(
+        r"\bcam ket phai (?!khong\b)(?P<action>[^,.!?;]{3,65}?) (?P<time>truoc khi [^,.!?;]{3,65}|"
+        r"(?:truoc|luc) \d{1,2} gio(?: \d{1,2} phut)?)\b", plain,
+    )
+    fault = _deliberate_skip(text)
+    if not (duty and fault and re.search(r"\b(?:co tinh|chu y|chu dong|co y) bo qua(?: de | vi |$)",
+                                         _plain(fault.source_text))):
+        return None
+    refs = _official_articles(evidence, (351,))
+    if not refs or not any(
+        d.doc_id in refs and "khong thuc hien nghia vu dung thoi han" in normalize_for_search(d.content)
+        for d in evidence
+    ):
+        return None
+    act = text[duty.start("action"):duty.end("time")]
+    age = _ADULT.search(plain)
+    actor = f"Người nhận việc ({text[age.start():age.end()]}) có đủ năng lực trách nhiệm pháp lý theo đề."
+    rule = ("Theo khoản 1 Điều 351 BLDS 2015, không thực hiện đúng hạn hoặc không đúng nội dung "
+            "nghĩa vụ đã cam kết là vi phạm nghĩa vụ dân sự.")
+    answer = _answer(
+        category="civil", conduct="omission", act=f"Người nhận việc cố ý bỏ qua việc {act}.",
+        rule=rule, fault=fault, actor=actor,
+        objective=f"Đối chiếu cam kết phải {act} với việc bỏ qua công việc khi phải thực hiện. "
+                  "Vi phạm nghĩa vụ đã xảy ra dù chưa có thiệt hại. Không có hậu quả thiệt hại để xét quan hệ nhân quả.",
+        interest=f"Quyền và lợi ích hợp pháp của bên thuê trong việc bên nhận thực hiện đúng cam kết {act}.",
+        consequence="Chỉ xét trách nhiệm trong hợp đồng theo yêu cầu. Chưa có thiệt hại thực tế để yêu cầu bồi thường.",
+    )
+    return VPPLAssessment(answer, rule, refs, fault, "contract_omission", "civil", "omission")
+
+
+def _stipulated_deadline(text: str) -> VPPLAssessment | None:
+    """Match an expressly stipulated formal violation even when the duty has no separate object."""
+    plain = _plain(text)
+    norm = re.search(
+        rf"\b(?:bat )?buoc (?P<role>nguoi [^.!?,;]{{2,45}}?) (?P<task>{_SUBMISSION}) "
+        r"(?P<due>truoc ngay \d{1,2}(?:/\d{1,2})?) va coi (?:viec )?co y khong (?P=task) "
+        r"dung han la vi pham hanh chinh,? khong can thiet hai\b", plain,
+    )
+    if not norm or "khong co hieu luc" in plain:
+        return None
+    fault = _deliberate_skip(text)
+    late = re.search(
+        rf"\b(?:het|qua) han van (?:khong|chua) (?P<task>{_SUBMISSION})\b", plain[norm.end():],
+    )
+    if not fault or not late or not (
+        _same_submission(norm["task"], late["task"])
+        or (norm["task"] == "bao cao" and late["task"] in {"gui", "nop"})
+    ):
+        return None
+    omission = _SKIPPED.search(_plain(fault.source_text))
+    if not omission or omission["task"] != norm["task"] or "thoi han" not in _plain(fault.source_text):
+        return None
+    subject = re.search(
+        r"(?:^|[.!?])\s*([A-ZÀ-ỸĐ][^\W\d_]*(?:\s+[A-ZÀ-ỸĐ][^\W\d_]*){0,3},?\s+"
+        r"(?:1[89]|[2-9]\d)\s+tuổi),?\s+(?:có )?đủ năng lực", text[norm.end():],
+    )
+    if not subject:
+        return None
+    role = text[norm.start("role"):norm.end("role")]
+    duty = text[norm.start("task"):norm.end("due")]
+    rule = f"Quy phạm hành chính giả định trong đề buộc {role} {duty} và coi việc cố ý bỏ nghĩa vụ đúng hạn là vi phạm."
+    fault = FaultAssessment(fault.kind, fault.label, "Biết nghĩa vụ và thời hạn, có khả năng thực hiện.",
+                            fault.volition, fault.source_text)
+    answer = _answer(
+        category="administrative", conduct="omission", act=f"{subject[1]} đã bỏ nghĩa vụ {duty}.",
+        rule=rule, fault=fault, actor=f"{subject[1]} là người có nghĩa vụ theo giả thiết, đã thành niên và đủ năng lực.",
+        objective=f"Phải {duty} nhưng hết hạn vẫn không thực hiện. Theo đề, thiệt hại thực tế và "
+                  "quan hệ nhân quả với thiệt hại không phải dấu hiệu bắt buộc.",
+        interest=f"Trật tự quản lý hành chính trong việc yêu cầu {role} {duty}.",
+        consequence="Kết luận theo quy phạm giả định. Đề không quy định hình thức và mức phạt cụ thể.",
+    )
+    return VPPLAssessment(answer, rule, (), fault, "stipulated_administrative_omission", "administrative", "omission")
+
+
 def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None) -> VPPLAssessment | None:
     plain = _plain(text)
     if not _HYPOTHETICAL.search(plain) or parsed.citations or parsed.mentioned_laws or parsed.out_of_corpus_law_mentioned:
@@ -375,6 +486,8 @@ def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None)
         "Lấy quy phạm giả định do đề cho làm căn cứ. Đối chiếu người có nghĩa vụ, hành vi, "
         "thời hạn, lỗi và điều kiện xử phạt đã nêu. Không gán mức phạt thực tế cho tình huống này."
     )
+    if direct := _stipulated_deadline(text):
+        return direct
     duty = _HYP_DUTY.search(plain)
     sanction = _HYP_SANCTION.search(plain)
     omission = _HYP_OMISSION.search(plain)
@@ -429,17 +542,26 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     """Treat the purpose as evidence of intent, never as proof of a benefit received."""
     text = parsed.normalized_nfc
     plain = _plain(text)
+    stipulated = bool(
+        re.search(r"\bdu (?:cac )?dieu kien (?:thuoc|ap dung|cua) khoan 1 dieu 341\b", plain)
+        and not re.search(r"\b(?:khong|chua|lieu|neu|co the|gia su) (?:da )?du\b", plain)
+        and not re.search(r"\b(?:co tinh tiet (?:dinh khung )?tang nang|nhieu lan|tai pham)\b", plain)
+    )
     if (
         not _assured_adult(plain) or _UNCERTAIN.search(plain) or _INCONSISTENT_ACTORS.search(plain)
         or len(parsed.citations) != 1
         or re.search(r"\b(?:chua|khong|chang|khong he|khong the) (?:duoc |he |biet ro )?"
                      r"(?:su dung|nop|xuat trinh|biet|nhan thuc|nham|co y)\b", plain)
+        or re.search(r"\b(?:khong (?:phai )?(?:la )?gia|(?:khong|chua) (?:the |du )?(?:khang dinh|ket luan|chung minh|xac dinh)"
+                     r"|khong du dieu kien|chua du dieu kien)\b", plain)
         or re.search(r"\b(?:dong pham|do bi ep|bi cuong ep|tu lam gia|thue lam gia|"
                      r"muc (?:phat|hinh phat)|tinh tien|so sanh|co phai la nguoi)\b", plain)
         or not re.search(r"\b(?:du nang luc (?:trach nhiem hinh su|tnhs))\b", plain)
         or not re.search(r"\b(?:co quan|to chuc)\b", plain)
         or not re.search(r"\b(?:biet|nhan thuc) (?:ro )?[^.?!;\n]{0,96}\bgia\b", plain)
-        or not re.search(r"\b(?:khong co|khong thuoc|loai tru) (?:cac )?tinh tiet (?:dinh khung )?tang nang\b", plain)
+        or not (stipulated or re.search(
+            r"\b(?:khong co|khong thuoc|loai tru) (?:cac )?tinh tiet (?:dinh khung )?tang nang\b", plain,
+        ))
         or not re.search(r"\b(?:trai phap luat|trai luat|trai phep|khong hop phap)\b", plain)
     ):
         return None
@@ -449,10 +571,12 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     )
     if not use or not re.search(r"\b(?:giay|tai lieu|ho so|van bang|bang cap|chung chi)\b", plain):
         return None
-    if not re.search(r"\b(?:nhan|huong|lay|chiem doat|truc loi|xin|duoc cap|hop thuc hoa)\b", use["goal"]):
+    if not (re.search(r"\b(?:nhan|huong|lay|chiem doat|truc loi|xin|duoc cap|hop thuc hoa)\b", use["goal"])
+            or (stipulated and re.fullmatch(r"thuc hien (?:mot )?hanh vi trai (?:phap )?luat", use["goal"]))):
         return None
     goal = text[use.start("goal"):use.end("goal")].strip()
-    date = _DATED_EVENT.search(plain)
+    age = _ADULT.search(plain)
+    date = _DATED_EVENT.search(plain[:use.start()])
     when = text[date.start():date.end()] if date else "Theo tình huống"
     act = f"{when}, người biết rõ giấy tờ của cơ quan, tổ chức là giả vẫn dùng giấy đó nhằm {goal}."
     rule = (
@@ -461,21 +585,23 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     )
     fault = FaultAssessment(
         "direct_intent", "cố ý trực tiếp",
-        "Biết tính giả của giấy tờ, nhận thức việc sử dụng trái pháp luật và nguy cơ làm sai lệch việc xét hồ sơ.",
+        "Biết tính giả của giấy tờ, nhận thức việc sử dụng trái pháp luật và nguy cơ xâm phạm trật tự quản lý giấy tờ.",
         f"Vẫn chủ động sử dụng giấy tờ để đạt mục đích là {goal}.", text,
     )
     answer = _answer(
         category="criminal", conduct="action", act=act, rule=rule,
         objective=(
-            "Phương tiện là giấy tờ giả. Việc dùng giấy tờ trong thủ tục trái pháp luật trực tiếp xâm phạm "
+            "Phương tiện là giấy tờ giả. Việc dùng giấy tờ để thực hiện hành vi trái pháp luật trực tiếp xâm phạm "
             "trật tự quản lý hành chính. Khoản 1 không đòi hỏi thiệt hại vật chất. "
             "Phải phân biệt mục đích với kết quả, không thể chỉ từ mục đích suy ra người sử dụng đã nhận lợi ích."
         ), fault=fault,
-        actor="Cá nhân thực hiện đã thành niên và có đủ năng lực trách nhiệm hình sự theo đề.",
+        actor=f"Cá nhân thực hiện ({text[age.start():age.end()]}) đã thành niên và có đủ năng lực trách nhiệm hình sự theo đề.",
         interest="Trật tự quản lý hành chính trong quản lý, sử dụng con dấu, tài liệu và giấy tờ của cơ quan, tổ chức.",
         consequence=(
-            "Đủ dấu hiệu của tội sử dụng tài liệu giả của cơ quan, tổ chức. Áp dụng khoản 1 vì đề đã loại trừ "
-            "tình tiết định khung tăng nặng. Thiếu thiệt hại vật chất không phải lý do lựa chọn khung này."
+            "Đủ dấu hiệu của tội sử dụng tài liệu giả của cơ quan, tổ chức. "
+            + ("Đề xác định đã đủ điều kiện áp dụng khoản 1. " if stipulated else
+               "Áp dụng khoản 1 vì đề đã loại trừ tình tiết định khung tăng nặng. ")
+            + "Thiếu thiệt hại vật chất không phải lý do lựa chọn khung này."
         ),
     )
     return VPPLAssessment(answer, rule, (primary.doc_id,), fault, "document_use_article_341", "criminal", "action")
@@ -534,6 +660,8 @@ def inspect_vppl(question: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessm
     if result := _hypothetical(text, parsed, fault):
         return result
     if _civil_scope(parsed):
+        if result := _contract_omission(text, evidence):
+            return result
         if result := _warranty(_plain(text), fault, evidence) or _tort(text, parsed, fault, evidence):
             return result
     if fault:

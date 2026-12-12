@@ -284,4 +284,7 @@ def obligation_provisions(parsed: ParsedQuery) -> tuple[int, ...]:
             and re.search(r"\b(?:ben ban|ben mua|nguoi ban|nguoi mua|mua ban|vat ban|vat mua)\b", text)
             and not re.search(r"\b(?:goi dich vu|bao hiem|phat hanh)\b", text)):
         return (446, 447, 448, 351)
+    if (parsed.mode == ArchetypeMode.VPPL_ELEMENTS and "vi pham hop dong" in text
+            and re.search(r"\b(?:cam ket|nghia vu|khong thuc hien)\b", text)):
+        return (351, 360)
     return ()
