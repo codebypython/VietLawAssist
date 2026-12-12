@@ -21,6 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
+from VietLawAssist_Cloud_V2.backend.answer_scope import requested_clause_issue
+from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     FollowUpPlan,
@@ -765,6 +767,15 @@ def create_app(
                     and states_validity_conditions_as_prohibition(text)
                 ):
                     result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
+                if expand:
+                    # Draft and repair see the same supplied context. Search expansion
+                    # alone cannot establish what the model quoted from that context.
+                    report = result["guardrail"]
+                    issue = quotation_issue(text, evidence) or requested_clause_issue(
+                        route_query, evidence, report["citations"]
+                    )
+                    if issue and not report.get("grounding_issue"):
+                        report["grounding_issue"] = issue
                 if analysis and resolved_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if conflict := vppl_draft_conflict(text, analysis):
                         result["guardrail"]["grounding_issue"] = conflict
