@@ -115,6 +115,39 @@ def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     return tuple((f"BLDS2015_D{n}", "article") for n in dict.fromkeys(numbers))
 
 
+def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
+    """Reserve primary sources only. The issue alone never establishes liability."""
+    if parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
+        return ()
+    norm = parsed.normalized_ascii
+    laws = set(parsed.mentioned_laws)
+
+    def supports(*refs: str) -> tuple[tuple[str, str], ...]:
+        return tuple((ref, "article") for ref in refs)
+
+    if parsed.mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY}:
+        if laws <= {"BLHS2015"} and re.search(r"\bdong pham\b", norm):
+            return supports("BLHS2015_D17")
+    if parsed.mode == ArchetypeMode.QHPL_STRUCTURE and laws <= {"BLDS2015"}:
+        if (re.search(r"\bhop dong mua ban\b", norm)
+                and re.search(r"\b(?:ben ban|gia|thanh toan|giao hang)\b", norm)
+                and not re.search(r"\b(?:nuoc ngoai|lao dong|tra cham|bao luu|chua thanh nien)\b", norm)):
+            return supports("BLDS2015_D430", "BLDS2015_D401", "BLDS2015_D440")
+    if parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
+        if (laws <= {"BLHS2015"} and re.search(r"\b(?:trom cap|len(?: lut)? (?:lay|chiem doat))\b", norm)
+                and re.search(r"\b(?:chiem (?:doat|lam)|trom cap)\b", norm)
+                and re.search(r"\b(?:tri gia|dinh gia|gia tri)\b", norm)):
+            return supports("BLHS2015_D173", "BLHS2015_D12", "BLHS2015_D10")
+        if (laws <= {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
+                and re.search(r"\b(?:mo to|xe (?:gan )?may)\b", norm)
+                and re.search(r"\b(?:mu bao hiem|dau tran)\b", norm)
+                and re.search(r"\b(?:lai xe|dieu khien)\b", norm)
+                and re.search(r"\b202[56]\b", norm)
+                and not re.search(r"\b(?:19\d\d|20[01]\d|202[0-4])\b", norm)):
+            return supports("TTATGTDB2024_D33", "ND1682024_D7", "XLVPHC2012_D5")
+    return ()
+
+
 def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     """Select sources for recognized doctrinal issues without deciding the answer."""
     if articles := injury_articles(parsed):
@@ -133,6 +166,8 @@ def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
             and set(parsed.mentioned_laws) <= {"BLDS2015"}):
         if related := qhpl_article_ids(parsed.normalized_nfc):
             return tuple((doc_id, "article") for doc_id in related)
+    if related := _scenario_sources(parsed):
+        return related
     if civil_docs := _civil_issue_documents(parsed):
         return civil_docs
     if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
@@ -597,7 +632,8 @@ class RAGPipelineV2:
                 }
                 course_docs = (
                     ROLE_SUPPORTING_ARTICLES
-                    if sale.minor_party or sale.possible_minor_seller else GENERAL_SALE_ARTICLES
+                    if sale.minor_party or sale.possible_minor_seller else
+                    tuple(dict.fromkeys((*_scenario_sources(parsed), *GENERAL_SALE_ARTICLES)))
                 )
         for doc_id, doc_type in course_docs:
             doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
@@ -622,7 +658,8 @@ class RAGPipelineV2:
             scoped_text = f" {parsed.normalized_ascii} "
             if mode == ArchetypeMode.VPPL_ELEMENTS:
                 # Reserve room for the full statute by using the shorter four-element guide.
-                guide_id = "PR_GT_PLDC_VPPL_ELEMENTS" if course_docs else "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+                guide_id = ("PR_GT_PLDC_VPPL_ELEMENTS" if course_docs and course_docs != _scenario_sources(parsed)
+                            else "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS")
             elif any(phrase in scoped_text for phrase in (" su kien phap ly ", " su bien phap ly ")):
                 guide_id = "TH_CH04_SEC04_LEGAL_EVENTS"
             else:
