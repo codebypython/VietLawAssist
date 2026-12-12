@@ -182,6 +182,15 @@ class SessionStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def session_tail(self, session_id: str) -> Optional[Tuple[int, str]]:
+        """Read the committed turn metadata only. Chat creates a session with its first turn."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT id, role FROM turns WHERE session_id = ? ORDER BY turn_index DESC, id DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            return (int(row["id"]), row["role"]) if row else None
+
     def delete_session(self, session_id: str) -> bool:
         with self._lock, self._conn:
             self._conn.execute(

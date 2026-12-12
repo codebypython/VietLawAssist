@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
+import hashlib
+import hmac
+import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import json
@@ -14,6 +18,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
@@ -237,6 +242,35 @@ def _concept_bundle(
     })
 
 
+class _TrackChat:
+    """One worker. Stay active through the last SSE send and clean up on disconnect."""
+
+    def __init__(self, app: ASGIApp, active: Counter[str]):
+        self.app = app
+        self.active = active
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST":
+            await self.app(scope, receive, send)
+            return
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            session_id = scope.pop("vietlaw.chat_session", None)
+            if session_id is not None:
+                self.active[session_id] -= 1
+                if not self.active[session_id]:
+                    del self.active[session_id]
+
+
+def _can_read_status(session_id: str, request: Request) -> bool:
+    keys = request.headers.getlist("X-VietLaw-Session-Key")
+    if len(keys) != 1 or not re.fullmatch(r"[0-9a-f]{64}", keys[0]):
+        return False
+    expected = "sess_" + hashlib.sha256(keys[0].encode("ascii")).hexdigest()
+    return hmac.compare_digest(session_id.encode(), expected.encode())
+
+
 def create_app(
     *,
     settings: Optional[CloudV2Settings] = None,
@@ -291,6 +325,8 @@ def create_app(
         lifespan=lifespan,
     )
 
+    active_chats: Counter[str] = Counter()
+    app.add_middleware(_TrackChat, active=active_chats)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.allowed_origins,
@@ -317,6 +353,7 @@ def create_app(
             "version": "2.0.0",
             "corpus_sha256": store.corpus_sha256,
             "docs": "/docs",
+            "features": {"inheritance_follow_up": cfg.inheritance_follow_up, "session_status": True},
         }
 
     @app.get("/health/live", tags=["Health"])
@@ -349,11 +386,11 @@ def create_app(
         }
 
     # -----------------------------------------------------------------------
-    # Chat & Session Routes (2)
+    # Chat & Session Routes (3)
     # -----------------------------------------------------------------------
 
     @app.post("/api/v1/chat", tags=["Chat"])
-    async def chat_v2(req: ChatRequest, response: Response):
+    async def chat_v2(req: ChatRequest, response: Response, request: Request):
         store: CorpusStore = app.state.corpus_store
         s_store: SessionStore = app.state.session_store
         rag: RAGPipelineV2 = app.state.rag_pipeline
@@ -362,6 +399,8 @@ def create_app(
         started = time.perf_counter()
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
+        request.scope["vietlaw.chat_session"] = session_id
+        active_chats[session_id] += 1
         requested_mode = (req.archetype_mode or "AUTO").strip().upper()
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
         scope = classify_scope(
@@ -445,7 +484,9 @@ def create_app(
         # Direct extraction suits a self-contained disposition. Interpretation of
         # civil consequences, exceptions and mixed effects still needs the model.
         if (
-            qppl is not None and qppl.outcome == "answer" and qppl.reason == "structured_clause"
+            # Explicit QPPL keeps its existing draft, audit and repair contract.
+            requested_mode == "AUTO" and qppl is not None
+            and qppl.outcome == "answer" and qppl.reason == "structured_clause"
             and "không nêu chế tài trực tiếp" in qppl.answer
             and symbolic is None and local_reply is None and not bundle.abstain.should_abstain
             and not explicit_missing and requests_clause_structure_only(req.query)
@@ -953,6 +994,22 @@ def create_app(
                 "X-Accel-Buffering": "no",
             },
         )
+
+    @app.get("/api/v1/chat/session/{session_id}/status", tags=["Chat"])
+    async def get_session_status(session_id: str, request: Request, response: Response) -> Dict[str, Any]:
+        headers = {"Cache-Control": "no-store"}
+        if not _can_read_status(session_id, request):
+            raise HTTPException(403, "Không có quyền xem trạng thái phiên.", headers=headers)
+        response.headers.update(headers)
+        tail = app.state.session_store.session_tail(session_id)
+        pending = active_chats[session_id] > 0
+        state = "missing"
+        if pending:
+            state = "pending"
+        elif tail:
+            state = "complete" if tail[1] == "assistant" else "interrupted"
+        return {"exists": tail is not None, "last_turn_id": tail[0] if tail else None,
+                "pending": pending, "state": state}
 
     @app.delete("/api/v1/chat/session/{session_id}", tags=["Chat"])
     async def delete_chat_session(session_id: str) -> Dict[str, Any]:
