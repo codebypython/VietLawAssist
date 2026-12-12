@@ -30,6 +30,7 @@ from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     VALIDITY_REPAIR_GUIDANCE,
     inspect_qppl,
     matches_exact_qppl_answer,
+    reward_grounding_issue,
     states_validity_conditions_as_prohibition,
 )
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
@@ -487,6 +488,8 @@ def create_app(
                     and states_validity_conditions_as_prohibition(text)
                 ):
                     result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
+                if qppl is not None and (issue := reward_grounding_issue(qppl, text)):
+                    result["guardrail"]["grounding_issue"] = issue
                 return result
 
             expanded_docs: List[RetrievedDoc] = []

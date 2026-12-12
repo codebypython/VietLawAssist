@@ -73,6 +73,40 @@ def _normal(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).casefold().split()).rstrip(" .")
 
 
+def reward_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
+    """Check a draft against the entitlement and comparison actually retrieved."""
+    if decision.reason != "reward_entitlement" or text == decision.answer:
+        return None
+    folded = normalize_for_search(text)
+    if not re.search(r"\bdoc lap\b", folded) or re.search(r"\bkhong (?:thuc hien )?doc lap\b", folded):
+        return "Nêu đủ điều kiện nhiều người thực hiện công việc một cách độc lập."
+    first = r"(?:hoan thanh|lam xong) (?:cong viec )?(?:dau tien|som nhat|truoc tien|truoc nhat|truoc)"
+    right = r"(?:(?:co|duoc huong) quyen |duoc )(?:nhan |huong |linh )?(?:phan |tien )?thuong"
+    if not re.search(rf"\b{first} (?:thi |la nguoi )?{right}\b", folded) or re.search(
+        rf"\b{first} (?:thi )?khong (?:co quyen|duoc)\b", folded
+    ):
+        return "Đối chiếu lại điều kiện thực hiện độc lập và quyền nhận thưởng của người hoàn thành đầu tiên."
+    no_penalty = (
+        r"\b(?:khong|chua) (?:phai (?:la )?|co |neu |dat ra |quy dinh |the hien |bao gom |ghi nhan )?"
+        r"(?:truc tiep )?(?:mot )?(?:che tai|hinh phat)\b"
+    )
+    if not re.search(no_penalty, folded) or re.search(
+        r"\b(?:bi (?:ap dung )?|la )(?:(?:mot|hinh thuc) )?(?:che tai|hinh phat)\b",
+        re.sub(no_penalty, "", folded),
+    ):
+        return "Phân biệt quyền nhận thưởng với chế tài. Khoản đang xét không quy định chế tài trực tiếp."
+    if "Khoản 3 Điều" in decision.answer:
+        tie = re.search(r"\bkhoan 3\b", folded)
+        scope = folded[tie.start():] if tie else ""
+        if not (
+            re.search(r"\b(?:cung (?:mot )?(?:luc|thoi diem)|dong thoi)\b", scope)
+            and re.search(r"\b(?:chia deu|nhu nhau|bang nhau)\b", scope)
+            and not re.search(r"\b(?:khong (?:duoc )?chia deu|chia theo (?:cong suc|dong gop))\b", scope)
+        ):
+            return "Đối chiếu riêng trường hợp hoàn thành cùng thời điểm với cách chia thưởng tại khoản 3."
+    return None
+
+
 def _split_rule(text: str, law: str) -> Rule | None:
     if (
         len(text) > 1500 or "\n" in text or ":" in text or ";" in text
