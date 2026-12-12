@@ -4,11 +4,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+import hashlib
 import re
+from datetime import date
 from typing import Literal
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc, strip_vietnamese_diacritics
+from VietLawAssist_Cloud_V2.rag.administrative import HELMET_SOURCES, ORDER_LAW, ORDER_SOURCES, event_date, order_at_event
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import third_party_negligence
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
@@ -25,6 +28,7 @@ class FaultAssessment:
     awareness: str
     volition: str
     source_text: str
+    motive: str | None = None
 
 
 @dataclass(frozen=True)
@@ -252,6 +256,8 @@ def _civil_scope(parsed: ParsedQuery) -> bool:
 
 
 def _motivation(fault: FaultAssessment) -> str:
+    if fault.motive:
+        return f"Động cơ được nêu trong đề là {fault.motive}."
     if fault.kind == "intentional_omission" and (match := _MOTIVE.search(_plain(fault.source_text))):
         goal = fault.source_text[match.start("goal"):match.end("goal")].strip()
         return f"Động cơ được nêu trong đề là {goal}."
@@ -802,10 +808,142 @@ def _completed_theft(text: str, parsed: ParsedQuery, evidence: Sequence[Retrieve
     return VPPLAssessment(answer, guidance, sources, fault, "completed_theft", "criminal", "action")
 
 
+_ADMIN_EXCERPTS = {
+    # Hash of normalized whitespace for each reviewed passage, including the lead.
+    "ND1442021_D7": ("2022-01-01", "8f80e2976186e4bda92394d8c0df4fa4e95d61f612b1484b20b85ef894e19a43"),
+    "XLVPHC2012_D5": ("2013-07-01", "fafdcc8e90bd0ba2d4c14cb4c1ca8931312fec23178f6d53947a41dd235c8fc9"),
+    "XLVPHC2012_D2": ("2013-07-01", "d32fc23b9101bdffa4739881c46eac837e464429e5ef4424bb6ec99268db1a4f"),
+    "TTATGTDB2024_D33": ("2025-01-01", "a806b8670c9317b6bec11782553d32041e8fe4205dfa44ae9df2dab69faaee4d"),
+    "ND1682024_D7": ("2025-01-01", "c440151e0d2ec9b0bf2c2a1b3c7f1d2cac73b7192d90f8cfe982b18080acc228"),
+}
+_ADMIN_ACTOR = re.compile(
+    r"\b(?P<name>[a-z]{1,20})\s*[(,]\s*(?P<age>[1-9]\d?) tuoi,?\s*"
+    r"(?:(?:co )?(?:day du )?kha nang )?nhan thuc va dieu khien hanh vi(?: binh thuong)?\b"
+)
+_ADMIN_REQUEST = re.compile(r"\b(?:hay )?(?:phan tich|xac dinh (?:cac yeu to|cau thanh|vi pham))\b")
+_MORE_REQUESTS = re.compile(
+    r"\b(?:tu van|boi thuong|khieu nai|khang cao|thoi hieu|thu tuc|tham quyen|cau hoi khac|"
+    r"xu phat bao nhieu|tinh (?:ca )?muc|tinh tien|so sanh|nguoi ngoi sau|tru diem)\b"
+)
+_DURATION = re.compile(
+    r"\b(?:buoi hop|cuoc hop)(?: thuc te)?(?: bi| phai)? (?:gian doan|dung|ngung) "
+    r"(?P<period>(?:\d{1,3}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) phut)\b"
+)
+
+
+def _has_admin_sources(evidence: Sequence[RetrievedDoc], keys: tuple[str, ...]) -> bool:
+    for key in keys:
+        matches = [d for d in evidence if d.doc_id == key]
+        if len(matches) != 1:
+            return False
+        doc = matches[0]
+        law, number = key.split("_D")
+        effective, digest = _ADMIN_EXCERPTS[key]
+        if ((doc.law_code, doc.article_number, doc.doc_type) != (law, int(number), "article")
+                or doc.effective_date != effective or doc.is_active == (key == ORDER_LAW)
+                or bool(doc.deprecation_warning) != (key == ORDER_LAW)
+                or doc.verification_status not in {"curated_unverified", "verified_official"}
+                or hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest() != digest):
+            return False
+    return True
+
+
+def _administrative_case(
+    text: str, parsed: ParsedQuery, evidence: Sequence[RetrievedDoc],
+) -> VPPLAssessment | None:
+    day = event_date(parsed)
+    if not day or parsed.citations or parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
+        return None
+    plain = _plain(text)
+    task = _ADMIN_REQUEST.search(plain)
+    if not task:
+        return None
+    instructions = re.sub(
+        r"\bkhong (?:can|yeu cau|phai) (?:luong hinh (?:va|hoac) )?tinh (?:muc|tien) phat\b",
+        "", plain[task.start():],
+    )
+    if "?" in instructions or _MORE_REQUESTS.search(instructions):
+        return None
+    facts = plain[:task.start()]
+    actors = list(_ADMIN_ACTOR.finditer(facts))
+    if len(actors) != 1 or len(re.findall(r"\b\d+ tuoi\b", facts)) != 1:
+        return None
+    actor = actors[0]
+    age = int(actor["age"])
+    if age < 18 or re.search(
+        r"\b(?:neu|gia su|vo y|khong (?:biet|mong muon|co kha nang|co y)|"
+        r"chua (?:biet|du)|bi ep|bat kha khang|cap thiet|tam than|cap cuu)\b", facts,
+    ):
+        return None
+    name = text[actor.start("name"):actor.end("name")]
+    subject = (f"{name} {age} tuổi, có khả năng nhận thức và điều khiển hành vi theo đề. "
+               "Theo điểm a khoản 1 Điều 5 Luật Xử lý vi phạm hành chính, người từ đủ 16 tuổi "
+               "trở lên bị xử phạt về mọi vi phạm hành chính. Chủ thể này đủ tuổi và có năng lực chịu trách nhiệm.")
+    if order_at_event(parsed):
+        refs = ORDER_SOURCES
+        duration = _DURATION.search(facts)
+        if (not duration or not _has_admin_sources(evidence, refs)
+                or not re.search(r"\b(?:su dung|uong) (?:ruou|bia)\b", facts)
+                or not re.search(r"\b(?:co tinh|co y|chu dong) (?:ho het|la het|la oi)\b", facts)
+                or not re.search(r"\b(?:noi cong cong|nha sinh hoat cong dong|hop cong khai)\b", facts)
+                or not re.search(rf"\b{actor['name']} biet\b[^.?!]{{0,60}}\bmat trat tu\b", facts)
+                or not re.search(r"\b(?:mong )?muon (?:buoi|cuoc) hop (?:phai )?dung\b", facts)
+                or not re.search(r"\bkhong co (?:cac )?dau hieu (?:cua )?toi gay roi trat tu cong cong\b", facts)):
+            return None
+        period = text[duration.start("period"):duration.end("period")]
+        fault = FaultAssessment("direct_intent", "cố ý trực tiếp",
+                                f"{name} biết việc hò hét sẽ làm mất trật tự và gián đoạn cuộc họp.",
+                                f"{name} mong muốn cuộc họp phải dừng.", text)
+        rule = (f"Tại ngày {day:%d/%m/%Y}, điểm a khoản 2 Điều 7 Nghị định 144/2021/NĐ-CP "
+                "quy định xử phạt việc sử dụng rượu, bia, chất kích thích gây mất trật tự công cộng. "
+                "Văn bản nay đã hết hiệu lực. Ở đây chỉ xét hành vi tại thời điểm đề bài nêu.")
+        answer = _answer(
+            category="administrative", conduct="action", act=f"{name} dùng đồ uống có cồn rồi hò hét gây mất trật tự công cộng.",
+            rule=rule, objective=f"Tiếng hò hét của {name} đã khiến cuộc họp phải dừng {period}. "
+            "Việc gây mất trật tự là hệ quả trực tiếp của hành vi đó. Chỉ uống rượu, bia thì chưa đủ dấu hiệu này.",
+            fault=fault, actor=subject, interest="Quan hệ xã hội được bảo vệ là trật tự công cộng ở nơi sinh hoạt chung.",
+            consequence="Theo khoản 1 Điều 2 Luật Xử lý vi phạm hành chính, hành vi có lỗi, xâm phạm quy định "
+            "quản lý nhà nước, thuộc trường hợp bị xử phạt và theo giả thiết không có dấu hiệu tội phạm.",
+        )
+        return VPPLAssessment(answer, rule, refs, fault, "dated_public_order", "administrative", "action")
+
+    refs = HELMET_SOURCES
+    if (day < date(2025, 1, 1) or not _has_admin_sources(evidence, refs)
+            or set(parsed.mentioned_laws) - {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
+            or re.search(r"\b(?:cho nguoi|cho em|ngoi sau|hanh khach|tre em|khong lai|chua lai|gay tai nan)\b", facts)):
+        return None
+    vehicle = re.search(r"\b(?:lai|dieu khien) (?:chiec )?xe (?P<type>mo to|gan may|may)\b", facts)
+    choice = re.search(r"\b(?:co y|co tinh|chu dong|quyet dinh|van) (?:de dau tran|khong doi mu(?: bao hiem)?)\b", facts)
+    if (not vehicle or not choice or not re.search(r"\b(?:duong bo|duong cong cong)\b", facts)
+            or not re.search(r"\bbiet(?: ro)?\b[^.!?]{0,96}\bphai doi mu bao hiem\b", facts)
+            or not re.search(r"\bkhong (?:xay ra |co )?(?:tai nan|thiet hai)\b", facts)):
+        return None
+    kind = text[vehicle.start("type"):vehicle.end("type")]
+    reason = "cho rằng quãng đường ngắn nên có thể bỏ qua việc đội mũ" if re.search(r"\bvi (?:quang )?duong (?:di )?ngan\b", facts) else ""
+    fault = FaultAssessment("intentional_omission", "cố ý trực tiếp đối với việc không đội mũ",
+                            f"{name} biết nghĩa vụ đội mũ và biết mình đang để đầu trần.",
+                            f"{name} vẫn chủ động lái xe trong tình trạng đó. "
+                            "Không suy ra ý muốn gây tai nạn.", text, motive=reason or None)
+    rule = ("Theo khoản 2 Điều 33 Luật Trật tự, an toàn giao thông đường bộ 2024, người lái phải đội mũ bảo hiểm "
+            "đúng quy chuẩn và cài quai đúng quy cách. Hành vi thuộc điểm h khoản 2 Điều 7 Nghị định 168/2024/NĐ-CP "
+            "về xử phạt chính người lái xe vi phạm nghĩa vụ này.")
+    answer = _answer(
+        category="administrative", conduct="omission",
+        act=f"{name} lái xe {kind} trên đường bộ nhưng bỏ nghĩa vụ đội mũ bảo hiểm.",
+        rule=rule, objective=f"{name} đã điều khiển xe tham gia giao thông trong lúc không đội mũ. "
+        "Hành vi đã hoàn thành khi lái xe như vậy. Tai nạn hoặc thiệt hại thực tế không phải điều kiện bắt buộc.",
+        fault=fault, actor=subject, interest="Quan hệ xã hội về trật tự, an toàn giao thông đường bộ.",
+        consequence="Đó là vi phạm quy tắc giao thông của người điều khiển xe.",
+    )
+    return VPPLAssessment(answer, rule, refs, fault, "driver_helmet", "administrative", "omission")
+
+
 def inspect_vppl(question: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
     """Assess grounded patterns when called after VPPL routing and actual retrieval."""
     text = normalize_nfc(question)
     parsed = parse_legal_query(text, mode=ArchetypeMode.VPPL_ELEMENTS)
+    if result := _administrative_case(text, parsed, evidence):
+        return result
     if result := _article_341(parsed, evidence):
         return result
     if result := _completed_theft(text, parsed, evidence):
