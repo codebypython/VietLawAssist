@@ -42,6 +42,11 @@
     "implementation": {
       "label": "Tài liệu ôn tập PLĐC VietLaw, mục Bốn hình thức thực hiện pháp luật",
       "unit_code": "TH_CH05_SEC01_LAW_IMPLEMENTATION"
+    },
+    "constitution": {
+      "label": "Hiến pháp 2013",
+      "law": "HP2013",
+      "effective_from": "2014-01-01"
     }
   },
   "families": {
@@ -68,7 +73,12 @@
         "việc nắm giữ tài sản",
         "quyền sở hữu",
         "hậu quả khi nghĩa vụ được bảo đảm không được thực hiện",
-        "hậu quả nếu nghĩa vụ được bảo đảm không được thực hiện"
+        "hậu quả nếu nghĩa vụ được bảo đảm không được thực hiện",
+        "ai giữ tài sản bảo đảm",
+        "bảo đảm cho việc gì",
+        "bảo đảm nghĩa vụ nào",
+        "xử lý thế nào khi có vi phạm",
+        "xử lý ra sao khi vi phạm"
       ]
     },
     "debt": {
@@ -313,6 +323,38 @@
         "Sử dụng",
         "Áp dụng"
       ]
+    },
+    "possessionAndTitle": {
+      "common": "",
+      "axes": [
+        "Chiếm hữu",
+        "Quyền sở hữu",
+        "Căn cứ chiếm hữu và suy đoán"
+      ]
+    },
+    "transactionValidity": {
+      "common": "",
+      "axes": [
+        "Chủ thể",
+        "Tự nguyện",
+        "Mục đích và nội dung",
+        "Hình thức"
+      ]
+    },
+    "noncontractualCompensation": {
+      "common": "",
+      "axes": [
+        "Căn cứ phát sinh",
+        "Điều kiện bồi thường",
+        "Trường hợp loại trừ"
+      ]
+    },
+    "constitutionalEquality": {
+      "common": "",
+      "axes": [
+        "Nội dung của nguyên tắc",
+        "Áp dụng thực tế"
+      ]
     }
   },
   "concepts": [
@@ -426,10 +468,31 @@
       "cells": [
         "Bên thuê giao tài sản ký cược để bảo đảm trả lại động sản thuê.",
         "Bên thuê và bên cho thuê động sản.",
-        "Tài sản ký cược là tiền, kim khí quý, đá quý hoặc vật có giá trị khác giao trong một thời hạn.",
-        "Bên thuê trả lại tài sản thuê và tiền thuê thì được nhận lại tài sản ký cược. Nếu không trả thì bên cho thuê được đòi tài sản thuê, nếu tài sản thuê không còn để trả thì tài sản ký cược thuộc bên cho thuê."
+        "Bên thuê giao cho bên cho thuê tiền, kim khí quý, đá quý hoặc vật có giá trị khác trong một thời hạn.",
+        "Khi trả lại động sản thuê, bên thuê được nhận lại tài sản ký cược sau khi trả tiền thuê. Nếu bên thuê không trả, bên cho thuê có quyền đòi lại động sản thuê. Nếu động sản thuê không còn để trả lại, tài sản ký cược thuộc bên cho thuê."
       ],
-      "example": "Người thuê một bộ máy chiếu giao khoản ký cược để bảo đảm trả lại thiết bị sau buổi họp."
+      "example": "Người thuê máy chiếu giao một khoản tiền ký cược cho cửa hàng. Sau khi trả máy và thanh toán tiền thuê, người thuê nhận lại khoản ký cược."
+    },
+    {
+      "key": "escrow",
+      "family": "security",
+      "term": "Ký quỹ",
+      "aliases": [
+        "biện pháp ký quỹ"
+      ],
+      "refs": [
+        [
+          "civil",
+          330
+        ]
+      ],
+      "cells": [
+        "Bảo đảm việc thực hiện nghĩa vụ bằng tài sản gửi vào tài khoản phong tỏa.",
+        "Bên có nghĩa vụ gửi tài sản, bên có quyền được bảo đảm và tổ chức tín dụng quản lý tài khoản phong tỏa.",
+        "Bên có nghĩa vụ gửi tiền, kim khí quý, đá quý hoặc giấy tờ có giá vào tài khoản phong tỏa tại một tổ chức tín dụng.",
+        "Khi bên có nghĩa vụ không thực hiện hoặc thực hiện không đúng nghĩa vụ, tổ chức tín dụng nơi ký quỹ thanh toán cho bên có quyền và bồi thường thiệt hại do bên có nghĩa vụ gây ra, sau khi trừ chi phí dịch vụ. Thủ tục gửi và thanh toán tuân theo quy định của pháp luật."
+      ],
+      "example": "Nhà cung ứng gửi một khoản tiền vào tài khoản phong tỏa tại ngân hàng để bảo đảm nghĩa vụ giao thiết bị. Nếu nhà cung ứng vi phạm nghĩa vụ, bên mua có thể được ngân hàng thanh toán từ tài khoản ký quỹ theo Điều 330 BLDS 2015."
     },
     {
       "key": "guarantee",
@@ -849,7 +912,7 @@
         "Mọi cá nhân có năng lực pháp luật dân sự như nhau, có từ khi sinh ra đến khi chết.",
         "Xác định cá nhân có thể là người mang quyền hoặc nghĩa vụ."
       ],
-      "example": "Trẻ sơ sinh có thể có quyền được hưởng di sản khi đủ điều kiện theo luật, dù việc thực hiện quyền phải qua cơ chế đại diện phù hợp."
+      "example": "Trẻ bốn tuổi có thể nhận di sản nếu đáp ứng điều kiện thừa kế. Người đại diện theo pháp luật xác lập và thực hiện giao dịch thay mặt trẻ."
     },
     {
       "key": "actCapacity",
@@ -886,7 +949,7 @@
       ],
       "cells": [
         "Khả năng của cá nhân bằng hành vi của mình xác lập, thực hiện quyền và nghĩa vụ dân sự.",
-        "Người từ đủ 18 tuổi có năng lực hành vi dân sự đầy đủ, trừ các trường hợp tại Điều 22, 23, 24. Người chưa thành niên có phạm vi giao dịch tùy độ tuổi và loại giao dịch theo Điều 21.",
+        "Giao dịch của người chưa đủ 6 tuổi do người đại diện theo pháp luật xác lập và thực hiện. Người từ đủ 6 đến chưa đủ 15 tuổi cần sự đồng ý của người đại diện theo pháp luật, trừ giao dịch phục vụ nhu cầu sinh hoạt hằng ngày phù hợp lứa tuổi. Người từ đủ 15 đến chưa đủ 18 tuổi tự mình giao dịch, trừ giao dịch liên quan đến bất động sản, động sản phải đăng ký hoặc trường hợp khác mà luật quy định phải được người đại diện theo pháp luật đồng ý. Người từ đủ 18 tuổi có năng lực hành vi dân sự đầy đủ, trừ trường hợp quy định tại Điều 22, 23, 24 BLDS 2015.",
         "Xác định khi nào cá nhân có thể tự mình giao dịch, khi nào cần đại diện hoặc sự đồng ý của người đại diện."
       ],
       "example": "Một học sinh 10 tuổi có thể tự mua đồ dùng học tập thông thường phù hợp nhu cầu sinh hoạt hằng ngày và lứa tuổi, nhưng các giao dịch khác thuộc khoản 3 Điều 21 cần sự đồng ý của người đại diện."
@@ -1416,6 +1479,153 @@
         "Cơ quan hoặc người có thẩm quyền vận dụng quy phạm để giải quyết vụ việc cụ thể theo trình tự, thủ tục."
       ],
       "example": "Người dân tránh đi vào đường cấm, thực hiện nghĩa vụ kê khai thuế, và lựa chọn khiếu nại một quyết định ảnh hưởng đến mình. Cơ quan có thẩm quyền ra quyết định đối với một hồ sơ cụ thể."
+    },
+    {
+      "key": "possessionAndTitle",
+      "family": "possessionAndTitle",
+      "term": "Chiếm hữu và quyền sở hữu",
+      "aliases": [
+        "quyền chiếm hữu và quyền sở hữu",
+        "quyền sở hữu và quyền chiếm hữu",
+        "chiếm hữu tài sản",
+        "quyền chiếm hữu"
+      ],
+      "refs": [
+        [
+          "civil",
+          179
+        ],
+        [
+          "civil",
+          158
+        ],
+        [
+          "civil",
+          165
+        ],
+        [
+          "civil",
+          184
+        ],
+        [
+          "civil",
+          188
+        ]
+      ],
+      "cells": [
+        "Chiếm hữu là việc chủ thể nắm giữ, chi phối tài sản một cách trực tiếp hoặc gián tiếp như chủ thể có quyền đối với tài sản. Người chiếm hữu có thể là chủ sở hữu hoặc người khác.",
+        "Quyền sở hữu bao gồm quyền chiếm hữu, sử dụng và định đoạt của chủ sở hữu theo luật. Việc một người giữ tài sản chỉ cho thấy họ có thể đang chiếm hữu. Việc chiếm hữu của người không phải là chủ sở hữu chỉ có thể làm phát sinh quyền sở hữu trong những trường hợp luật định.",
+        "Việc chủ sở hữu ủy quyền quản lý hoặc chuyển giao quyền chiếm hữu qua giao dịch hợp pháp có thể tạo ra căn cứ chiếm hữu. Khi có tranh chấp, Điều 184 BLDS 2015 đặt ra suy đoán người chiếm hữu là người có quyền đối với tài sản. Bên tranh chấp có thể bác bỏ suy đoán bằng chứng minh người chiếm hữu không có quyền đó."
+      ],
+      "example": "Chủ sở hữu cho thuê máy in rồi bàn giao máy. Người thuê nắm giữ máy có căn cứ từ hợp đồng thuê và chiếm hữu trong phạm vi hợp đồng. Quyền sở hữu máy vẫn thuộc bên cho thuê."
+    },
+    {
+      "key": "transactionValidity",
+      "family": "transactionValidity",
+      "term": "Điều kiện có hiệu lực của giao dịch dân sự",
+      "aliases": [
+        "điều kiện hiệu lực của giao dịch dân sự",
+        "điều kiện để giao dịch dân sự có hiệu lực",
+        "điều 117 blds 2015",
+        "điều 117 bộ luật dân sự 2015",
+        "điều 117 bộ luật dân sự năm 2015"
+      ],
+      "refs": [
+        [
+          "civil",
+          117,
+          1
+        ],
+        [
+          "civil",
+          117,
+          2
+        ],
+        [
+          "civil",
+          119
+        ],
+        [
+          "civil",
+          122
+        ],
+        [
+          "civil",
+          127
+        ]
+      ],
+      "cells": [
+        "Chủ thể có năng lực pháp luật dân sự và năng lực hành vi dân sự phù hợp với giao dịch được xác lập. Đối với cá nhân, cần xem riêng khả năng có quyền, nghĩa vụ và khả năng tự mình xác lập, thực hiện giao dịch cụ thể.",
+        "Chủ thể tham gia giao dịch hoàn toàn tự nguyện.",
+        "Mục đích và nội dung giao dịch không vi phạm điều cấm của luật, không trái đạo đức xã hội.",
+        "Hình thức là điều kiện có hiệu lực khi luật có quy định. Cần kiểm tra những yêu cầu áp dụng cho giao dịch đó, chẳng hạn văn bản, công chứng, chứng thực hoặc đăng ký."
+      ],
+      "example": "Một người ký hợp đồng bằng chữ ký thật do bị đe dọa nhằm buộc họ ký để tránh thiệt hại về tài sản. Người bị đe dọa có quyền yêu cầu Tòa án tuyên bố giao dịch vô hiệu theo Điều 127 BLDS 2015.",
+      "caution": "Việc xác thực chữ ký chỉ xác nhận ai đã ký. Cần kiểm tra đủ các điều kiện của Điều 117. Theo Điều 122 BLDS 2015, giao dịch thiếu điều kiện có hiệu lực thì vô hiệu, trừ trường hợp BLDS quy định khác."
+    },
+    {
+      "key": "noncontractualCompensation",
+      "family": "noncontractualCompensation",
+      "term": "Bồi thường thiệt hại ngoài hợp đồng",
+      "aliases": [
+        "trách nhiệm bồi thường ngoài hợp đồng",
+        "bồi thường ngoài hợp đồng",
+        "điều 584 blds 2015"
+      ],
+      "refs": [
+        [
+          "civil",
+          584,
+          1
+        ],
+        [
+          "civil",
+          275,
+          5
+        ],
+        [
+          "civil",
+          584,
+          2
+        ],
+        [
+          "civil",
+          156,
+          1
+        ]
+      ],
+      "cells": [
+        "Gây thiệt hại do hành vi trái pháp luật là một căn cứ phát sinh nghĩa vụ riêng theo khoản 5 Điều 275 BLDS 2015. Nghĩa vụ bồi thường có thể phát sinh giữa những người chưa giao kết hợp đồng.",
+        "Người có hành vi xâm phạm tính mạng, sức khỏe, danh dự, nhân phẩm, uy tín, tài sản, quyền hoặc lợi ích hợp pháp khác của người khác mà gây thiệt hại thì phải bồi thường. Thiệt hại phải phát sinh từ hành vi đó. Áp dụng các ngoại lệ theo BLDS hoặc luật có liên quan.",
+        "Người gây thiệt hại không phải bồi thường nếu thiệt hại do sự kiện bất khả kháng hoặc hoàn toàn do lỗi của bên bị thiệt hại, trừ trường hợp có thỏa thuận khác hoặc luật có quy định khác."
+      ],
+      "example": "Một người bất cẩn làm rơi vật đang chuyển, làm vỡ cửa kính nhà bên cạnh. Nếu hành vi đó gây thiệt hại và không có căn cứ loại trừ thì người đó phải bồi thường cho chủ nhà dù hai bên chưa giao kết hợp đồng. Nếu thiệt hại trong một trường hợp khác hoàn toàn do lỗi của bên bị thiệt hại, áp dụng ngoại lệ của khoản 2 Điều 584 BLDS 2015 khi không có thỏa thuận hoặc luật quy định khác.",
+      "caution": "Sự kiện bất khả kháng phải xảy ra khách quan, không thể lường trước và không thể khắc phục dù đã áp dụng mọi biện pháp cần thiết và khả năng cho phép. Cần chứng minh thiệt hại phát sinh do sự kiện đó."
+    },
+    {
+      "key": "constitutionalEquality",
+      "family": "constitutionalEquality",
+      "term": "Bình đẳng trước pháp luật",
+      "aliases": [
+        "mọi người đều bình đẳng trước pháp luật"
+      ],
+      "refs": [
+        [
+          "constitution",
+          16,
+          1
+        ],
+        [
+          "constitution",
+          16,
+          2
+        ]
+      ],
+      "cells": [
+        "Mọi người đều bình đẳng trước pháp luật. Không ai bị phân biệt đối xử trong đời sống chính trị, dân sự, kinh tế, văn hóa, xã hội.",
+        "Người ở cùng điều kiện pháp lý được áp dụng cùng tiêu chí theo quy định. Người có dữ kiện khác nhau có thể nhận kết quả khác nhau khi cơ quan hoặc tổ chức áp dụng các tiêu chí một cách công bằng."
+      ],
+      "example": "Các thí sinh cùng diện được xét theo cùng tiêu chí tuyển sinh đã công bố. Điểm và thứ tự nguyện vọng khác nhau có thể dẫn đến kết quả khác nhau, dù các tiêu chí được áp dụng bình đẳng."
     }
   ]
 }

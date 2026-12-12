@@ -27,19 +27,47 @@ _AXIS_INTRO = (
 )
 _EXPLAIN = r"(?:giai thich|trinh bay|neu|dinh nghia|khai niem|the nao la)"
 _LAW = r"(?:blds|bo luat dan su|blhs|bo luat hinh su)"
-_EDITION = rf"{_LAW}(?: nam)? 2015(?: da)?(?: sua doi(?: bo sung)?(?: nam)? (?:2017|2025))?"
-_BASIS = rf"(?:theo|dua vao|dua tren|can cu|dat trong) (?:{_EDITION}|(?:ly luan|giao trinh|kien thuc) (?:pldc|phap luat dai cuong))"
+_EDITION = (
+    rf"(?:{_LAW}(?: nam)? 2015(?: da)?(?: sua doi(?: bo sung)?(?: nam)? (?:2017|2025))?"
+    r"|hien phap(?: nam)? 2013)"
+)
+_BASIS = (
+    rf"(?:theo|dua vao|dua tren|can cu|dat trong) (?:(?:dieu \d{{1,3}} )?{_EDITION}"
+    r"|(?:ly luan|giao trinh|kien thuc) (?:pldc|phap luat dai cuong))"
+)
 _POLITE = r"(?:(?:hay|vui long)(?: cho toi)? )?"
-_EXAMPLE = (
-    r"(?:va |dong thoi )?(?:cho|neu|lay) (?:mot )?vi du"
-    r"(?: minh hoa)?(?: ngan)?(?: o muc minh hoa)?"
+_EXAMPLE_REQUEST = r"(?:va |dong thoi )?(?:cho|neu|lay) (?:mot )?"
+_EXAMPLE = rf"{_EXAMPLE_REQUEST}vi du(?: minh hoa)?(?: ngan)?(?: o muc minh hoa)?"
+_CAPACITY_EXAMPLE = (
+    rf"(?:{_EXAMPLE}|{_EXAMPLE_REQUEST}truong hop(?: minh hoa)?)"
+    r"(?: (?:cho thay|minh hoa(?: cho)?) (?:viec )?(?:van )?co quyen(?: dan su)?"
+    r" (?:nhung|ma) (?:van )?(?:chua|khong)(?: the)? tu(?: minh)?"
+    r" (?:xac lap(?: va thuc hien)?|thuc hien) giao dich(?: dan su)?)?"
+)
+_COUNTEREXAMPLE = rf"{_EXAMPLE_REQUEST}phan vi du(?: ngan)?"
+_SIGNATURE_CLAIM = (
+    r"(?:(?:mot ben|mot nguoi|co nguoi|co y kien)"
+    r" (?:cho rang|lap luan rang|chi ra rang|khang dinh(?: rang)?|noi(?: rang)?) )?"
+    r"(?:chi (?:can|vi) |neu |khi )?chu ky(?: (?:trong|tren) (?:hop dong|van ban|giao dich(?: dan su)?))?"
+    r"(?: la)?(?: co)? (?:that|xac thuc) (?:nen|thi|du de ket luan)"
+    r" (?:hop dong|giao dich(?: dan su)?)(?: chac chan| duong nhien| tu dong)? (?:co hieu luc|hop phap)"
+)
+_VALIDITY_REQUEST = (
+    rf"{_POLITE}{_EXPLAIN} (?:(?:nhung gi|dieu gi) can kiem tra(?: them)?"
+    r"|(?:can )?kiem tra (?:nhung gi|dieu kien nao)|(?:cac )?dieu kien(?: co hieu luc)?)"
+    r" (?:theo|can cu|dua vao)"
 )
 _CRIMINAL_EXAMPLE_SCOPE = r"(?: khong can mo ta cach pham toi)?"
+_COMPENSATION = re.compile(r"\bboi thuong thiet hai\b")
+_ABSENCE_OF_CONTRACT = re.compile(
+    r"\b(?:khong|chua)(?: tung)? (?:co|ky(?: ket)?|giao ket) (?:(?:mot|bat ky) )?hop dong\b"
+    r"(?! (?:moi|khac|phu|thu hai|thu ba)\b)"
+)
 _CONTEXT_MAX_CHARS = 2800
 _DATE = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b")
 _EVENT_YEAR = re.compile(r"\b(?:vao|xay ra|tai thoi diem|lap|ky|giao ket) nam ((?:19|20)\d{2})\b")
 _FOREIGN_LAW = re.compile(
-    r"\b(?:theo|can cu|dua vao) (?:phap luat|bo luat dan su|bo luat hinh su)"
+    r"\b(?:theo|can cu|dua vao) (?:phap luat|bo luat dan su|bo luat hinh su|hien phap)"
     r" (?:cua )?(?:nuoc ngoai|"
     r"trung quoc|thai lan|nhat ban|duc|phap(?! ly)|anh(?! huong)|hoa ky|my|"
     r"campuchia|lao|singapore|han quoc|nga|uc|canada|an do|indonesia|malaysia|"
@@ -93,6 +121,7 @@ class Catalog:
     sources: dict[str, StudySource]
     families: dict[str, Family]
     aliases: dict[str, Concept]
+    concepts: dict[str, Concept]
     match: re.Pattern[str]
 
 
@@ -114,7 +143,7 @@ def _catalog() -> Catalog:
         for key, family in raw["families"].items()
     }
     aliases: dict[str, Concept] = {}
-    keys: set[str] = set()
+    concepts: dict[str, Concept] = {}
     for item in raw["concepts"]:
         concept = Concept(
             key=item["key"],
@@ -127,14 +156,14 @@ def _catalog() -> Catalog:
             caution=item.get("caution", ""),
         )
         if (
-            concept.key in keys
+            concept.key in concepts
             or len(concept.cells) != len(families[concept.family].axes)
             or not all(concept.cells)
             or not concept.refs or not all(ref.source in sources for ref in concept.refs)
             or not concept.example
         ):
             raise ValueError(f"Incomplete or duplicated study concept {concept.key}")
-        keys.add(concept.key)
+        concepts[concept.key] = concept
         for phrase in (concept.term, *concept.aliases):
             alias = normalize_for_search(phrase)
             if not alias or (alias in aliases and aliases[alias] != concept):
@@ -142,7 +171,7 @@ def _catalog() -> Catalog:
             aliases[alias] = concept
     alternatives = "|".join(re.escape(alias) for alias in sorted(aliases, key=lambda a: (-len(a), a)))
     match = re.compile(rf"\b(?:{alternatives})\b")
-    return Catalog(sources, families, aliases, match)
+    return Catalog(sources, families, aliases, concepts, match)
 
 
 @dataclass(frozen=True)
@@ -177,10 +206,15 @@ def _compatible(question: str, normalized: str, concepts: list[Concept]) -> bool
         return False
     civil = r"\b(?:blds|bo luat dan su)\b"
     criminal = r"\b(?:blhs|bo luat hinh su)\b"
-    for pattern, law in ((civil, "BLDS2015"), (criminal, "BLHS2015")):
+    constitution = r"\bhien phap\b"
+    for pattern, law, edition in (
+        (civil, "BLDS2015", "2015"),
+        (criminal, "BLHS2015", "2015"),
+        (constitution, "HP2013", "2013"),
+    ):
         if re.search(pattern, normalized) and law not in laws:
             return False
-        if any(year != "2015" for year in re.findall(pattern + r"(?: nam)? (\d{4})\b", normalized)):
+        if any(year != edition for year in re.findall(pattern + r"(?: nam)? (\d{4})\b", normalized)):
             return False
     if "BLDS2015" in laws and re.search(civil + r"(?: nam)?(?: 2015)?(?: da)? sua doi", normalized):
         return False
@@ -265,6 +299,8 @@ def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
     example = _EXAMPLE
     if family_key == "criminalStages":
         example += _CRIMINAL_EXAMPLE_SCOPE
+    elif family_key == "capacity":
+        example = _CAPACITY_EXAMPLE
     modifiers = _basis_and_example(example)
     if not tail or re.fullmatch(modifiers, tail):
         return True
@@ -273,7 +309,7 @@ def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
         for axis in sorted((*family.axes, *family.axis_aliases), key=len, reverse=True)
     )
     topic = rf"(?:{topics})"
-    introduction = rf"(?:{_AXIS_INTRO} |{_POLITE}{_COMPARE_VERB} (?:{_AXIS_INTRO} )?)"
+    introduction = rf"(?:{_AXIS_INTRO} |{_POLITE}{_COMPARE_VERB} (?:{_AXIS_INTRO} )?)?"
     additional_topic = rf" (?:(?:va|cung nhu) )?(?:{_AXIS_INTRO} )?{topic}"
     return bool(re.fullmatch(
         rf"(?:{_BASIS} )?{introduction}{topic}(?:{additional_topic})*(?: {modifiers})?",
@@ -296,7 +332,7 @@ def answer_study_concept(question: str, mode: str) -> str | None:
     left = first.concept
     prefix = normalized[:first.start].strip()
     tail = normalized[first.end:].strip()
-    if len(mentions) > 1:
+    if len(set(concepts)) > 1:
         joins = [normalized[a.end:b.start].strip() for a, b in zip(mentions, mentions[1:])]
         connectors = {"va", "voi", "so voi", "cung"}
         if (
@@ -308,10 +344,19 @@ def answer_study_concept(question: str, mode: str) -> str | None:
             return _render_comparison(concepts, catalog)
         return None
 
-    explanation = re.fullmatch(
-        rf"(?:{_BASIS} )?{_POLITE}{_EXPLAIN}(?: (?:khai niem|y nghia|noi dung)(?: cua)?)?", prefix,
-    ) and re.fullmatch(rf"(?:{_basis_and_example()})?", tail)
-    question_form = not prefix and re.fullmatch(rf"la gi(?: {_basis_and_example()})?", tail)
+    explain_prefix = (
+        rf"(?:{_BASIS} )?{_POLITE}{_EXPLAIN}"
+        r"(?: ve| moi quan he giua| (?:khai niem|y nghia|noi dung)(?: cua)?(?: nguyen tac)?)?"
+    )
+    example = _EXAMPLE
+    if left.key == "transactionValidity":
+        # A generic argument about authentic signatures is a lesson in the rule.
+        # Requiring the whole premise to match leaves actual disputes for the caller.
+        explain_prefix = rf"(?:{explain_prefix}|{_SIGNATURE_CLAIM} {_VALIDITY_REQUEST})"
+        example = rf"(?:{example}|{_COUNTEREXAMPLE})"
+    modifiers = _basis_and_example(example)
+    explanation = re.fullmatch(explain_prefix, prefix) and re.fullmatch(rf"(?:{modifiers})?", tail)
+    question_form = not prefix and re.fullmatch(rf"la gi(?: {modifiers})?", tail)
     return _render_card(left, catalog) if explanation or question_form else None
 
 
@@ -324,16 +369,18 @@ def _context_concepts(question: str, mode: str) -> list[Concept]:
     mentions = _mentions(normalized)
     concepts = list(dict.fromkeys(mention.concept for mention in mentions))
     compare = re.search(rf"\b{_COMPARE}\b", normalized)
+    if not concepts and _COMPENSATION.search(normalized) and _ABSENCE_OF_CONTRACT.search(normalized):
+        concepts = [_catalog().concepts["noncontractualCompensation"]]
     if compare and {concept.key for concept in concepts} == {"joint"}:
         own_share = _SEVERAL_OBLIGATION.search(normalized)
         if own_share is not None:
-            several = _catalog().aliases["nghia vu rieng re"]
+            several = _catalog().concepts["several"]
             linked = Mention(several, own_share.start(), own_share.end())
             mentions = sorted([*mentions, linked], key=lambda hit: hit.start)
             concepts = list(dict.fromkeys(mention.concept for mention in mentions))
     if not concepts or len(concepts) > 4 or not _compatible(question, normalized, concepts):
         return []
-    if compare and len(concepts) < 2:
+    if compare and len(concepts) < 2 and (not mentions or compare.start() < mentions[0].start):
         return []
     return concepts
 
