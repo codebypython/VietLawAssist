@@ -44,6 +44,10 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, vppl_draft_conflict
+from VietLawAssist_Cloud_V2.backend.civil_applications import (
+    civil_application_articles,
+    inspect_civil_application,
+)
 from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
     study_concept_context,
@@ -462,31 +466,44 @@ def create_app(
                 and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
                 and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
                 and scope_kind in {"default", "natural_evidence"} and not trusted_context):
-            concept_note = study_concept_context(req.query, resolved_mode.value)
-            direct = answer_study_concept(req.query, resolved_mode.value)
-            if concept_note or direct:
-                for law, number in study_concept_sources(req.query, resolved_mode.value):
-                    hits = store.exact_article_lookup(law, number)
-                    if len(hits) != 1:
-                        concept_note, direct, concept_docs = None, None, []
-                        break
-                    concept_docs.append(hits[0])
-                if direct:
-                    # A family heading can cite a shared general provision in addition
-                    # to the sources of each concept. Verify it against the same database.
-                    checked = audit_citations_against_corpus(
-                        direct, store, allowed_doc_ids={doc.doc_id for doc in concept_docs},
-                        allow_corpus_expansion=True, query=req.query, mode=resolved_mode,
-                    )
-                    audit = checked["guardrail"]
-                    if (audit["total_citations"] == audit["verified_count"]
-                            and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
-                            and {d.doc_id for d in concept_docs} <= {
-                                c["article_id"] for c in audit["citations"] if c["verified"]
-                            }):
-                        symbolic = SymbolicReply("evidence_rule", direct)
-                        concept_docs.extend(checked.get("expanded_docs", ()))
-                        rule_audit = {**audit, "audit_target": "final_answer"}
+            application_sources = civil_application_articles(req.query, resolved_mode)
+            if application_sources:
+                # A theory answer cannot substitute for applying the law to the facts.
+                references = application_sources
+                direct = None
+            else:
+                concept_note = study_concept_context(req.query, resolved_mode.value)
+                direct = answer_study_concept(req.query, resolved_mode.value)
+                references = study_concept_sources(req.query, resolved_mode.value) if concept_note or direct else ()
+            for law, number in references:
+                hits = store.exact_article_lookup(law, number)
+                if len(hits) != 1:
+                    concept_note, direct, concept_docs = None, None, []
+                    break
+                concept_docs.append(hits[0])
+            if application_sources and concept_docs:
+                application = inspect_civil_application(req.query, concept_docs, resolved_mode)
+                if application and application.source_ids:
+                    direct = application.answer
+                    concept_note = application.guidance
+                else:
+                    concept_docs = []
+            if direct:
+                # A family heading can cite a shared general provision in addition
+                # to the sources of each concept. Verify it against the same database.
+                checked = audit_citations_against_corpus(
+                    direct, store, allowed_doc_ids={doc.doc_id for doc in concept_docs},
+                    allow_corpus_expansion=not application_sources, query=req.query, mode=resolved_mode,
+                )
+                audit = checked["guardrail"]
+                if (audit["total_citations"] == audit["verified_count"]
+                        and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
+                        and {d.doc_id for d in concept_docs} <= {
+                            c["article_id"] for c in audit["citations"] if c["verified"]
+                        }):
+                    symbolic = SymbolicReply("evidence_rule", direct)
+                    concept_docs.extend(checked.get("expanded_docs", ()))
+                    rule_audit = {**audit, "audit_target": "final_answer"}
         if concept_note and symbolic is None:
             bundle = _concept_bundle(bundle, concept_note, concept_docs, getattr(rag, "max_context_chars", 6500))
             if "concept_context_chars" not in bundle.telemetry:
