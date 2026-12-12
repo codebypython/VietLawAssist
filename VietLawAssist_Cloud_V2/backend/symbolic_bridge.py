@@ -23,6 +23,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
 )
 from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode
 from VietLawAssist_Cloud_V2.backend.qppl_rules import repeats_penalty_as_qppl_disposition
+from VietLawAssist_Cloud_V2.backend.tf_verifier import tf_verdict_issue, verified_civil_test
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     ArchetypeMode,
     CrimeSeverity,
@@ -2791,7 +2792,20 @@ def resolve_symbolic_reply(
         elif mode == ArchetypeMode.TRUE_FALSE:
             result = assess_age_tf(query)
             if result is None:
-                return None
+                civil = verified_civil_test(parse_legal_query(query, mode=mode), evidence)
+                if civil is None:
+                    return None
+                return SymbolicReply(
+                    source="symbolic",
+                    answer=civil.render(),
+                    anchor={
+                        "mode": mode.value,
+                        "status": "VERIFIED",
+                        "verdict": "ĐÚNG" if civil.conclusion else "SAI",
+                        "citations": [civil.citation],
+                        "source_ids": [f"BLDS2015_D{civil.article}"],
+                    },
+                )
             if not result.cite_penal_code:
                 return SymbolicReply(source="clarification",
                     answer=result.verdict.value + ". " + result.explanation)
@@ -2956,7 +2970,11 @@ def _grounding_issue(
         contradiction = _applies_opposite_injury_article(text, opposite)
         if contradiction or not any(article_id == f"BLHS2015_D{primary}" for article_id, _ in verified_refs):
             return f"Đối chiếu dấu hiệu lỗi trong đề với Điều {primary} BLHS và nêu căn cứ đó.", contradiction
-    if parsed.mode != ArchetypeMode.TRUE_FALSE or not is_oral_will_question(parsed):
+    if parsed.mode != ArchetypeMode.TRUE_FALSE:
+        return None, False
+    if (issue := tf_verdict_issue(text))[0]:
+        return issue
+    if not is_oral_will_question(parsed):
         return None, False
     rule = _oral_will_verdict(parsed.normalized_ascii)
     if rule is None:
