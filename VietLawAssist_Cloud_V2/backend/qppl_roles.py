@@ -25,3 +25,29 @@ def concurrent_role_sections(text: str) -> tuple[str, str, str] | None:
         "một trong hai căn cứ trên. Việc kiêm nhiệm mang tính tùy nghi.",
         "Khoản này không quy định chế tài trực tiếp.",
     )
+
+
+_ROLE = r"nguoi (?:quan ly|phan chia)(?: di san)?"
+_COMBINATION = rf"(?:{_ROLE} (?:kiem(?: nhiem)?|dong thoi la) (?:vai tro (?:cua )?)?{_ROLE}|hai vai tro (?:thuoc ve|do) (?:cung )?mot nguoi(?: dam nhiem)?)"
+_CONDITIONS = rf"(?:dieu kien|can cu) (?:de |cho phep ){_COMBINATION}"
+_DISTINCTION = rf"(?:ranh gioi|su khac nhau) giua {_ROLE} (?:voi|va) {_ROLE}"
+_ROLE_SCOPE = re.compile(
+    rf"(?:(?:can |hay )?(?:neu|chi ro|lam ro|xac dinh|giai thich) )?"
+    rf"(?:{_CONDITIONS}|{_DISTINCTION}(?: (?:va|cung) {_CONDITIONS})?)"
+)
+_SCOPE_REFERENCE = r"khoan 1 dieu 657 (?:blds|bo luat dan su)(?: (?:nam )?2015)?"
+_STRUCTURE = re.compile(
+    rf"(?:hay )?phan tich (?:dung )?(?:pham vi )?(?:{_SCOPE_REFERENCE}|khoan 1|khoan nay) "
+    r"theo (?:ba|3) bo phan (?:cua )?quy pham(?: phap luat)?"
+)
+_INTRODUCTION = re.compile(rf"{_SCOPE_REFERENCE}(?: quy dinh ve {_ROLE})?")
+
+
+def role_scope_only(query: str) -> bool:
+    """Accept a complete structure request with optional role-specific questions."""
+    from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+
+    lines = [normalize_for_search(s) for s in re.split(r"[.;?!\n]", query) if s.strip()]
+    return (len(lines) <= 4 and any(_STRUCTURE.fullmatch(s) for s in lines)
+            and all(_STRUCTURE.fullmatch(s) or _INTRODUCTION.fullmatch(s) or _ROLE_SCOPE.fullmatch(s)
+                    for s in lines))

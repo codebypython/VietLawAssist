@@ -31,6 +31,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     plan_follow_up,
 )
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
+from VietLawAssist_Cloud_V2.backend.qppl_roles import role_scope_only
 from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     VALIDITY_REPAIR_GUIDANCE,
     civil_grounding_issue,
@@ -548,10 +549,14 @@ def create_app(
         if (
             # Explicit QPPL keeps its existing draft, audit and repair contract.
             requested_mode == "AUTO" and qppl is not None
-            and qppl.outcome == "answer" and qppl.reason == "structured_clause"
-            and "không nêu chế tài trực tiếp" in qppl.answer
+            and qppl.outcome == "answer"
             and symbolic is None and local_reply is None and not bundle.abstain.should_abstain
-            and not explicit_missing and requests_clause_structure_only(req.query)
+            and not explicit_missing
+            and (
+                (qppl.reason == "structured_clause" and "không nêu chế tài trực tiếp" in qppl.answer
+                 and requests_clause_structure_only(req.query))
+                or (qppl.reason == "concurrent_roles" and not trusted_context and role_scope_only(req.query))
+            )
             and matches_exact_qppl_answer(solving_query, bundle.evidence, qppl.answer)
         ):
             checked = audit_citations_against_corpus(
