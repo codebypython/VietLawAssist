@@ -14,6 +14,7 @@ from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPOR
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
+from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import qhpl_article_ids
 from VietLawAssist_Cloud_V2.rag.legal_topics import (
@@ -120,6 +121,9 @@ def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
         return tuple((f"BLHS2015_D{number}", "article") for number in articles)
     if is_oral_will_question(parsed):
         return (("BLDS2015_D630", "article"), ("BLDS2015_D629", "article"))
+    if parsed.mode == ArchetypeMode.TRUE_FALSE:
+        if concept := course_proposition(parsed.normalized_nfc):
+            return ((concept.doc_id, "textbook"),)
     if requirements := civil_test_source_requirements(parsed):
         # Multiple clauses of one article share a context slot. Only the solver
         # verifies content and applicability after retrieval.

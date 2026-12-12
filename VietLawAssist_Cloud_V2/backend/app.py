@@ -48,6 +48,7 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl
+from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
@@ -481,6 +482,18 @@ def create_app(
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
         rule_audit = None
+        if (resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
+                and not local_reply and not explicit_missing and not trusted_context
+                and scope_kind in {"default", "natural_evidence"}
+                and (proposition := course_proposition(solving_query))
+                and (derivation := proposition.render(bundle.evidence))):
+            # A course source is not a verified statutory citation.
+            checked = audit_citations_against_corpus(
+                derivation, store, allowed_doc_ids=set(), query=solving_query, mode=resolved_mode,
+            )["guardrail"]
+            if not checked["total_citations"] and not checked.get("grounding_issue"):
+                symbolic = SymbolicReply("evidence_rule", derivation)
+                rule_audit = {**checked, "audit_target": "final_answer"}
         # Direct extraction suits a self-contained disposition. Interpretation of
         # civil consequences, exceptions and mixed effects still needs the model.
         if (
