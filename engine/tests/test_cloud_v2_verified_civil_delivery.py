@@ -108,3 +108,12 @@ def test_reward_extra_task_kept_for_full_analysis(engine, tmp_path, monkeypatch,
     monkeypatch.setenv(SETTING, "1")
     reply, _, calls = exchange(engine[1], tmp_path / "extra.db", query=REWARD + extra, mode="AUTO")
     assert reply["telemetry"]["answer_source"] != "evidence_rule"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_real_ability_to_perform_is_distinct_from_legal_capacity(engine, tmp_path, monkeypatch, stream):
+    monkeypatch.setenv(SETTING, "1")
+    reply, saved, calls = exchange(engine[1], tmp_path / "ability.db", query=TORT, mode="AUTO", stream=stream)
+    assert calls == 0 and saved["content"] == reply["answer"]
+    conduct = reply["answer"].partition("**Tính trái pháp luật**")[0]
+    assert "có điều kiện thực tế" in conduct and "nghĩa vụ" in conduct

@@ -424,11 +424,14 @@ def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidenc
     if not (sources and bound_fault and damage and _assured_adult(plain) and _EXCEPTION.search(plain)):
         return VPPLAssessment(None, guidance, sources, bound_fault, "tort_conditions_unproved")
     omission_text = text[omission.start():omission.end()].strip()
+    conduct = f"Chủ thể {omission_text} khi thực hiện công việc, bỏ biện pháp thận trọng cần thiết."
+    if single_tort_task(text):
+        conduct += " Theo đề, người này có nghĩa vụ và có điều kiện thực tế để thực hiện biện pháp đó."
     damage_text = text[damage.start("cause"):damage.end("cause")].strip()
     return VPPLAssessment(
         _answer(
             category="civil", conduct="omission",
-            act=f"Chủ thể {omission_text} khi thực hiện công việc, bỏ biện pháp thận trọng cần thiết.",
+            act=conduct,
             rule="Khoản 1 Điều 584 BLDS 2015 đặt căn cứ bồi thường khi xâm phạm tài sản người khác và gây thiệt hại.",
             objective=f"Đề mô tả hậu quả trực tiếp. {damage_text[:1].upper() + damage_text[1:]}. Thiệt hại tài sản thực tế gắn với việc bỏ biện pháp thận trọng.",
             fault=bound_fault,
