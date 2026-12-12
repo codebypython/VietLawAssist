@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 from collections.abc import Sequence
 
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
@@ -160,7 +161,7 @@ _NO_LIMITATION_REQUEST = re.compile(
     r"\b(?:(?:khong|chang) (?:co )?(?:(?:mot )?(?:ben|duong su) nao )?yeu cau"
     r"|(?:cac ben|hai ben) deu khong yeu cau)\b"
 )
-_AUTOMATIC_LIMITATION = r"(?:tu (?:dong|minh)|mac nhien|tu ap dung)"
+_AUTOMATIC_LIMITATION = r"(?:tu (?:dong|minh)|mac nhien|duong nhien|tu ap dung)"
 _PARTY_REQUEST = re.compile(
     r"\b(?:(?:it nhat )?(?:mot ben|cac ben|mot trong cac ben)"
     r" (?:phai |gui |dua ra )?yeu cau|yeu cau (?:ap dung thoi hieu )?"
@@ -481,9 +482,10 @@ def _split_exam_statement(raw_query: str) -> tuple[tuple[str, ...], tuple[str, .
     return parts[:max(start, 0)], parts[start + 1:]
 
 
-def verified_civil_test(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> CivilTest | None:
+def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if (
-        parsed.historical_laws
+        parsed.mode != ArchetypeMode.TRUE_FALSE
+        or parsed.historical_laws
         or parsed.out_of_corpus_law_mentioned
         or set(parsed.mentioned_laws) - {"BLDS2015"}
         or parsed.has_quoted_provision
@@ -535,6 +537,19 @@ def verified_civil_test(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -
         )
         for cited in parsed.citations
     ):
+        return None
+    return decision
+
+
+def civil_test_source_requirements(parsed: ParsedQuery) -> tuple[tuple[int, int | None], ...]:
+    """Identify which BLDS clauses to retrieve for a recognized exam proposition."""
+    candidate = _civil_test_candidate(parsed)
+    return candidate.required_sources if candidate is not None else ()
+
+
+def verified_civil_test(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> CivilTest | None:
+    decision = _civil_test_candidate(parsed)
+    if decision is None:
         return None
     return decision if all(
         any(_supports(doc, article, clause) for doc in evidence) for article, clause in decision.required_sources

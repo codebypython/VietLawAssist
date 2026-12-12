@@ -3,7 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from VietLawAssist_Cloud_V2.backend.tf_verifier import verified_civil_test
+from VietLawAssist_Cloud_V2.backend.tf_verifier import (
+    civil_test_source_requirements,
+    verified_civil_test,
+)
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -89,3 +92,12 @@ def test_any_additional_article_used_must_be_verified(sources):
     assert result is not None and not result.conclusion
     assert "Điều 574 BLDS 2015" in result.render()
     assert "Khoản 1 Điều 576 BLDS 2015" in result.render()
+
+
+def test_proposition_can_plan_corpus_lookup_without_asserting_unsupported_verdict():
+    query = parse_legal_query(
+        "Tòa án đương nhiên áp dụng thời hiệu dù không đương sự nào yêu cầu khi vụ án dân sự đã hết thời hiệu.",
+        mode=ArchetypeMode.TRUE_FALSE,
+    )
+    assert civil_test_source_requirements(query) == ((149, 2),)
+    assert verified_civil_test(query, []) is None
