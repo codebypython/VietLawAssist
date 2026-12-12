@@ -1,0 +1,1401 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "civil": {
+      "label": "BLDS 2015",
+      "law": "BLDS2015",
+      "effective_from": "2017-01-01",
+      "document": "91/2015/QH13",
+      "source_url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942"
+    },
+    "penal": {
+      "label": "BLHS 2015",
+      "law": "BLHS2015",
+      "effective_from": "2018-01-01",
+      "document": "100/2015/QH13",
+      "amendments": [
+        "12/2017/QH14",
+        "86/2025/QH15"
+      ],
+      "source_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/135-vbhn-vpqh.pdf"
+    },
+    "forms": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 1, mục Hình thức Nhà nước",
+      "unit_code": "TH_CH01_SEC05_STATE_FORMS"
+    },
+    "characteristics": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 1, mục Năm đặc trưng cơ bản của Nhà nước",
+      "unit_code": "TH_CH01_SEC03_STATE_CHARACTERISTICS"
+    },
+    "norms": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 3, mục Pháp luật và quy phạm xã hội",
+      "unit_code": "TH_CH03_SEC03_LAW_AND_MORALS"
+    },
+    "sources": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 3, mục Hình thức pháp luật",
+      "unit_code": "TH_CH03_SEC04_LAW_SOURCES"
+    },
+    "events": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, Chương 4, mục Sự kiện pháp lý",
+      "unit_code": "TH_CH04_SEC04_LEGAL_EVENTS"
+    },
+    "implementation": {
+      "label": "Tài liệu ôn tập PLĐC VietLaw, mục Bốn hình thức thực hiện pháp luật",
+      "unit_code": "TH_CH05_SEC01_LAW_IMPLEMENTATION"
+    }
+  },
+  "families": {
+    "security": {
+      "common": "Đều là biện pháp bảo đảm thực hiện nghĩa vụ theo Điều 292 BLDS 2015. Cần xác định đúng biện pháp và nghĩa vụ nào được bảo đảm.",
+      "axes": [
+        "Bản chất và mục đích",
+        "Chủ thể",
+        "Cơ chế bảo đảm",
+        "Khi nghĩa vụ được thực hiện hoặc bị vi phạm"
+      ],
+      "axis_aliases": [
+        "bản chất",
+        "mục đích",
+        "cách bảo đảm",
+        "hậu quả",
+        "hậu quả pháp lý",
+        "xử lý tài sản",
+        "điều kiện áp dụng"
+      ]
+    },
+    "debt": {
+      "common": "Đều có nhiều người có nghĩa vụ. Điểm phân biệt là phạm vi mà bên có quyền được yêu cầu từng người thực hiện.",
+      "axes": [
+        "Cấu trúc nghĩa vụ",
+        "Quyền yêu cầu",
+        "Quyền hoàn trả nội bộ"
+      ],
+      "axis_aliases": [
+        "chủ thể",
+        "phạm vi yêu cầu",
+        "quyền truy đòi",
+        "hậu quả pháp lý",
+        "hậu quả"
+      ]
+    },
+    "consent": {
+      "common": "Đều là các biểu hiện ý chí trong quá trình giao kết hợp đồng. Cần phân biệt bên đưa ra đề nghị, bên trả lời và nội dung ý chí tương ứng.",
+      "axes": [
+        "Bản chất",
+        "Chủ thể và điều kiện",
+        "Điểm cần phân biệt"
+      ],
+      "axis_aliases": [
+        "điều kiện",
+        "nội dung",
+        "hậu quả pháp lý"
+      ]
+    },
+    "fault": {
+      "common": "Đều là hình thức lỗi trong luật hình sự. Phân tích riêng nhận thức, dự kiến hậu quả và thái độ của người thực hiện đối với hậu quả.",
+      "axes": [
+        "Lý trí",
+        "Ý chí",
+        "Dấu hiệu phân biệt"
+      ],
+      "axis_aliases": [
+        "nhận thức",
+        "thái độ với hậu quả",
+        "nhận thức hậu quả",
+        "thái độ đối với hậu quả"
+      ]
+    },
+    "criminalStages": {
+      "common": "Đều đặt ra trước khi tội định thực hiện đã hoàn thành. Cần xác định tiến độ thực hiện, nguyên nhân dừng và hệ quả đối với trách nhiệm hình sự.",
+      "axes": [
+        "Hành vi và giai đoạn",
+        "Nguyên nhân dừng lại",
+        "Hậu quả pháp lý"
+      ],
+      "axis_aliases": [
+        "thời điểm",
+        "hành vi",
+        "nguyên nhân",
+        "trách nhiệm hình sự",
+        "hậu quả",
+        "giai đoạn"
+      ]
+    },
+    "personalRights": {
+      "common": "Đều là quyền nhân thân của cá nhân được bảo vệ theo BLDS 2015. Mỗi quyền có đối tượng, điều kiện và cách bảo vệ riêng.",
+      "axes": [
+        "Đối tượng bảo vệ",
+        "Điều kiện và giới hạn",
+        "Biện pháp bảo vệ"
+      ],
+      "axis_aliases": [
+        "điều kiện",
+        "phạm vi",
+        "đối tượng",
+        "phạm vi bảo vệ",
+        "ngoại lệ",
+        "hậu quả pháp lý"
+      ]
+    },
+    "capacity": {
+      "common": "Đều dùng để xem xét năng lực của cá nhân trong quan hệ dân sự. Điều kiện để có quyền và điều kiện để tự mình thực hiện quyền cần được xác định riêng.",
+      "axes": [
+        "Khái niệm",
+        "Phạm vi và giới hạn",
+        "Ý nghĩa"
+      ],
+      "axis_aliases": [
+        "khả năng",
+        "phạm vi",
+        "điều kiện",
+        "bản chất",
+        "thời điểm"
+      ]
+    },
+    "contractualExit": {
+      "common": "Đều có thể làm các bên dừng thực hiện nghĩa vụ chính theo hợp đồng. Căn cứ, thời điểm và cách xử lý phần đã thực hiện phải được xét riêng.",
+      "axes": [
+        "Điều kiện",
+        "Thời điểm và hiệu lực",
+        "Xử lý phần đã thực hiện"
+      ],
+      "axis_aliases": [
+        "căn cứ",
+        "hậu quả pháp lý",
+        "hậu quả",
+        "thời điểm",
+        "hiệu lực"
+      ]
+    },
+    "stateForm": {
+      "common": "Đều là phương diện của hình thức nhà nước theo lý luận PLĐC. Mỗi phương diện trả lời một câu hỏi khác nhau về tổ chức hoặc thực hiện quyền lực.",
+      "axes": [
+        "Khái niệm",
+        "Câu hỏi phân loại",
+        "Ý nghĩa phân biệt"
+      ],
+      "axis_aliases": [
+        "phạm vi",
+        "tiêu chí",
+        "nội dung"
+      ]
+    },
+    "stateTerritory": {
+      "common": "Đều là mô hình tổ chức lãnh thổ và quan hệ quyền lực giữa trung ương với các đơn vị cấu thành.",
+      "axes": [
+        "Cách tổ chức lãnh thổ",
+        "Căn cứ phân chia quyền lực",
+        "Dấu hiệu nhận diện"
+      ],
+      "axis_aliases": [
+        "phân quyền",
+        "chủ quyền",
+        "địa vị",
+        "đặc điểm"
+      ]
+    },
+    "governmentForm": {
+      "common": "Đều mô tả cách xác lập và tổ chức cơ quan quyền lực tối cao trong mô hình chính thể.",
+      "axes": [
+        "Cơ sở thành lập",
+        "Vị trí của người đứng đầu",
+        "Dạng thường gặp"
+      ],
+      "axis_aliases": [
+        "cách tổ chức",
+        "nguồn gốc quyền lực",
+        "nhiệm kỳ",
+        "thế tập"
+      ]
+    },
+    "implementation": {
+      "common": "Đều là hình thức thực hiện pháp luật. Điểm phân biệt là loại quy tắc được thực hiện và vai trò của chủ thể.",
+      "axes": [
+        "Cách xử sự",
+        "Ai thực hiện",
+        "Tính chất và kết quả"
+      ],
+      "axis_aliases": [
+        "chủ thể",
+        "bản chất",
+        "hành vi",
+        "nội dung"
+      ]
+    },
+    "ruleNorm": {
+      "common": "Đều là chuẩn mực xã hội điều chỉnh hành vi và có thể cùng tác động đến một hành vi.",
+      "axes": [
+        "Nguồn hình thành",
+        "Phạm vi áp dụng",
+        "Cơ chế bảo đảm"
+      ],
+      "axis_aliases": [
+        "nguồn gốc",
+        "phạm vi",
+        "hình thức",
+        "chế tài"
+      ]
+    },
+    "lawDocs": {
+      "common": "Đều có thể do cơ quan có thẩm quyền ban hành và có tác động pháp lý. Tên cơ quan hoặc tên loại văn bản riêng lẻ chưa đủ để phân biệt.",
+      "axes": [
+        "Nội dung và tác dụng",
+        "Đối tượng áp dụng",
+        "Số lần áp dụng"
+      ],
+      "axis_aliases": [
+        "phạm vi",
+        "đối tượng",
+        "tác dụng",
+        "hiệu lực",
+        "nội dung"
+      ]
+    },
+    "legalEvent": {
+      "common": "Đều là sự kiện thực tế mà quy phạm pháp luật gắn với việc phát sinh, thay đổi hoặc chấm dứt quan hệ pháp luật.",
+      "axes": [
+        "Khái niệm",
+        "Yếu tố ý chí",
+        "Tác động pháp lý"
+      ],
+      "axis_aliases": [
+        "bản chất",
+        "hậu quả pháp lý",
+        "ý chí"
+      ]
+    },
+    "civilLimits": {
+      "common": "",
+      "axes": [
+        "Quy tắc chung",
+        "Giới hạn",
+        "Hệ quả pháp lý"
+      ],
+      "axis_aliases": []
+    },
+    "civilDefect": {
+      "common": "",
+      "axes": [
+        "Điều kiện áp dụng",
+        "Cách yêu cầu bảo vệ",
+        "Thời hiệu và hệ quả"
+      ],
+      "axis_aliases": []
+    },
+    "stateTraits": {
+      "common": "",
+      "axes": [
+        "Nội dung",
+        "Ý nghĩa"
+      ],
+      "axis_aliases": []
+    },
+    "stateOverview": {
+      "common": "",
+      "axes": [
+        "Chính thể",
+        "Cấu trúc lãnh thổ",
+        "Chế độ chính trị"
+      ]
+    },
+    "implementationOverview": {
+      "common": "",
+      "axes": [
+        "Tuân thủ và thi hành",
+        "Sử dụng",
+        "Áp dụng"
+      ]
+    }
+  },
+  "concepts": [
+    {
+      "key": "pledge",
+      "family": "security",
+      "term": "Cầm cố tài sản",
+      "aliases": [
+        "cầm cố"
+      ],
+      "refs": [
+        [
+          "civil",
+          309
+        ],
+        [
+          "civil",
+          310
+        ],
+        [
+          "civil",
+          313
+        ],
+        [
+          "civil",
+          314
+        ]
+      ],
+      "cells": [
+        "Giao tài sản thuộc quyền sở hữu của bên cầm cố để bảo đảm thực hiện nghĩa vụ.",
+        "Bên cầm cố và bên nhận cầm cố.",
+        "Tài sản được giao cho bên nhận cầm cố. Với tài sản thông thường, việc nắm giữ tài sản làm phát sinh hiệu lực đối kháng với người thứ ba theo khoản 2 Điều 310.",
+        "Khi cầm cố chấm dứt theo luật thì trả lại tài sản, giấy tờ liên quan. Khi có căn cứ xử lý tài sản bảo đảm, bên nhận cầm cố có quyền xử lý theo phương thức thỏa thuận hoặc theo luật."
+      ],
+      "example": "Một người giao chiếc đồng hồ thuộc sở hữu của mình cho bên cho vay để bảo đảm trả khoản vay."
+    },
+    {
+      "key": "mortgage",
+      "family": "security",
+      "term": "Thế chấp tài sản",
+      "aliases": [
+        "thế chấp"
+      ],
+      "refs": [
+        [
+          "civil",
+          317
+        ],
+        [
+          "civil",
+          319
+        ],
+        [
+          "civil",
+          320
+        ],
+        [
+          "civil",
+          322
+        ],
+        [
+          "civil",
+          323
+        ]
+      ],
+      "cells": [
+        "Dùng tài sản thuộc sở hữu của bên thế chấp để bảo đảm thực hiện nghĩa vụ.",
+        "Bên thế chấp và bên nhận thế chấp. Các bên có thể thỏa thuận để người thứ ba giữ tài sản.",
+        "Bên thế chấp giữ tài sản, trừ thỏa thuận giao người thứ ba giữ. Hiệu lực đối kháng với người thứ ba kể từ thời điểm đăng ký.",
+        "Khi có căn cứ xử lý, bên nhận thế chấp có quyền xử lý tài sản. Khi thế chấp chấm dứt, bên nhận thế chấp trả lại giấy tờ nếu đã giữ theo thỏa thuận."
+      ],
+      "example": "Bên vay dùng tài sản thuộc sở hữu của mình để bảo đảm khoản vay nhưng tiếp tục giữ và sử dụng tài sản."
+    },
+    {
+      "key": "deposit",
+      "family": "security",
+      "term": "Đặt cọc",
+      "aliases": [
+        "tiền đặt cọc",
+        "biện pháp đặt cọc"
+      ],
+      "refs": [
+        [
+          "civil",
+          328
+        ]
+      ],
+      "cells": [
+        "Giao tài sản trong một thời hạn để bảo đảm giao kết hoặc thực hiện hợp đồng.",
+        "Bên đặt cọc và bên nhận đặt cọc.",
+        "Giao tiền, kim khí quý, đá quý hoặc vật có giá trị khác.",
+        "Khi hợp đồng được giao kết, thực hiện, trả lại cọc hoặc trừ vào tiền phải trả. Nếu bên đặt cọc từ chối giao kết hoặc thực hiện, cọc thuộc bên nhận. Nếu bên nhận cọc từ chối, bên nhận trả lại cọc và trả thêm khoản tiền tương đương giá trị cọc, trừ trường hợp các bên thỏa thuận khác."
+      ],
+      "example": "Bên dự định mua một bộ bàn ghế giao trước khoản cọc để bảo đảm việc ký hợp đồng."
+    },
+    {
+      "key": "leaseDeposit",
+      "family": "security",
+      "term": "Ký cược",
+      "aliases": [],
+      "refs": [
+        [
+          "civil",
+          329
+        ]
+      ],
+      "cells": [
+        "Bên thuê giao tài sản ký cược để bảo đảm trả lại động sản thuê.",
+        "Bên thuê và bên cho thuê động sản.",
+        "Tài sản ký cược là tiền, kim khí quý, đá quý hoặc vật có giá trị khác giao trong một thời hạn.",
+        "Bên thuê trả lại tài sản thuê và tiền thuê thì được nhận lại tài sản ký cược. Nếu không trả thì bên cho thuê được đòi tài sản thuê, nếu tài sản thuê không còn để trả thì tài sản ký cược thuộc bên cho thuê."
+      ],
+      "example": "Người thuê một bộ máy chiếu giao khoản ký cược để bảo đảm trả lại thiết bị sau buổi họp."
+    },
+    {
+      "key": "guarantee",
+      "family": "security",
+      "term": "Bảo lãnh",
+      "aliases": [],
+      "refs": [
+        [
+          "civil",
+          335
+        ],
+        [
+          "civil",
+          336
+        ],
+        [
+          "civil",
+          339
+        ],
+        [
+          "civil",
+          340
+        ],
+        [
+          "civil",
+          342
+        ]
+      ],
+      "cells": [
+        "Người thứ ba cam kết với bên có quyền thực hiện thay cho bên có nghĩa vụ khi đến hạn mà bên đó không thực hiện hoặc thực hiện không đúng.",
+        "Ba vị trí gồm bên bảo lãnh, bên có quyền nhận bảo lãnh và bên có nghĩa vụ được bảo lãnh.",
+        "Phạm vi có thể là một phần hoặc toàn bộ nghĩa vụ, mặc định gồm lãi nợ gốc, tiền phạt, bồi thường và lãi chậm trả, trừ thỏa thuận khác.",
+        "Đến hạn, bên nhận bảo lãnh có thể yêu cầu bên bảo lãnh thực hiện trong phạm vi cam kết khi đủ điều kiện. Bên đã thực hiện bảo lãnh có quyền yêu cầu bên được bảo lãnh hoàn lại trong phạm vi đã thực hiện, trừ thỏa thuận khác."
+      ],
+      "example": "Một người cam kết với chủ nợ trả thay một phần nợ khi đến hạn mà người vay không thực hiện.",
+      "caution": "Các bên có thể thỏa thuận chỉ phải thực hiện bảo lãnh nếu bên được bảo lãnh không có khả năng thực hiện. Chưa đến hạn thì bên nhận bảo lãnh chưa được yêu cầu thực hiện thay."
+    },
+    {
+      "key": "reservation",
+      "family": "security",
+      "term": "Bảo lưu quyền sở hữu",
+      "aliases": [
+        "điều khoản bảo lưu quyền sở hữu"
+      ],
+      "refs": [
+        [
+          "civil",
+          331
+        ],
+        [
+          "civil",
+          332
+        ],
+        [
+          "civil",
+          333
+        ]
+      ],
+      "cells": [
+        "Trong hợp đồng mua bán, bên bán có thể giữ quyền sở hữu cho đến khi bên mua hoàn thành nghĩa vụ thanh toán.",
+        "Bên bán giữ quyền sở hữu. Bên mua đã nhận tài sản được sử dụng, hưởng hoa lợi, lợi tức trong thời hạn bảo lưu có hiệu lực và chịu rủi ro, trừ thỏa thuận khác về rủi ro.",
+        "Ghi trong hợp đồng mua bán hoặc lập văn bản riêng. Đăng ký là mốc phát sinh hiệu lực đối kháng với người thứ ba.",
+        "Bên mua thanh toán đủ thì kết thúc bảo lưu. Nếu không thanh toán theo thỏa thuận, bên bán có thể đòi lại tài sản và phải hoàn trả số tiền đã nhận sau khi trừ giá trị hao mòn do sử dụng. Nếu bên mua làm mất hoặc hư hỏng tài sản, bên bán có quyền yêu cầu bồi thường."
+      ],
+      "example": "Bên mua nhận một tủ đông để sử dụng, thanh toán theo đợt. Khi bảo lưu còn hiệu lực, quyền sở hữu vẫn thuộc bên bán, còn bên mua chịu rủi ro nếu các bên không thỏa thuận khác.",
+      "caution": "Mốc đăng ký điều chỉnh hiệu lực đối với người thứ ba. Khi giải thích phân bổ giữa bên mua và bên bán, cần tách quyền sở hữu, quyền sử dụng và người chịu rủi ro."
+    },
+    {
+      "key": "several",
+      "family": "debt",
+      "term": "Nghĩa vụ riêng rẽ",
+      "aliases": [
+        "nghĩa vụ dân sự riêng rẽ",
+        "nghĩa vụ theo phần"
+      ],
+      "refs": [
+        [
+          "civil",
+          287
+        ]
+      ],
+      "cells": [
+        "Mỗi người có một phần nghĩa vụ riêng, xác định được.",
+        "Bên có quyền yêu cầu từng người thực hiện đúng phần của người đó.",
+        "Điều 287 không đặt ra quyền yêu cầu người khác hoàn lại chỉ vì một người đã trả phần riêng của mình."
+      ],
+      "example": "Nếu hai người cam kết trả riêng mỗi người một nửa giá thuê, chủ tài sản yêu cầu mỗi người đúng phần đã cam kết."
+    },
+    {
+      "key": "joint",
+      "family": "debt",
+      "term": "Nghĩa vụ liên đới",
+      "aliases": [
+        "nghĩa vụ dân sự liên đới",
+        "trả nợ liên đới"
+      ],
+      "refs": [
+        [
+          "civil",
+          288
+        ]
+      ],
+      "cells": [
+        "Nhiều người cùng phải thực hiện nghĩa vụ.",
+        "Bên có quyền có thể yêu cầu bất cứ ai trong số người có nghĩa vụ thực hiện toàn bộ.",
+        "Người đã thực hiện toàn bộ có thể yêu cầu từng người có nghĩa vụ liên đới khác thực hiện phần nghĩa vụ của chính người đó đối với mình."
+      ],
+      "example": "Nếu ba người cam kết liên đới trả khoản tiền mua chung, bên bán có thể đòi đủ từ một người. Người trả đủ có thể đòi từng người còn lại phần nội bộ của họ.",
+      "caution": "Khoản 3 và khoản 4 Điều 288 quy định hệ quả khác nhau giữa miễn cho người được chỉ định thực hiện toàn bộ và chỉ miễn phần riêng của một người."
+    },
+    {
+      "key": "offer",
+      "family": "consent",
+      "term": "Đề nghị giao kết hợp đồng",
+      "aliases": [
+        "đề nghị ký hợp đồng"
+      ],
+      "refs": [
+        [
+          "civil",
+          386
+        ]
+      ],
+      "cells": [
+        "Thể hiện rõ ý định giao kết hợp đồng và chịu sự ràng buộc về đề nghị đó.",
+        "Bên đề nghị hướng lời đề nghị đến bên đã được xác định hoặc đến công chúng.",
+        "Nội dung phải thể hiện ý định ràng buộc. Việc chỉ mời liên hệ nhận báo giá chưa mặc nhiên là đề nghị giao kết."
+      ],
+      "example": "Một người gửi cho đối tác đề nghị bán một bộ bàn ghế cụ thể với giá và thời hạn chấp nhận đã nêu."
+    },
+    {
+      "key": "acceptance",
+      "family": "consent",
+      "term": "Chấp nhận đề nghị giao kết hợp đồng",
+      "aliases": [
+        "chấp nhận giao kết hợp đồng",
+        "ý nghĩa pháp lý của sự im lặng",
+        "sự im lặng khi giao kết hợp đồng"
+      ],
+      "refs": [
+        [
+          "civil",
+          393,
+          1
+        ],
+        [
+          "civil",
+          393,
+          2
+        ],
+        [
+          "civil",
+          392
+        ],
+        [
+          "civil",
+          394
+        ]
+      ],
+      "cells": [
+        "Lời trả lời của bên được đề nghị chấp nhận toàn bộ nội dung đề nghị.",
+        "Bên được đề nghị trả lời theo thời hạn áp dụng. Theo khoản 2 Điều 393 BLDS 2015, im lặng chỉ được coi là chấp nhận khi có thỏa thuận hoặc thói quen đã được xác lập giữa các bên theo đó im lặng mang ý nghĩa chấp nhận.",
+        "Trả lời có điều kiện hoặc sửa đổi đề nghị được xem là đưa ra đề nghị mới theo Điều 392 BLDS 2015."
+      ],
+      "example": "Một người đọc báo giá và im lặng. Việc đã đọc, tự nó, chưa thể hiện chấp nhận. Nếu hai bên đã thỏa thuận rõ không phản hồi trong thời hạn đồng nghĩa chấp nhận đề nghị loại đó, cách đánh giá có thể khác."
+    },
+    {
+      "key": "directIntent",
+      "family": "fault",
+      "term": "Lỗi cố ý trực tiếp",
+      "aliases": [
+        "cố ý trực tiếp"
+      ],
+      "refs": [
+        [
+          "penal",
+          10,
+          1
+        ]
+      ],
+      "cells": [
+        "Nhận thức rõ tính nguy hiểm cho xã hội của hành vi và thấy trước hậu quả.",
+        "Mong muốn hậu quả xảy ra.",
+        "Hậu quả được người thực hiện mong muốn."
+      ],
+      "example": "Một người thực hiện hành vi trong giả định với mục đích gây ra chính hậu quả mà họ đã thấy trước."
+    },
+    {
+      "key": "indirectIntent",
+      "family": "fault",
+      "term": "Lỗi cố ý gián tiếp",
+      "aliases": [
+        "cố ý gián tiếp"
+      ],
+      "refs": [
+        [
+          "penal",
+          10,
+          2
+        ]
+      ],
+      "cells": [
+        "Nhận thức rõ tính nguy hiểm cho xã hội của hành vi và thấy trước hậu quả có thể xảy ra.",
+        "Tuy không mong muốn nhưng vẫn có ý thức để mặc hậu quả xảy ra.",
+        "Sẵn sàng để hậu quả xảy ra nếu rủi ro trở thành hiện thực."
+      ],
+      "example": "Một người biết hoạt động của mình có thể gây ra hậu quả nguy hại, vẫn tiếp tục với thái độ chấp nhận để mặc hậu quả."
+    },
+    {
+      "key": "recklessness",
+      "family": "fault",
+      "term": "Lỗi vô ý vì quá tự tin",
+      "aliases": [
+        "lỗi vô ý quá tự tin",
+        "vô ý quá tự tin",
+        "vô ý vì quá tự tin"
+      ],
+      "refs": [
+        [
+          "penal",
+          11,
+          1
+        ]
+      ],
+      "cells": [
+        "Thấy trước hành vi có thể gây hậu quả nguy hại cho xã hội.",
+        "Cho rằng hậu quả sẽ không xảy ra hoặc mình có thể ngăn ngừa được.",
+        "Có dự kiến hậu quả nhưng đánh giá quá cao khả năng tránh hoặc ngăn ngừa."
+      ],
+      "example": "Một người đã thấy nguy cơ gây thiệt hại, vẫn tiếp tục vì tin rằng biện pháp bảo vệ hiện có chắc chắn ngăn được hậu quả.",
+      "caution": "Khi phân loại một tình huống, cần dữ kiện về niềm tin ngăn ngừa và thái độ khi biết nguy cơ. Hậu quả thực tế tự nó chưa đủ để suy ra loại lỗi."
+    },
+    {
+      "key": "negligence",
+      "family": "fault",
+      "term": "Lỗi vô ý do cẩu thả",
+      "aliases": [
+        "vô ý vì cẩu thả",
+        "vô ý cẩu thả",
+        "vô ý do cẩu thả",
+        "lỗi vô ý cẩu thả"
+      ],
+      "refs": [
+        [
+          "penal",
+          11,
+          2
+        ]
+      ],
+      "cells": [
+        "Không thấy trước hậu quả, dù phải thấy trước và có thể thấy trước.",
+        "Thái độ thiếu thận trọng đối với nghĩa vụ dự liệu hậu quả.",
+        "Kiểm tra đồng thời yêu cầu phải dự liệu và khả năng thực tế để dự liệu."
+      ],
+      "example": "Người chịu trách nhiệm bàn giao thiết bị bỏ qua mục kiểm tra bắt buộc và không dự liệu thiệt hại mà quy trình và khả năng chuyên môn cho phép họ dự liệu."
+    },
+    {
+      "key": "preparation",
+      "family": "criminalStages",
+      "term": "Chuẩn bị phạm tội",
+      "aliases": [
+        "giai đoạn chuẩn bị phạm tội"
+      ],
+      "refs": [
+        [
+          "penal",
+          14
+        ]
+      ],
+      "cells": [
+        "Tạo điều kiện thực hiện tội phạm. Có thể gồm thành lập hoặc tham gia nhóm tội phạm trong phạm vi khoản 1 Điều 14.",
+        "Chưa bắt đầu thực hiện cấu thành của tội định phạm. Cần đối chiếu cả tội danh và hành vi thực tế khi đề có dữ kiện cụ thể.",
+        "Chỉ chịu trách nhiệm hình sự về chuẩn bị phạm tội trong các trường hợp Điều 14 quy định. Nhóm từ đủ 14 đến dưới 16 tuổi được xét riêng theo khoản 3."
+      ],
+      "example": "Một người mới tạo điều kiện để thực hiện tội định phạm và bị chặn trước khi bắt đầu thực hiện tội đó."
+    },
+    {
+      "key": "attempt",
+      "family": "criminalStages",
+      "term": "Phạm tội chưa đạt",
+      "aliases": [],
+      "refs": [
+        [
+          "penal",
+          15
+        ]
+      ],
+      "cells": [
+        "Đã cố ý thực hiện tội phạm nhưng không thực hiện được đến cùng.",
+        "Dừng hoặc không đạt vì nguyên nhân ngoài ý muốn của người phạm tội.",
+        "Phải chịu trách nhiệm hình sự về tội phạm chưa đạt. Việc quyết định hình phạt xét riêng theo luật hình sự."
+      ],
+      "example": "Một người bắt đầu thực hiện tội định phạm, bị người khác ngăn cản và tội đó chưa hoàn thành."
+    },
+    {
+      "key": "withdrawal",
+      "family": "criminalStages",
+      "term": "Tự ý nửa chừng chấm dứt việc phạm tội",
+      "aliases": [
+        "tự ý nửa chừng chấm dứt phạm tội",
+        "tự ý dừng việc phạm tội"
+      ],
+      "refs": [
+        [
+          "penal",
+          16
+        ]
+      ],
+      "cells": [
+        "Tự mình chấm dứt trước khi thực hiện tội phạm đến cùng, trong khi vẫn có khả năng tiếp tục.",
+        "Dừng tự nguyện và dứt khoát, tuy không có gì ngăn cản.",
+        "Được miễn trách nhiệm hình sự về tội định phạm. Nếu hành vi đã làm đủ yếu tố cấu thành một tội khác, vẫn chịu trách nhiệm hình sự về tội đó."
+      ],
+      "example": "Một người vẫn có thể tiếp tục nhưng tự đổi ý và dừng hẳn khi tội dự định còn chưa được thực hiện đến cùng."
+    },
+    {
+      "key": "image",
+      "family": "personalRights",
+      "term": "Quyền của cá nhân đối với hình ảnh",
+      "aliases": [
+        "quyền đối với hình ảnh",
+        "quyền hình ảnh",
+        "quyền về hình ảnh"
+      ],
+      "refs": [
+        [
+          "civil",
+          32,
+          1
+        ],
+        [
+          "civil",
+          32,
+          2
+        ],
+        [
+          "civil",
+          32,
+          3
+        ]
+      ],
+      "cells": [
+        "Việc sử dụng hình ảnh của chính cá nhân.",
+        "Mặc định cần đồng ý. Dùng vì mục đích thương mại phải trả thù lao trừ thỏa thuận khác. Không cần đồng ý khi vì lợi ích quốc gia, dân tộc, công cộng hoặc sử dụng hình ảnh từ hoạt động công cộng mà không gây tổn hại danh dự, nhân phẩm, uy tín.",
+        "Có thể yêu cầu Tòa án buộc thu hồi, tiêu hủy, chấm dứt sử dụng hình ảnh, bồi thường nếu có đủ căn cứ và xử lý khác theo luật."
+      ],
+      "example": "Dùng ảnh chân dung một khách hàng trong quảng cáo thông thường cần sự đồng ý và thù lao theo quy định."
+    },
+    {
+      "key": "honor",
+      "family": "personalRights",
+      "term": "Quyền được bảo vệ danh dự, nhân phẩm, uy tín",
+      "aliases": [
+        "quyền được bảo vệ danh dự nhân phẩm và uy tín",
+        "quyền bảo vệ danh dự nhân phẩm uy tín"
+      ],
+      "refs": [
+        [
+          "civil",
+          34
+        ],
+        [
+          "civil",
+          592
+        ]
+      ],
+      "cells": [
+        "Danh dự, nhân phẩm, uy tín của cá nhân; gồm việc bảo vệ trước thông tin ảnh hưởng xấu.",
+        "Cá nhân có quyền yêu cầu Tòa án bác bỏ thông tin ảnh hưởng xấu. Không biết người đưa tin vẫn có thể yêu cầu Tòa án tuyên thông tin đó không đúng. Khi cá nhân đã chết, người thân có thể yêu cầu theo thứ tự tại khoản 2 Điều 34.",
+        "Gỡ và cải chính trên chính phương tiện đã đăng, hủy thông tin bị lưu giữ, yêu cầu xin lỗi và cải chính công khai theo Điều 34. Bồi thường khi đủ căn cứ, xác định thiệt hại theo Điều 592."
+      ],
+      "example": "Một bài đăng đưa thông tin sai khiến cá nhân giảm uy tín. Người bị đưa tin có thể yêu cầu bác bỏ và cải chính. Yêu cầu bồi thường phải xét căn cứ thiệt hại tương ứng."
+    },
+    {
+      "key": "privacy",
+      "family": "personalRights",
+      "term": "Quyền về đời sống riêng tư, bí mật cá nhân, bí mật gia đình",
+      "aliases": [
+        "quyền về đời sống riêng tư",
+        "quyền riêng tư",
+        "bí mật cá nhân",
+        "bí mật gia đình"
+      ],
+      "refs": [
+        [
+          "civil",
+          11
+        ],
+        [
+          "civil",
+          38
+        ]
+      ],
+      "cells": [
+        "Đời sống riêng tư, bí mật cá nhân, bí mật gia đình và sự an toàn, bí mật của trao đổi thông tin riêng tư.",
+        "Mặc định cần có sự đồng ý của cá nhân hoặc thành viên gia đình tương ứng khi thu thập, lưu giữ, sử dụng, công khai các thông tin này. Tuân theo các ngoại lệ do luật quy định.",
+        "Có thể yêu cầu chấm dứt xâm phạm và các cách bảo vệ quyền dân sự phù hợp. Việc bóc mở, kiểm soát, thu giữ thông tin trao đổi riêng tư chỉ được thực hiện trong trường hợp luật quy định."
+      ],
+      "example": "Một người tiết lộ nội dung tin nhắn riêng khi chưa được đồng ý có thể xâm phạm quyền riêng tư, tùy căn cứ và phạm vi của luật áp dụng."
+    },
+    {
+      "key": "legalCapacity",
+      "family": "capacity",
+      "term": "Năng lực pháp luật dân sự",
+      "aliases": [
+        "năng lực pháp luật dân sự của cá nhân"
+      ],
+      "refs": [
+        [
+          "civil",
+          16
+        ]
+      ],
+      "cells": [
+        "Khả năng của cá nhân có quyền dân sự và nghĩa vụ dân sự.",
+        "Mọi cá nhân có năng lực pháp luật dân sự như nhau, có từ khi sinh ra đến khi chết.",
+        "Xác định cá nhân có thể là người mang quyền hoặc nghĩa vụ."
+      ],
+      "example": "Trẻ sơ sinh có thể có quyền được hưởng di sản khi đủ điều kiện theo luật, dù việc thực hiện quyền phải qua cơ chế đại diện phù hợp."
+    },
+    {
+      "key": "actCapacity",
+      "family": "capacity",
+      "term": "Năng lực hành vi dân sự",
+      "aliases": [
+        "năng lực hành vi dân sự của cá nhân"
+      ],
+      "refs": [
+        [
+          "civil",
+          19
+        ],
+        [
+          "civil",
+          20
+        ],
+        [
+          "civil",
+          21
+        ],
+        [
+          "civil",
+          22
+        ],
+        [
+          "civil",
+          23
+        ],
+        [
+          "civil",
+          24
+        ]
+      ],
+      "cells": [
+        "Khả năng của cá nhân bằng hành vi của mình xác lập, thực hiện quyền và nghĩa vụ dân sự.",
+        "Người từ đủ 18 tuổi có năng lực hành vi dân sự đầy đủ, trừ các trường hợp tại Điều 22, 23, 24. Người chưa thành niên có phạm vi giao dịch tùy độ tuổi và loại giao dịch theo Điều 21.",
+        "Xác định khi nào cá nhân có thể tự mình giao dịch, khi nào cần đại diện hoặc sự đồng ý của người đại diện."
+      ],
+      "example": "Một học sinh 10 tuổi có thể tự mua đồ dùng học tập thông thường phù hợp nhu cầu sinh hoạt hằng ngày và lứa tuổi, nhưng các giao dịch khác thuộc khoản 3 Điều 21 cần sự đồng ý của người đại diện."
+    },
+    {
+      "key": "cancel",
+      "family": "contractualExit",
+      "term": "Hủy bỏ hợp đồng",
+      "aliases": [
+        "huỷ bỏ hợp đồng"
+      ],
+      "refs": [
+        [
+          "civil",
+          423
+        ],
+        [
+          "civil",
+          424
+        ],
+        [
+          "civil",
+          425
+        ],
+        [
+          "civil",
+          426
+        ],
+        [
+          "civil",
+          427
+        ]
+      ],
+      "cells": [
+        "Có điều kiện hủy bỏ đã thỏa thuận, vi phạm nghiêm trọng khiến bên kia không đạt mục đích giao kết, hoặc căn cứ khác do luật định. Bên hủy phải thông báo ngay, vi phạm nghĩa vụ thông báo gây thiệt hại thì phải bồi thường.",
+        "Hợp đồng không có hiệu lực từ thời điểm giao kết. Các thỏa thuận về phạt vi phạm, bồi thường và giải quyết tranh chấp được giữ theo Điều 427.",
+        "Các bên hoàn trả những gì đã nhận sau khi trừ chi phí hợp lý theo luật. Bên bị thiệt hại do vi phạm được bồi thường."
+      ],
+      "example": "Bên cung cấp không giao hàng vào thời hạn thiết yếu làm bên mua không đạt được mục đích của hợp đồng, có thể phát sinh căn cứ hủy bỏ theo luật."
+    },
+    {
+      "key": "terminate",
+      "family": "contractualExit",
+      "term": "Đơn phương chấm dứt thực hiện hợp đồng",
+      "aliases": [
+        "đơn phương chấm dứt hợp đồng",
+        "đơn phương chấm dứt việc thực hiện hợp đồng"
+      ],
+      "refs": [
+        [
+          "civil",
+          428
+        ]
+      ],
+      "cells": [
+        "Bên kia vi phạm nghiêm trọng, có thỏa thuận hoặc pháp luật có quy định. Bên chấm dứt phải thông báo ngay, vi phạm nghĩa vụ thông báo gây thiệt hại thì phải bồi thường.",
+        "Hợp đồng chấm dứt từ lúc bên kia nhận được thông báo. Không phải tiếp tục thực hiện nghĩa vụ, trừ thỏa thuận về phạt vi phạm, bồi thường và giải quyết tranh chấp.",
+        "Bên đã thực hiện nghĩa vụ có quyền yêu cầu thanh toán phần đã thực hiện. Bên bị thiệt hại do vi phạm được bồi thường."
+      ],
+      "example": "Hợp đồng dịch vụ được quyền chấm dứt khi gửi thông báo theo thỏa thuận. Phần dịch vụ đã cung cấp trước khi bên kia nhận thông báo vẫn có thể được thanh toán."
+    },
+    {
+      "key": "abuse",
+      "family": "civilLimits",
+      "term": "Lạm dụng quyền dân sự",
+      "aliases": [
+        "giới hạn thực hiện quyền dân sự",
+        "điều 10 blds 2015",
+        "điều 10 bộ luật dân sự năm 2015",
+        "điều 10 bộ luật dân sự 2015"
+      ],
+      "refs": [
+        [
+          "civil",
+          10
+        ]
+      ],
+      "cells": [
+        "Cá nhân, pháp nhân được thực hiện quyền dân sự trong giới hạn pháp luật.",
+        "Không được lạm dụng quyền của mình để gây thiệt hại cho người khác, để vi phạm nghĩa vụ của mình hoặc thực hiện mục đích khác trái pháp luật.",
+        "Căn cứ tính chất, hậu quả hành vi, Tòa án hoặc cơ quan khác có thẩm quyền có thể không bảo vệ một phần hoặc toàn bộ quyền, buộc bồi thường nếu gây thiệt hại và có thể áp dụng chế tài khác do luật quy định."
+      ],
+      "example": "Chủ sử dụng đất có quyền sử dụng đất của mình. Nếu lợi dụng quyền đó để chắn lối thoát nước trái phép nhằm gây ngập nhà liền kề, cách thực hiện gây thiệt hại có thể bị xử lý theo quy định áp dụng."
+    },
+    {
+      "key": "temporaryIncapacity",
+      "family": "civilDefect",
+      "term": "Giao dịch lúc không nhận thức và làm chủ được hành vi",
+      "aliases": [
+        "giao dịch dân sự do người xác lập không nhận thức và làm chủ được hành vi của mình",
+        "không nhận thức và làm chủ được hành vi",
+        "điều 128 blds 2015",
+        "điều 128 bộ luật dân sự 2015"
+      ],
+      "refs": [
+        [
+          "civil",
+          128
+        ],
+        [
+          "civil",
+          132,
+          1
+        ],
+        [
+          "civil",
+          132,
+          2
+        ]
+      ],
+      "cells": [
+        "Người có năng lực hành vi dân sự nhưng xác lập giao dịch đúng lúc không nhận thức và làm chủ được hành vi. Cần chứng minh tình trạng tại lúc xác lập. Tình trạng này được xem xét riêng với năng lực hành vi dân sự nói chung.",
+        "Người đã xác lập giao dịch có quyền yêu cầu Tòa án tuyên bố giao dịch vô hiệu theo Điều 128 BLDS 2015. Việc hồi phục sau đó không làm mất căn cứ yêu cầu và giao dịch không tự động vô hiệu chỉ vì có tình trạng này.",
+        "Thời hiệu là hai năm từ ngày xác lập giao dịch theo điểm d khoản 1 Điều 132. Hết thời hiệu mà không có yêu cầu tuyên bố vô hiệu thì giao dịch có hiệu lực theo khoản 2 Điều 132."
+      ],
+      "example": "Một người thành niên đầy đủ năng lực hành vi dân sự ký giấy bán tài sản trong cơn mê sảng có chứng cứ. Mốc xác định và tính thời hiệu là lúc ký, không phải ngày người đó tỉnh lại."
+    },
+    {
+      "key": "governmentDimension",
+      "family": "stateForm",
+      "term": "Hình thức chính thể",
+      "aliases": [
+        "chính thể"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Cách tổ chức, thành lập và xác lập quan hệ giữa các cơ quan quyền lực nhà nước tối cao, cùng sự tham gia của nhân dân vào việc thiết lập chúng.",
+        "Ai giữ quyền lực tối cao, cơ quan đó hình thành bằng cách nào, người đứng đầu có nhiệm kỳ hay kế vị, và quan hệ giữa các cơ quan tối cao ra sao?",
+        "Phân loại chính thể quân chủ và cộng hòa. Việc người đứng đầu được bầu theo nhiệm kỳ giúp xem xét chính thể, còn cấu trúc lãnh thổ phải xét riêng."
+      ],
+      "example": "Hai quốc gia đều tổ chức chính thể cộng hòa, một nước có các bang thành viên với quyền hiến định, nước còn lại quản lý các đơn vị hành chính trong hệ thống nhà nước đơn nhất."
+    },
+    {
+      "key": "territorialDimension",
+      "family": "stateForm",
+      "term": "Hình thức cấu trúc nhà nước",
+      "aliases": [
+        "cấu trúc nhà nước",
+        "cấu trúc lãnh thổ",
+        "hình thức cấu trúc"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Cách tổ chức nhà nước theo lãnh thổ và quan hệ quyền lực giữa trung ương với các đơn vị cấu thành.",
+        "Các đơn vị là địa phương hành chính hay nhà nước thành viên? Hiến pháp phân định thẩm quyền lập pháp và các quyền tự chủ ra sao?",
+        "Phân biệt đơn nhất với liên bang thông qua địa vị pháp lý và thẩm quyền, thay vì đếm số đơn vị hoặc dựa vào cách bầu người đứng đầu quốc gia."
+      ],
+      "example": "Một nước có rất nhiều tỉnh vẫn có thể là nhà nước đơn nhất. Cần xem các tỉnh có địa vị bang thành viên và thẩm quyền riêng được hiến pháp liên bang bảo đảm hay không."
+    },
+    {
+      "key": "regimeDimension",
+      "family": "stateForm",
+      "term": "Chế độ chính trị",
+      "aliases": [],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Tổng thể phương pháp và cách thức thực hiện quyền lực nhà nước.",
+        "Nhân dân tham gia vào đời sống chính trị bằng cách nào? Quyền chính trị và cơ chế kiểm soát quyền lực có được tôn trọng và bảo đảm như thế nào?",
+        "Xem xét cách quyền lực được thực hiện trong thực tế. Tên gọi của cơ quan hoặc một cuộc bầu cử riêng lẻ chưa đủ để xác định toàn bộ chế độ."
+      ],
+      "example": "Hai nước đều có nguyên thủ được bầu, nhưng có thể khác nhau về quyền tham gia chính trị và cách kiểm soát quyền lực."
+    },
+    {
+      "key": "unitary",
+      "family": "stateTerritory",
+      "term": "Nhà nước đơn nhất",
+      "aliases": [
+        "cấu trúc đơn nhất",
+        "quốc gia đơn nhất",
+        "mô hình đơn nhất"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Một nhà nước có chủ quyền thống nhất, chia lãnh thổ thành các đơn vị hành chính hoặc địa phương theo pháp luật của nhà nước đó.",
+        "Các địa phương có thẩm quyền trong khuôn khổ hiến pháp và pháp luật chung. Phân cấp hành chính hay tự chủ địa phương có thể tồn tại trong mô hình này.",
+        "Đơn vị lãnh thổ là địa phương của một nhà nước thống nhất, thiếu địa vị nhà nước thành viên theo một hiến pháp liên bang."
+      ],
+      "example": "Một nước gồm nhiều tỉnh, có quy định địa phương theo thẩm quyền được phân cấp và một hệ thống quyền lực nhà nước thống nhất."
+    },
+    {
+      "key": "federal",
+      "family": "stateTerritory",
+      "term": "Nhà nước liên bang",
+      "aliases": [
+        "cấu trúc liên bang",
+        "quốc gia liên bang",
+        "mô hình liên bang"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Một nhà nước được hợp thành từ nhiều bang hoặc thực thể thành viên.",
+        "Hiến pháp liên bang phân chia thẩm quyền giữa cấp liên bang và cấp thành viên. Các thành viên có quyền tự tổ chức và làm luật trong phạm vi được bảo đảm.",
+        "Có trật tự pháp luật ở cấp liên bang và ở cấp thành viên, với thẩm quyền và quan hệ giữa hai cấp do hiến pháp quy định."
+      ],
+      "example": "Một hiến pháp giả định giao đối ngoại cho liên bang và bảo đảm thẩm quyền lập pháp riêng của các bang đối với những vấn đề địa phương."
+    },
+    {
+      "key": "monarchy",
+      "family": "governmentForm",
+      "term": "Chính thể quân chủ",
+      "aliases": [
+        "quân chủ"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Quyền lực tối cao hoặc vị trí nguyên thủ gắn với chế độ kế vị, điển hình là thế tập.",
+        "Quyền lực thực tế của quân chủ phụ thuộc hiến pháp và bộ máy nhà nước.",
+        "Quân chủ tuyệt đối và quân chủ hạn chế, trong đó có quân chủ lập hiến."
+      ],
+      "example": "Trong mô hình quân chủ lập hiến, nhà vua kế vị còn chính phủ do lực lượng có được tín nhiệm nghị viện đứng ra điều hành."
+    },
+    {
+      "key": "republic",
+      "family": "governmentForm",
+      "term": "Chính thể cộng hòa",
+      "aliases": [
+        "cộng hòa"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Cơ quan hoặc chức vụ quyền lực tối cao được xác lập theo thủ tục bầu trực tiếp hoặc gián tiếp và có nhiệm kỳ.",
+        "Nguyên thủ hoặc cơ quan tối cao giữ chức vụ theo cơ chế hiến định trong nhiệm kỳ.",
+        "Có các mô hình cộng hòa đại nghị, tổng thống và hỗn hợp, phân biệt theo cách tổ chức quan hệ giữa các cơ quan."
+      ],
+      "example": "Trong một mô hình cộng hòa đại nghị, nguyên thủ có thể do nghị viện bầu theo nhiệm kỳ."
+    },
+    {
+      "key": "stateTraits",
+      "family": "stateTraits",
+      "term": "Đặc trưng cơ bản của nhà nước",
+      "aliases": [
+        "đặc trưng của nhà nước",
+        "các đặc trưng cơ bản của nhà nước"
+      ],
+      "refs": [
+        [
+          "characteristics",
+          null
+        ]
+      ],
+      "cells": [
+        "Quản lý cư dân theo lãnh thổ. Tổ chức quyền lực công cộng đặc biệt. Có chủ quyền quốc gia. Đặt ra hoặc thừa nhận pháp luật để quản lý xã hội. Quy định và thu thuế theo luật.",
+        "Chủ quyền biểu hiện ở quyền lực cao nhất trong lãnh thổ về đối nội và tính độc lập, bình đẳng về đối ngoại theo luật quốc tế. Các đặc trưng giúp nhận diện nhà nước qua cách tổ chức quyền lực công."
+      ],
+      "example": "Một hiệp hội quản lý hội viên và thu hội phí. Nhà nước quản lý cư dân theo lãnh thổ và đặt nghĩa vụ thuế bằng pháp luật."
+    },
+    {
+      "key": "observe",
+      "family": "implementation",
+      "term": "Tuân thủ pháp luật",
+      "aliases": [
+        "tuân theo pháp luật"
+      ],
+      "refs": [
+        [
+          "implementation",
+          null
+        ]
+      ],
+      "cells": [
+        "Kiềm chế, không thực hiện hành vi pháp luật cấm.",
+        "Chủ thể thuộc phạm vi của quy tắc cấm.",
+        "Thực hiện quy phạm cấm thông qua việc không làm hành vi bị cấm."
+      ],
+      "example": "Người đi đường không đi vào khu vực đã được đặt biển cấm theo quy định."
+    },
+    {
+      "key": "execute",
+      "family": "implementation",
+      "term": "Thi hành pháp luật",
+      "aliases": [
+        "chấp hành pháp luật"
+      ],
+      "refs": [
+        [
+          "implementation",
+          null
+        ]
+      ],
+      "cells": [
+        "Chủ động thực hiện nghĩa vụ mà pháp luật yêu cầu.",
+        "Cá nhân hoặc tổ chức đang mang nghĩa vụ pháp lý tương ứng.",
+        "Thực hiện quy phạm bắt buộc bằng hành vi cần thiết đúng thời hạn và cách thức."
+      ],
+      "example": "Người nộp thuế thực hiện việc kê khai và nộp thuế đúng kỳ theo nghĩa vụ."
+    },
+    {
+      "key": "exercise",
+      "family": "implementation",
+      "term": "Sử dụng pháp luật",
+      "aliases": [],
+      "refs": [
+        [
+          "implementation",
+          null
+        ]
+      ],
+      "cells": [
+        "Thực hiện quyền mà pháp luật trao cho.",
+        "Chủ thể có quyền và đáp ứng điều kiện thực hiện.",
+        "Có thể lựa chọn thực hiện quyền trong giới hạn pháp luật. Cần phân biệt quyền lựa chọn với nghĩa vụ bắt buộc."
+      ],
+      "example": "Một người đủ điều kiện lựa chọn sử dụng quyền khiếu nại về một quyết định ảnh hưởng đến quyền, lợi ích của họ."
+    },
+    {
+      "key": "apply",
+      "family": "implementation",
+      "term": "Áp dụng pháp luật",
+      "aliases": [
+        "áp dụng quy phạm pháp luật"
+      ],
+      "refs": [
+        [
+          "implementation",
+          null
+        ]
+      ],
+      "cells": [
+        "Vận dụng quy phạm pháp luật để giải quyết vụ việc cụ thể theo trình tự, thủ tục.",
+        "Cơ quan hoặc người có thẩm quyền theo pháp luật.",
+        "Có tính quyền lực nhà nước, thường thể hiện bằng quyết định cá biệt làm phát sinh, thay đổi, chấm dứt hoặc xác nhận quyền, nghĩa vụ trong vụ việc."
+      ],
+      "example": "Cơ quan có thẩm quyền đối chiếu hồ sơ với điều kiện luật định rồi cấp giấy phép cho người đáp ứng điều kiện."
+    },
+    {
+      "key": "legalRule",
+      "family": "ruleNorm",
+      "term": "Quy phạm pháp luật",
+      "aliases": [
+        "quy tắc pháp luật",
+        "qppl"
+      ],
+      "refs": [
+        [
+          "norms",
+          null
+        ]
+      ],
+      "cells": [
+        "Do Nhà nước ban hành hoặc thừa nhận theo pháp luật.",
+        "Có hiệu lực bắt buộc chung trong phạm vi đối tượng, thời gian và không gian mà quy phạm điều chỉnh.",
+        "Được Nhà nước bảo đảm thực hiện, trong đó có biện pháp cưỡng chế khi đủ căn cứ theo pháp luật."
+      ],
+      "example": "Quy tắc yêu cầu các bên thực hiện nghĩa vụ dân sự đã được pháp luật xác lập."
+    },
+    {
+      "key": "moralRule",
+      "family": "ruleNorm",
+      "term": "Quy phạm đạo đức",
+      "aliases": [
+        "quy tắc đạo đức",
+        "chuẩn mực đạo đức"
+      ],
+      "refs": [
+        [
+          "norms",
+          null
+        ]
+      ],
+      "cells": [
+        "Hình thành trong đời sống xã hội theo quan niệm cộng đồng về điều đúng, điều tốt và trách nhiệm giữa người với người.",
+        "Tác động theo cộng đồng và hoàn cảnh văn hóa. Một hành vi có thể cùng lúc thuộc phạm vi điều chỉnh của đạo đức và pháp luật.",
+        "Được bảo đảm chủ yếu bằng lương tâm, sự tự giác và đánh giá của cộng đồng."
+      ],
+      "example": "Giữ lời hứa giúp đồng nghiệp một việc cá nhân có thể là chuẩn mực đạo đức dù chưa phát sinh nghĩa vụ pháp lý."
+    },
+    {
+      "key": "normDocument",
+      "family": "lawDocs",
+      "term": "Văn bản quy phạm pháp luật",
+      "aliases": [
+        "vbqppl",
+        "văn bản qppl",
+        "quy tắc xử sự chung"
+      ],
+      "refs": [
+        [
+          "sources",
+          null
+        ]
+      ],
+      "cells": [
+        "Đặt ra quy tắc xử sự chung có hiệu lực bắt buộc chung, ban hành đúng thẩm quyền, hình thức, trình tự, thủ tục theo pháp luật về ban hành văn bản.",
+        "Cá nhân, tổ chức hoặc nhóm đối tượng thuộc phạm vi của quy tắc, thường xác định theo đặc điểm chung.",
+        "Dùng làm căn cứ lặp lại cho các trường hợp đáp ứng điều kiện trong thời gian và phạm vi hiệu lực."
+      ],
+      "example": "Một văn bản do cơ quan có thẩm quyền ban hành đúng thủ tục đặt điều kiện tiếp nhận hồ sơ áp dụng chung cho các hồ sơ thuộc loại nhất định."
+    },
+    {
+      "key": "caseDecision",
+      "family": "lawDocs",
+      "term": "Văn bản áp dụng pháp luật",
+      "aliases": [
+        "quyết định áp dụng pháp luật cá biệt",
+        "quyết định áp dụng pháp luật",
+        "quyết định cá biệt",
+        "văn bản cá biệt"
+      ],
+      "refs": [
+        [
+          "sources",
+          null
+        ]
+      ],
+      "cells": [
+        "Áp dụng quy tắc có sẵn để xử lý một vụ việc hoặc xác định hậu quả pháp lý cụ thể.",
+        "Đối tượng được xác định cụ thể trong vụ việc, có thể là một người, nhiều người hoặc một tổ chức.",
+        "Áp dụng cho vụ việc cụ thể. Hệ quả của quyết định có thể kéo dài sau ngày ra quyết định."
+      ],
+      "example": "Văn bản cấp phép cho một tổ chức có tên, căn cứ điều kiện đã được pháp luật quy định."
+    },
+    {
+      "key": "legalAct",
+      "family": "legalEvent",
+      "term": "Hành vi pháp lý",
+      "aliases": [],
+      "refs": [
+        [
+          "events",
+          null
+        ]
+      ],
+      "cells": [
+        "Hành vi của chủ thể mà pháp luật gắn với sự phát sinh, thay đổi hoặc chấm dứt quan hệ pháp luật.",
+        "Gắn với hành động hoặc không hành động của con người.",
+        "Có thể là hành vi hợp pháp hoặc hành vi trái pháp luật. Cần xác định tình tiết thực tế và quy phạm gắn hậu quả với hành vi."
+      ],
+      "example": "Hai bên xác lập hợp đồng mua bán hợp lệ và phát sinh nghĩa vụ giao, nhận, thanh toán theo thỏa thuận."
+    },
+    {
+      "key": "legalOccurrence",
+      "family": "legalEvent",
+      "term": "Sự biến pháp lý",
+      "aliases": [],
+      "refs": [
+        [
+          "events",
+          null
+        ]
+      ],
+      "cells": [
+        "Biến cố xảy ra khách quan mà pháp luật gắn với hậu quả pháp lý.",
+        "Xét biến cố trong quan hệ liên quan, sự diễn tiến hoặc hệ quả pháp lý có thể độc lập với ý chí các bên.",
+        "Chỉ mang ý nghĩa sự kiện pháp lý khi quy phạm hoặc quan hệ đã xác lập gắn hệ quả pháp lý với biến cố đó."
+      ],
+      "example": "Người để lại tài sản chết tự nhiên. Thời điểm chết mở thừa kế theo luật."
+    },
+    {
+      "key": "stateOverview",
+      "family": "stateOverview",
+      "term": "Hình thức nhà nước",
+      "aliases": [
+        "các hình thức nhà nước"
+      ],
+      "refs": [
+        [
+          "forms",
+          null
+        ]
+      ],
+      "cells": [
+        "Chính thể trả lời các cơ quan quyền lực tối cao được thành lập và phối hợp như thế nào. Cách bầu hoặc kế vị của người đứng đầu là một dữ kiện thuộc phương diện này.",
+        "Cấu trúc lãnh thổ trả lời các địa phương hoặc bang thành viên có địa vị và quyền hạn gì theo hiến pháp. Mô hình đơn nhất có một hệ thống quyền lực nhà nước thống nhất. Mô hình liên bang phân chia quyền lực giữa cấp liên bang và các thành viên theo hiến pháp.",
+        "Chế độ chính trị trả lời quyền lực nhà nước được thực hiện bằng cách nào, gồm những cơ chế tham gia và bảo đảm quyền chính trị nào."
+      ],
+      "example": "Hai quốc gia cùng bầu nguyên thủ theo nhiệm kỳ vẫn có thể khác cấu trúc. Một hiến pháp phân quyền cho bang thành viên, hiến pháp nước kia tổ chức các địa phương trong một nhà nước thống nhất."
+    },
+    {
+      "key": "implementationOverview",
+      "family": "implementationOverview",
+      "term": "Các hình thức thực hiện pháp luật",
+      "aliases": [
+        "bốn hình thức thực hiện pháp luật",
+        "hình thức thực hiện pháp luật"
+      ],
+      "refs": [
+        [
+          "implementation",
+          null
+        ]
+      ],
+      "cells": [
+        "Tuân thủ là không thực hiện điều bị cấm. Thi hành, còn gọi là chấp hành, là chủ động làm điều pháp luật bắt buộc.",
+        "Chủ thể thực hiện quyền pháp luật cho phép theo lựa chọn của mình và trong giới hạn luật định.",
+        "Cơ quan hoặc người có thẩm quyền vận dụng quy phạm để giải quyết vụ việc cụ thể theo trình tự, thủ tục."
+      ],
+      "example": "Người dân tránh đi vào đường cấm, thực hiện nghĩa vụ kê khai thuế, và lựa chọn khiếu nại một quyết định ảnh hưởng đến mình. Cơ quan có thẩm quyền ra quyết định đối với một hồ sơ cụ thể."
+    }
+  ]
+}
