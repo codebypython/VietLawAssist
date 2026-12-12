@@ -472,7 +472,13 @@
       "refs": [
         [
           "civil",
-          328
+          328,
+          1
+        ],
+        [
+          "civil",
+          328,
+          2
         ]
       ],
       "cells": [
@@ -531,7 +537,13 @@
       "refs": [
         [
           "civil",
-          335
+          335,
+          1
+        ],
+        [
+          "civil",
+          335,
+          2
         ],
         [
           "civil",
@@ -557,7 +569,7 @@
         "Đến hạn, bên nhận bảo lãnh có thể yêu cầu bên bảo lãnh thực hiện trong phạm vi cam kết khi đủ điều kiện. Bên đã thực hiện bảo lãnh có quyền yêu cầu bên được bảo lãnh hoàn lại trong phạm vi đã thực hiện, trừ thỏa thuận khác."
       ],
       "example": "Một người cam kết với chủ nợ trả thay một phần nợ khi đến hạn mà người vay không thực hiện.",
-      "caution": "Theo khoản 2 Điều 335 BLDS 2015, các bên có thể thỏa thuận chỉ phải thực hiện bảo lãnh nếu bên được bảo lãnh không có khả năng thực hiện. Chưa đến hạn thì bên nhận bảo lãnh chưa được yêu cầu thực hiện thay."
+      "caution": "Theo khoản 2 Điều 335 BLDS 2015, các bên có thể thỏa thuận chỉ thực hiện bảo lãnh khi bên được bảo lãnh không có khả năng thực hiện. Bên nhận bảo lãnh có thể yêu cầu thực hiện thay từ khi nghĩa vụ đến hạn nếu đủ điều kiện. Nếu bên bảo lãnh vi phạm chính nghĩa vụ bảo lãnh, Điều 342 BLDS 2015 cho phép yêu cầu thanh toán giá trị nghĩa vụ vi phạm và bồi thường thiệt hại."
     },
     {
       "key": "reservation",
@@ -606,7 +618,7 @@
       "cells": [
         "Mỗi người có một phần nghĩa vụ riêng, xác định được.",
         "Bên có quyền yêu cầu từng người thực hiện đúng phần của người đó.",
-        "Điều 287 không đặt ra quyền yêu cầu người khác hoàn lại chỉ vì một người đã trả phần riêng của mình."
+        "Điều 287 xác định phạm vi phần nghĩa vụ của từng người. Việc trả thay hoặc trả vượt phần riêng cần được xem xét theo căn cứ của việc thanh toán."
       ],
       "example": "Nếu hai người cam kết trả riêng mỗi người một nửa giá thuê, chủ tài sản yêu cầu mỗi người đúng phần đã cam kết."
     },
@@ -621,7 +633,13 @@
       "refs": [
         [
           "civil",
-          288
+          288,
+          1
+        ],
+        [
+          "civil",
+          288,
+          2
         ]
       ],
       "cells": [
@@ -753,7 +771,7 @@
         "Có dự kiến hậu quả nhưng đánh giá quá cao khả năng tránh hoặc ngăn ngừa."
       ],
       "example": "Một người quản lý đã thấy trước nguy cơ gây thương tích từ việc vận hành thiết bị. Người này vẫn cho máy chạy vì tin bộ phận bảo vệ có thể ngăn thương tích. Máy sau đó gây đúng hậu quả đã dự liệu.",
-      "caution": "Khi phân loại một tình huống, cần dữ kiện về niềm tin ngăn ngừa và thái độ khi biết nguy cơ. Hậu quả thực tế tự nó chưa đủ để suy ra loại lỗi."
+      "caution": "Cần xem xét niềm tin chủ quan vào khả năng tránh hoặc ngăn ngừa hậu quả. Người đã thực hiện một biện pháp phòng ngừa vẫn có thể đánh giá quá cao hiệu quả của biện pháp đó. Chỉ riêng hậu quả thực tế hoặc việc có áp dụng biện pháp hay không chưa đủ để xác định loại lỗi."
     },
     {
       "key": "negligence",
@@ -1680,5 +1698,19 @@
       ],
       "example": "Các thí sinh cùng diện được xét theo cùng tiêu chí tuyển sinh đã công bố. Điểm và thứ tự nguyện vọng khác nhau có thể dẫn đến kết quả khác nhau, dù các tiêu chí được áp dụng bình đẳng."
     }
-  ]
+  ],
+  "illustrations": {
+    "prospectiveLease": {
+      "deposit": "Để bảo đảm giao kết hợp đồng {subject}, bên dự định thuê giao cọc cho bên dự định cho thuê. Nếu bên dự định thuê từ chối giao kết thì bên nhận giữ cọc. Nếu bên nhận từ chối giao kết thì phải trả lại khoản cọc và trả thêm một khoản bằng giá trị cọc. Áp dụng các hệ quả mặc định này trừ khi có thỏa thuận khác.",
+      "guarantee": "Trong hợp đồng {subject}, một người thứ ba có thể cam kết với bên cho thuê trả thay tiền thuê. Nếu tiền thuê đến hạn mà bên thuê trả thiếu hoặc không trả, bên cho thuê có thể yêu cầu người bảo lãnh thực hiện trong phạm vi cam kết và theo điều kiện đã thỏa thuận. Nếu chưa giao kết hoặc chưa đến hạn, cần xác định nghĩa vụ trả tiền thuê đã phát sinh và đến hạn hay chưa trước khi yêu cầu trả thay."
+    },
+    "sharedPayment": {
+      "several": "{subject} có thể yêu cầu mỗi người trả đúng phần riêng theo thỏa thuận. Điều 287 BLDS 2015 xác định phạm vi nghĩa vụ của từng người. Cần xét căn cứ riêng nếu một người đã trả thay hoặc trả vượt phần của mình.",
+      "joint": "{subject} có thể yêu cầu bất kỳ người có nghĩa vụ liên đới nào trả toàn bộ. Người đã trả toàn bộ được yêu cầu từng người liên đới còn lại hoàn lại phần nghĩa vụ của chính người đó theo khoản 2 Điều 288 BLDS 2015."
+    },
+    "foreseenRisk": {
+      "indirectIntent": "Cùng dữ kiện đã thấy trước nguy cơ, nếu {subject} nhận thức rõ tính nguy hiểm của hành vi và không mong muốn hậu quả, song vẫn có ý thức để mặc hậu quả xảy ra, đó là thái độ của lỗi cố ý gián tiếp.",
+      "recklessness": "Cùng dữ kiện đã thấy trước nguy cơ, nếu {subject} tin hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa được, chẳng hạn do đánh giá quá cao hiệu quả của biện pháp phòng ngừa đã thực hiện, đó là thái độ của lỗi vô ý vì quá tự tin."
+    }
+  }
 }

@@ -78,6 +78,53 @@ _SEVERAL_OBLIGATION = re.compile(
     r"(?:chi )?(?:chiu|tra|thanh toan|thuc hien|phai (?:tra|thuc hien)) "
     r"(?:(?:mot |dung )?phan (?:nghia vu )?(?:rieng|cua (?:ho|minh))|(?:khoan|suat) rieng)\b"
 )
+# Classroom setups can select a sourced illustration. Only complete, neutral
+# setups qualify, so additional facts about a dispute stay with the caller.
+_LEASE_ITEMS = (
+    "tài sản", "mặt bằng", "nhà", "nhà ở", "căn hộ", "văn phòng", "kho", "kho hàng",
+    "nhà kho", "nhà xưởng", "phòng", "phòng trọ", "xe", "xe máy", "ô tô", "thiết bị", "dụng cụ",
+)
+_CREDITORS = ("bên có quyền", "bên cho thuê", "chủ cửa hàng", "bên bán", "chủ nợ")
+_RISK_ACTORS = ("người quản lý", "người vận hành", "người thực hiện", "chủ thể", "một người")
+_LEASE_LABELS = {normalize_for_search(item): f"thuê {item}" for item in _LEASE_ITEMS}
+_CREDITOR_LABELS = {normalize_for_search(role): role for role in _CREDITORS}
+_RISK_LABELS = {normalize_for_search(role): role for role in _RISK_ACTORS}
+_LEASE_SETUP = re.compile(
+    rf"{_POLITE}(?:dat minh vao|xet|minh hoa bang) (?:mot )?(?:truong hop|tinh huong) "
+    rf"(?:chuan bi|du kien|sap) (?:ky(?: ket)?|giao ket) hop dong thue (?P<item>{'|'.join(_LEASE_LABELS)})"
+)
+_PAYMENT_SETUP = re.compile(
+    r"(?:nhieu|hai|ba|bon|nam|sau|[2-9]) (?:nguoi|ben|thanh vien|ca nhan)"
+    r"(?: (?:trong|cua) (?:mot )?nhom(?: hoc tap| sinh vien| lam do an)?)?"
+    r" (?:cung )?(?:co nghia vu|phai) (?:tra|thanh toan) (?:chi phi|tien|khoan tien)"
+    r"(?: (?:thue|mua) (?:tai san|thiet bi|dung cu|mat bang|phuong tien|hang hoa))?"
+    rf" cho (?P<creditor>{'|'.join(_CREDITOR_LABELS)})"
+)
+_PAYMENT_OPTION = (
+    rf"(?:(?:neu|khi) )?(?:(?:cac ben )?thoa thuan )?(?:ho )?"
+    rf"(?:{_SEVERAL_OBLIGATION.pattern}|(?:co )?nghia vu (?:dan su )?(?:rieng re|lien doi))"
+)
+_PAYMENT_COMPARE = re.compile(
+    rf"{_POLITE}{_COMPARE_VERB} (?P<first>{_PAYMENT_OPTION})"
+    rf" (?:va|voi|so voi) (?P<second>{_PAYMENT_OPTION})(?: {_BASIS})?"
+)
+_PAYMENT_QUESTIONS = re.compile(
+    rf"{_POLITE}(?:(?P<creditor>{'|'.join(_CREDITOR_LABELS)}) )?(?:duoc|co the) (?:doi|yeu cau) ai"
+    r"(?: (?:va )?(?:neu|khi) mot nguoi (?:da )?(?:tra het|tra toan bo)"
+    r"(?: (?:trong )?truong hop lien doi)? (?:thi sao|co quyen gi))?"
+)
+_RISK_SETUP = re.compile(
+    r"(?:(?:trong|tai) (?:gio|buoi) (?:on|on tap|hoc) (?:pldc|phap luat dai cuong) )?"
+    r"(?:(?:hai|nhieu|cac) (?:sinh vien|hoc vien|nguoi) (?:deu )?(?:neu|dat ra) )?"
+    rf"(?:gia dinh|gia su) (?:ve )?(?P<actor>{'|'.join(_RISK_LABELS)}) (?:da )?thay truoc"
+    r" (?:nguy co|kha nang) (?:may moc|thiet bi)(?: cua minh)?"
+    r" (?:co the )?gay (?:thiet hai|thuong tich)(?: cho nguoi khac)?"
+)
+_RISK_INTERPRETATIONS = (
+    rf"{_POLITE}(?:neu|trinh bay) hai cach (?:dien giai|mo ta) thai do doi voi hau qua"
+    r"(?: moi cach (?:tuong ung|minh hoa) mot (?:dang )?loi)?"
+)
+_SENTENCES = re.compile(r"[.!?\n]+")
 _STUDY_INTENT = re.compile(
     rf"\b(?:{_COMPARE}|{_EXPLAIN}|tai sao|vi sao|nhu the nao|y nghia|la gi|he qua|hau qua|gioi han)\b"
 )
@@ -123,6 +170,7 @@ class Catalog:
     families: dict[str, Family]
     aliases: dict[str, Concept]
     concepts: dict[str, Concept]
+    illustrations: dict[str, dict[str, str]]
     match: re.Pattern[str]
 
 
@@ -177,7 +225,7 @@ def _catalog() -> Catalog:
             aliases[alias] = concept
     alternatives = "|".join(re.escape(alias) for alias in sorted(aliases, key=lambda a: (-len(a), a)))
     match = re.compile(rf"\b(?:{alternatives})\b")
-    return Catalog(sources, families, aliases, concepts, match)
+    return Catalog(sources, families, aliases, concepts, raw.get("illustrations", {}), match)
 
 
 @dataclass(frozen=True)
@@ -275,7 +323,15 @@ def _render_card(concept: Concept, catalogs: Catalog) -> str:
     return "\n".join(lines)
 
 
-def _render_comparison(concepts: list[Concept], catalogs: Catalog) -> str:
+@dataclass(frozen=True)
+class ComparisonIllustration:
+    kind: str
+    subject: str
+
+
+def _render_comparison(
+    concepts: list[Concept], catalogs: Catalog, illustration: ComparisonIllustration | None = None,
+) -> str:
     family = catalogs.families[concepts[0].family]
 
     def row(cells: list[str]) -> str:
@@ -292,7 +348,11 @@ def _render_comparison(concepts: list[Concept], catalogs: Catalog) -> str:
     lines.extend(row([axis, *(concept.cells[i] for concept in concepts)]) for i, axis in enumerate(family.axes))
     lines.append(row(["Căn cứ", *(_citations(concept, catalogs) for concept in concepts)]))
     for concept in concepts:
-        lines.extend(("", f"- **Ví dụ** — {concept.term}. {concept.example}"))
+        example = concept.example
+        if illustration is not None:
+            template = catalogs.illustrations[illustration.kind][concept.key]
+            example = template.format(subject=illustration.subject)
+        lines.extend(("", f"- **Ví dụ** — {concept.term}. {example}"))
         if concept.caution:
             lines.append(f"- **Lưu ý** — {concept.term}. {concept.caution}")
     return "\n".join(lines)
@@ -303,8 +363,7 @@ def _basis_and_example(example: str = _EXAMPLE) -> str:
     return rf"(?:(?:{_BASIS})(?: {example})?|(?:{example})(?: {_BASIS})?)"
 
 
-def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
-    example = _EXAMPLE
+def _compare_tail(tail: str, family: Family, family_key: str, example: str = _EXAMPLE) -> bool:
     if family_key == "criminalStages":
         example += _CRIMINAL_EXAMPLE_SCOPE
     elif family_key == "capacity":
@@ -325,35 +384,97 @@ def _compare_tail(tail: str, family: Family, family_key: str) -> bool:
     ))
 
 
+def _match_comparison(
+    normalized: str, mentions: list[Mention], catalog: Catalog, example: str = _EXAMPLE,
+) -> list[Concept]:
+    if not 2 <= len(mentions) <= 4:
+        return []
+    concepts = [mention.concept for mention in mentions]
+    left = concepts[0]
+    family = catalog.families[left.family]
+    keys = frozenset(concept.key for concept in concepts)
+    prefix = normalized[:mentions[0].start].strip()
+    joins = [normalized[a.end:b.start].strip() for a, b in zip(mentions, mentions[1:])]
+    connectors = {"va", "voi", "so voi", "cung"}
+    if (
+        len(keys) == len(concepts) and all(concept.family == left.family for concept in concepts)
+        and (not family.pair_introductions or keys in family.pair_introductions)
+        and re.fullmatch(rf"(?:{_BASIS} )?{_POLITE}{_COMPARE}(?: giua)?", prefix)
+        and joins[-1] in connectors and all(join in connectors or not join for join in joins[:-1])
+        and _compare_tail(normalized[mentions[-1].end:].strip(), family, left.family, example)
+    ):
+        return concepts
+    return []
+
+
+def _payment_comparison(parts: list[str], catalog: Catalog) -> tuple[list[Concept], ComparisonIllustration] | None:
+    if len(parts) != 3:
+        return None
+    payment = _PAYMENT_SETUP.fullmatch(parts[0])
+    options = _PAYMENT_COMPARE.fullmatch(parts[1])
+    questions = _PAYMENT_QUESTIONS.fullmatch(parts[2])
+    if payment is None or options is None or questions is None:
+        return None
+    if questions["creditor"] not in {None, payment["creditor"], "ben co quyen", "chu no"}:
+        return None
+    keys = [
+        "joint" if option.endswith("lien doi") else "several"
+        for option in (options["first"], options["second"])
+    ]
+    kind = "sharedPayment"
+    if set(keys) != set(catalog.illustrations.get(kind, {})):
+        return None
+    creditor = _CREDITOR_LABELS[payment["creditor"]].capitalize()
+    return [catalog.concepts[key] for key in keys], ComparisonIllustration(kind, creditor)
+
+
+def _applied_comparison(
+    question: str, catalog: Catalog,
+) -> tuple[list[Concept], ComparisonIllustration] | None:
+    parts = [normalized for part in _SENTENCES.split(question) if (normalized := normalize_for_search(part))]
+    if not 2 <= len(parts) <= 6:
+        return None
+    payment = _payment_comparison(parts, catalog)
+    if payment:
+        return payment
+    for index, part in enumerate(parts):
+        if lease := _LEASE_SETUP.fullmatch(part):
+            illustration = ComparisonIllustration("prospectiveLease", _LEASE_LABELS[lease["item"]])
+            example = _EXAMPLE
+        elif index == 0 and (risk := _RISK_SETUP.fullmatch(part)):
+            illustration = ComparisonIllustration("foreseenRisk", _RISK_LABELS[risk["actor"]])
+            example = rf"(?:{_EXAMPLE}|{_RISK_INTERPRETATIONS})"
+        else:
+            continue
+        request = " ".join((*parts[:index], *parts[index + 1:]))
+        concepts = _match_comparison(request, _mentions(request), catalog, example)
+        if concepts and {concept.key for concept in concepts} == set(catalog.illustrations.get(illustration.kind, {})):
+            return concepts, illustration
+    return None
+
+
 def answer_study_concept(question: str, mode: str) -> str | None:
     """Answer a self-contained concept question without assuming case facts."""
     if mode not in _SUPPORTED_MODES or not question or len(question) > 1600:
         return None
     normalized = normalize_for_search(question)
+    catalog = _catalog()
+    if applied := _applied_comparison(question, catalog):
+        concepts, illustration = applied
+        if _compatible(question, normalized, concepts):
+            return _render_comparison(concepts, catalog, illustration)
+
     mentions = _mentions(normalized)
     concepts = [mention.concept for mention in mentions]
     if not mentions or len(mentions) > 4 or not _compatible(question, normalized, concepts):
         return None
-
-    catalog = _catalog()
     first = mentions[0]
     left = first.concept
     prefix = normalized[:first.start].strip()
     tail = normalized[first.end:].strip()
     if len(set(concepts)) > 1:
-        family = catalog.families[left.family]
-        keys = frozenset(concept.key for concept in concepts)
-        joins = [normalized[a.end:b.start].strip() for a, b in zip(mentions, mentions[1:])]
-        connectors = {"va", "voi", "so voi", "cung"}
-        if (
-            len(keys) == len(concepts) and all(concept.family == left.family for concept in concepts)
-            and (not family.pair_introductions or keys in family.pair_introductions)
-            and re.fullmatch(rf"(?:{_BASIS} )?{_POLITE}{_COMPARE}(?: giua)?", prefix)
-            and joins[-1] in connectors and all(join in connectors or not join for join in joins[:-1])
-            and _compare_tail(normalized[mentions[-1].end:].strip(), family, left.family)
-        ):
-            return _render_comparison(concepts, catalog)
-        return None
+        comparison = _match_comparison(normalized, mentions, catalog)
+        return _render_comparison(comparison, catalog) if comparison else None
 
     explain_prefix = (
         rf"(?:{_BASIS} )?{_POLITE}{_EXPLAIN}"

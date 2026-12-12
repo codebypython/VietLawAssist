@@ -193,3 +193,81 @@ def test_rule_and_relationship_comparison_uses_one_linked_example(question, left
 )
 def test_rule_and_relationship_comparison_remains_scoped(question):
     assert answer_study_concept(question, MODE) is None
+
+
+@pytest.mark.parametrize("terms", ["đặt cọc và bảo lãnh", "bảo lãnh với đặt cọc"])
+def test_apply_security_rules_to_a_prospective_lease(terms):
+    question = (
+        f"Đối chiếu {terms} theo BLDS 2015. Xét tình huống dự kiến giao kết hợp đồng thuê văn phòng. "
+        "Phân biệt chủ thể, cách bảo đảm và hậu quả khi nghĩa vụ được bảo đảm không được thực hiện."
+    )
+    answer = answer_study_concept(question, MODE)
+
+    assert answer
+    assert "thuê văn phòng" in answer
+    assert "trả lại khoản cọc và trả thêm một khoản bằng giá trị cọc" in answer
+    assert "trừ khi có thỏa thuận khác" in answer
+    assert "bên dự định thuê từ chối giao kết" in answer
+    assert "đến hạn" in answer and "phạm vi cam kết" in answer
+    assert "Điều 328 BLDS 2015" in answer and "Điều 335 BLDS 2015" in answer
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_apply_payment_rules_to_alternative_agreements(reverse):
+    options = ["nếu mỗi người chỉ trả phần riêng", "nếu họ có nghĩa vụ liên đới"]
+    if reverse:
+        options.reverse()
+    question = (
+        "Hai người cùng phải thanh toán tiền thuê dụng cụ cho bên cho thuê. "
+        f"Hãy đối chiếu {options[0]} với {options[1]}. "
+        "Bên cho thuê được yêu cầu ai, và nếu một người đã trả hết trong trường hợp liên đới thì sao?"
+    )
+    answer = answer_study_concept(question, MODE)
+
+    assert answer
+    order = ("Nghĩa vụ liên đới", "Nghĩa vụ riêng rẽ") if reverse else ("Nghĩa vụ riêng rẽ", "Nghĩa vụ liên đới")
+    assert f"| Tiêu chí | {order[0]} | {order[1]} |" in answer
+    assert "Khoản 1 Điều 288 BLDS 2015" in answer and "Khoản 2 Điều 288 BLDS 2015" in answer
+    assert "Bên cho thuê có thể yêu cầu mỗi người trả đúng phần riêng" in answer
+    assert "yêu cầu bất kỳ người có nghĩa vụ liên đới nào trả toàn bộ" in answer
+    assert "nếu một người đã trả thay hoặc trả vượt phần của mình" in answer
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_explain_two_attitudes_to_the_same_foreseen_risk(reverse):
+    terms = ["lỗi cố ý gián tiếp", "lỗi vô ý vì quá tự tin"]
+    if reverse:
+        terms.reverse()
+    question = (
+        "Giả sử người vận hành thấy trước nguy cơ thiết bị có thể gây thiệt hại. "
+        f"Hãy phân biệt {terms[0]} với {terms[1]} về lý trí và ý chí. "
+        "Nêu hai cách diễn giải thái độ đối với hậu quả. Dựa trên BLHS 2015."
+    )
+    answer = answer_study_concept(question, MODE)
+
+    assert answer
+    assert "Khoản 2 Điều 10 BLHS 2015" in answer and "Khoản 1 Điều 11 BLHS 2015" in answer
+    assert "người vận hành" in answer
+    assert "có ý thức để mặc" in answer
+    assert "đánh giá quá cao hiệu quả của biện pháp phòng ngừa đã thực hiện" in answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "So sánh đặt cọc với bảo lãnh. Xét tình huống chuẩn bị ký hợp đồng thuê văn phòng nhưng bên thuê bị cưỡng ép.",
+        "Hai người phải trả 3 triệu cho bên cho thuê. So sánh nghĩa vụ riêng rẽ với nghĩa vụ liên đới. "
+        "Một người đã trả hơn phần của mình thì có đòi đúng 2 triệu được không?",
+        "Giả sử người vận hành thấy trước nguy cơ thiết bị có thể gây thiệt hại. "
+        "Phân biệt lỗi cố ý gián tiếp và vô ý vì quá tự tin. Hãy xác định lỗi của người đó.",
+        "Hai người phải trả tiền thuê dụng cụ cho bên cho thuê. "
+        "So sánh nếu mỗi người chỉ trả phần riêng với nếu họ có nghĩa vụ liên đới. "
+        "Bên bán được đòi ai?",
+        "Hai người phải trả tiền thuê dụng cụ cho bên cho thuê. "
+        "So sánh nếu mỗi người chỉ trả phần riêng với nếu họ có nghĩa vụ liên đới. "
+        "Bên cho thuê được đòi ai, và nếu một người đã trả hết trong trường hợp riêng rẽ thì sao?",
+    ],
+)
+def test_comparison_examples_do_not_decide_unresolved_facts(question):
+    assert answer_study_concept(question, MODE) is None
+    assert study_concept_context(question, MODE)
