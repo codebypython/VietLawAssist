@@ -2,6 +2,7 @@ import {useState} from "react"
 import {Check,Copy,LoaderCircle,RefreshCw,ThumbsDown,ThumbsUp} from "lucide-react"
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer"
 import ProvenanceInspector from "@/components/ProvenanceInspector"
+import {Recovery} from "./Recovery"
 import {describeError} from "@/api/client"
 import {useWorkspaceSessions} from "@/context/WorkspaceSessionContext"
 import type {Turn} from "@/context/history"
@@ -35,7 +36,7 @@ function Actions({turn:t}:{turn:Turn}){
   </div>
 }
 export function AnswerDisplay({turn:t,open,latest}:{turn:Turn;open:OpenSource;latest:boolean}){
-  const {submit,create,patch}=useWorkspaceSessions()
+  const {submit,create,patch,active,features}=useWorkspaceSessions()
   const outcome=t.telemetry?.outcome??""
   const missing=[...new Set([...(t.telemetry?.extraction_missing_fields??[]),...(t.provenance?.extraction_missing_fields??[])])]
   const caution=outcomes[outcome] || (t.provenance?.abstain?.should_abstain?"Chưa đủ căn cứ":missing.length?"Cần kiểm tra dữ kiện":null)
@@ -46,6 +47,7 @@ export function AnswerDisplay({turn:t,open,latest}:{turn:Turn;open:OpenSource;la
     {t.state==="waiting" && <div className="waiting" role="status"><LoaderCircle className="animate-spin"/>{t.notice}…</div>}
     {t.state==="failed" && <div className="callout" role="alert">
       <p>{t.notice}</p>
+      {latest && features.session_status===true && active.serverId && <Recovery id={active.serverId} known={active.turns.slice(0,-1).reverse().find(v=>v.telemetry?.turn_id)?.telemetry?.turn_id}/>}
       {latest && <div className="actions">
         {!t.expired && <button className="soft" onClick={()=>submit(t)}><RefreshCw/>Thử lại</button>}
         <button className="quiet" onClick={()=>{create(t.query);focusEditor()}}>Mở ở bài mới</button>
@@ -53,7 +55,7 @@ export function AnswerDisplay({turn:t,open,latest}:{turn:Turn;open:OpenSource;la
     </div>}
     {caution && <div className="callout" role="status"><strong>{caution}</strong>
       {!!missing.length && <p>{missing.join(" · ")}</p>}
-      {outcome==="clarification" && latest && <button className="quiet" onClick={()=>{if(mode==="CIVIL_INHERIT") patch({action:"continue"});focusEditor()}}>Bổ sung dữ kiện</button>}
+      {outcome==="clarification" && latest && <button className="quiet" onClick={()=>{if(mode==="CIVIL_INHERIT" && features.inheritance_follow_up!==false) patch({action:"continue"});focusEditor()}}>Bổ sung dữ kiện</button>}
     </div>}
     {t.answer && <div className="answer-body"><LegalMarkdownRenderer content={t.answer}/></div>}
     {t.state!=="waiting" && t.answer && <>

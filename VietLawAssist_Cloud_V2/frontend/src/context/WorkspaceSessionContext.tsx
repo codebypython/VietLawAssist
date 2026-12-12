@@ -1,5 +1,6 @@
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from "react"
 import {apiClient, describeError} from "@/api/client"
+import {issueSession,forgetSession} from "@/api/session"
 import type {ApiError} from "@/api/types"
 import {currentKey, finishTurn, fresh, priorHistory, restore, type Session, type Turn} from "./history"
 
@@ -10,6 +11,12 @@ function useNotebook() {
   const active=sessions.find(s=>s.id===activeId)??sessions[0]
   const [warning,warn]=useState(initial.locked?"Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab.":"")
   const [retrySave,save]=useState(0)
+  const [features,setFeatures]=useState<{session_status?:boolean;inheritance_follow_up?:boolean}>({})
+  useEffect(()=>{
+    let current=true
+    apiClient.getHealth().then(r=>{if(current)setFeatures(r.features??{})}).catch(()=>{})
+    return ()=>{current=false}
+  },[])
   const requests=useRef(new Map<string,AbortController>())
   const deleting=useRef(new Set<string>())
   const feedback=useRef(new Set<string>())
@@ -41,6 +48,7 @@ function useNotebook() {
         const result=await apiClient.clearSession(s.serverId)
         if(result.session_id!==s.serverId || result.deleted!==true) throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.")
       }
+      if(s.serverId)forgetSession(s.serverId)
       const rest=sessions.filter(item=>item.id!==s.id)
       const next=rest[0]??fresh()
       setSessions(list=>list.length===1?[next]:list.filter(item=>item.id!==s.id))
@@ -60,8 +68,10 @@ function useNotebook() {
     update(id,s=>({...s,turns:[...s.turns,turn],draft:retry && s.draft!==query?s.draft:"",action:"auto",
       title:s.turns.length || s.custom?s.title:query.replace(/\s+/g," ").slice(0,58)}))
     try {
+      const issued=serverId?undefined:await issueSession(features.session_status===true)
+      if(issued)patch({serverId:issued.id},id)
       const result=await apiClient.streamChat({
-        query,sessionId:serverId??null,messages:priorHistory(active),archetypeMode:turn.mode,inheritanceCaseAction:turn.action,
+        query,sessionId:serverId??issued?.id??null,messages:priorHistory(active),archetypeMode:turn.mode,inheritanceCaseAction:turn.action,
         signal:ctrl.signal,onSession:serverId=>patch({serverId},id),
         onStage:notice=>changeTurn(id,turn.id,{notice})
       })
@@ -93,7 +103,7 @@ function useNotebook() {
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
   }
-  return {active,sessions,select,create,remove,patch,submit,rate,download,warning,
+  return {active,features,sessions,select,create,remove,patch,submit,rate,download,warning,
     retrySave:initial.locked?undefined:()=>save(n=>n+1),
     stop:()=>requests.current.get(active.id)?.abort()}
 }

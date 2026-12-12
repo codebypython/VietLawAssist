@@ -5,7 +5,7 @@ import type {CaseAction} from "@/api/types"
 import {modes} from "./constants"
 
 export function QueryComposer(){
-  const {active,patch,submit,stop}=useWorkspaceSessions()
+  const {active,features,patch,submit,stop}=useWorkspaceSessions()
   const ref=useRef<HTMLTextAreaElement>(null)
   const last=active.turns[active.turns.length-1]
   const busy=last?.state==="waiting"
@@ -29,13 +29,14 @@ export function QueryComposer(){
       <label className="picker"><Sparkles size={16}/><select aria-label="Dạng bài" value={active.mode} onChange={e=>patch({mode:e.target.value,action:"auto"})}>
         {Object.entries(modes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select><ChevronDown size={15}/></label>
-      {inheritance && last && <label className="picker"><select aria-label="Xử lý đề thừa kế" value={active.action} onChange={e=>patch({action:e.target.value as CaseAction})}>
+      {inheritance && last && features.inheritance_follow_up!==false && <label className="picker"><select aria-label="Xử lý đề thừa kế" value={active.action} onChange={e=>patch({action:e.target.value as CaseAction})}>
         <option value="auto">Tự nhận diện</option><option value="continue">Bổ sung đề</option><option value="new">Đề độc lập</option>
       </select><ChevronDown size={15}/></label>}
       {!inheritance && <span className="keys">Shift + Enter xuống dòng</span>}
       {busy?<button type="button" key="stop" className="soft stop" onClick={stop}><Square size={14}/>Ngắt nhận</button>:
         <button type="submit" key="send" className="primary send" disabled={!active.draft.trim()}><span>{last?"Gửi":"Gửi đề"}</span><ArrowUp size={17} strokeWidth={2.3}/></button>}
     </div>
-    {inheritance && last && active.action==="continue" && <p className="sub">Ghép dữ kiện cần máy chủ hỗ trợ. Nếu chưa bật, hãy gửi lại đề đầy đủ.</p>}
+    {inheritance && last && features.inheritance_follow_up===false && <p className="sub">Máy chủ chưa bật ghép dữ kiện. Hãy gửi lại đề đầy đủ.</p>}
+    {inheritance && last && features.inheritance_follow_up===undefined && active.action==="continue" && <p className="sub">Ghép dữ kiện cần máy chủ hỗ trợ. Nếu chưa bật, hãy gửi lại đề đầy đủ.</p>}
   </form>
 }

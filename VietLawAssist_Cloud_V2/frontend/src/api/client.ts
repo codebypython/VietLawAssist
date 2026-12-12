@@ -39,7 +39,7 @@ async function request<T>(url: string, options: RequestInit, consume: (response:
   options.signal?.addEventListener("abort",abort,{once:true})
   const timer = setTimeout(()=>ctrl.abort(new DOMException("timeout","TimeoutError")),timeoutMs)
   try {
-    const res = await fetch(url,{...options, signal:ctrl.signal, headers:options.body ? {"Content-Type":"application/json"} : {}})
+    const res = await fetch(url,{...options, signal:ctrl.signal, headers:options.body ? {"Content-Type":"application/json"} : options.headers})
     if (!res.ok) {
       const err: ApiError = new Error("HTTP "+res.status)
       err.status = res.status
@@ -56,7 +56,7 @@ async function request<T>(url: string, options: RequestInit, consume: (response:
     options.signal?.removeEventListener("abort",abort)
   }
 }
-function requestJson<T = Record<string,unknown>>(url:string, options:RequestInit={}) {
+export function requestJson<T = Record<string,unknown>>(url:string, options:RequestInit={}) {
   return request(url,options,async res=>{
     if (!res.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) throw invalid()
     const data:unknown = await res.json().catch(()=>null)
@@ -151,7 +151,7 @@ async function readChat(res:Response, params:StreamChatParams):Promise<ChatResul
 }
 
 export const apiClient = {
-  getHealth: () => requestJson("/health"),
+  getHealth: () => requestJson<{features?:{session_status?:boolean;inheritance_follow_up?:boolean}}>("/health"),
   getHealthLive: () => requestJson("/health/live"),
   getHealthReady: () => requestJson<HealthReadyResponse>("/health/ready").catch((error: ApiError) => {
     const health = error.payload as HealthReadyResponse | undefined;

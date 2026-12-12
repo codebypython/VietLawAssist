@@ -218,7 +218,7 @@ summary{font-weight:600;padding:10px 0}
   .intro{max-width:66%;padding:0 0 16px}
   .intro h1{font-size:clamp(23px,5vw,30px);margin:7px 0;letter-spacing:-.04em}
   .intro p{font-size:13px;line-height:1.45}
-  .court{width:43%;right:-3%;bottom:12%}
+  .court{width:43%;right:0;bottom:12%}
   .eyebrow{font-size:12px;gap:5px}
   .composer,.dock .composer{border-radius:17px;padding:13px}
   .composer textarea{font-size:16px;line-height:1.5}
@@ -256,3 +256,15 @@ summary{font-weight:600;padding:10px 0}
   .composer-tools{justify-content:space-between}
 }
 @media(prefers-reduced-motion:reduce){.example:hover{transform:none}}
+
+.intro h1{text-wrap:balance}
+@media(min-width:941px) and (max-height:820px){
+  .welcome{padding-top:18px}
+  .hero{min-height:148px}
+  .court{width:36%;bottom:2%}
+  .section-head{margin:23px 0 12px}
+  .example{padding:14px 16px}
+  .example strong{margin-top:9px}
+  .disclaimer{margin-top:16px}
+}
+@media(max-width:410px){.disclaimer{margin-top:11px}.intro h1{max-width:175px}}
