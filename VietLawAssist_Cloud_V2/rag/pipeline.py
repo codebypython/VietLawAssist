@@ -138,6 +138,10 @@ def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
             and "khong xac dinh thoi han" in norm
             and re.search(r"(?<!khong )\bxac dinh thoi han\b", norm)):
         return supports("BLLD2019_D20")
+    if (parsed.mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}
+            and laws <= {"BLLD2019"} and "lam them" in norm and "luong" in norm
+            and re.search(r"\b(?:tinh|xac dinh|toi thieu|it nhat)\b", norm)):
+        return supports("BLLD2019_D98")
     if parsed.mode == ArchetypeMode.QHPL_STRUCTURE and laws <= {"BLDS2015"}:
         if (re.search(r"\bhop dong mua ban\b", norm)
                 and re.search(r"\b(?:ben ban|gia|thanh toan|giao hang)\b", norm)

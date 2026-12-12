@@ -29,6 +29,13 @@ _CLAUSES = {
         "thời điểm chấm dứt hiệu lực của hợp đồng trong thời gian không quá 36 tháng kể từ thời điểm có hiệu lực "
         "của hợp đồng."
     ),
+    (98, 1): (
+        "Người lao động làm thêm giờ được trả lương tính theo đơn giá tiền lương hoặc tiền lương thực trả "
+        "theo công việc đang làm như sau: a) Vào ngày thường, ít nhất bằng 150%; "
+        "b) Vào ngày nghỉ hằng tuần, ít nhất bằng 200%; "
+        "c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương, ít nhất bằng 300% chưa kể tiền lương ngày lễ, "
+        "tết, ngày nghỉ có hưởng lương đối với người lao động hưởng lương ngày."
+    ),
     (105, 1): (
         "Thời giờ làm việc bình thường không quá 08 giờ trong 01 ngày và không quá 48 giờ trong 01 tuần."
     ),
@@ -315,6 +322,69 @@ def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | No
     )
 
 
+_HOURLY_PAY = re.compile(
+    r"(?:tien )?luong (?:gio )?thuc tra(?: theo cong viec dang lam)?(?: dung lam can cu)? "
+    r"(?:la )?(?P<rate>[1-9][0-9]{0,8}) dong (?:moi |mot |1 |tren )?gio"
+)
+_OVERTIME = re.compile(
+    r"(?:nguoi lao dong |(?:anh |chi |ong |ba )?[a-z]+ )?lam them (?:gio )?(?:vao )?ban ngay "
+    r"(?P<shifts>.+?) (?:hay )?(?:giai thich cach tinh va )?(?:tinh|xac dinh|cho biet) "
+    r"(?:tong )?(?:so )?(?:tien )?luong lam them (?:gio )?(?:toi thieu|it nhat)"
+    rf"(?: cho (?P<total>{_HOUR_NUMBER}) gio(?: nay| tren)?)?"
+)
+_SHIFT = re.compile(
+    rf"(?P<hours>{_HOUR_NUMBER}) gio (?:vao )?ngay "
+    r"(?:(?P<rest>nghi hang tuan)|(?:lam viec binh )?thuong)"
+)
+
+
+def _dong(value: Decimal) -> str:
+    whole, _, fraction = format(value, ",f").partition(".")
+    tail = fraction.rstrip("0")
+    return whole.replace(",", ".") + ("," + tail if tail else "")
+
+
+def _day_overtime(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    """Compute the statutory floor only for an explicit, single hourly rate."""
+    if len(query) > 900 or re.search(r"[-−+<>~%]", query):
+        return None
+    text = re.sub(r"(?<![\d.,])\d{1,3}(?:\.\d{3}){1,2}(?=\s*đồng\b)",
+                  lambda m: m[0].replace(".", ""), query, flags=re.I)
+    text = re.sub(r"^áp dụng pháp luật việt nam (?:tại |vào )?ngày \d\d?/\d\d?/\d{4}[.,]?\s*", "",
+                  text.strip(), flags=re.I)
+    norm = _norm(text)
+    rate = _HOURLY_PAY.match(norm)
+    if not rate or not (work := _OVERTIME.fullmatch(norm[rate.end():].strip())):
+        return None
+    base = Decimal(rate["rate"])
+    shifts: dict[bool, Decimal] = {}
+    for item in work["shifts"].split(" va "):
+        part = _SHIFT.fullmatch(item)
+        if not part:
+            return None
+        rest = bool(part["rest"])
+        hours = _hours_number(part["hours"])
+        if not 0 < hours <= 24 or rest in shifts:
+            return None
+        shifts[rest] = hours
+    if work["total"] and _hours_number(work["total"]) != sum(shifts.values()):
+        return None
+    if not _supports(evidence, 98, 1):
+        return None
+    lines = []
+    total = Decimal(0)
+    for rest, hours in shifts.items():
+        point, kind, percent = ("b", "ngày nghỉ hằng tuần", 200) if rest else ("a", "ngày thường", 150)
+        amount = base * hours * percent / 100
+        total += amount
+        lines.append(
+            f"- **{kind.capitalize()}** (điểm {point} khoản 1 Điều 98 Bộ luật Lao động 2019) "
+            f"áp dụng mức tối thiểu {percent}%. "
+            f"{_dong(base)} đồng/giờ × {_hours_label(hours)} giờ × {percent}% = **{_dong(amount)} đồng**."
+        )
+    return "\n".join(lines) + f"\n\nTổng tiền lương làm thêm ban ngày tối thiểu là **{_dong(total)} đồng**."
+
+
 def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     """Return a scoped answer only when a matching provision is in the evidence."""
     normalized = _norm(query)
@@ -327,6 +397,9 @@ def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str
             return result
         if not explicit_articles - {13}:
             return _employment_relationship(facts, claim, evidence)
-    if mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT} and not explicit_articles - {20}:
-        return _compare_contracts(query, evidence)
+    if mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}:
+        if not explicit_articles - {98} and "lam them" in normalized:
+            return _day_overtime(query, evidence)
+        if not explicit_articles - {20}:
+            return _compare_contracts(query, evidence)
     return None
