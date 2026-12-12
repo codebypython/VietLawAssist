@@ -11,6 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
 from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPORTING_ARTICLES, sale_roles
+from VietLawAssist_Cloud_V2.rag.administrative import (
+    HELMET_SOURCES, ORDER_LAW, ORDER_SOURCES, order_at_event, relevant_excerpt,
+)
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
@@ -152,13 +155,15 @@ def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
                 and re.search(r"\b(?:chiem (?:doat|lam)|trom cap)\b", norm)
                 and re.search(r"\b(?:tri gia|dinh gia|gia tri)\b", norm)):
             return supports("BLHS2015_D173", "BLHS2015_D12", "BLHS2015_D10")
+        if order_at_event(parsed):
+            return supports(*ORDER_SOURCES)
         if (laws <= {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
                 and re.search(r"\b(?:mo to|xe (?:gan )?may)\b", norm)
                 and re.search(r"\b(?:mu bao hiem|dau tran)\b", norm)
                 and re.search(r"\b(?:lai xe|dieu khien)\b", norm)
                 and re.search(r"\b202[56]\b", norm)
                 and not re.search(r"\b(?:19\d\d|20[01]\d|202[0-4])\b", norm)):
-            return supports("TTATGTDB2024_D33", "ND1682024_D7", "XLVPHC2012_D5")
+            return supports(*HELMET_SOURCES)
     return ()
 
 
@@ -653,9 +658,18 @@ class RAGPipelineV2:
                     if sale.minor_party or sale.possible_minor_seller else
                     tuple(dict.fromkeys((*_scenario_sources(parsed), *GENERAL_SALE_ARTICLES)))
                 )
+        scenario_ids = tuple(key for key, _ in course_docs)
+        administrative = scenario_ids in (HELMET_SOURCES, ORDER_SOURCES)
+        if administrative:
+            # Do not let generic mentions of age or disorder introduce unrelated crimes.
+            candidates = {k: d for k, d in candidates.items()
+                          if d.doc_type != "article" or k in scenario_ids}
         for doc_id, doc_type in course_docs:
             doc = candidates.get(doc_id) or self.store.get_doc_by_id(doc_id, doc_type=doc_type)
-            if doc is not None and doc.is_active:
+            if administrative and doc:
+                candidates.pop(doc_id, None)
+                doc = relevant_excerpt(doc)
+            if doc is not None and (doc.is_active or (administrative and doc_id == ORDER_LAW)):
                 candidates[doc_id] = _negligence_section(doc) if doc_id == _FAULT_GUIDE else doc
                 rubric_ids.add(doc_id)
         if (
@@ -685,6 +699,8 @@ class RAGPipelineV2:
 
             if not missing_citations and not parsed.out_of_corpus_law_mentioned and not parsed.historical_laws:
                 for article_id, phrases in _NARRATIVE_ARTICLES:
+                    if administrative:
+                        continue
                     law_code = article_id.rsplit("_D", 1)[0]
                     if parsed.mentioned_laws and law_code not in parsed.mentioned_laws:
                         continue

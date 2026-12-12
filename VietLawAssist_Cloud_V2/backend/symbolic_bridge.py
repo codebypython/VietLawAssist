@@ -36,6 +36,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.qhpl_roles import role_conflict, sale_roles
+from VietLawAssist_Cloud_V2.rag.administrative import ORDER_LAW, order_at_event, relevant_excerpt
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
@@ -3268,6 +3269,14 @@ def audit_citations_against_corpus(
             corpus_hits = store.exact_article_lookup(
                 cit.law_code, cit.article_number, clause_number=cit.clause_number
             )
+            # Historical references stay limited to this provision, selected at
+            # retrieval, and an unambiguous fact date within its validity period.
+            if (not corpus_hits and (cit.law_code, cit.article_number, cit.clause_number) == ("ND1442021", 7, 2)
+                    and query and allowed_doc_ids and ORDER_LAW in allowed_doc_ids
+                    and order_at_event(parse_legal_query(query, mode=mode))):
+                corpus_hits = [d for d in store.exact_article_lookup(
+                    "ND1442021", 7, clause_number=2, include_inactive=True
+                ) if d.doc_id == ORDER_LAW and relevant_excerpt(d)]
             reason = "MISSING_IN_CORPUS" if not corpus_hits else "OUTSIDE_CONTEXT"
         hits = corpus_hits if allowed_doc_ids is None else [
             hit for hit in corpus_hits if hit.doc_id in allowed_doc_ids
