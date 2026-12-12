@@ -67,3 +67,40 @@ def test_no_unearned_inference(law, query):
         evidence = RAGPipelineV2(db).retrieve(query, mode=ArchetypeMode.VPPL_ELEMENTS).evidence
     result = inspect_vppl(query, evidence)
     assert not result or not result.answer
+
+
+@pytest.mark.parametrize("query", [
+    TRAFFIC.replace("vẫn cố ý", "Bình vẫn cố ý"),
+    TRAFFIC.replace("khi lái", "ở nhà, sau đó đã đội mũ đúng quy cách khi lái"),
+    TRAFFIC.replace("khi lái xe", "và không tự lái xe").replace("đường bộ", "đường bộ mà chỉ dắt xe"),
+    TRAFFIC.replace("trên đường bộ", "trong sân nhà, chưa đi ra đường bộ"),
+    TRAFFIC.replace("Ngày", "Ngày lập biên bản").replace("biết", "năm trước đã biết"),
+    TRAFFIC.replace("Không có thiệt hại.", "Sau đó Thu đánh Hải gây thương tích 25%. Không có thiệt hại khác."),
+    TRAFFIC.replace("Phân tích", "Phân tích thêm trách nhiệm của cơ quan ra quyết định và"),
+    ORDER.replace("uống rượu", "không hề uống rượu"),
+    ORDER.replace("sẽ làm", "không thể làm"),
+    ORDER.replace("năm phút", "năm phút do mất điện"),
+    ORDER.replace("Ngày", "Ngày lập hồ sơ").replace("uống rượu", "ba năm trước uống rượu"),
+    ORDER.replace("rồi cố ý", "rồi Nam cố ý"),
+    ORDER.replace("cố ý hò hét", "cố ý không hò hét"),
+    ORDER.replace("năm phút", "năm phút vì lý do khác"),
+    ORDER + " Xét theo quy định mới nhất.",
+])
+def test_do_not_combine_unrelated_acts_actors_or_dates(law, query):
+    with CorpusStore(law) as db:
+        evidence = RAGPipelineV2(db).retrieve(query, mode=ArchetypeMode.VPPL_ELEMENTS).evidence
+    result = inspect_vppl(query, evidence)
+    assert not result or not result.answer
+
+
+def test_traffic_cue_does_not_suppress_a_separate_injury(law):
+    from VietLawAssist_Cloud_V2.rag.administrative import HELMET_SOURCES
+    from VietLawAssist_Cloud_V2.rag.pipeline import _scenario_sources
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+    query = TRAFFIC + " Sau đó Thu đánh Hải gây thương tích 25%. Làm rõ cả hai hành vi."
+    parsed = parse_legal_query(query, mode=ArchetypeMode.VPPL_ELEMENTS)
+    assert {d for d, kind in _scenario_sources(parsed)} != set(HELMET_SOURCES)
+    with CorpusStore(law) as db:
+        evidence = RAGPipelineV2(db).retrieve(query, mode=ArchetypeMode.VPPL_ELEMENTS).evidence
+    assert "BLHS2015_D134" in {doc.doc_id for doc in evidence}

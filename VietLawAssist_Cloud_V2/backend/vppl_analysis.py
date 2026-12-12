@@ -862,7 +862,8 @@ def _administrative_case(
         r"\bkhong (?:can|yeu cau|phai) (?:luong hinh (?:va|hoac) )?tinh (?:muc|tien) phat\b",
         "", plain[task.start():],
     )
-    if "?" in instructions or _MORE_REQUESTS.search(instructions):
+    if ("?" in instructions or _MORE_REQUESTS.search(instructions)
+            or re.search(r"\b(?:co quan|phan tich them|trach nhiem khac|moi nhat)\b", instructions)):
         return None
     facts = plain[:task.start()]
     actors = list(_ADMIN_ACTOR.finditer(facts))
@@ -883,7 +884,12 @@ def _administrative_case(
         refs = ORDER_SOURCES
         duration = _DURATION.search(facts)
         if (not duration or not _has_admin_sources(evidence, refs)
-                or not re.search(r"\b(?:su dung|uong) (?:ruou|bia)\b", facts)
+                or not re.match(r"^(?:,\s*khong say den muc mat kiem soat)?\)?[,\s]*(?:da )?(?:su dung|uong) (?:ruou|bia)"
+                            r"(?: roi| va| sau do|,)? (?:co tinh|co y|chu dong) (?:ho het|la het|la oi)\b",
+                            facts[actor.end():].strip())
+            or not re.match(r"^[\s,.;]*(?:(?:sau do )?tiep tuc\b|khong co\b|$)", facts[duration.end():].strip())
+            or re.search(r"\b(?:mat dien|nguyen nhan khac|ly do khac|khong he|khong the|khong lam|"
+                         r"khong gay mat|chua lam|truoc khi|bat ngo|khong lien quan)\b", facts)
                 or not re.search(r"\b(?:co tinh|co y|chu dong) (?:ho het|la het|la oi)\b", facts)
                 or not re.search(r"\b(?:noi cong cong|nha sinh hoat cong dong|hop cong khai)\b", facts)
                 or not re.search(rf"\b{actor['name']} biet\b[^.?!]{{0,60}}\bmat trat tu\b", facts)
@@ -912,13 +918,27 @@ def _administrative_case(
             or set(parsed.mentioned_laws) - {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
             or re.search(r"\b(?:cho nguoi|cho em|ngoi sau|hanh khach|tre em|khong lai|chua lai|gay tai nan)\b", facts)):
         return None
-    vehicle = re.search(r"\b(?:lai|dieu khien) (?:chiec )?xe (?P<type>mo to|gan may|may)\b", facts)
-    choice = re.search(r"\b(?:co y|co tinh|chu dong|quyet dinh|van) (?:de dau tran|khong doi mu(?: bao hiem)?)\b", facts)
-    if (not vehicle or not choice or not re.search(r"\b(?:duong bo|duong cong cong)\b", facts)
-            or not re.search(r"\bbiet(?: ro)?\b[^.!?]{0,96}\bphai doi mu bao hiem\b", facts)
-            or not re.search(r"\bkhong (?:xay ra |co )?(?:tai nan|thiet hai)\b", facts)):
+    # The statement of the general duty is not evidence that this person drove.
+    # Bind voluntary non-compliance to driving on a public road in one clause.
+    action = re.search(
+        r"\b(?:co y|co tinh|chu dong|quyet dinh|van) (?:de dau tran|khong doi mu(?: bao hiem)?) "
+        r"(?:khi|roi|va|trong luc|trong khi) (?:van )?(?:lai|dieu khien) (?:chiec )?xe "
+        r"(?P<type>mo to|gan may|may)(?: hai banh| ba banh)? (?:tren|tham gia giao thong tren) "
+        r"(?:duong bo|duong cong cong)\b", facts,
+    )
+    if not action:
         return None
-    kind = text[vehicle.start("type"):vehicle.end("type")]
+    actor_to_choice = facts[actor.end():action.start()].strip()
+    if not re.fullmatch(
+        rf"\)?\s*biet(?: ro)? (?:nguoi (?:lai|dieu khien) xe (?:mo to|may|gan may)"
+        rf"(?: hai banh| ba banh)? tren duong bo )?phai doi mu bao hiem[.,]?\s+"
+        rf"(?:(?:vi (?:quang )?duong (?:di )?ngan,? )?{actor['name']} )?(?:nhung )?(?:van )?",
+        actor_to_choice + " ",
+    ):
+        return None
+    if not re.search(r"\bkhong (?:xay ra |co )?(?:tai nan|thiet hai)\b", facts[action.end():]):
+        return None
+    kind = text[action.start("type"):action.end("type")]
     reason = "cho rằng quãng đường ngắn nên có thể bỏ qua việc đội mũ" if re.search(r"\bvi (?:quang )?duong (?:di )?ngan\b", facts) else ""
     fault = FaultAssessment("intentional_omission", "cố ý trực tiếp đối với việc không đội mũ",
                             f"{name} biết nghĩa vụ đội mũ và biết mình đang để đầu trần.",

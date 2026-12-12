@@ -12,7 +12,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
 from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPORTING_ARTICLES, sale_roles
 from VietLawAssist_Cloud_V2.rag.administrative import (
-    HELMET_SOURCES, ORDER_LAW, ORDER_SOURCES, order_at_event, relevant_excerpt,
+    HELMET_SOURCES, ORDER_LAW, ORDER_SOURCES, order_at_event, relevant_excerpt, single_incident,
 )
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainGate
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseEncoder, DenseIndex
@@ -157,7 +157,7 @@ def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
             return supports("BLHS2015_D173", "BLHS2015_D12", "BLHS2015_D10")
         if order_at_event(parsed):
             return supports(*ORDER_SOURCES)
-        if (laws <= {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
+        if (single_incident(parsed) and laws <= {"ND1682024", "TTATGTDB2024", "XLVPHC2012"}
                 and re.search(r"\b(?:mo to|xe (?:gan )?may)\b", norm)
                 and re.search(r"\b(?:mu bao hiem|dau tran)\b", norm)
                 and re.search(r"\b(?:lai xe|dieu khien)\b", norm)

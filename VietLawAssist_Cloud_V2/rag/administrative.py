@@ -17,8 +17,22 @@ ORDER_SOURCES = (ORDER_LAW, "XLVPHC2012_D5", "XLVPHC2012_D2")
 HELMET_SOURCES = ("TTATGTDB2024_D33", "ND1682024_D7", "XLVPHC2012_D5")
 
 
+def single_incident(query: ParsedQuery) -> bool:
+    """Exclude competing events before prioritizing a single-law evidence bundle."""
+    return not re.search(
+        r"\b(?:thuong tich|ton thuong|gay thuong|danh nguoi|danh nhau|chet nguoi|"
+        r"hai hanh vi|nhieu hanh vi|hanh vi thu hai|trom cap|boi thuong|lap ho so|lap bien ban|"
+        r"nam truoc|thang truoc|truoc do|sau do mot|ngay phat hien|ap dung hoi to|quy dinh moi)\b",
+        query.normalized_ascii,
+    )
+
+
 def event_date(query: ParsedQuery) -> date | None:
+    if not single_incident(query):
+        return None
     matches = _EVENT.findall(query.normalized_nfc)
+    if not re.search(r"^\s*(?:(?:vào|hôm)\s+)?(?:ngày\s+)?\d{1,2}[./-]", query.normalized_nfc, re.I):
+        return None
     if len(matches) != 1 or len(re.findall(r"\b(?:19|20)\d{2}\b", query.normalized_ascii)) != 1:
         return None
     day, _, month, year = matches[0]
