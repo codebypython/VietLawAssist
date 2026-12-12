@@ -1981,7 +1981,7 @@ class _AgePenaltyOptions:
 def _extract_age_penalty_options(text: str) -> _AgePenaltyOptions:
     references = [
         match for match in _AGE_ARTICLE_REFERENCE.finditer(text)
-        if int(match["article"]) not in (9, 12)
+        if int(match["article"]) not in (9, 12, 14, 101)
     ]
     articles = tuple(dict.fromkeys(int(match["article"]) for match in references))
     clauses = tuple(dict.fromkeys(
@@ -2050,7 +2050,10 @@ def extract_criminal_age_from_query(
         age_text = age_text.replace(forensic[0], "")
     explicit_ages = []
     for match in re.finditer(r"(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s*tuổi(?:\s+(\d{1,2})\s*tháng)?\b", age_text):
-        if re.search(r"\b(?:dưới|đủ|từ)\s+$", age_text[:match.start()]):
+        prefix = age_text[:match.start()]
+        if re.search(r"\b(?:dưới|từ|chưa|không|ít nhất|tối thiểu)(?:\s+đủ)?\s+$", prefix):
+            continue
+        if re.match(r"\s+(?:trở lên|trở xuống|đến dưới)\b", age_text[match.end():]):
             continue
         months = int(match[2] or "0")
         if months >= 12:
@@ -2153,6 +2156,112 @@ def extract_criminal_age_from_query(
     return inp, art_417_applied, dob.isoformat() if dob else None, crime_date.isoformat() if crime_date else None
 
 
+# These checks cover only the 2017-amended historical text. Article 101
+# belongs to Chapter XII, repealed by Article 177 of Law 59/2024/QH15.
+_HISTORIC_YOUTH_CLAUSES = {
+    (14, 2): "3f31729fad7f61b4fc6e96f3c37aec496b4dc892e422964695664a457632b315",
+    (14, 3): "27a5cef53a573b1e351b4b68a82c7284254d9ef8628bb0386e522313dac330eb",
+    (101, 1): "de2999210c41a8ba3a7372baebdb73ab8df09513492ea72a484b4e798d5ecdb4",
+    (101, 2): "ecdfae21af39d1aa5a432d3864c7ef9adae8d4f5b8381c94a80b9dbf58e14adf",
+}
+
+
+def _historical_clause(path: Optional[Path], article: int, clause: int) -> str:
+    if path and path.is_file():
+        with CorpusStore(path) as store:
+            source = store.get_clause_by_id(f"BLHS2015_D{article}_K{clause}")
+            if source:
+                text = " ".join(source.content.split())
+                if sha256(text.encode()).hexdigest() == _HISTORIC_YOUTH_CLAUSES[article, clause]:
+                    return text.split("]", 1)[-1]
+    raise IncompleteLegalFacts(f"chính văn khoản {clause} Điều {article} BLHS tại thời điểm thực hiện hành vi")
+
+
+def _age_label(years: float) -> str:
+    months = round(years * 12)
+    if abs(months - years * 12) > 1e-7:
+        return f"{years:g} tuổi"
+    whole, part = divmod(months, 12)
+    return f"{whole} tuổi" + (f" {part} tháng" if part else "")
+
+
+def _historical_youth_rule(query, inp, result, db_path):
+    """Apply specific rules only for a dated, identified offence and a verified bracket."""
+    low = query.lower()
+    stage = re.search(r"\bchuẩn bị phạm tội\b", low) and not re.search(
+        r"\b(?:không|chưa)(?: phải)?(?: là)?(?: ở giai đoạn)? chuẩn bị phạm tội\b", low,
+    )
+    cap = re.search(r"\bđiều 101\b", low) and re.search(r"\b(?:mức|trần|tối đa|cao nhất)\b", low)
+    readable = result.reasoning_summary.replace(f"{result.age_years} tuổi", _age_label(result.age_years))
+    result = result.model_copy(update={"reasoning_summary": readable})
+    if not stage and not cap:
+        return result, {}
+    if not inp.offense_date or not 2018 <= inp.offense_date.year < 2026:
+        raise IncompleteLegalFacts("mốc áp dụng BLHS sửa đổi năm 2017 và chính văn cần đối chiếu")
+    # Restrict historical arithmetic to unambiguous pre-2024 exercises.
+    # Art. 179(2) applies more favourable penalties from promulgation,
+    # before the general effective date. Never assume the trial date.
+    if cap and (inp.offense_date.year >= 2024 or re.search(
+        r"\b(?:hồi tố|chuyển tiếp|xét xử|khởi tố|thi hành án|hiện nay|20(?:2[4-9]|[3-9]\d))\b", low,
+    )):
+        raise IncompleteLegalFacts("mốc giải quyết vụ án và quy định có lợi theo Điều 119, "
+                                   "khoản 2 và khoản 3 Điều 179 Luật Tư pháp người chưa thành niên "
+                                   "(quy định có lợi có thể áp dụng từ ngày công bố Luật)")
+    article = result.matched_article_blhs
+    if article is None or (stage and cap):
+        raise IncompleteLegalFacts("tội danh, giai đoạn phạm tội và căn cứ quyết định hình phạt riêng")
+    age = result.age_years
+    citations = list(result.applicable_articles)
+    met = result.liable_for_criminal_responsibility
+    facts = {}
+    if stage:
+        if age < 14:
+            return result, {}
+        clause = 3 if age < 16 else 2
+        text = _historical_clause(db_path, 14, clause)
+        covered = {int(n) for n in re.findall(r"\b\d{3}\b", text)}
+        if not covered:
+            raise IncompleteLegalFacts("danh mục tội ở giai đoạn chuẩn bị")
+        punishable = article in covered
+        met = age >= 16 or punishable
+        facts = {"stage": "preparation", "preparation_punishable": punishable}
+        citations.append(f"khoản {clause} Điều 14 BLHS 2015 sửa đổi 2017")
+        group = "từ đủ 14 tuổi đến dưới 16 tuổi" if clause == 3 else "từ đủ 16 tuổi"
+        scope = " (chỉ Điều 123 và Điều 168)" if clause == 3 else ""
+        summary = (
+            f"Người {_age_label(age)} thuộc nhóm {group}. Phân loại trên áp dụng cho tội dự định. "
+            f"Riêng giai đoạn chuẩn bị, theo {citations[-1]}, Điều {article} "
+            f"{'thuộc' if punishable else 'không thuộc'} danh mục{scope}. Với giả thiết đã xác định đúng "
+            f"hành vi chuẩn bị và đủ các điều kiện khác, người này {'phải' if punishable else 'không phải'} "
+            "chịu trách nhiệm hình sự về việc chuẩn bị phạm tội đó."
+        )
+    else:
+        if not met or not 14 <= age < 18 or re.search(r"\b(?:chưa đạt|nhiều tội|tổng hợp hình phạt)\b", low):
+            raise IncompleteLegalFacts("điều kiện áp dụng giới hạn hình phạt tù cho một tội đã hoàn thành")
+        clause = 1 if age >= 16 else 2
+        _historical_clause(db_path, 101, clause)
+        bracket = completed_penalty_brackets(article, db_path=db_path).get(inp.offense_clause_blhs)
+        if not bracket or not bracket.resolution.max_penalty_years:
+            raise IncompleteLegalFacts("khoản có mức phạt cao nhất là tù có thời hạn")
+        months = 12 * bracket.resolution.max_penalty_years
+        factor = Fraction(3, 4) if clause == 1 else Fraction(1, 2)
+        limit = int(months * factor)
+        facts = {"sentence_cap_months": limit}
+        citations.append(f"khoản {clause} Điều 101 BLHS 2015 theo bản áp dụng năm {inp.offense_date.year}")
+        summary = (
+            f"{result.reasoning_summary} Mức tối đa của khung tại khoản {inp.offense_clause_blhs} "
+            f"Điều {article} là {bracket.maximum_label}. Đây là mức dùng để phân loại theo Điều 9. "
+            f"Nếu Tòa án chọn tù có thời hạn, {citations[-1]} giới hạn mức tù ở "
+            f"{factor} × {months} tháng = {limit} tháng tù. "
+            "Phép tính dùng phiên bản lịch sử của đề. Khi giải quyết vụ án thực tế cần kiểm tra "
+            "quy định có lợi và điều khoản chuyển tiếp của Luật Tư pháp người chưa thành niên."
+        )
+    return result.model_copy(update={
+        "reasoning_summary": summary, "applicable_articles": citations,
+        "liable_for_criminal_responsibility": met,
+    }), facts
+
+
 def run_criminal_age_verification(
     *,
     query: Optional[str] = None,
@@ -2191,6 +2300,7 @@ def run_criminal_age_verification(
                 if inp.severity is not None and resolve_crime_severity(None, penalty.max_penalty_years) != inp.severity:
                     raise IncompleteLegalFacts("mức độ tội phạm khớp với khoản đã nêu")
     res = solve_criminal_age(inp, art_417_applied=art_417, db_penalty=penalty, db_path=db_path)
+    res, special = _historical_youth_rule(clean_q, inp, res, db_path)
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]
@@ -2198,16 +2308,17 @@ def run_criminal_age_verification(
         "normalized_query": clean_q,
         "extracted_dob": dob_iso,
         "extracted_crime_date": crime_iso,
-        "age_str": f"{res.age_years} tuổi",
+        "age_str": _age_label(res.age_years),
+        **special,
         "age_years": res.age_years,
         "age_months": int(round(res.age_years * 12)),
         "severity": res.severity_resolved.value,
-        "is_liable": res.liable_for_criminal_responsibility,
+        "is_liable": special.get("preparation_punishable", res.liable_for_criminal_responsibility),
         "age_requirement_met": res.liable_for_criminal_responsibility,
         "assessment_scope": "age_requirement_only",
         "criminal_liability_determined": False,
-        "conclusion": (
-            "Điều kiện tuổi: đạt mốc chung từ đủ 16 tuổi; ngoại lệ theo BLHS xét riêng"
+        "conclusion": res.reasoning_summary if special.get("stage") else (
+            "Đạt mốc tuổi chung từ đủ 16 tuổi, cần xét riêng ngoại lệ theo BLHS"
             if res.age_years >= 16
             else "Điều kiện tuổi: đáp ứng nếu áp dụng tội danh và khung đã nêu"
             if res.liable_for_criminal_responsibility
@@ -2428,13 +2539,13 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     outcome = data["v2_result"]
     severity = _SEVERITY_VI[outcome["severity_resolved"]]
     citations = outcome["applicable_articles"]
-    age_fact = f"{outcome['age_years']:g} tuổi tại thời điểm thực hiện hành vi."
+    age_fact = f"{data['age_str']} tại thời điểm thực hiện hành vi."
     if outcome["art_417_applied"]:
         age_fact += f" {outcome['art_417_rule']}."
     lines = [
         f"**Tuổi:** {age_fact}",
         f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}.",
-        f"**Đối chiếu Điều 12 BLHS 2015:** {outcome['reasoning_summary']}",
+        f"**Đối chiếu Điều 12 BLHS 2015.** {outcome['reasoning_summary']}",
         "**Căn cứ:** " + "; ".join(citations) + ".",
     ]
     return "\n\n".join(lines), {
@@ -2443,6 +2554,7 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "subject_name": outcome["subject_name"],
         "age_years": outcome["age_years"],
         "verdict": data["conclusion"],
+        **{k: data[k] for k in ("stage", "preparation_punishable", "sentence_cap_months") if k in data},
         "assessment_scope": data["assessment_scope"],
         "age_requirement_met": data["age_requirement_met"],
         "criminal_liability_determined": data["criminal_liability_determined"],
