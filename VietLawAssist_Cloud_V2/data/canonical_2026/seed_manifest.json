@@ -1,9 +1,9 @@
 {
   "schema_version": "2026.1",
   "document_count": 17,
-  "article_count": 875,
+  "article_count": 876,
   "curriculum_unit_count": 71,
-  "statutes_sha256": "daf59964a1ce84b538827400f462fad90ebb27ec4cbd19ecdd0f4ab1c8dfd82c",
-  "curriculum_sha256": "46ee129e7296fb30a9aaabb836327fbfd676baf0a8369705bc6a4d655b92ebef",
-  "corpus_logical_sha256": "6989a006b2eecac9ee96ccfc707edb6b8480a18fad1c5fd2debeabd5f2950727"
+  "statutes_sha256": "154314f1ed71631c66ab93c36845fd914206a9485791917f04f6bbc25735b026",
+  "curriculum_sha256": "5b02f98c157217e7ef538ffcd5242de1aa187c89a1cf76eeb8711f4b9455c50c",
+  "corpus_logical_sha256": "c4ee2bb73bb3811d2ceb0d53373416b89e427c7a778d60b0733e1cec79a3bde1"
 }

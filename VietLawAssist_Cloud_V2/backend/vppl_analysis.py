@@ -229,15 +229,23 @@ _DATED_EVENT = re.compile(
 )
 
 
+def _explicit_event_before(parsed: ParsedQuery, first_year: int) -> bool:
+    text = _plain(parsed.normalized_nfc)
+    # An enactment or amendment year names the source and does not date the event.
+    text = re.sub(
+        r"\b(?:(?:blds|blhs|bo luat dan su|bo luat hinh su)(?: nam)?|"
+        r"(?:da )?sua doi(?: bo sung)? nam) \d{4}\b",
+        "",
+        text,
+    )
+    return any(int(match[1]) < first_year for match in _DATED_EVENT.finditer(text))
+
+
 def _civil_scope(parsed: ParsedQuery) -> bool:
-    dates_text = _plain(parsed.normalized_nfc)
-    # A law year names the source and does not date the event.
-    dates_text = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? \d{4}\b", "", dates_text)
-    explicitly_older = any(int(match[1]) < 2017 for match in _DATED_EVENT.finditer(dates_text))
     return not (
         parsed.historical_laws
         or parsed.out_of_corpus_law_mentioned
-        or explicitly_older
+        or _explicit_event_before(parsed, 2017)
         or set(parsed.mentioned_laws) - {"BLDS2015"}
     )
 
@@ -399,10 +407,53 @@ def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None)
     )
 
 
+def _article_341(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    """Guide the stipulated use-of-false-documents branch from its current primary source."""
+    if (
+        parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+        or _explicit_event_before(parsed, 2018)
+        or not any(
+            c.law_code == "BLHS2015" and c.article_number == 341 and c.clause_number == 1
+            for c in parsed.citations
+        )
+        or not re.search(r"\b(?:su dung|nop|xuat trinh)\b", _plain(parsed.normalized_nfc))
+    ):
+        return None
+    statutory_element = "sử dụng con dấu, tài liệu hoặc giấy tờ giả thực hiện hành vi trái pháp luật"
+    primary = next((
+        doc for doc in evidence
+        if doc.doc_id == "BLHS2015_D341" and doc.is_active and doc.effective_date == "2018-01-01"
+        and doc.verification_status == "verified_official"
+        and "12/2017/QH14" in (doc.verification_source or "")
+        and normalize_for_search(statutory_element) in normalize_for_search(doc.content)
+    ), None)
+    if primary is None:
+        return None
+    return VPPLAssessment(
+        answer=None,
+        guidance=(
+            "Khoản 1 Điều 341 BLHS 2015, sửa đổi theo Luật 12/2017/QH14, phân biệt làm giả và sử dụng "
+            "giấy tờ giả. Nếu đề hỏi nhánh sử dụng, đối chiếu việc đã sử dụng con dấu, tài liệu hoặc "
+            "giấy tờ giả của cơ quan, tổ chức để thực hiện hành vi trái pháp luật. Khoản 1 không đặt "
+            "thiệt hại vật chất làm điều kiện của nhánh này. Xác định riêng tuổi và năng lực trách nhiệm "
+            "hình sự, dữ kiện cho thấy chủ thể biết giấy tờ là giả và việc chủ động sử dụng để đạt mục "
+            "đích đã nêu. Chỉ xác định lỗi cố ý trực tiếp nếu các dữ kiện chứng minh nhận thức và ý chí. "
+            "Nêu khách thể là trật tự quản lý hành chính đối với con dấu và tài liệu của cơ quan, tổ chức. "
+            "Nếu đề thiếu một dấu hiệu, nêu điều kiện còn thiếu trước khi kết luận loại vi phạm. "
+            "Giữ phân tích trong phạm vi khoản 1 khi đề yêu cầu."
+        ),
+        source_ids=(primary.doc_id,),
+        fault=None,
+        reason="document_use_article_341",
+    )
+
+
 def inspect_vppl(question: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
     """Assess grounded patterns when called after VPPL routing and actual retrieval."""
     text = normalize_nfc(question)
     parsed = parse_legal_query(text, mode=ArchetypeMode.VPPL_ELEMENTS)
+    if result := _article_341(parsed, evidence):
+        return result
     fault = classify_fault(text)
     if result := _hypothetical(text, parsed, fault):
         return result

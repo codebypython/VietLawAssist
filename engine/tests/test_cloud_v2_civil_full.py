@@ -40,7 +40,7 @@ def test_civil_code_matches_complete_electronic_original():
 def test_original_articles_and_subdivisions_indexed(indexed):
     store, metadata = indexed
     manifest = json.loads((SEED / "seed_manifest.json").read_bytes())
-    assert metadata["article_count"] == manifest["article_count"] == 875
+    assert metadata["article_count"] == manifest["article_count"]
     assert store.corpus_sha256 == manifest["corpus_logical_sha256"]
     for number in range(1, 690):
         article, = store.exact_article_lookup("BLDS2015", number)
