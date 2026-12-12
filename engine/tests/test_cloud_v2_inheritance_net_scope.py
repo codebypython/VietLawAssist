@@ -250,3 +250,45 @@ def test_no_deferral_when_no_request(client):
     r = ask(client, _deferral_query("ngày 14/04/2020", "Người vợ sống ở xa."))
     assert "Điều 661" not in r["answer"]
     assert "14/04/2023" not in r["answer"]
+
+
+@pytest.mark.parametrize("when", ["ngày 17/09/2016", "năm 2015", "ngày 31/02/2021"])
+def test_avoid_current_restriction_if_time_or_law_is_uncertain(client, when):
+    r = ask(client, _deferral_query(when, "Tất cả những người thừa kế thỏa thuận hoãn chia 4 năm."))
+    assert r["telemetry"]["answer_source"] == "clarification"
+    assert "Điều 661 BLDS 2015" not in r["answer"]
+
+
+def test_term_in_agreement_has_own_start_and_no_court_limit(client):
+    q = _deferral_query("ngày 17/09/2021", "Tất cả những người thừa kế thỏa thuận hoãn chia "
+                        "4 năm kể từ ngày mở thừa kế.")
+    a = ask(client, q)["answer"]
+    assert "17/09/2025" in a and "17/09/2024" not in a
+    assert "17/09/2025" not in ask(client, q.replace(" kể từ ngày mở thừa kế", ""))["answer"]
+
+
+def test_named_applicant_must_be_the_surviving_spouse(client):
+    q = _deferral_query("ngày 07/04/2022", "Bà An xin hoãn chia vì đây là chỗ ở duy nhất của cả gia đình.")
+    a = ask(client, q)["answer"]
+    assert "An" in a and "ảnh hưởng nghiêm trọng" in a and "07/04/2025" in a
+    b = ask(client, q.replace("Bà An xin", "Mai xin"))["answer"]
+    assert "Mai không có quyền yêu cầu" in b and "07/04/2025" not in b
+
+
+def test_negative_impact_does_not_get_affirmative_court_advice(client):
+    a = ask(client, _deferral_query("ngày 07/04/2022", "Bà An xin hoãn chia. Chia ngay không ảnh hưởng "
+                                 "nghiêm trọng đến đời sống bà và gia đình."))["answer"]
+    assert "chưa thỏa mãn" in a
+    assert "07/04/2025" not in a
+
+
+def test_short_court_decision_does_not_create_early_extension(client):
+    a = ask(client, _deferral_query("ngày 07/04/2022", "Tòa án chỉ cho hoãn chia một năm. "
+                                 "Khi hết năm đầu bà An có được gia hạn ngay không?"))["answer"]
+    assert "chưa đến mốc" in a and "07/04/2025" in a
+
+
+def test_appositive_spouse_belongs_to_the_deceased(client):
+    q = ("Ông Thọ mất ngày 05/04/2024, không có di chúc. Bà Anh, vợ còn sống của ông Thọ, "
+         "cùng con gái Mai là hai người thừa kế. Di sản ròng là 980 triệu. Chia di sản.")
+    assert shares(ask(client, q)) == {"Anh": ("1/2", 490_000_000), "Mai": ("1/2", 490_000_000)}

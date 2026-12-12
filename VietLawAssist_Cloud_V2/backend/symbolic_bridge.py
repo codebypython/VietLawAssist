@@ -587,7 +587,8 @@ _OPENING_SPOUSE_PRONOUN = re.compile(
 )
 _SURVIVING_SPOUSE = re.compile(
     rf"(?:^|[.;!?]\s*)(?i:ông|bà|anh|chị)\s+(?P<name>{_PERSON})\s*,\s*"
-    rf"(?i:(?:vợ|chồng)\s+còn\s+sống)\s*(?=,|[.;!?]|$)"
+    rf"(?i:(?:vợ|chồng)\s+còn\s+sống)"
+    rf"(?:(?i:\s+của\s+){_PERSON_TITLE}(?P<owner>{_PERSON}))?\s*(?=,|[.;!?]|$)"
 )
 _FORMER_SPOUSE_DIVORCE = re.compile(
     rf"(?:^|[.;!?]\s*){_PERSON_TITLE}{_PERSON}\s*,\s*"
@@ -600,7 +601,9 @@ def _spouse_from_query(query: str) -> str | None:
     owned = list(_OWNED_SPOUSE.finditer(query))
     pronouns = list(_OPENING_SPOUSE_PRONOUN.finditer(query))
     names = {}
-    if owned or pronouns:
+    surviving = list(_SURVIVING_SPOUSE.finditer(query))
+    opening_owner = None
+    if owned or pronouns or any(m["owner"] for m in surviving):
         declared = {
             match["name"].casefold()
             for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
@@ -615,9 +618,12 @@ def _spouse_from_query(query: str) -> str | None:
 
     # An explicitly owned spouse statement must not be read as an unqualified
     # spouse declaration, even when it concerns someone outside this estate.
-    for match in _SURVIVING_SPOUSE.finditer(query):
+    for match in surviving:
+        if match["owner"] and match["owner"].casefold() != opening_owner:
+            continue
         name = match["name"]
-        if name not in _NAME_STOP:
+        # An explicit title and apposition disambiguate the given name Anh.
+        if name not in _NAME_STOP or name == "Anh":
             names[name.casefold()] = name
     for match in _UNQUALIFIED_SPOUSE.finditer(query):
         if any(bound.start() <= match.start() < bound.end() for bound in [*owned, *pronouns]):
@@ -1706,57 +1712,91 @@ def _conditional_estate_assumptions(
     return ["khối tài sản nêu trong đề là toàn bộ khối di sản", *assumptions]
 
 
+def _restriction_opening(query: str, person: str) -> Optional[date]:
+    """Bind dates to the decedent, never to a petition or court decision."""
+    facts = re.findall(
+        rf"\b{re.escape(person)}\s+(?:đã\s+)?(?:mất|qua đời|chết|tử vong)\s+"
+        r"(?:vào\s+)?(?:(?:ngày\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})|(?:năm\s+)?(\d{4}))\b",
+        query, re.I,
+    ) if person else []
+    dates = {_parse_vn_date(full) for full, _ in facts if full}
+    years = {int(year or full[-4:]) for full, year in facts}
+    if None in dates or len(dates) > 1 or len(years) > 1 or any(not 2017 <= y <= 9993 for y in years):
+        raise IncompleteLegalFacts("ngày mở thừa kế và quy định có hiệu lực tại thời điểm đó")
+    return next(iter(dates), None)
+
+
+def _anniversary(opened: date, years: int) -> str:
+    try:
+        day = opened.replace(year=opened.year + years)
+    except ValueError:
+        # A leap day has no corresponding day in the target year.
+        day = opened.replace(year=opened.year + years, day=28)
+    return day.strftime("%d/%m/%Y")
+
+
 def _division_restriction(query: str, state: InheritanceCaseState) -> Optional[str]:
-    """Explain a delay of distribution separately from the solver's vested shares."""
+    """Keep the agreement term distinct from the surviving spouse's court remedy."""
     if not re.search(
         r"\b(?:hoãn (?:việc )?(?:phân )?chia|hạn chế (?:phân )?chia|chưa cho chia|"
         r"chưa được (?:phân )?chia|điều 661)\b", query, re.I,
     ):
         return None
+    opened = _restriction_opening(query, state.deceased_name)
     rule = (
-        "Điều 661 BLDS 2015 cho phép xác định phần hưởng trước khi giao tài sản. "
-        "Việc hoãn chia không làm mất quyền hưởng hay thay đổi các suất ở trên."
-    )
-    agreement = (
+        "Theo Điều 661 BLDS 2015, việc hoãn chia không làm mất quyền hưởng hay thay đổi các suất ở trên. "
         "Nếu người lập di chúc ấn định thời hạn hoặc tất cả người thừa kế cùng thỏa thuận, "
         "chỉ chia sau khi hết thời hạn đó."
     )
-    if not state.spouse_name or not re.search(
+    # A term alone does not establish its start date or unanimity.
+    term = re.search(
+        r"\b(?:tất cả (?:những )?người thừa kế (?:cùng )?th(?:ỏa|oả) thuận|di chúc (?:quy định|ấn định))"
+        r"\s+hoãn (?:phân )?chia\s+(\d{1,2}) năm (?:kể |tính )?từ (?:ngày|thời điểm) mở thừa kế\b",
+        query, re.I,
+    )
+    if opened and term and 0 < int(term[1]) <= 9999 - opened.year:
+        rule += f" Tính từ ngày mở thừa kế {opened:%d/%m/%Y}, mốc hết hạn là {_anniversary(opened, int(term[1]))}."
+
+    applicants = {
+        h.name for h in state.heirs if h.name and re.search(
+            rf"\b{re.escape(h.name)}\s+(?:xin|yêu cầu|đề nghị)\s+(?:(?:tòa|toà)(?: án)?\s+)?"
+            r"(?:cho\s+)?hoãn (?:việc )?(?:phân )?chia\b", query, re.I,
+        )
+    }
+    notes = [
+        f"{name} không có quyền yêu cầu Tòa án hoãn chia theo cơ chế dành riêng cho vợ hoặc chồng còn sống."
+        for name in sorted(applicants) if name != state.spouse_name
+    ]
+    if notes:
+        rule += " " + " ".join(notes)
+    if not state.spouse_name or (applicants and state.spouse_name not in applicants):
+        return rule
+    if not applicants and not re.search(
         r"\b(?:tòa án|toà án|ảnh hưởng nghiêm trọng|gia hạn|(?:vợ|chồng) (?:xin|yêu cầu))\b", query, re.I,
     ):
-        return f"{rule} {agreement}"
+        return rule
 
-    # Bind a full date to the deceased. A filing, will or court date is not the opening.
-    deaths = re.findall(
-        rf"\b{re.escape(state.deceased_name)}\s+(?:đã\s+)?(?:mất|qua đời|chết|tử vong)"
-        r"\s+(?:(?:vào\s+)?ngày\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})\b",
-        query, re.I,
-    ) if state.deceased_name else []
-    opened = _parse_vn_date(deaths[0]) if len(set(deaths)) == 1 else None
-    if opened and not 2017 <= opened.year <= 9993:
-        raise IncompleteLegalFacts("ngày mở thừa kế và quy định có hiệu lực tại thời điểm đó")
+    if re.search(r"\bchia(?: di sản)?(?: ngay)? không (?:gây )?ảnh hưởng nghiêm trọng\b", query, re.I):
+        return (f"{rule} Theo dữ kiện đề bài, việc chia không ảnh hưởng nghiêm trọng đến đời sống "
+                "của bên còn sống và gia đình nên chưa thỏa mãn điều kiện để Tòa án cho hoãn theo căn cứ này.")
     court = (
         "Nếu chia ngay ảnh hưởng nghiêm trọng đến đời sống của người vợ hoặc chồng còn sống "
-        "và gia đình, người còn sống có quyền yêu cầu Tòa án xác định phần hưởng nhưng chưa "
+        f"và gia đình, {state.spouse_name} có quyền yêu cầu Tòa án xác định phần hưởng nhưng chưa "
         "cho chia trong tối đa 3 năm kể từ ngày mở thừa kế (Điều 611 BLDS 2015). "
         "Khi hết 3 năm, nếu chứng minh được ảnh hưởng nghiêm trọng vẫn còn, người này có thể "
         "yêu cầu Tòa án gia hạn một lần, tối đa 3 năm nữa. Gia hạn không tự động."
     )
+    if re.search(r"\b(?:tòa|toà)(?: án)? (?:chỉ )?cho hoãn (?:phân )?chia (?:0?[12]|một|hai) năm\b", query, re.I):
+        court += (" Hết thời hạn ngắn hơn do Tòa án ấn định, nếu chưa đủ 3 năm kể từ khi mở thừa kế "
+                  "thì chưa đến mốc yêu cầu gia hạn theo Điều 661. Không được tự kéo dài thời hạn đã ấn định.")
     if opened:
-        def anniversary(years: int) -> str:
-            try:
-                day = opened.replace(year=opened.year + years)
-            except ValueError:
-                # A leap day has no corresponding day in the target year.
-                day = opened.replace(year=opened.year + years, day=28)
-            return day.strftime("%d/%m/%Y")
         dates = (
-            f"Tính từ {opened:%d/%m/%Y}, nếu Tòa cho hoãn đủ thời hạn, mốc đầu là {anniversary(3)}. "
-            f"Nếu được gia hạn đủ thêm 3 năm, mốc sau là {anniversary(6)}."
+            f"Tính từ {opened:%d/%m/%Y}, nếu Tòa cho hoãn đủ thời hạn, mốc đầu là {_anniversary(opened, 3)}. "
+            f"Nếu được gia hạn đủ thêm 3 năm, mốc sau là {_anniversary(opened, 6)}."
         )
     else:
         dates = "Cần xác định ngày mở thừa kế cụ thể để tính hai mốc theo lịch."
-    return f"{rule} {agreement} {court} {dates}"
+    return f"{rule} {court} {dates}"
 
 
 def run_inheritance_verification(
