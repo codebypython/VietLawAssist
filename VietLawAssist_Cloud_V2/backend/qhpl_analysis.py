@@ -183,40 +183,87 @@ _DELIVERED_ASSET = re.compile(
 )
 
 
+_SELLER_PROMISE = re.compile(
+    r"^(?P<seller>[^0-9.!?,;\n]{1,55}?)\s+(?:cam kết|thỏa thuận|đồng ý)\s+bán\s+(?:đúng\s+)?"
+    r"(?P<count>\d+)\s+(?P<asset>[^.!?,;\n]{2,60}?)\s+cho\s+(?P<buyer>[^.!?,;\n]{1,55})(?=[.!?,;\n]|$)", re.I,
+)
+_CONTRASTED_DELIVERY = re.compile(
+    r"\b(?P<actor>[^0-9.!?,;\n]{1,55}?)\s+(?:đã\s+)?giao\s+đủ\s+(?P<count>\d+)\s+"
+    r"(?P<unit>\w+)\s+nhưng\s+(?:lại\s+)?là\s+(?P<asset>[^.!?,;\n]{2,60})(?=[.!?,;\n]|$)", re.I,
+)
+
+
+def _different_delivery(facts: str) -> tuple[re.Match[str], re.Match[str]] | None:
+    """Require both matching quantities and explicit contrast, even if the noun is elided."""
+    offer = _SELLER_PROMISE.search(facts)
+    delivery = _CONTRASTED_DELIVERY.search(facts)
+    if not offer or not delivery or delivery["count"] != offer["count"]:
+        return None
+    if normalize_for_search(delivery["actor"]) not in {normalize_for_search(offer["seller"]), "ben ban", "nguoi ban"}:
+        return None
+    unit, _, asset = normalize_for_search(offer["asset"]).partition(" ")
+    substitute = normalize_for_search(delivery["asset"])
+    if normalize_for_search(delivery["unit"]) != unit or not asset:
+        return None
+    if asset == substitute or asset.endswith(" " + substitute) or substitute.endswith(" " + asset):
+        return None
+    return offer, delivery
+
+
 def _wrong_kind(text: str, facts: str) -> _Case | None:
     if (
-        not all(term in text for term in ("mua", "chung loai", "da giao", "hop dong"))
-        or not re.search(r"\b(?:hop dong(?: dan su| mua ban)? co hieu luc|giao dich hop le)\b", text)
-        or not re.search(r"\b(?:muon|co quyen|yeu cau) (?:yeu cau )?(?:giao (?:tai san )?dung chung loai)\b", text)
-        or re.search(r"\b(?:da (?:co )?thoa thuan thay the|nhieu chung loai|da huy bo hop dong|hop dong vo hieu|cho rang|tranh cai|tranh chap)\b", text)
+        not all(term in text for term in ("mua", "chung loai", "hop dong"))
+        or re.search(r"\b(?:da (?:co )?thoa thuan thay the|nhieu chung loai|da huy bo hop dong|vo hieu|"
+                     r"chua co hieu luc|khong co hieu luc|cho rang|tranh cai|tranh chap|khong muon|"
+                     r"(?:da dong y|chap nhan) thay the|chua giao|khong giao|khong cam ket)\b", text)
     ):
         return None
-    agreed, given = _BOUGHT_ASSET.search(facts), _DELIVERED_ASSET.search(facts)
+    valid = re.search(r"\b(?:hop dong(?: dan su| mua ban)? co hieu luc|giao dich hop le)\b", text)
+    insist = re.search(r"\b(?:muon|co quyen|yeu cau) (?:yeu cau )?giao (?:tai san )?dung chung loai\b", text)
+    contrasted = _different_delivery(facts)
+    if contrasted:
+        if not (
+            re.search(r"\b(?:ben|nguoi) mua (?:khong dong y|tu choi) thay the\b", text)
+            and re.search(r"\b(?:muon|yeu cau) tiep tuc (?:thuc hien )?hop dong\b", text)
+        ):
+            return None
+        agreed, given = contrasted
+    else:
+        if not (valid and insist and "da giao" in text):
+            return None
+        agreed, given = _BOUGHT_ASSET.search(facts), _DELIVERED_ASSET.search(facts)
     explicit_kind_error = re.search(r"\b(?:da giao|giao) (?:tai san )?(?:sai|khong dung) chung loai\b", text)
     stated_mismatch = (
         agreed is not None and given is not None and agreed["count"] == given["count"]
         and normalize_for_search(agreed["asset"]) != normalize_for_search(given["asset"])
         and re.search(r"\b(?:chua|khong) (?:co )?thoa thuan thay the\b", text)
     )
-    if not (stated_mismatch or explicit_kind_error):
+    if not (contrasted or stated_mismatch or explicit_kind_error):
         return None
     contract_asset = f"{agreed['count']} {agreed['asset'].strip()}" if agreed is not None else "tài sản đúng chủng loại đã thỏa thuận"
     delivered = f"Bên bán đã giao {given['count']} {given['asset'].strip()}." if given is not None else "Bên bán đã giao tài sản sai chủng loại."
     substitute = f"{given['count']} {given['asset'].strip()}" if given is not None else "tài sản giao sai"
-    if actors := _SALE_PARTIES.search(facts):
+    if contrasted:
+        seller, delivery = contrasted
+        substitute = f'{delivery["count"]} {delivery["unit"]} loại {delivery["asset"].strip()}'
+        delivered = f"Bên bán giao đủ số lượng nhưng sai chủng loại ({delivery['asset'].strip()})."
+        parties = f"- **Bên mua** — {seller['buyer']}.\n- **Bên bán** — {seller['seller']}."
+    elif actors := _SALE_PARTIES.search(facts):
         parties = f"- **Bên mua** — {actors['buyer']}.\n- **Bên bán** — {actors['seller']}."
     else:
         parties = ("- **Bên mua** — Chủ thể giao kết để nhận tài sản và thanh toán.\n"
                    "- **Bên bán** — Chủ thể giao kết để giao tài sản và nhận tiền.")
-    if re.search(r"\b(?:to chuc|co so kinh doanh|hoi)\b", text):
+    if re.search(r"\b(?:to chuc|co so kinh doanh|hoi|dai ly|cua hang)\b", text):
         parties += ("\nTên gọi của tổ chức hoặc cơ sở kinh doanh chưa đủ để khẳng định tư cách pháp nhân "
                     "hay xác định người đại diện.")
+    if not valid:
+        parties += "\nCác quyền và nghĩa vụ dưới đây áp dụng nếu hợp đồng có hiệu lực."
     answer = _sections(
         "Quan hệ mua bán tài sản khi đã giao sai chủng loại",
         "Điều 430, khoản 2 Điều 439 và Điều 440 BLDS 2015",
         parties,
         f"- Bên mua có quyền nhận {contract_asset}, tương ứng với nghĩa vụ giao đúng tài sản và chuyển quyền sở hữu của bên bán.\n"
-        "- Bên mua có nghĩa vụ thanh toán theo hợp đồng, tương ứng với quyền nhận tiền của bên bán.\n"
+        "- Bên mua có nghĩa vụ thanh toán đúng giá, thời hạn và địa điểm theo hợp đồng, tương ứng với quyền nhận tiền của bên bán.\n"
         f"- {delivered} Bên mua có quyền từ chối nhận {substitute} thay cho tài sản đã thỏa thuận. "
         "Theo khoản 2 Điều 439, bên mua được yêu cầu giao đúng chủng loại để tiếp tục thực hiện hợp đồng "
         "và có thể yêu cầu bồi thường nếu đủ căn cứ. Bên bán vẫn phải thực hiện nghĩa vụ giao đúng chủng loại.",
@@ -232,7 +279,8 @@ def _wrong_kind(text: str, facts: str) -> _Case | None:
 def _gift(text: str, facts: str) -> _Case | None:
     if (
         not re.search(r"\btang\b.{0,115}\bdieu kien\b", text)
-        or not re.search(r"\bdieu kien (?:nay )?hop phap\b", text)
+        or not re.search(r"\b(?:dieu kien (?:nay )?|cong viec |nghia vu )hop phap\b", text)
+        or re.search(r"\b(?:khong hop phap|khong the chung minh|chua ro|cho rang|tranh chap|vo hieu)\b", text)
         or re.search(r"\b(?:di tang|di chuc|chua den han|chua het han|gia han|vi pham dieu cam|bi luat cam|trai dao duc xa hoi)\b", text)
     ):
         return None
@@ -280,7 +328,8 @@ def _gift(text: str, facts: str) -> _Case | None:
             parties,
             lawful_condition + "- Bên được tặng cho đã hoàn thành nghĩa vụ phải thực hiện trước khi tặng cho.\n"
             "- Khi bên tặng cho không giao tài sản, khoản 2 Điều 462 buộc bên tặng cho thanh toán nghĩa vụ mà "
-            "bên được tặng cho đã thực hiện. Bên được tặng cho có quyền yêu cầu khoản thanh toán tương ứng.",
+            "bên được tặng cho đã thực hiện. Bên được tặng cho có quyền yêu cầu khoản thanh toán tương ứng. "
+            "Khoản 2 không quy định việc đồng thời buộc giao tài sản và thanh toán nghĩa vụ.",
             object_and_interests + " Trong tình huống này, lợi ích thực tế cần bảo đảm cho bên được tặng là được thanh toán nghĩa vụ đã thực hiện.",
         )
         return _Case("gift_before_condition", (462, 457),
