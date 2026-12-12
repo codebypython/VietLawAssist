@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import re
+import unicodedata
 from collections.abc import Sequence
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -325,11 +326,116 @@ def _reasonable_costs(text: str) -> CivilTest | None:
     )
 
 
-def _unjust_enrichment(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
-    text = " ".join((*facts, assertion))
-    if re.search(r"\b(?:boi thuong|tra no|thu hoi do giao dich vo hieu|da xac lap quyen so huu)\b", assertion):
+@dataclass(frozen=True)
+class _ExamFact:
+    original: str
+    normalized: str
+
+    def phrase(self, match: re.Match[str], group: str) -> str | None:
+        """Project a complete normalized capture back to the words in the question."""
+        start, end = match.span(group)
+        if start < 0:
+            return None
+        original = unicodedata.normalize("NFC", self.original)
+        words = list(re.finditer(r"[^\W_]+", original))
+        if " ".join(normalize_for_search(word[0]) for word in words) != self.normalized:
+            return None
+        first = self.normalized.count(" ", 0, start)
+        last = self.normalized.count(" ", 0, end)
+        phrase = original[words[first].start():words[last].end()]
+        return phrase if normalize_for_search(phrase) == match[group] else None
+
+
+_TRANSFER_AMOUNT = r"\d+(?: \d+){0,4}(?: (?:nghin|ngan|trieu|ty))? (?:dong|vnd|usd|eur|jpy|gbp)"
+_TRANSFER = re.compile(
+    r"^(?P<wrong_account>(?:do|vi) (?:go |nhap )?nham so tai khoan )?"
+    r"(?P<payer>[a-z]+(?: [a-z]+){0,4}) (?:da )?chuyen (?:khoan )?(?P<mistake>nham )?"
+    rf"(?:(?P<amount>{_TRANSFER_AMOUNT})|(?:mot khoan |so )?tien)"
+    r"(?: tu (?:tien|tai khoan)(?: rieng)? cua minh)? (?:cho|sang tai khoan cua) "
+    r"(?P<recipient>[a-z]+(?: [a-z]+){0,4}?)"
+    r"(?: va (?:biet )?so tien da vao tai khoan cua (?P<account_holder>[a-z ]+))?$"
+)
+_NO_PAYMENT_BASIS = (
+    r"khong co (?:can cu(?: phap luat)? (?:de )?(?:nhan|giu|huong)|quyen (?:nhan|giu|huong))"
+)
+_RETURN_DUTY = r"(?:phai hoan tra|co nghia vu hoan tra|phai tra lai)"
+_PRIMARY_INCOME = r"nguon thu nhap (?:chu yeu|chinh)"
+_INCOME_ASSET = re.compile(
+    rf"\b(?:mua|tao lap) (?P<asset>[a-z]+(?: [a-z]+){{0,10}}?) "
+    rf"(?:la|lam|tao(?: ra)?|mang lai) {_PRIMARY_INCOME} cua gia dinh\b"
+)
+_FULL_CAPACITY = r"(?:nang luc hanh vi dan su day du|day du nang luc hanh vi dan su)"
+
+
+def _mistaken_payment_application(assertion: str, facts: tuple[_ExamFact, ...]) -> str | None:
+    transfers = [
+        (fact, match)
+        for fact in facts
+        if (match := _TRANSFER.fullmatch(fact.normalized)) and (match["mistake"] or match["wrong_account"])
+    ]
+    if len(transfers) != 1:
         return None
-    if not re.search(r"\b(?:phai hoan tra|co nghia vu hoan tra|phai tra lai)\b", assertion):
+
+    fact, transfer = transfers[0]
+    payer, recipient = transfer["payer"], transfer["recipient"]
+    if (
+        payer == recipient
+        or transfer["account_holder"] not in (None, recipient)
+        or re.search(r"\b(?:va|hoac)\b", f"{payer} {recipient}")
+    ):
+        return None
+    if any(
+        other is not fact and re.search(r"\bchuyen (?:khoan |nham |tien\b|\d)", other.normalized)
+        for other in facts
+    ):
+        return None
+
+    recipient_ref = rf"(?:{re.escape(recipient)}|nguoi nhan(?: tien| khoan tien)?)"
+    if not any(re.match(
+        rf"^{recipient_ref} "
+        r"(?:duoc [a-z ]{1,50} thong bao (?:ve )?(?:viec )?(?:chuyen nham|nham lan) )?"
+        rf"(?:biet (?:rang |minh )?)?{_NO_PAYMENT_BASIS}\b",
+        other.normalized,
+    ) for other in facts):
+        return None
+
+    claim = re.search(
+        rf"^(?:(?:vi|boi vi|do) .{{1,120}}? nen )?{recipient_ref} "
+        rf"(?:khong |van |se )?{_RETURN_DUTY}\b(?P<details>.*)$",
+        assertion,
+    )
+    if claim is None:
+        return None
+    details = re.split(r"\b(?:vi|boi vi|do)\b", claim["details"], maxsplit=1)[0]
+    claim_amount = re.search(rf"\b{_TRANSFER_AMOUNT}\b", details)
+    payee = re.search(r"\bcho (.+)$", details)
+    if claim_amount and claim_amount[0] != transfer["amount"]:
+        return None
+    if re.search(r"\b(?:mot phan|mot nua|chi|lai suat|tien lai|tien phat|ke ca|du|neu|tru)\b", details):
+        return None
+    if payee and payee[1] not in (payer, "nguoi chuyen", "nguoi chuyen tien", "nguoi chuyen nham"):
+        return None
+
+    payer_name = fact.phrase(transfer, "payer") or "người chuyển"
+    recipient_name = fact.phrase(transfer, "recipient") or "người nhận"
+    amount = fact.phrase(transfer, "amount")
+    if transfer["amount"] and (
+        not amount or not re.fullmatch(r"[\w .,]+", amount)
+    ):
+        return None
+    amount = amount or "khoản tiền nhận nhầm"
+    return (
+        f"Khoản chuyển nhầm làm {payer_name} mất tiền và {recipient_name} được lợi tương ứng. "
+        f"Vì khoản lợi thiếu căn cứ pháp luật, {recipient_name} phải hoàn trả {amount} cho {payer_name}. "
+        "Nghĩa vụ này phát sinh theo luật ngay cả khi hai bên không giao kết hợp đồng."
+    )
+
+
+def _unjust_enrichment(assertion: str, facts: tuple[_ExamFact, ...]) -> CivilTest | None:
+    text = " ".join((*(fact.normalized for fact in facts), assertion))
+    if re.search(r"\b(?:boi thuong|tra no|thu hoi do giao dich vo hieu|da xac lap quyen so huu)\b", text):
+        return None
+    if not re.search(rf"\b{_RETURN_DUTY}\b", assertion):
         return None
 
     explicit_enrichment = re.search(
@@ -337,64 +443,49 @@ def _unjust_enrichment(assertion: str, facts: tuple[str, ...]) -> CivilTest | No
     )
     if re.search(r"\b(?:khong chuyen nham|khong phai (?:do )?nham|khong bi thiet hai)\b", text):
         return None
-    transfer = next((
-        match for fact in facts
-        if "nham" in fact and (match := re.search(r"\bchuyen .{0,80}?\bcho (?P<recipient>.+?)(?: va\b|$)", fact))
-    ), None)
-    if transfer and not re.search(
-        rf"(?:^|\bnen )(?:(?:{re.escape(transfer['recipient'])})|nguoi nhan(?: tien| khoan tien)?) "
-        r"(?:khong |van |se )?(?:phai hoan tra|co nghia vu hoan tra|phai tra lai)\b",
-        assertion,
-    ):
-        return None
-    mistaken_payment = transfer and re.search(
-        r"\bkhong co (?:can cu(?: phap luat)? (?:de )?(?:nhan|giu)|quyen (?:nhan|giu))\b", text,
-    )
-    if not (explicit_enrichment or mistaken_payment):
+    application = _mistaken_payment_application(assertion, facts)
+    if not (explicit_enrichment or application):
         return None
 
-    denies_duty = re.search(r"\bkhong (?:co nghia vu hoan tra|phai hoan tra|phai tra lai)\b", assertion)
-    no_contract = re.search(r"\b(?:khong (?:co|giao ket|ky ket|ky) hop dong|khong giao ket hop dong)\b", assertion)
+    denies_duty = re.search(rf"\bkhong {_RETURN_DUTY}\b", assertion)
+    no_contract = re.search(r"\bkhong (?:co|giao ket|ky ket|ky) hop dong\b", assertion)
     if denies_duty and not (no_contract or explicit_enrichment):
         return None
 
-    if mistaken_payment:
-        application = (
-            "Người nhận được lợi bằng số tiền vào tài khoản, còn người chuyển mất khoản tiền tương ứng. "
-            "Đề đã xác định việc chuyển là nhầm và người nhận không có căn cứ pháp luật để hưởng khoản đó. "
-            "Người nhận phải trả lại toàn bộ khoản nhận nhầm cho người chuyển theo các dữ kiện đã cho."
-        )
-    else:
+    if application is None:
         application = (
             "Khi có khoản lợi về tài sản, khoản lợi thiếu căn cứ pháp luật và làm người khác bị thiệt hại, "
             "người hưởng lợi phải hoàn trả khoản lợi cho người bị thiệt hại. Cần xem xét ngoại lệ xác lập "
-            "quyền sở hữu được dẫn chiếu tại chính khoản này nếu có dữ kiện liên quan."
+            "quyền sở hữu được dẫn chiếu tại chính khoản này nếu có dữ kiện liên quan. "
+            "Nghĩa vụ hoàn trả có thể phát sinh theo luật ngay cả khi giữa hai người không có hợp đồng."
         )
     return CivilTest(
         579, not denies_duty,
-        application + " Nghĩa vụ hoàn trả có thể phát sinh theo luật ngay cả khi giữa hai người không có hợp đồng.",
-        "Một người chuyển trùng 2 triệu đồng sau khi đã thanh toán đủ. Nếu khoản chuyển trùng không nhằm thực hiện nghĩa vụ khác và không có căn cứ để giữ, người nhận phải hoàn trả 2 triệu đồng.",
+        application,
+        "Một người chuyển trùng một khoản tiền sau khi đã thanh toán đủ. Nếu khoản chuyển trùng không nhằm thực hiện nghĩa vụ khác và không có căn cứ để giữ, người nhận phải hoàn trả khoản đã nhận trùng.",
     )
 
 
-def _family_property(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
-    text = " ".join((*facts, assertion))
+def _family_property(assertion: str, facts: tuple[_ExamFact, ...]) -> CivilTest | None:
+    text = " ".join((*(fact.normalized for fact in facts), assertion))
+    property_facts = " ".join(fact.normalized for fact in facts) if facts else assertion
     joint_property = re.search(
-        r"\b(?:tai san chung|cung (?:dong gop|gop tien)|cac thanh vien (?:gop tien|gop von|dong gop))\b", text,
+        r"\b(?:tai san chung|cung (?:dong gop|gop tien)|cac thanh vien (?:gop tien|gop von|dong gop))\b", property_facts,
     )
-    category = re.search(r"\b(?:bat dong san|dong san co dang ky|nguon thu nhap chu yeu)\b", text)
+    category = re.search(rf"\b(?:bat dong san|dong san co dang ky|{_PRIMARY_INCOME})\b", property_facts)
     dispose = re.search(r"\b(?:ban|dinh doat|chuyen nhuong|tang cho)\b", assertion)
     if not (joint_property and category and dispose):
         return None
     if re.search(
         r"\b(?:tai san rieng|tai san chung cua vo chong|tai san cua doanh nghiep|"
-        r"chua thanh nien|mat nang luc|han che nang luc|luat khac cho phep)\b",
+        r"chua thanh nien|mat nang luc|han che nang luc|luat khac cho phep|"
+        r"khong (?:phai )?(?:la )?nguon thu nhap|khong (?:co|du|day du) nang luc hanh vi dan su)\b",
         text,
     ):
         return None
-    if not ("gia dinh" in text and "thanh nien" in text and re.search(
-        r"\b(?:nang luc hanh vi dan su day du|day du nang luc hanh vi dan su)\b", text,
-    )):
+    if re.search(r"\b(?:chu ky|(?:phai|can|deu|bat buoc) (?:truc tiep |dich than |tu minh )?ky)\b", assertion):
+        return None
+    if not ("gia dinh" in text and "thanh nien" in text and re.search(rf"\b{_FULL_CAPACITY}\b", text)):
         return None
     unanimous = re.search(r"\b(?:tat ca|toan the) (?:cac )?thanh vien\b", assertion)
     majority_is_enough = re.search(
@@ -404,17 +495,47 @@ def _family_property(assertion: str, facts: tuple[str, ...]) -> CivilTest | None
     no_other_law = re.search(r"\b(?:khong co luat (?:khac )?quy dinh|tru (?:truong hop )?luat co quy dinh khac)\b", text)
     if majority_is_enough and not re.search(r"\b(?:khong du|khong the|chua du)\b", assertion):
         conclusion = False
-    elif unanimous and no_other_law and re.search(r"\b(?:phai co|can co|can su)\b", assertion) and not re.search(
-        r"\b(?:khong phai co|khong can|khong bat buoc)\b", assertion,
+    elif (
+        unanimous and no_other_law and "thanh nien" in assertion and re.search(rf"\b{_FULL_CAPACITY}\b", assertion)
+        and re.search(r"\b(?:phai co|can co|can su)\b", assertion)
+        and not re.search(r"\b(?:khong phai co|khong can|khong bat buoc)\b", assertion)
     ):
         conclusion = True
     else:
         return None
 
+    application = ""
+    income_assets = [(fact, match) for fact in facts if (match := _INCOME_ASSET.search(fact.normalized))]
+    if len(income_assets) > 1:
+        return None
+    if income_assets:
+        fact, match = income_assets[0]
+        item = re.split(r"\b(?:du|mac du|khi|neu|vi)\b", assertion[dispose.end():].strip(), maxsplit=1)[0].strip()
+        if item and item not in ("tai san", "tai san nay", "tai san do") and not (
+            item == match["asset"] or match["asset"].startswith(f"{item} ")
+        ):
+            return None
+        asset = fact.phrase(match, "asset")
+        if asset:
+            application = f"Trong tình huống này, {asset} do các thành viên cùng tạo lập và là nguồn thu nhập chủ yếu của gia đình. "
+            if not conclusion and "thanh vien con lai phan doi" in assertion:
+                application += (
+                    "Vì thành viên còn lại phản đối, gia đình còn thiếu sự thỏa thuận "
+                    "của một người thuộc nhóm đủ điều kiện."
+                )
+    if not application and not conclusion:
+        application = "Sự đồng ý của đa số chưa đủ nếu còn thành viên đủ điều kiện phản đối."
+
     return CivilTest(
         212, conclusion,
-        "Tài sản do các thành viên gia đình cùng sống chung đóng góp, cùng tạo lập là tài sản của các thành viên. Định đoạt tài sản chung là bất động sản, động sản có đăng ký hoặc nguồn thu nhập chủ yếu của gia đình cần sự thỏa thuận của tất cả thành viên thành niên có năng lực hành vi dân sự đầy đủ, trừ trường hợp luật có quy định khác. Sự đồng ý của đa số không thay cho sự đồng ý của một thành viên đủ điều kiện còn phản đối.",
-        "Gia đình góp tiền mua một phương tiện có đăng ký làm tài sản chung. Nếu một thành viên đã thành niên và có đầy đủ năng lực hành vi dân sự phản đối, các thành viên còn lại chưa đủ điều kiện bán theo quy tắc này khi không có luật quy định khác.",
+        "Tài sản do các thành viên gia đình cùng sống chung đóng góp hoặc cùng tạo lập là tài sản chung của họ. "
+        "Định đoạt tài sản chung là bất động sản, động sản có đăng ký hoặc nguồn thu nhập chủ yếu của gia đình "
+        "cần sự thỏa thuận của tất cả thành viên gia đình đã thành niên và có đầy đủ năng lực hành vi dân sự, "
+        "trừ trường hợp luật có quy định khác."
+        + (f" {application.rstrip()}" if application else ""),
+        "Một gia đình dùng máy bơm nước góp chung để tạo nguồn thu nhập chủ yếu. Nếu một thành viên đã thành niên "
+        "và có đầy đủ năng lực hành vi dân sự phản đối, sự đồng ý của các thành viên còn lại chưa đủ để bán máy "
+        "khi luật không có quy định khác.",
         additional_sources=((212, 1),),
     )
 
@@ -473,17 +594,17 @@ _CONTINUATIONS = {
 }
 
 
-def _split_exam_statement(raw_query: str) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+def _split_exam_statement(raw_query: str) -> tuple[tuple[_ExamFact, ...], tuple[str, ...]] | None:
     """Separate a clearly marked assertion from its facts and optional instructions."""
     parts = tuple(
-        norm for part in _SENTENCE_END.split(raw_query)
+        _ExamFact(part, norm) for part in _SENTENCE_END.split(raw_query)
         if (norm := normalize_for_search(part)) and not _FOLLOWING_INSTRUCTION.fullmatch(norm)
     )
-    intros = [index for index, part in enumerate(parts) if _QUESTION_INTRODUCTION.fullmatch(part)]
+    intros = [index for index, part in enumerate(parts) if _QUESTION_INTRODUCTION.fullmatch(part.normalized)]
     if len(intros) > 1:
         return None
     start = intros[0] if intros else -1
-    return parts[:max(start, 0)], parts[start + 1:]
+    return parts[:max(start, 0)], tuple(part.normalized for part in parts[start + 1:])
 
 
 def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
@@ -513,7 +634,7 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     assertion = parts[0]
     after = parts[1:]
     if len(after) == 1 and _EXCEPTION_ASSUMPTION.fullmatch(after[0]):
-        facts, after = (*facts, after[0]), ()
+        facts, after = (*facts, _ExamFact(after[0], after[0])), ()
 
     matches: list[CivilTest] = []
     if not facts:
@@ -523,15 +644,20 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
                 if not after or (len(after) == 1 and continuation and continuation.fullmatch(after[0])):
                     matches.append(decision)
     if not after:
-        for fact_matcher in (_unjust_enrichment, _family_property, _deceit_and_invalidity):
-            if decision := fact_matcher(assertion, facts):
-                matches.append(decision)
+        matches.extend(decision for decision in (
+            _unjust_enrichment(assertion, facts),
+            _family_property(assertion, facts),
+            _deceit_and_invalidity(assertion, tuple(fact.normalized for fact in facts)),
+        ) if decision is not None)
     if len(matches) != 1:
         return None
 
     decision = matches[0]
     allowed_citations = set(decision.required_sources)
-    if decision.article == 579 and any(_EXCEPTION_ASSUMPTION.fullmatch(f) and "dieu 236" in f for f in facts):
+    if decision.article == 579 and any(
+        _EXCEPTION_ASSUMPTION.fullmatch(fact.normalized) and "dieu 236" in fact.normalized
+        for fact in facts
+    ):
         allowed_citations.add((236, None))
     if any(
         cited.law_code not in {None, "BLDS2015"}
