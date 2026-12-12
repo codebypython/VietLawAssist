@@ -59,18 +59,26 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         return ArchetypeMode.TRUE_FALSE
     if re.search(r"\b(cho toi meo|giai thich ngan gon|tom tat)\b", norm):
         return ArchetypeMode.FREE_CHAT
-    structure = r"(?:co cau|cau truc|cau thanh|thanh phan|cac yeu to|(?:\d+|cac) bo phan)"
-    if re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or all(
-        re.search(rf"\b{part}\b", norm) for part in ("gia dinh", "quy dinh", "che tai")
-    ):
+    structure = r"(?:co cau|cau truc|cau thanh|thanh phan|cac yeu to|(?:\d+|cac|ba|tung) bo phan)"
+    # Exercise intent takes precedence over isolated words in a quoted statute.
+    elements = all(re.search(rf"\b{part}\b", norm) for part in ("gia dinh", "quy dinh"))
+    consequences = re.search(r"\bche tai\b", norm) or (
+        re.search(r"\b(?:quy pham|qppl)\b", norm) and re.search(r"\b(?:he|hau) qua phap ly\b", norm)
+    )
+    if re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or (elements and consequences):
         return ArchetypeMode.QPPL_STRUCTURE
     qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)
-    qhpl_components = qhpl and all(
-        re.search(rf"\b{part}\b", norm) for part in ("chu the", "khach the", "noi dung")
+    relationship = qhpl or re.search(r"\b(?:quan he|hop dong|giao dich)\b", norm)
+    qhpl_components = (
+        relationship and re.search(r"\bchu the\b", norm) and re.search(r"\bkhach the\b", norm)
+        and (re.search(r"\bnoi dung\b", norm) or (
+            re.search(r"\bquyen\b", norm) and re.search(r"\bnghia vu\b", norm)
+        ))
+        and not re.search(r"\b(?:cau thanh vi pham|cau thanh vppl|so sanh)\b", norm)
     )
     legal_event = qhpl and re.search(r"\b(?:su kien|su bien|hanh vi) phap ly\b", norm)
     if re.search(rf"\b(?:{structure} (?:cua )?|phan tich )(?:quan he phap luat|qhpl)\b", norm) or (
-        (qhpl_components or legal_event) and re.search(r"\b(?:phan tich|xac dinh|phan biet)\b", norm)
+        (qhpl_components or legal_event) and re.search(r"\b(?:phan tich|xac dinh|phan biet|neu)\b", norm)
     ):
         return ArchetypeMode.QHPL_STRUCTURE
     if re.search(r"\b(?:chia|phan chia) (?:di san|thua ke)\b", norm) or (
@@ -91,6 +99,11 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     offense_fact = r"\b(?:pham toi|giet nguoi|thuc hien (?:hanh vi|toi)|(?:dieu \d+ )?(?:blhs|bo luat hinh su))\b"
     if re.search(age_fact, norm) and re.search(offense_fact, norm):
         return ArchetypeMode.CRIMINAL_AGE
+    if re.search(r"\bgiai thich\b", norm) and re.search(
+        r"\b(?:ly luan|nha nuoc|phap luat|phap ly|bo luat|blds|blhs|hien phap|hop dong|dieu \d+)\b",
+        norm,
+    ):
+        return ArchetypeMode.GENERAL_THEORY
     if re.search(
         r"\b(so sanh|phan biet|khai niem|dac diem|nguyen tac|ban chat|vai tro|dac trung|thuoc tinh|moi quan he giua)\b",
         norm,
