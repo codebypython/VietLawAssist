@@ -61,3 +61,15 @@ def test_prior_performance_supports_payment_only(documents):
 ])
 def test_no_inference_with_distinct_or_uncertain_facts(question):
     assert not qhpl_article_ids(question)
+
+
+def test_unperformed_delivery_is_distinct_from_later_breach(documents):
+    case = inspect_qhpl(GIFT, documents)
+    assert "khoản 3 Điều 462" in case.answer
+    assert "chưa giao" in case.answer
+    assert "sau khi tặng cho" in case.answer
+    # Do not describe the contrasting remedy from a source without the later clause.
+    broken = [d.model_copy(update={"content": d.content.partition("\n3.")[0]})
+              if d.doc_id == "BLDS2015_D462" else d for d in documents]
+    incomplete = inspect_qhpl(GIFT, broken)
+    assert not incomplete.answer or "khoản 3 Điều 462" not in incomplete.answer

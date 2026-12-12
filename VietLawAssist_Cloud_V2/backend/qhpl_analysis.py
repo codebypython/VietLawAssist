@@ -329,7 +329,10 @@ def _gift(text: str, facts: str) -> _Case | None:
             lawful_condition + "- Bên được tặng cho đã hoàn thành nghĩa vụ phải thực hiện trước khi tặng cho.\n"
             "- Khi bên tặng cho không giao tài sản, khoản 2 Điều 462 buộc bên tặng cho thanh toán nghĩa vụ mà "
             "bên được tặng cho đã thực hiện. Bên được tặng cho có quyền yêu cầu khoản thanh toán tương ứng. "
-            "Khoản 2 không quy định việc đồng thời buộc giao tài sản và thanh toán nghĩa vụ.",
+            "Khoản 2 không quy định việc đồng thời buộc giao tài sản và thanh toán nghĩa vụ.\n"
+            "- Cần phân biệt với khoản 3 Điều 462 BLDS 2015. Nếu bên nhận không thực hiện nghĩa vụ "
+            "phải làm sau khi tặng cho, bên tặng có quyền yêu cầu hoàn trả tài sản và bồi thường thiệt hại. "
+            "Ở đây bên tặng chưa giao tài sản, còn bên nhận đã làm xong việc nên không áp dụng khoản 3.",
             object_and_interests + " Trong tình huống này, lợi ích thực tế cần bảo đảm cho bên được tặng là được thanh toán nghĩa vụ đã thực hiện.",
         )
         return _Case("gift_before_condition", (462, 457),

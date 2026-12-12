@@ -88,3 +88,29 @@ def test_auto_routes_the_verified_answer(corpus, tmp_path, question):
     response, _, calls = exchange(corpus.db_path, tmp_path / "sessions.db", query=question, mode="AUTO", stream=True)
     assert calls == 0 and response["provenance"]["answer_source"] == "evidence_rule"
     assert "Phần 3" in response["answer"]
+
+
+@pytest.mark.parametrize("description", [
+    "nộp giấy đó cho cơ quan có thẩm quyền",
+    "xuất trình tài liệu giả tại cơ quan tiếp nhận",
+    "nộp hồ sơ cho tổ chức xét duyệt",
+])
+def test_objective_element_records_the_actual_act(corpus, description):
+    text = DOCUMENT.replace("sử dụng để", description + " để")
+    docs = RAGPipelineV2(corpus).retrieve(text, mode=ArchetypeMode.VPPL_ELEMENTS).evidence
+    case = inspect_vppl(text, docs)
+    assert case and case.answer
+    objective = case.answer.partition("**Khách quan**")[2].partition("**Chủ quan**")[0]
+    assert description in objective
+    assert "đã nhận được" not in objective
+
+
+@pytest.mark.parametrize("change", [
+    "dự định nộp nhưng chưa hề sử dụng", "không nộp", "được yêu cầu nộp nhưng chưa nộp",
+    "từ chối nộp", "định nộp", "nộp đơn tố giác việc làm giả",
+])
+def test_stipulation_does_not_override_contradictory_use(corpus, change):
+    text = DOCUMENT.replace("sử dụng để", change + " để")
+    docs = RAGPipelineV2(corpus).retrieve(text, mode=ArchetypeMode.VPPL_ELEMENTS).evidence
+    case = inspect_vppl(text, docs)
+    assert case is None or not case.answer

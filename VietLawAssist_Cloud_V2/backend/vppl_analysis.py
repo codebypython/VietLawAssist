@@ -566,7 +566,7 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     ):
         return None
     use = re.search(
-        r"\b(?:da|van|chu dong|co y) (?:dung|su dung|nop|xuat trinh)\b[^.?!;\n]{0,110}?"
+        r"\b(?:da|van|chu dong|co y) (?P<act>(?:dung|su dung|nop|xuat trinh)\b[^.?!;\n]{0,110}?)"
         r"\b(?:de|nham) (?P<goal>[^,.!?;\n]{4,105})(?=[,.!?;\n]|$)", plain,
     )
     if not use or not re.search(r"\b(?:giay|tai lieu|ho so|van bang|bang cap|chung chi)\b", plain):
@@ -574,11 +574,23 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     if not (re.search(r"\b(?:nhan|huong|lay|chiem doat|truc loi|xin|duoc cap|hop thuc hoa)\b", use["goal"])
             or (stipulated and re.fullmatch(r"thuc hien (?:mot )?hanh vi trai (?:phap )?luat", use["goal"]))):
         return None
+    # Preserve the actual conduct without inventing a recipient or turning a
+    # description of reporting/declining a document into use of a forgery.
+    if re.search(r"\b(?:to giac|to cao|tu choi|trinh bao|bao cao vu viec|khong su dung|giao nop chung cu)\b",
+                 plain[:use.end()]):
+        return None
+    specific = re.fullmatch(
+        r"(?:nop|xuat trinh|su dung|dung) (?:giay(?: to| xac nhan)?|tai lieu|ho so|van bang|chung chi)"
+        r"(?: gia)?(?: do| nay| tren)?(?: (?:cho|tai|den|voi) (?:co quan|to chuc|don vi)"
+        r"(?: co tham quyen| tiep nhan| xet duyet)?)?",
+        use["act"].strip(),
+    )
+    conduct = text[use.start("act"):use.end("act")].strip() if specific else "dùng giấy tờ giả"
     goal = text[use.start("goal"):use.end("goal")].strip()
     age = _ADULT.search(plain)
     date = _DATED_EVENT.search(plain[:use.start()])
     when = text[date.start():date.end()] if date else "Theo tình huống"
-    act = f"{when}, người biết rõ giấy tờ của cơ quan, tổ chức là giả vẫn dùng giấy đó nhằm {goal}."
+    act = f"{when}, người biết rõ giấy tờ của cơ quan, tổ chức là giả vẫn {conduct} nhằm {goal}."
     rule = (
         "Hành vi thuộc nhánh sử dụng giấy tờ giả của cơ quan, tổ chức thực hiện hành vi trái pháp luật "
         "theo khoản 1 Điều 341 BLHS 2015 sửa đổi năm 2017. Chưa có căn cứ quy thêm hành vi làm giả."
@@ -591,7 +603,8 @@ def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessmen
     answer = _answer(
         category="criminal", conduct="action", act=act, rule=rule,
         objective=(
-            "Phương tiện là giấy tờ giả. Việc dùng giấy tờ để thực hiện hành vi trái pháp luật trực tiếp xâm phạm "
+            f"Hành vi cụ thể là {conduct}. Phương tiện là giấy tờ giả. "
+            "Việc dùng giấy tờ để thực hiện hành vi trái pháp luật trực tiếp xâm phạm "
             "trật tự quản lý hành chính. Khoản 1 không đòi hỏi thiệt hại vật chất. "
             "Phải phân biệt mục đích với kết quả, không thể chỉ từ mục đích suy ra người sử dụng đã nhận lợi ích."
         ), fault=fault,
