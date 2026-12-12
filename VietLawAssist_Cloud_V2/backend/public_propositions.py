@@ -50,7 +50,7 @@ class Finding:
 
 _TAIL = r"(?: dung hay sai| dung sai| dung khong)?(?: hay)?(?: giai thich(?: vi sao)?)?"
 _TASK = r"(?:nhan dinh(?: sau(?: day)?)? )?(?:(?:dung hay sai|dung sai) )?"
-_DATE = re.compile(r"^ap dung phap luat viet nam (?:tai |vao )?ngay (\d{1,2}) (\d{1,2}) (\d{4}) ")
+_DATE = re.compile(r"^(?:ap dung phap luat viet nam )?(?:tai |vao )?ngay (\d{1,2}) (\d{1,2}) (\d{4}) ")
 _INNOCENCE = (
     "Theo khoản 1 Điều 31 Hiến pháp 2013, người bị buộc tội được coi là không có tội cho đến khi "
     "được chứng minh theo trình tự luật định và có bản án kết tội của Tòa án đã có hiệu lực pháp luật. "
@@ -211,6 +211,83 @@ def _administrative_parties(first: str, other: str) -> str:
     )
 
 
+_FIRST_FINE = re.compile(
+    r"(?:nguoi co tham quyen|co quan co tham quyen) da (?:quyet dinh )?(?:xu )?phat "
+    r"(?P<subject>[a-z]+)(?: ve (?:mot )?(?:hanh vi )?vi pham hanh chinh)?"
+)
+_JOINT = re.compile(
+    r"(?P<one>[a-z]+) va (?P<two>[a-z]+) (?:(?:deu )?duoc xac dinh )?"
+    r"cung thuc hien (?:dung )?(?:mot hanh vi vi pham hanh chinh|hanh vi do)"
+)
+_ONE_RULE = r"(?:nguyen tac )?(?:chi )?(?:xu phat (?:mot|1) lan(?: cho moi hanh vi)?|moi hanh vi vi pham hanh chinh chi bi xu phat mot lan)"
+_WHY_FINE = re.compile(
+    r"(?:hay )?(?:giai thich )?(?:tai|vi) sao (?P<who>[a-z]+) (?:van )?(?:co the )?bi xu phat"
+    rf"(?: ve hanh vi (?:do|nay))?(?: ma van bao dam {_ONE_RULE})?"
+)
+_SECOND_FINE = re.compile(
+    r"(?:viec )?(?:ban hanh quyet dinh )?xu phat (?P<who>[a-z]+) co vi pham "
+    rf"{_ONE_RULE} khong(?: giai thich(?: can cu)?)?"
+)
+
+
+def _participant_reasoning(query: str, text: str) -> str | None:
+    """Resolve two co-participants, the person sanctioned and the person asked about."""
+    joint = _JOINT.search(text)
+    action = _FIRST_FINE.search(text)
+    if not joint or not action:
+        return None
+    before, after = sorted((joint, action), key=lambda m: m.start())
+    if before.start() or before.end()+1 != after.start():
+        return None
+    if (joint[0].endswith("hanh vi do") and "vi pham hanh chinh" not in action[0]):
+        return None
+    prompt = text[after.end():].strip()
+    target = _SECOND_FINE.fullmatch(prompt)
+    who = target or _WHY_FINE.fullmatch(prompt)
+    parties = {joint["one"], joint["two"]}
+    if (not who or len(parties) != 2 or {action["subject"], who["who"]} != parties):
+        return None
+    # Keep diacritics and reject ambiguous case-folding (e.g. Hà and Hạ).
+    labels: dict[str, str] = {}
+    for token in re.findall(r"[^\W\d_]+", query):
+        word = normalize_for_search(token)
+        if word in parties:
+            if token != labels.setdefault(word, token):
+                return None
+    if labels.keys() != parties:
+        return None
+    conclusion = "**Không.** " if target else ""
+    return conclusion + _administrative_parties(labels[action['subject']], labels[who['who']])
+
+
+# Cover only requests about the placement of judicial power, not specific
+# proceedings or another institution's power to change the outcome of a case.
+_POWER_TERMS = re.compile(
+    r"(?:quyen luc nha nuoc|quyen tu phap|chuc nang tu phap|toa an(?: nhan dan)?|"
+    r"(?:tham quyen )?xet xu|phan cong|phoi hop|kiem soat|thong nhat|"
+    r"thuoc ve nhan dan|nguyen tac|co che|duoc to chuc|duoc dat|"
+    r"can cu hien dinh|hien phap(?: nam)? 2013|"
+    r"giai thich|vi tri|tai sao|vi sao|thuc hien|the hien|nhu the nao|o dau|"
+    r"trong|cua|voi|khi|hay|va|vay|la|do|theo|ve|quyen luc)\b"
+)
+_FINE_TERMS = re.compile(
+    r"(?:phat tien|tien phat|tien|quyet dinh hinh phat|hinh (?:phat|thuc)|che tai|"
+    r"(?:xu phat )?(?:vi pham )?hanh chinh|hinh su|ca nhan|nguoi pham toi|"
+    r"doi chieu|so sanh|phan biet|ap dung|co the|chinh|bo sung|"
+    r"dieu kien nao|khi nao|tung linh vuc|moi linh vuc|vai tro|tu cach|"
+    r"doi voi|trong|voi|va|la|hay|hoac|o|duoc|khi|cua|ve)\b"
+)
+
+
+def _covers(text: str, legal_terms: re.Pattern[str], requirements: tuple[str, ...]) -> bool:
+    if not all(re.search(rf"\b(?:{part})\b", text) for part in requirements):
+        return False
+    for word in legal_terms.finditer(text):
+        if word.start() and text[word.start()-1] != " ":
+            return False
+    return not legal_terms.sub("", text).strip()
+
+
 def explain(query: str) -> Finding | None:
     """Match whole requests and decline unsupported subquestions."""
     if len(query) > 1000:
@@ -249,12 +326,19 @@ def explain(query: str) -> Finding | None:
         r"(?:lai )?(?:co the )?deu bi xu phat", text,
     ):
         return Finding(("XLVPHC2012_D3",), "Ví dụ hai người A và B cùng vi phạm.\n\n" + _administrative_parties("A", "B"))
-    if p := re.fullmatch(
-        r"(?P<first>[a-z]) va (?P<second>[a-z]) (?:deu duoc xac dinh )?cung thuc hien mot hanh vi vi pham hanh chinh "
-        r"nguoi co tham quyen da (?:quyet dinh )?xu phat (?P=first) giai thich vi sao (?P=second) "
-        r"van co the bi xu phat ve hanh vi do(?: ma van bao dam nguyen tac moi hanh vi vi pham hanh chinh "
-        r"chi bi xu phat mot lan)?", text,
-    ):
-        if p["first"] != p["second"]:
-            return Finding(("XLVPHC2012_D3",), _administrative_parties(p["first"].upper(), p["second"].upper()))
+    if not set(parsed.mentioned_laws) - {"XLVPHC2012"}:
+        if explanation := _participant_reasoning(query, text):
+            return Finding(("XLVPHC2012_D3",), explanation)
+    if (not set(parsed.mentioned_laws) - {"HP2013"}
+            and _covers(text, _POWER_TERMS, (
+                "toa an", "quyen tu phap|chuc nang tu phap|xet xu", "quyen luc nha nuoc",
+                "thong nhat|phan cong", "giai thich|tai sao|vi sao|the hien|o dau|nhu the nao",
+            ))):
+        return Finding(("HP2013_D2", "HP2013_D102"), _POWERS)
+    if (not set(parsed.mentioned_laws) - {"XLVPHC2012", "BLHS2015"}
+            and _covers(text, _FINE_TERMS, (
+                "doi chieu|so sanh|phan biet", "phat tien", "hanh chinh", "hinh su",
+                "ca nhan|nguoi pham toi", "chinh", "bo sung",
+            ))):
+        return Finding(("BLHS2015_D32", "XLVPHC2012_D21"), _FINE)
     return None
