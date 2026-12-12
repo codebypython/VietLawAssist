@@ -506,4 +506,16 @@ def vppl_draft_conflict(answer: str, assessment: VPPLAssessment) -> str | None:
                     continue
                 if kind != expected:
                     return "Loại lỗi trong lời đáp mâu thuẫn với dữ kiện về lý trí và ý chí."
+    if assessment.reason == "civil_property_damage" and assessment.answer:
+        plain = normalize_for_search(answer)
+        required = (
+            "phan 1", "phan 2", "phan 3", "khong hanh dong", "cau tha",
+            "chu the", "khach the", "khach quan", "chu quan", "ly tri", "y chi",
+            "dan su", "boi thuong", "thiet hai",
+        )
+        if not all(term in plain for term in required):
+            return (
+                "Phân tích đủ ba phần và bốn mặt. Xét việc không hành động, lỗi vô ý do cẩu thả "
+                "theo lý trí và ý chí, quan hệ nhân quả và trách nhiệm bồi thường dân sự."
+            )
     return None

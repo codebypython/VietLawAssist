@@ -482,6 +482,9 @@ def create_app(
                 analysis = inspect_vppl(solving_query, bundle.evidence)
             elif resolved_mode == ArchetypeMode.QHPL_STRUCTURE:
                 analysis = inspect_qhpl(solving_query, bundle.evidence)
+        # A tort requires applying the complete liability and fault context to the facts.
+        # Keep the grounded analysis as a fallback until the generated reasoning passes.
+        tort_fallback = None
         if analysis and analysis.answer:
             audit = audit_citations_against_corpus(
                 analysis.answer, store, allowed_doc_ids=set(analysis.source_ids),
@@ -490,8 +493,13 @@ def create_app(
             if (audit["total_citations"] == audit["verified_count"]
                     and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
                     and set(analysis.source_ids) <= {d.doc_id for d in bundle.evidence}):
-                symbolic = SymbolicReply("evidence_rule", analysis.answer)
-                rule_audit = {**audit, "audit_target": "final_answer"}
+                if analysis.reason == "civil_property_damage":
+                    if audit["verified_count"] and not vppl_draft_conflict(analysis.answer, analysis):
+                        tort_fallback = {**audit, "audit_target": "final_answer"}
+                else:
+                    symbolic = SymbolicReply("evidence_rule", analysis.answer)
+                    rule_audit = {**audit, "audit_target": "final_answer"}
+        defer_provenance = qppl is not None or tort_fallback is not None
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
@@ -606,6 +614,12 @@ def create_app(
                 if analysis and resolved_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if conflict := vppl_draft_conflict(text, analysis):
                         result["guardrail"]["grounding_issue"] = conflict
+                if tort_fallback is not None:
+                    cited = {c["article_id"] for c in result["guardrail"]["citations"] if c["verified"]}
+                    if not set(analysis.source_ids) <= cited:
+                        result["guardrail"].setdefault(
+                            "grounding_issue", "Đối chiếu và dẫn căn cứ phát sinh, nguyên tắc và năng lực bồi thường."
+                        )
                 if qppl is not None and (issue := reward_grounding_issue(qppl, text)):
                     result["guardrail"]["grounding_issue"] = issue
                 if qppl is not None and (issue := civil_grounding_issue(qppl, text)):
@@ -708,7 +722,7 @@ def create_app(
 
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
                         self_repair_attempted = True
-                        if qppl is not None:
+                        if defer_provenance:
                             rejected_draft_audits.append({"stage": "draft", **guardrail})
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
                         repair_detail = " ".join(filter(None, (bad_refs, guardrail.get("grounding_issue"))))
@@ -744,7 +758,7 @@ def create_app(
                                 answer = repaired_candidate
                                 answer_source = "llm_repaired"
                             else:
-                                if qppl is not None:
+                                if defer_provenance:
                                     rejected_draft_audits.append({"stage": "repair", **guardrail})
                                 status = "fallback"
                         else:
@@ -752,6 +766,10 @@ def create_app(
                     else:
                         answer = candidate
 
+                if status == "fallback" and tort_fallback is not None:
+                    expanded_docs = []
+                    status, answer_source, answer = "answer", "evidence_rule", analysis.answer
+                    guardrail = tort_fallback
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
                     if qppl.outcome == "answer":
@@ -789,11 +807,11 @@ def create_app(
                     "audit_target": "final_answer",
                     "citation_scope": "corpus_references",
                 }
-            elif guardrail is not None and resolved_mode == ArchetypeMode.TRUE_FALSE:
+            elif guardrail is not None and (resolved_mode == ArchetypeMode.TRUE_FALSE or tort_fallback is not None):
                 guardrail = {
                     **guardrail,
                     "audit_target": "final_answer" if status == "answer" else "rejected_candidate",
-                    "candidate_stage": audited_candidate_stage,
+                    "candidate_stage": "rule" if answer_source == "evidence_rule" else audited_candidate_stage,
                 }
 
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
@@ -878,12 +896,12 @@ def create_app(
             return payload
 
         async def event_stream() -> AsyncIterator[str]:
-            if qppl is None:
+            if not defer_provenance:
                 yield _sse_line({"type": "provenance", "data": provenance_payload})
             if anchor is not None:
                 yield _sse_line({"type": "symbolic_anchor", **anchor})
             payload, error = await finish_reply()
-            if qppl is not None:
+            if defer_provenance:
                 yield _sse_line({"type": "provenance", "data": payload["provenance"]})
             if error is not None:
                 yield _sse_line(error)
