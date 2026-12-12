@@ -34,6 +34,9 @@ def post(engine, tmp_path, monkeypatch, query, stream):
          .replace("anh không lắp", "người thợ không lắp")
          .replace("Anh không thấy", "Người thợ không thấy"), False),
     (TORT.replace("Anh không thấy trước", "Người làm chứng không thấy trước"), True),
+    (TORT.replace("Anh không thấy trước", "Người làm chứng khai không thấy trước"), False),
+    (TORT.replace("Anh Kha 41 tuổi, có đầy đủ năng lực. Khi thay biển hiệu, anh không lắp",
+                  "Khi thay biển hiệu, anh Kha 41 tuổi, có đầy đủ năng lực, người thợ không lắp"), False),
     (TORT.replace("có đầy đủ năng lực.", "đứng trên giàn giáo. Người làm chứng có đầy đủ năng lực."), False),
     (FIND + "Người phát hiện nhớ chính xác nơi ở của người bỏ quên, "
             "còn cơ quan tiếp nhận không biết địa chỉ của người bỏ quên.", True),
@@ -59,6 +62,27 @@ def test_unbound_facts_or_additional_tasks_go_through_draft(engine, tmp_path, mo
 ])
 def test_matching_subject_and_abstract_structure_keep_shortcut(engine, tmp_path, monkeypatch, query, expected):
     source, answer, calls = post(engine, tmp_path, monkeypatch, query, False)
+    assert calls == 0
+    assert source == "evidence_rule"
+    assert expected in answer
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    (
+        "Tách cấu trúc quy phạm trong trường hợp người nhặt được tài sản bị bỏ quên "
+        "chưa rõ địa chỉ của người bỏ quên, theo quy định tại khoản 1 Điều 230 BLDS 2015. "
+        "Nêu giả định, quy định, chế tài và nghĩa vụ của cơ quan tiếp nhận.",
+        "thông báo hoặc giao nộp",
+    ),
+    (
+        TORT.replace("Anh Kha 41 tuổi, có đầy đủ năng lực. Khi thay biển hiệu, anh không lắp",
+                     "Khi thay biển hiệu, anh Kha 41 tuổi, đầy đủ năng lực, không lắp")
+            .replace("Anh không thấy trước", "Anh cho biết không thấy trước"),
+        "Theo lời trình bày",
+    ),
+])
+def test_equivalent_facts_keep_the_verified_answer(engine, tmp_path, monkeypatch, query, expected):
+    source, answer, calls = post(engine, tmp_path, monkeypatch, query, True)
     assert calls == 0
     assert source == "evidence_rule"
     assert expected in answer

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 import hashlib
 import re
@@ -358,6 +358,7 @@ def single_tort_task(query: str) -> bool:
 
 _TORT_CAPACITY = re.compile(r"^[)\s,]*(?:va )?(?:co )?(?:day )?du nang luc\b")
 _TORT_ACTOR_TITLES = {"anh", "chi", "ong", "ba", "co", "chu"}
+_TORT_SELF_REPORT = re.compile(r"\s+(?:khai|trinh bay|cho biet)(?: rang)?$")
 
 
 def _tort_actor_before(text: str, offset: int) -> str:
@@ -366,23 +367,42 @@ def _tort_actor_before(text: str, offset: int) -> str:
     return re.sub(r"(?:\s+(?:da|van|lai|so suat|vo y))+$", "", clause, flags=re.I)
 
 
-def _same_tort_actor(text: str, plain: str, omission: re.Match[str], fault: FaultAssessment) -> bool:
+def _tort_fault_for_actor(
+    text: str, plain: str, omission: re.Match[str], fault: FaultAssessment,
+) -> FaultAssessment | None:
     adult = _ADULT.search(plain)
     if adult is None or not _TORT_CAPACITY.match(plain[adult.end():]):
-        return False
+        return None
     actor = _tort_actor_before(text, adult.start())
     if not actor:
-        return False
+        return None
     aliases = {_plain(actor)}
     title, *name = actor.split()
     if _plain(title) in _TORT_ACTOR_TITLES and name and all(part[0].isupper() for part in name):
         aliases.add(_plain(title))
+
+    # An omission may share the subject of an immediately preceding age and capacity phrase.
+    between = plain[adult.end():omission.start()].rstrip(" ,\t")
+    if not (_TORT_CAPACITY.fullmatch(between) or _tort_actor_before(plain, omission.start()) in aliases):
+        return None
+
     fault_text = _plain(fault.source_text)
     unseen = re.search(_UNSEEN, fault_text)
-    return bool(
-        unseen and _tort_actor_before(fault_text, unseen.start()) in aliases
-        and _tort_actor_before(plain, omission.start()) in aliases
-    )
+    if unseen is None:
+        return None
+    fault_subject = _tort_actor_before(fault_text, unseen.start())
+    attributed_subject = _TORT_SELF_REPORT.sub("", fault_subject)
+    if attributed_subject not in aliases:
+        return None
+    if fault_subject != attributed_subject:
+        return replace(
+            fault,
+            awareness=(
+                "Theo lời trình bày của chủ thể trong đề, người này không thấy trước hậu quả. "
+                "Hoàn cảnh được nêu cho thấy chủ thể phải và có thể thấy trước."
+            ),
+        )
+    return fault
 
 
 def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
@@ -397,13 +417,12 @@ def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidenc
         "Hậu quả không quyết định thay cho phân tích lỗi."
     )
     sources = _official_articles(evidence, (584, 585, 586))
-    same_actor = bool(
-        fault and fault.kind == "carelessness" and omission and _same_tort_actor(text, plain, omission, fault)
+    bound_fault = (
+        _tort_fault_for_actor(text, plain, omission, fault)
+        if fault and fault.kind == "carelessness" and omission else None
     )
-    if not (sources and same_actor and damage and _assured_adult(plain) and _EXCEPTION.search(plain)):
-        return VPPLAssessment(
-            None, guidance, sources, fault if same_actor else None, "tort_conditions_unproved",
-        )
+    if not (sources and bound_fault and damage and _assured_adult(plain) and _EXCEPTION.search(plain)):
+        return VPPLAssessment(None, guidance, sources, bound_fault, "tort_conditions_unproved")
     omission_text = text[omission.start():omission.end()].strip()
     damage_text = text[damage.start("cause"):damage.end("cause")].strip()
     return VPPLAssessment(
@@ -412,12 +431,12 @@ def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidenc
             act=f"Chủ thể {omission_text} khi thực hiện công việc, bỏ biện pháp thận trọng cần thiết.",
             rule="Khoản 1 Điều 584 BLDS 2015 đặt căn cứ bồi thường khi xâm phạm tài sản người khác và gây thiệt hại.",
             objective=f"Đề mô tả hậu quả trực tiếp. {damage_text[:1].upper() + damage_text[1:]}. Thiệt hại tài sản thực tế gắn với việc bỏ biện pháp thận trọng.",
-            fault=fault,
+            fault=bound_fault,
             actor="Người trực tiếp thực hiện là người thành niên, đủ năng lực và tự chịu trách nhiệm bồi thường theo khoản 1 Điều 586 BLDS 2015.",
             interest="Quan hệ xã hội bảo vệ quyền sở hữu và lợi ích hợp pháp đối với tài sản của người khác.",
             consequence="Phát sinh trách nhiệm bồi thường ngoài hợp đồng. Xác định mức bồi thường theo thiệt hại thực tế và Điều 585 BLDS 2015; đề không cho cơ sở để ấn định một số tiền.",
         ),
-        guidance, sources, fault, "civil_property_damage", "civil", "omission",
+        guidance, sources, bound_fault, "civil_property_damage", "civil", "omission",
     )
 
 

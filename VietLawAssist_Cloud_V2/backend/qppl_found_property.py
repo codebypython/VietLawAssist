@@ -19,9 +19,10 @@ _QUOTE = re.compile(r'"[^"]*"|“[^”]*”|«[^»]*»')
 _UNKNOWN = r"(?:khong|chua) (?:biet(?: duoc| ro)?|ro) (?:duoc )?dia chi"
 _KNOWN = r"(?:da )?biet(?: duoc| ro)? dia chi"
 _ADDRESS_KNOWLEDGE = re.compile(rf"\b(?:(?P<unknown>{_UNKNOWN})|{_KNOWN})\b")
+_LOST_OR_FORGOTTEN = r"(?:danh roi|bo quen)(?: (?:hoac |va )?(?:danh roi|bo quen))?"
+_FOUND_ITEM = rf"(?:tai san|do|vat)(?: (?:(?:do nguoi khac|bi) )?{_LOST_OR_FORGOTTEN})?"
 _FINDER = re.compile(
-    r"\b(?:nguoi (?:phat hien|tim thay)(?: tai san| do| vat)?|(?:nguoi|ben) nhat"
-    r"(?: duoc)?(?: tai san| do| vat)?)"
+    rf"\b(?:nguoi (?:phat hien|tim thay)|(?:nguoi|ben) nhat(?: duoc)?)(?: {_FOUND_ITEM})?"
     r"(?: nhung| ma| va| thi)?$"
 )
 _IMPLICIT_FINDER = re.compile(
@@ -29,9 +30,13 @@ _IMPLICIT_FINDER = re.compile(
     r"(?:neu|khi|truong hop)$"
 )
 _OTHER_ADDRESS_HOLDER = re.compile(r"\b(?:co quan|cong an|uy ban|chu so huu|nguoi giao nop)\b")
+_STATUTORY_REFERENCE = (
+    r"theo (?:quy dinh (?:tai|cua) )?(?:khoan \d+ )?dieu \d+"
+    r"(?: (?:blds|bo luat dan su)(?: (?:nam )?\d{4})?)?$"
+)
 _OWNER_ADDRESS = re.compile(
-    r"^(?:(?:cua )?(?:nguoi (?:danh roi|lam roi|lam mat|bi mat|bo quen|quen do)|chu so huu|chu tai san)"
-    r"(?: hoac bo quen)?)(?=$| (?:thi|nen|phai|co the)\b)"
+    rf"^(?:cua )?(?:nguoi (?:{_LOST_OR_FORGOTTEN}|lam roi|lam mat|bi mat|quen do|de quen)|"
+    rf"chu so huu|chu tai san)(?=$| (?:thi|nen|phai|co the)\b| {_STATUTORY_REFERENCE})"
 )
 _BOTH = re.compile(
     r"\b(?:ca hai (?:truong hop|nhanh|tinh huong)|"
