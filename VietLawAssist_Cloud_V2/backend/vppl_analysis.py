@@ -13,7 +13,7 @@ from VietLawAssist_Cloud_V2.rag.legal_topics import third_party_negligence
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 
 FaultKind = Literal["direct_intent", "indirect_intent", "intentional_omission", "overconfidence", "carelessness"]
-Category = Literal["civil", "administrative"]
+Category = Literal["civil", "administrative", "criminal"]
 Action = Literal["action", "omission"]
 
 
@@ -270,7 +270,7 @@ def _answer(
     consequence: str,
 ) -> str:
     action = "không hành động" if conduct == "omission" else "hành động"
-    label = "dân sự" if category == "civil" else "hành chính"
+    label = {"civil": "dân sự", "administrative": "hành chính", "criminal": "hình sự"}[category]
     return (
         "**Phần 1. Xác định vi phạm pháp luật**\n"
         f"- **Hành vi** {act} Đây là dạng {action}.\n"
@@ -407,6 +407,62 @@ def _hypothetical(text: str, parsed: ParsedQuery, fault: FaultAssessment | None)
     )
 
 
+def _stipulated_use(parsed: ParsedQuery, primary: RetrievedDoc) -> VPPLAssessment | None:
+    """Treat the purpose as evidence of intent, never as proof of a benefit received."""
+    text = parsed.normalized_nfc
+    plain = _plain(text)
+    if (
+        not _assured_adult(plain) or _UNCERTAIN.search(plain) or _INCONSISTENT_ACTORS.search(plain)
+        or len(parsed.citations) != 1
+        or re.search(r"\b(?:chua|khong|chang|khong he|khong the) (?:duoc |he |biet ro )?"
+                     r"(?:su dung|nop|xuat trinh|biet|nhan thuc|nham|co y)\b", plain)
+        or re.search(r"\b(?:dong pham|do bi ep|bi cuong ep|tu lam gia|thue lam gia|"
+                     r"muc (?:phat|hinh phat)|tinh tien|so sanh|co phai la nguoi)\b", plain)
+        or not re.search(r"\b(?:du nang luc (?:trach nhiem hinh su|tnhs))\b", plain)
+        or not re.search(r"\b(?:co quan|to chuc)\b", plain)
+        or not re.search(r"\b(?:biet|nhan thuc) (?:ro )?[^.?!;\n]{0,96}\bgia\b", plain)
+        or not re.search(r"\b(?:khong co|khong thuoc|loai tru) (?:cac )?tinh tiet (?:dinh khung )?tang nang\b", plain)
+        or not re.search(r"\b(?:trai phap luat|trai luat|trai phep|khong hop phap)\b", plain)
+    ):
+        return None
+    use = re.search(
+        r"\b(?:da|van|chu dong|co y) (?:dung|su dung|nop|xuat trinh)\b[^.?!;\n]{0,110}?"
+        r"\b(?:de|nham) (?P<goal>[^,.!?;\n]{4,105})(?=[,.!?;\n]|$)", plain,
+    )
+    if not use or not re.search(r"\b(?:giay|tai lieu|ho so|van bang|bang cap|chung chi)\b", plain):
+        return None
+    if not re.search(r"\b(?:nhan|huong|lay|chiem doat|truc loi|xin|duoc cap|hop thuc hoa)\b", use["goal"]):
+        return None
+    goal = text[use.start("goal"):use.end("goal")].strip()
+    date = _DATED_EVENT.search(plain)
+    when = text[date.start():date.end()] if date else "Theo tình huống"
+    act = f"{when}, người biết rõ giấy tờ của cơ quan, tổ chức là giả vẫn dùng giấy đó nhằm {goal}."
+    rule = (
+        "Hành vi thuộc nhánh sử dụng giấy tờ giả của cơ quan, tổ chức thực hiện hành vi trái pháp luật "
+        "theo khoản 1 Điều 341 BLHS 2015 sửa đổi năm 2017. Chưa có căn cứ quy thêm hành vi làm giả."
+    )
+    fault = FaultAssessment(
+        "direct_intent", "cố ý trực tiếp",
+        "Biết tính giả của giấy tờ, nhận thức việc sử dụng trái pháp luật và nguy cơ làm sai lệch việc xét hồ sơ.",
+        f"Vẫn chủ động sử dụng giấy tờ để đạt mục đích là {goal}.", text,
+    )
+    answer = _answer(
+        category="criminal", conduct="action", act=act, rule=rule,
+        objective=(
+            "Phương tiện là giấy tờ giả. Việc dùng giấy tờ trong thủ tục trái pháp luật trực tiếp xâm phạm "
+            "trật tự quản lý hành chính. Khoản 1 không đòi hỏi thiệt hại vật chất. "
+            "Phải phân biệt mục đích với kết quả, không thể chỉ từ mục đích suy ra người sử dụng đã nhận lợi ích."
+        ), fault=fault,
+        actor="Cá nhân thực hiện đã thành niên và có đủ năng lực trách nhiệm hình sự theo đề.",
+        interest="Trật tự quản lý hành chính trong quản lý, sử dụng con dấu, tài liệu và giấy tờ của cơ quan, tổ chức.",
+        consequence=(
+            "Đủ dấu hiệu của tội sử dụng tài liệu giả của cơ quan, tổ chức. Áp dụng khoản 1 vì đề đã loại trừ "
+            "tình tiết định khung tăng nặng. Thiếu thiệt hại vật chất không phải lý do lựa chọn khung này."
+        ),
+    )
+    return VPPLAssessment(answer, rule, (primary.doc_id,), fault, "document_use_article_341", "criminal", "action")
+
+
 def _article_341(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
     """Guide the stipulated use-of-false-documents branch from its current primary source."""
     if (
@@ -429,6 +485,8 @@ def _article_341(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> VPPLA
     ), None)
     if primary is None:
         return None
+    if analysis := _stipulated_use(parsed, primary):
+        return analysis
     return VPPLAssessment(
         answer=None,
         guidance=(

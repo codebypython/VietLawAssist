@@ -31,6 +31,7 @@ from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     civil_grounding_issue,
     inspect_qppl,
     matches_exact_qppl_answer,
+    requests_clause_structure_only,
     reward_grounding_issue,
     states_validity_conditions_as_prohibition,
 )
@@ -436,10 +437,26 @@ def create_app(
             )
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
-        # A self-contained comparison may use the curated table directly. When there
-        # are facts to apply, keep the learner's full question and supply the outline.
-        concept_note = None
         rule_audit = None
+        # Direct extraction suits a self-contained disposition. Interpretation of
+        # civil consequences, exceptions and mixed effects still needs the model.
+        if (
+            qppl is not None and qppl.outcome == "answer" and qppl.reason == "structured_clause"
+            and "không nêu chế tài trực tiếp" in qppl.answer
+            and symbolic is None and local_reply is None and not bundle.abstain.should_abstain
+            and not explicit_missing and requests_clause_structure_only(req.query)
+            and matches_exact_qppl_answer(solving_query, bundle.evidence, qppl.answer)
+        ):
+            checked = audit_citations_against_corpus(
+                qppl.answer, store, allowed_doc_ids={d.doc_id for d in bundle.evidence},
+                query=solving_query, mode=resolved_mode,
+            )["guardrail"]
+            if (checked["verified_count"] > 0 and checked["verified_count"] == checked["total_citations"]
+                    and not checked.get("grounding_issue") and checked.get("claim_entailment") != "CONTRADICTED"):
+                symbolic = SymbolicReply("evidence_rule", qppl.answer)
+                rule_audit = {**checked, "audit_target": "final_answer"}
+        # Keep the full question for applications of a concept to specific facts.
+        concept_note = None
         concept_docs = []
         if (symbolic is None and local_reply is None and not explicit_missing
                 and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
@@ -772,7 +789,8 @@ def create_app(
                     guardrail = tort_fallback
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
-                    if qppl.outcome == "answer":
+                    if (qppl.outcome == "answer" and (
+                            qppl.reason != "structured_clause" or requests_clause_structure_only(req.query))):
                         proposed_audit = audit_answer(qppl.answer)["guardrail"]
                         if (
                             proposed_audit["total_citations"] > 0

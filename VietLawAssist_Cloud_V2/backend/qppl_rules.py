@@ -471,3 +471,14 @@ def matches_exact_qppl_answer(query: str, evidence: Sequence[RetrievedDoc], answ
     """Check every part of the fallback against the exact clause used to derive it."""
     expected = inspect_qppl(query, evidence)
     return expected.outcome == "answer" and answer == expected.answer
+
+
+def requests_clause_structure_only(query: str) -> bool:
+    """Do not turn an additional case question into a statutory recitation."""
+    normalized = normalize_for_search(query)
+    return not re.search(
+        r"\b(?:ngoai ra|ap dung|doi chieu|tinh huong|tinh so|truong hop|vi du|minh hoa|"
+        r"giai thich|tai sao|so sanh|neu ly do|nhan xet|cho biet them|bao nhieu|"
+        r"thuc te|trach nhiem cua|thoa thuan|phan biet|thuc tien|neu co|nguoi sau)\b",
+        normalized,
+    ) and not _QUOTE.search(query)
