@@ -41,6 +41,11 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
     resolve_temperature,
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
+from VietLawAssist_Cloud_V2.backend.study_concepts import (
+    answer_study_concept,
+    study_concept_context,
+    study_concept_sources,
+)
 from VietLawAssist_Cloud_V2.backend.study_scope import LOCAL_REPLIES, StudyScope, classify_scope, linked_seed
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     SymbolicReply,
@@ -381,6 +386,39 @@ def create_app(
             )
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
+        # A self-contained comparison may use the curated table directly. When there
+        # are facts to apply, keep the learner's full question and supply the outline.
+        concept_note = None
+        concept_audit = None
+        concept_docs = []
+        if (symbolic is None and local_reply is None and not explicit_missing
+                and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
+                and scope_kind in {"default", "natural_evidence"} and not trusted_context):
+            concept_note = study_concept_context(req.query, resolved_mode.value)
+            direct = answer_study_concept(req.query, resolved_mode.value)
+            if concept_note or direct:
+                for law, number in study_concept_sources(req.query, resolved_mode.value):
+                    hits = store.exact_article_lookup(law, number)
+                    if len(hits) != 1:
+                        concept_note, direct, concept_docs = None, None, []
+                        break
+                    concept_docs.append(hits[0])
+                if direct:
+                    # A family heading can cite a shared general provision in addition
+                    # to the sources of each concept. Verify it against the same database.
+                    checked = audit_citations_against_corpus(
+                        direct, store, allowed_doc_ids={doc.doc_id for doc in concept_docs},
+                        allow_corpus_expansion=True, query=req.query, mode=resolved_mode,
+                    )
+                    audit = checked["guardrail"]
+                    if (audit["total_citations"] == audit["verified_count"]
+                            and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
+                            and {d.doc_id for d in concept_docs} <= {
+                                c["article_id"] for c in audit["citations"] if c["verified"]
+                            }):
+                        symbolic = SymbolicReply("evidence_rule", direct)
+                        concept_docs.extend(checked.get("expanded_docs", ()))
+                        concept_audit = {**audit, "audit_target": "final_answer"}
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
@@ -404,6 +442,9 @@ def create_app(
             source = "llm"
 
         evidence = list(bundle.evidence)
+        if concept_docs:
+            known = {doc.doc_id for doc in evidence}
+            evidence.extend(doc for doc in concept_docs if doc.doc_id not in known)
         if verified_inheritance is not None:
             seen = {doc.doc_id for doc in evidence}
             for citation in anchor_refs["citations"]:
@@ -472,11 +513,11 @@ def create_app(
             upstream_done = False
             raw_llm_used = False
             error = None
-            guardrail = None
+            guardrail = concept_audit
             audited_candidate_stage = None
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
-            allowed_ids = {doc.doc_id for doc in bundle.evidence if doc.doc_type == "article"}
+            allowed_ids = {doc.doc_id for doc in evidence if doc.doc_type == "article"}
 
             def audit_answer(text: str, *, expand: bool = False) -> Dict[str, Any]:
                 result = audit_citations_against_corpus(
@@ -556,6 +597,14 @@ def create_app(
                         else [{"role": m.role, "content": m.content} for m in req.messages]
                     ),
                 )
+                if concept_note:
+                    llm_messages[0]["content"] += (
+                        "\n\n[ĐỐI CHIẾU KHÁI NIỆM]\n" + concept_note
+                        + "\nÁp dụng vào từng dữ kiện và trả lời đủ các ý trong đề. "
+                        "Khi so sánh, nêu điểm chung rồi đặt hai bên trên cùng tiêu chí, chỉ rõ căn cứ từng bên. "
+                        "Khi giải thích, chỉ rõ điều kiện, ngoại lệ và minh họa. "
+                        "Không gán ví dụ giả định thành sự kiện đã có trong đề."
+                    )
                 if scope_kind == "mixed":
                     llm_messages[0]["content"] += (
                         "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
@@ -596,7 +645,7 @@ def create_app(
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
                         allowed_titles = "; ".join(
                             f"{d.law_code} Điều {d.article_number}"
-                            for d in bundle.evidence
+                            for d in evidence
                             if d.doc_type == "article" and d.article_number
                         ) or "chỉ dùng các điều luật có trong ngữ cảnh"
                         repair_messages = [
