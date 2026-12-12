@@ -65,7 +65,14 @@ def test_curated_criminal_code_articles_are_indexed(tmp_path):
         assert d287.verification_status == "verified_official"
 
         [d644] = store.exact_article_lookup("BLDS2015", 644)
-        assert d644.verification_status == "curated_unverified"
+        assert d644.verification_status == "verified_official"
+        assert d644.verification_source == (
+            "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942"
+        )
+        assert "hai phần ba suất" in d644.content
+
+        [unverified] = store.exact_article_lookup("BLDS2015", 16)
+        assert unverified.verification_status == "curated_unverified"
 
 
 def test_runtime_data_db_and_dense_index_are_synced():
