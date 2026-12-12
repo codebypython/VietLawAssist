@@ -6,6 +6,9 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Sequence
 
+from VietLawAssist_Cloud_V2.backend.civil_compensation import compensation_sections, delay_grounding_issue
+from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_sections
+from VietLawAssist_Cloud_V2.backend.qppl_roles import concurrent_role_sections
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
@@ -71,6 +74,39 @@ class QPPLDecision:
 
 def _normal(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).casefold().split()).rstrip(" .")
+
+
+def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
+    """Check the actor and the scope of the rule before accepting a generated draft."""
+    if decision.outcome != "answer" or text == decision.answer:
+        return None
+    if decision.reason == "delayed_acceptance":
+        return delay_grounding_issue(text)
+    if decision.reason not in {"found_property", "concurrent_roles"}:
+        return None
+    draft = normalize_for_search(text)
+    if not re.search(r"\b(?:khong|chua) (?:co |quy dinh |neu |dat ra |the hien )?(?:truc tiep )?che tai\b", draft):
+        return "Kiểm tra liệu chính khoản đang xét có đặt ra chế tài trực tiếp hay không."
+    if decision.reason == "concurrent_roles":
+        if not (
+            all(s in draft for s in ("phan chia", "quan ly", "di chuc", "thua ke", "thoa thuan"))
+            and re.search(r"\bco the\b.{0,50}\b(?:kiem|dong thoi|la)\b", draft)
+            and not re.search(r"\b(?:khong the|duong nhien phai|tu y cu|tu quyet dinh)\b", draft)
+        ):
+            return "Phân biệt hai vai trò và đối chiếu cả hai căn cứ xác định người quản lý di sản."
+        return None
+    source = normalize_for_search(decision.answer)
+    if "tra lai tai san" in source and not re.search(r"\b(?:thong bao|bao tin) hoac (?:hoan|tra) lai\b", draft):
+        return "Khi biết địa chỉ, kiểm tra hai cách thực hiện nghĩa vụ với người đánh rơi hoặc bỏ quên."
+    if "giao nop" in source and not (
+        re.search(r"\b(?:thong bao|bao tin) hoac (?:giao nop|nop|giao)\b", draft)
+        and re.search(r"\b(?:uy ban nhan dan|ubnd) (?:cap )?xa\b", draft)
+        and re.search(r"\bcong an (?:cap )?xa\b", draft)
+        and all(word in draft for word in ("gan nhat", "cong khai", "ket qua", "chu so huu"))
+        and not re.search(r"\bnguoi (?:phat hien|nhat duoc) (?:co nghia vu |phai )?thong bao ket qua\b", draft)
+    ):
+        return "Tách việc báo hoặc giao nộp của người phát hiện và việc thông báo của cơ quan đã nhận tài sản."
+    return None
 
 
 def reward_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
@@ -185,7 +221,7 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
             "clarification", "Văn bản được dẫn không còn hiệu lực. Vui lòng cho biết thời điểm cần phân tích "
             "hoặc điều khoản hiện hành cần dùng.", "inactive", early=True,
         )
-    if ref.law_code not in _LABELS or ref.clause_number is None:
+    if ref.law_code not in _LABELS:
         return QPPLDecision("clarification", "Vui lòng nêu một khoản cụ thể và nguyên văn phần cần phân tích.", "scope")
     if parsed.historical_laws or re.search(
         r"\b(?:ban goc|ban cu|ban truoc|tai thoi diem|diem [a-z] (?:cua )?khoan)\b", parsed.normalized_ascii
@@ -193,8 +229,17 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         return QPPLDecision(
             "clarification", "Cần nguyên văn điểm hoặc phiên bản điều khoản đúng thời điểm để xác định phạm vi.", "scope",
         )
-    reference = f"Khoản {ref.clause_number} Điều {ref.article_number} {_LABELS[ref.law_code]}"
-    prefix = f"Khoản {ref.clause_number}."
+    reference = f"Điều {ref.article_number} {_LABELS[ref.law_code]}"
+    prefix = ""
+    whole = None
+    if ref.clause_number is None:
+        if ref.law_code == "BLDS2015":
+            whole = compensation_sections(doc.content)
+        if not whole:
+            return QPPLDecision("clarification", "Vui lòng nêu một khoản cụ thể và nguyên văn phần cần phân tích.", "scope")
+    else:
+        reference = f"Khoản {ref.clause_number} {reference}"
+        prefix = f"Khoản {ref.clause_number}."
     if not doc.content.startswith(prefix):
         return QPPLDecision("clarification", "Cần đoạn có đủ chủ thể, điều kiện, ngoại lệ và hậu quả nếu có.", "missing_clause")
     text = doc.content[len(prefix):].strip()
@@ -224,6 +269,19 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
                 "clarification", "Trích đoạn còn thiếu một phần điều kiện, cách xử sự hoặc chế tài của khoản. "
                 "Vui lòng bổ sung phần còn lại.", "partial_quote", early=True,
             )
+    if whole:
+        reason = "delayed_acceptance" if text.startswith("Bên có quyền chậm tiếp nhận ") else "civil_compensation"
+        return QPPLDecision("answer", _render(Rule(*whole, implicit=False), reference), reason, reference)
+    if ref.law_code == "BLDS2015" and ref.clause_number == 1:
+        if ref.article_number == 230:
+            sections = found_property_sections(query, text)
+            if sections:
+                return QPPLDecision("answer", _render(Rule(*sections, False), reference), "found_property", reference)
+        if ref.article_number == 657:
+            sections = concurrent_role_sections(text)
+            if sections:
+                return QPPLDecision("answer", _render(Rule(*sections, False), reference), "concurrent_roles", reference)
+            return QPPLDecision("clarification", "Cần nguyên văn về hai vai trò để xác minh việc kiêm nhiệm.", "scope")
     if ref.law_code == "BLDS2015" and (validity := _split_validity_conditions(text)) is not None:
         return QPPLDecision("answer", _render(validity, reference), "validity_conditions", reference)
     if reward:

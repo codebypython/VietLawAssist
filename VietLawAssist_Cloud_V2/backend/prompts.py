@@ -65,7 +65,11 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     consequences = re.search(r"\bche tai\b", norm) or (
         re.search(r"\b(?:quy pham|qppl)\b", norm) and re.search(r"\b(?:he|hau) qua phap ly\b", norm)
     )
-    if re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or (elements and consequences):
+    cited_rule = re.search(
+        r"\bphan tich (?:quy pham(?: phap luat)?|qppl) (?:tai |o |trong )?(?:khoan \d+ )?dieu \d+\b",
+        norm,
+    ) and not re.search(r"\b(?:so sanh|phan biet|so voi)\b", norm)
+    if cited_rule or re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or (elements and consequences):
         return ArchetypeMode.QPPL_STRUCTURE
     qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)
     relationship = qhpl or re.search(r"\b(?:quan he|hop dong|giao dich)\b", norm)

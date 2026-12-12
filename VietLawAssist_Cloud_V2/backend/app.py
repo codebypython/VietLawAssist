@@ -28,6 +28,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
 from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     VALIDITY_REPAIR_GUIDANCE,
+    civil_grounding_issue,
     inspect_qppl,
     matches_exact_qppl_answer,
     reward_grounding_issue,
@@ -489,6 +490,8 @@ def create_app(
                 ):
                     result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
                 if qppl is not None and (issue := reward_grounding_issue(qppl, text)):
+                    result["guardrail"]["grounding_issue"] = issue
+                if qppl is not None and (issue := civil_grounding_issue(qppl, text)):
                     result["guardrail"]["grounding_issue"] = issue
                 return result
 
