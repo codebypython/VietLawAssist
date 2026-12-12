@@ -48,6 +48,9 @@ class CloudV2Settings(BaseModel):
     inheritance_follow_up: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_INHERITANCE_FOLLOW_UP", "0") == "1"
     )
+    prefer_verified_civil: bool = Field(
+        default_factory=lambda: os.getenv("VIETLAW_PREFER_VERIFIED_CIVIL", "0") == "1"
+    )
     thread_pool_workers: int = 2
     request_timeout_sec: float = Field(
         default_factory=lambda: float(os.getenv("VLLM_REQUEST_TIMEOUT_SEC", "120.0"))

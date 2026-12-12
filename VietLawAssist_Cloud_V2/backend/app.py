@@ -37,6 +37,7 @@ from VietLawAssist_Cloud_V2.backend.qppl_roles import role_scope_only
 from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     VALIDITY_REPAIR_GUIDANCE,
     civil_grounding_issue,
+    civil_structure_scope,
     inspect_qppl,
     matches_exact_qppl_answer,
     requests_clause_structure_only,
@@ -58,7 +59,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
     classify as public_proposition,
     explain as public_explanation,
 )
-from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, vppl_draft_conflict
+from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
     inspect_civil_application,
@@ -505,6 +506,9 @@ def create_app(
             requests_clause_structure_only(req.query) if qppl.reason == "structured_clause"
             else not requests_qppl_application(req.query)
         )
+        civil_structure = qppl is not None and qppl.reason in {"found_property", "delayed_acceptance"}
+        if civil_structure:
+            qppl_scope_matches = civil_structure_scope(req.query, qppl.reason)
         symbolic = follow_up.rejection
         if qppl is not None and qppl.early and not explicit_missing and local_reply is None:
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
@@ -567,6 +571,13 @@ def create_app(
                         "không nêu chế tài trực tiếp" in qppl.answer
                         or (qppl.self_contained_penalty and not trusted_context and scope_kind != "mixed")
                     )
+                )
+                or (
+                    civil_structure and cfg.prefer_verified_civil and not trusted_context
+                    and scope_kind == "default"
+                    and all(d.is_active and d.law_code == "BLDS2015" and d.source_doc == "91/2015/QH13"
+                            and d.verification_status == "verified_official" and not d.deprecation_warning
+                            for d in bundle.evidence if d.doc_type == "article" and d.exact_match)
                 )
                 or (qppl.reason == "concurrent_roles" and not trusted_context and role_scope_only(req.query))
             )
@@ -648,7 +659,7 @@ def create_app(
             elif resolved_mode == ArchetypeMode.QHPL_STRUCTURE:
                 analysis = inspect_qhpl(solving_query, bundle.evidence)
         # A tort requires applying the complete liability and fault context to the facts.
-        # Keep the grounded analysis as a fallback until the generated reasoning passes.
+        # The default path still accepts a better audited draft or repair.
         tort_fallback = None
         if analysis and analysis.answer:
             audit = audit_citations_against_corpus(
@@ -659,12 +670,20 @@ def create_app(
                     and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
                     and set(analysis.source_ids) <= {d.doc_id for d in bundle.evidence}):
                 if analysis.reason == "civil_property_damage":
-                    if audit["verified_count"] and not vppl_draft_conflict(analysis.answer, analysis):
-                        tort_fallback = {**audit, "audit_target": "final_answer"}
+                    if (audit["verified_count"] and single_tort_task(solving_query)
+                            and not vppl_draft_conflict(analysis.answer, analysis)):
+                        verified = {**audit, "audit_target": "final_answer"}
+                        cited_ids = {c["article_id"] for c in audit["citations"] if c["verified"]}
+                        if (cfg.prefer_verified_civil and requested_mode == "AUTO"
+                                and cited_ids == set(analysis.source_ids)):
+                            symbolic = SymbolicReply("evidence_rule", analysis.answer)
+                            rule_audit = verified
+                        else:
+                            tort_fallback = verified
                 else:
                     symbolic = SymbolicReply("evidence_rule", analysis.answer)
                     rule_audit = {**audit, "audit_target": "final_answer"}
-        defer_provenance = qppl is not None or tort_fallback is not None
+        defer_provenance = qppl is not None or bool(analysis and analysis.reason == "civil_property_damage")
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)

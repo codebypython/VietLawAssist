@@ -330,6 +330,32 @@ def _warranty(plain: str, fault: FaultAssessment | None, evidence: Sequence[Retr
     )
 
 
+def single_tort_task(query: str) -> bool:
+    """Only cover a single adult's own omission and the resulting property damage."""
+    plain = _plain(normalize_nfc(query))
+    if re.search(
+        r"\b(?:nguoi su dung lao dong|ben su dung lao dong|nhan vien|cong ty|thue|giao viec|"
+        r"phap nhan|lien doi|dong pham|ben thu ba|nguoi thu ba|nguoi khac cung|"
+        r"muc boi thuong|tinh so tien|tinh tien|bao nhieu|chia deu|trieu dong|"
+        r"thuong tich|chet nguoi|hinh su|hanh chinh|ky luat|thoi hieu|khoi kien|"
+        r"(?:khong|chua|chang) (?:he )?(?:co |du |co du )?(?:nghia vu|dieu kien|kha nang)|"
+        r"khong phai do|khong truc tiep|khong lien quan|chua xac dinh|nguon nguy hiem)\b",
+        plain,
+    ):
+        return False
+    # A different named actor or a second age may refer to a different duty.
+    names = re.findall(r"\b(?i:anh|chị|ông|bà)\s+([A-ZĐÀ-Ỹ][^\W\d_]*)\b", normalize_nfc(query))
+    if len(set(names)) > 1 or len(_ADULT.findall(plain)) != 1:
+        return False
+    return bool(
+        len(_OMITTED_TASK.findall(plain)) == 1 and len(_DAMAGE_EVENT.findall(plain)) == 1
+        and re.search(r"\b(?:nghia vu|yeu cau|phai lam)\b", plain)
+        and re.search(r"\b(?:du|co) dieu kien\b", plain)
+        and re.search(r"\btruc tiep\b", plain)
+        and re.search(r"\bcau thanh (?:cua )?(?:hanh vi )?vi pham\b", plain)
+    )
+
+
 def _tort(text: str, parsed: ParsedQuery, fault: FaultAssessment | None, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
     if not third_party_negligence(parsed):
         return None

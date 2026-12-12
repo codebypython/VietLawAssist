@@ -637,7 +637,30 @@ _APPLICATION_REQUEST = re.compile(
 def requests_qppl_application(query: str) -> bool:
     block = _BLOCK.fullmatch(query.strip())
     task = block["task"] if block else _QUOTE.sub("", query)
-    return bool(_APPLICATION_REQUEST.search(normalize_for_search(task)))
+    # Asking whether the provision itself specifies a fine is part of the
+    # sanction analysis. Keep any extra request about a person's liability.
+    normalized = normalize_for_search(task)
+    normalized = re.sub(
+        r"\bva cho biet (?:dieu|khoan) (?:luat nay|nay|\d+) co quy dinh "
+        r"(?:viec )?phat tien hanh chinh (?:hay )?khong\b", " ", normalized,
+    )
+    return bool(_APPLICATION_REQUEST.search(normalized))
+
+
+def civil_structure_scope(query: str, reason: str) -> bool:
+    """Limit complete civil-rule analyses to tasks covered by the rendered sections."""
+    text = normalize_for_search(query)
+    if requests_qppl_application(query) or re.search(
+        r"\b(?:so sanh|lien he|vi du|minh hoa|ap dung vao|ap dung cho|giai quyet|tranh chap|"
+        r"tinh huong|thuc tien|bao nhieu|muc phat|muc boi thuong|tinh tien|doi chieu|"
+        r"nhan xet|danh gia|gia su|gia dinh rang|toi phai|toi co|theo ban|ngoai ra|"
+        r"co (?:phai|duoc) (?:boi thuong|chiu|nhan|tra|nop)|ben [a-z]|"
+        r"xu ly|thoi hieu|khoi kien|xac lap quyen so huu|thuong cho|chia gia tri)\b", text,
+    ):
+        return False
+    if reason == "found_property" and re.search(r"\b(?:rui ro|chi phi|boi thuong|phat tien)\b", text):
+        return False
+    return bool(re.search(r"\b(?:cau truc|co cau|bo phan|gia dinh|che tai|phan tich (?:quy pham|qppl))\b", text))
 
 
 def requests_clause_structure_only(query: str) -> bool:

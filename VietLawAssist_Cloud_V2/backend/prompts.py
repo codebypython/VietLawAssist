@@ -84,7 +84,8 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     # Exercise intent takes precedence over isolated words in a quoted statute.
     elements = all(re.search(rf"\b{part}\b", norm) for part in ("gia dinh", "quy dinh"))
     consequences = re.search(r"\bche tai\b", norm) or (
-        re.search(r"\b(?:quy pham|qppl)\b", norm) and re.search(r"\b(?:he|hau) qua phap ly\b", norm)
+        re.search(r"\b(?:quy pham|qppl|dieu \d+)\b", norm)
+        and re.search(r"\b(?:he|hau) qua phap ly\b", norm)
     )
     cited_rule = re.search(
         r"\bphan tich (?:quy pham(?: phap luat)?|qppl) (?:tai |o |trong )?(?:khoan \d+ )?dieu \d+\b",
