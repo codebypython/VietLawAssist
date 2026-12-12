@@ -41,6 +41,8 @@ from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_que
 from VietLawAssist_Cloud_V2.symbolic.age_tf import Verdict, assess_age_tf
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     ART_12_CLAUSE_2_CATALOG,
+    StatutoryPenaltyBracket,
+    completed_penalty_brackets,
     match_art_12_clause_2,
     resolve_age_art_417_bltths,
     resolve_crime_severity,
@@ -1938,8 +1940,72 @@ def _parse_vn_date(text: str) -> Optional[date]:
         return None
 
 
+_AGE_CLAUSE_LIST = (
+    r"khoản\s+\d{1,2}"
+    r"(?:(?:\s*,\s*(?:(?:và|hoặc|hay)\s+)?|\s+(?:và|hoặc|hay|với)\s+)(?:khoản\s+)?\d{1,2})*"
+)
+_AGE_ARTICLE_REFERENCE = re.compile(
+    rf"(?:(?P<clauses>{_AGE_CLAUSE_LIST})\s+)?điều\s+(?P<article>\d{{1,3}})"
+    r"\s*(?:bộ luật hình sự|blhs)\b"
+)
+_AGE_MAX_LABEL = (
+    r"(?:mức (?:cao nhất(?:\s+của)?(?:\s+khung hình phạt)?|tối đa)"
+    r"|khung(?:\s+hình phạt)?\s+cao nhất|tối đa)"
+)
+_AGE_PENALTY_CEILING = re.compile(
+    rf"\b(?:{_AGE_MAX_LABEL}(?:\s+là)?\s+(?P<explicit>\d{{1,2}})\s+năm(?:\s+tù)?"
+    r"|(?:phạt\s+tù|khung(?:\s+hình phạt)?(?:\s+phạt)?(?:\s+tù)?)\s+"
+    r"(?:(?:từ\s+)?\d{1,2}(?:\s+(?:năm|tháng)(?:\s+tù)?)?\s+)?"
+    r"(?:đến|tới)\s+(?P<range>\d{1,2})\s+năm(?:\s+tù)?"
+    r"|(?:đến|tới)\s+(?P<prison>\d{1,2})\s+năm\s+tù)\b"
+)
+_AGE_PENALTY_CEILING_LIST = re.compile(
+    rf"\b{_AGE_MAX_LABEL}(?:\s+lần lượt)?(?:\s+là)?\s+"
+    r"(?P<amounts>\d{1,2}(?:\s+năm(?:\s+tù)?)?"
+    r"(?:(?:\s*[,;]\s*|\s+(?:và|hoặc|hay)\s+)\d{1,2}(?:\s+năm(?:\s+tù)?)?)+)"
+    r"\s*năm(?:\s+tù)?\b"
+)
+
+
+@dataclass(frozen=True)
+class _AgePenaltyOptions:
+    article_numbers: Tuple[int, ...]
+    clauses: Tuple[int, ...]
+    ceilings: Tuple[int, ...]
+
+    @property
+    def is_comparison(self) -> bool:
+        return len(self.clauses) > 1 or len(set(self.ceilings)) > 1
+
+
+def _extract_age_penalty_options(text: str) -> _AgePenaltyOptions:
+    references = [
+        match for match in _AGE_ARTICLE_REFERENCE.finditer(text)
+        if int(match["article"]) not in (9, 12)
+    ]
+    articles = tuple(dict.fromkeys(int(match["article"]) for match in references))
+    clauses = tuple(dict.fromkeys(
+        int(value) for match in references for value in re.findall(r"\d+", match["clauses"] or "")
+    ))
+    # Mask a list already parsed so a fully repeated unit is counted only once.
+    ceilings: List[Tuple[int, int]] = []
+
+    def capture_list(match: re.Match[str]) -> str:
+        ceilings.extend((match.start(), int(value)) for value in re.findall(r"\d+", match["amounts"]))
+        return " " * len(match[0])
+
+    remaining = _AGE_PENALTY_CEILING_LIST.sub(capture_list, text)
+    for match in _AGE_PENALTY_CEILING.finditer(remaining):
+        value = match["explicit"] or match["range"] or match["prison"]
+        ceilings.append((match.start(), int(value)))
+    ceilings.sort(key=lambda entry: entry[0])
+    return _AgePenaltyOptions(articles, clauses, tuple(value for _, value in ceilings))
+
+
 def extract_criminal_age_from_query(
     query: str,
+    *,
+    _options: Optional[_AgePenaltyOptions] = None,
 ) -> Tuple[CriminalAgeInput, bool, Optional[str], Optional[str]]:
     """Extract the stated age facts and statutory references, without guessed defaults."""
     clean_q = _expand_legal_text(query or "")
@@ -2015,21 +2081,13 @@ def extract_criminal_age_from_query(
 
     if re.search(r"\b(?:blhs|bộ luật hình sự)\s+(?:1985|1999)\b", low):
         raise IncompleteLegalFacts("phiên bản điều luật áp dụng trong phạm vi Bộ luật Hình sự 2015")
-    article_matches = {
-        (int(m["article"]), int(m["clause"]) if m["clause"] else None)
-        for m in re.finditer(
-            r"(?:khoản\s+(?P<clause>\d{1,2})\s+)?điều\s+(?P<article>\d{1,3})"
-            r"\s*(?:bộ luật hình sự|blhs)\b",
-            low,
-        )
-        if int(m["article"]) not in (9, 12)
-    }
-    articles = {article for article, _ in article_matches}
-    clauses = {clause for _, clause in article_matches if clause is not None}
-    if len(articles) > 1 or len(clauses) > 1:
-        raise IncompleteLegalFacts("một tội danh và một khoản áp dụng")
-    offense_article = next(iter(articles), None)
-    offense_clause = next(iter(clauses), None)
+    options = _options if _options is not None else _extract_age_penalty_options(low)
+    if len(options.article_numbers) > 1:
+        raise IncompleteLegalFacts("một tội danh và các khoản áp dụng")
+    if options.is_comparison and _options is None:
+        raise IncompleteLegalFacts("một khoản áp dụng cho mỗi lượt kiểm chứng đơn")
+    offense_article = next(iter(options.article_numbers), None)
+    offense_clause = None if options.is_comparison else next(iter(options.clauses), None)
     competing_name = {
         123: "vô ý làm chết người",
         134: "vô ý gây thương tích",
@@ -2042,18 +2100,22 @@ def extract_criminal_age_from_query(
         raise IncompleteLegalFacts(
             f"tội danh và điều khoản vì tên tội được nêu mâu thuẫn với Điều {offense_article} BLHS"
         )
-    offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name if offense_article in ART_12_CLAUSE_2_CATALOG else ""
-    if not offense_name:
-        clause_match = re.search(
-            r"(?:hành vi|phạm tội|thực hiện tội)\s+([^.,;()]+?)(?=\s+(?:theo|thuộc|vào ngày)\b|[.,;()]|$)",
-            clean_q,
-            flags=re.IGNORECASE,
-        )
-        offense_name = clause_match[1].strip() if clause_match else clean_q
-        _, alias_article = match_art_12_clause_2(offense_name, None, is_intentional=True)
-        if offense_article is None and alias_article is not None:
-            offense_article = alias_article
-            offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
+    stated_offence = re.search(
+        r"(?:hành vi|phạm tội|thực hiện tội)\s+([^.,;()]+?)(?=\s+(?:theo|thuộc|vào ngày)\b|[.,;()]|$)",
+        clean_q,
+        flags=re.IGNORECASE,
+    )
+    offense_name = stated_offence[1].strip() if stated_offence else clean_q
+    _, alias_article = match_art_12_clause_2(offense_name, None, is_intentional=True)
+    if (
+        options.is_comparison and stated_offence
+        and alias_article is not None and offense_article not in (None, alias_article)
+    ):
+        raise IncompleteLegalFacts("tội danh và điều luật vì tên tội mâu thuẫn với điều đã nêu")
+    if offense_article is None:
+        offense_article = alias_article
+    if offense_article in ART_12_CLAUSE_2_CATALOG:
+        offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
     if offense_article is None and offense_name == clean_q:
         raise IncompleteLegalFacts("tội danh và điều khoản Bộ luật Hình sự áp dụng")
 
@@ -2068,6 +2130,9 @@ def extract_criminal_age_from_query(
     )
     penalty = re.search(r"(?:đến|tối đa|mức cao nhất(?: của)?(?: khung hình phạt)?)\s+(\d{1,2})\s+năm(?:\s+tù)?\b", low)
     max_years = int(penalty[1]) if penalty else None
+    if options.is_comparison:
+        max_years = None
+        severity = None
     if max_years is not None and severity is not None and resolve_crime_severity(None, max_years) != severity:
         raise IncompleteLegalFacts("mức độ tội phạm và mức cao nhất của khung hình phạt mâu thuẫn")
 
@@ -2103,7 +2168,12 @@ def run_criminal_age_verification(
     if structured_input is not None:
         inp = structured_input
     else:
-        inp, art_417, dob_iso, crime_iso = extract_criminal_age_from_query(clean_q)
+        options = _extract_age_penalty_options(clean_q.lower())
+        inp, art_417, dob_iso, crime_iso = extract_criminal_age_from_query(clean_q, _options=options)
+        if options.is_comparison:
+            if "chuẩn bị" in clean_q.lower():
+                raise IncompleteLegalFacts("điều luật và các khung hình phạt chính áp dụng cho tình huống")
+            return _verify_age_penalty_options(inp, options, clean_q, art_417, dob_iso, crime_iso, db_path)
 
         if inp.offense_clause_blhs is None and inp.max_penalty_years is None and inp.severity is None:
             # Both completed-offense penalty brackets for Article 123 meet the Article 12 threshold.
@@ -2205,7 +2275,156 @@ _SEVERITY_VI = {
 }
 
 
+def _resolve_age_penalty_options(
+    article: int, options: _AgePenaltyOptions, db_path: Optional[Path],
+) -> List[StatutoryPenaltyBracket]:
+    brackets = completed_penalty_brackets(article, db_path=db_path)
+    if options.clauses:
+        if any(clause not in brackets for clause in options.clauses):
+            raise IncompleteLegalFacts("các khoản quy định khung hình phạt chính có căn cứ trong kho")
+        selected = [brackets[clause] for clause in options.clauses]
+        stated_maxima = tuple(bracket.resolution.max_penalty_years for bracket in selected)
+        if options.ceilings and options.ceilings != stated_maxima:
+            raise IncompleteLegalFacts("mức cao nhất của khung hình phạt khớp với từng khoản đã nêu")
+        return selected
+
+    selected = []
+    for maximum in dict.fromkeys(options.ceilings):
+        matches = [bracket for bracket in brackets.values() if bracket.resolution.max_penalty_years == maximum]
+        if not matches:
+            raise IncompleteLegalFacts(f"khung có mức cao nhất {maximum} năm tù theo Điều {article} BLHS")
+        # A common maximum cannot identify a unique clause. Keep all matching
+        # clauses since the same classification applies to each of them.
+        selected.extend(matches)
+    return selected
+
+
+def _verify_age_penalty_options(
+    inp: CriminalAgeInput,
+    options: _AgePenaltyOptions,
+    query: str,
+    art_417: bool,
+    dob_iso: Optional[str],
+    crime_iso: Optional[str],
+    db_path: Optional[Path],
+) -> Dict[str, Any]:
+    article = inp.offense_article_blhs
+    if article is None:
+        raise IncompleteLegalFacts("điều luật áp dụng")
+
+    rows = []
+    citations = []
+    for bracket in _resolve_age_penalty_options(article, options, db_path):
+        penalty = bracket.resolution
+        result = solve_criminal_age(
+            inp.model_copy(update={"severity": bracket.severity}),
+            art_417_applied=art_417,
+            db_penalty=penalty,
+        )
+        citations.extend(result.applicable_articles)
+        rows.append({
+            "assessment_scope": "age_requirement_only",
+            "subject_name": result.subject_name,
+            "age_years": result.age_years,
+            "art_417_applied": result.art_417_applied,
+            "art_417_rule": result.art_417_rule,
+            "article_number": article,
+            "clause_number": penalty.clause_number,
+            "max_penalty_years": penalty.max_penalty_years,
+            "maximum_label": bracket.maximum_label,
+            "source_clause_path": penalty.source_clause_path,
+            "severity_resolved": result.severity_resolved.value,
+            "age_requirement_met": result.liable_for_criminal_responsibility,
+            "liable_for_criminal_responsibility": result.liable_for_criminal_responsibility,
+            "in_art_12_clause_2_catalog": result.in_art_12_clause_2_catalog,
+        })
+
+    first = rows[0]
+    age = first["age_years"]
+    outcomes = {row["age_requirement_met"] for row in rows}
+    severities = {row["severity_resolved"] for row in rows}
+    meets_age = next(iter(outcomes)) if len(outcomes) == 1 else None
+    severity = next(iter(severities)) if len(severities) == 1 else None
+    citations = list(dict.fromkeys(citations))
+    conclusion = "Điều kiện tuổi phụ thuộc vào khung hình phạt áp dụng."
+    if age >= 16:
+        conclusion = "Người thực hiện hành vi đạt mốc tuổi chung theo khoản 1 Điều 12 BLHS ở mỗi khung đã nêu."
+    elif meets_age is True:
+        conclusion = "Đáp ứng điều kiện tuổi trong tất cả các khung đã nêu."
+    elif meets_age is False:
+        conclusion = "Không đáp ứng điều kiện tuổi trong các khung đã nêu."
+    anchor = {
+        "mode": ArchetypeMode.CRIMINAL_AGE.value,
+        "status": "CONDITIONAL",
+        "assessment_scope": "age_requirement_only",
+        "subject_name": first["subject_name"],
+        "age_years": age,
+        "verdict": conclusion,
+        "age_requirement_met": meets_age,
+        "liable_for_criminal_responsibility": meets_age,
+        "criminal_liability_determined": False,
+        "severity_resolved": severity,
+        "in_art_12_clause_2_catalog": first["in_art_12_clause_2_catalog"],
+        "art_417_applied": first["art_417_applied"],
+        "applicable_articles": citations,
+        "structured_table": rows,
+        "citations": citations,
+    }
+    age_fact = f"**Tuổi khi thực hiện hành vi:** {age:g} tuổi."
+    if first["art_417_rule"]:
+        age_fact += f" {first['art_417_rule']}."
+    if age < 14:
+        rule = "Chưa đủ 14 tuổi theo Điều 12 BLHS."
+    elif age < 16:
+        catalog_fact = "thuộc" if first["in_art_12_clause_2_catalog"] else "không thuộc"
+        rule = (
+            "Với người từ đủ 14 tuổi đến dưới 16 tuổi, khoản 2 Điều 12 BLHS yêu cầu tội phạm "
+            "rất nghiêm trọng hoặc đặc biệt nghiêm trọng và thuộc danh mục. "
+            f"Điều {article} {catalog_fact} danh mục này."
+        )
+    else:
+        rule = "Đạt mốc chung từ đủ 16 tuổi theo khoản 1 Điều 12 BLHS, có ngoại lệ theo Bộ luật."
+    lines = [age_fact, rule, "**Phân loại từng khung theo Điều 9 BLHS.**"]
+    for row in rows:
+        severity_vi = _SEVERITY_VI[row["severity_resolved"]]
+        assessment = "đáp ứng điều kiện tuổi" if row["age_requirement_met"] else "không đáp ứng điều kiện tuổi"
+        lines.append(
+            f"- Nếu áp dụng **Khoản {row['clause_number']} Điều {article} BLHS**, "
+            f"mức cao nhất là {row['maximum_label']}, thuộc loại tội phạm {severity_vi}. "
+            f"Trong trường hợp này, người thực hiện hành vi {assessment}."
+        )
+    lines.extend([
+        conclusion,
+        "Đây là kiểm tra điều kiện tuổi. Việc xác định khoản nào áp dụng cần dựa vào "
+        "tình tiết định khung và các yếu tố cấu thành tội phạm.",
+    ])
+    answer = "\n\n".join(lines)
+    return {
+        "normalized_query": query,
+        "extracted_dob": dob_iso,
+        "extracted_crime_date": crime_iso,
+        "age_str": f"{age} tuổi",
+        "age_years": age,
+        "age_months": int(round(age * 12)),
+        "severity": severity,
+        "is_liable": meets_age,
+        "age_requirement_met": meets_age,
+        "assessment_scope": anchor["assessment_scope"],
+        "criminal_liability_determined": False,
+        "conclusion": conclusion,
+        "citation": "; ".join(citations),
+        "applicable_articles": citations,
+        "in_art_12_clause_2_catalog": first["in_art_12_clause_2_catalog"],
+        "art_417_applied": first["art_417_applied"],
+        "solution_text": answer,
+        "penalty_options": rows,
+        "symbolic_anchor": anchor,
+    }
+
+
 def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    if "penalty_options" in data:
+        return data["solution_text"], data["symbolic_anchor"]
     outcome = data["v2_result"]
     severity = _SEVERITY_VI[outcome["severity_resolved"]]
     citations = outcome["applicable_articles"]

@@ -201,6 +201,13 @@ class DbPenaltyResolution(BaseModel):
     resolved_from_db: bool = False
 
 
+@dataclass(frozen=True)
+class StatutoryPenaltyBracket:
+    resolution: DbPenaltyResolution
+    maximum_label: str
+    severity: CrimeSeverity
+
+
 def _exact_age_years(dob: date, on_date: date) -> float:
     if on_date < dob:
         raise ValueError("offense_date cannot be earlier than effective_dob")
@@ -334,6 +341,72 @@ def _clause_matches_vnd_amount(clause_text: str, amount_vnd: int) -> bool:
         lo = _parse_vn_number(m_above.group(1))
         return amount_vnd >= lo
     return False
+
+
+_PRISON_TERM_RE = re.compile(
+    r"\bphạt tù\s+(?:(?:từ\s+)?\d{1,2}\s+(?:năm|tháng)(?:\s+tù)?\s+)?"
+    r"(?:(?:đến|tới)\s+)?(?P<number>\d{1,2})\s+(?P<unit>năm|tháng)\b"
+)
+
+
+def completed_penalty_brackets(
+    article_number: int,
+    *,
+    db_path: Optional[Path] = None,
+) -> Dict[int, StatutoryPenaltyBracket]:
+    """Find completed-offence penalty clauses without a default or a whole-article fallback."""
+    target_db = Path(db_path) if db_path is not None else _DEFAULT_CORPUS_DB
+    if not target_db.is_file():
+        return {}
+    conn = sqlite3.connect(f"file:{target_db.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            """
+            SELECT clause_number, clause_id, content
+            FROM article_clauses
+            WHERE law_code = 'BLHS2015' AND article_number = ?
+                AND clause_id = 'BLHS2015_D' || article_number || '_K' || clause_number
+            ORDER BY clause_number
+            """,
+            (article_number,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    brackets: Dict[int, StatutoryPenaltyBracket] = {}
+    for number, source, text in rows:
+        # The lead sentence specifies the applicable penalty. Lettered points
+        # can refer to other penalties or crimes and are not the clause ceiling.
+        lead = str(text).splitlines()[0].lower() if text else ""
+        if "chuẩn bị phạm tội" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
+            continue
+        if "tử hình" in lead:
+            years, label, severity = None, "tử hình", CrimeSeverity.EXTREMELY_SERIOUS
+        elif "tù chung thân" in lead:
+            years, label, severity = None, "tù chung thân", CrimeSeverity.EXTREMELY_SERIOUS
+        elif prison_term := _PRISON_TERM_RE.search(lead):
+            number_text = int(prison_term["number"])
+            unit = prison_term["unit"]
+            years = number_text if unit == "năm" else None
+            label = f"{number_text} {unit} tù"
+            severity = resolve_crime_severity(None, years) if years is not None else CrimeSeverity.LESS_SERIOUS
+        elif "phạt tù" not in lead and ("cải tạo không giam giữ" in lead or "phạt tiền" in lead):
+            years, severity = None, CrimeSeverity.LESS_SERIOUS
+            label = "cải tạo không giam giữ" if "cải tạo không giam giữ" in lead else "phạt tiền"
+        else:
+            continue
+        brackets[int(number)] = StatutoryPenaltyBracket(
+            DbPenaltyResolution(
+                article_number=article_number,
+                clause_number=int(number),
+                max_penalty_years=years,
+                source_clause_path=str(source),
+                resolved_from_db=True,
+            ),
+            label,
+            severity,
+        )
+    return brackets
 
 
 def resolve_penalty_from_corpus(
