@@ -12,6 +12,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
 from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
     DeathOrder,
     DeathOrderUnclear,
@@ -36,7 +37,9 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.qhpl_roles import role_conflict, sale_roles
-from VietLawAssist_Cloud_V2.rag.administrative import ORDER_LAW, order_at_event, point_in_scope, relevant_excerpt
+from VietLawAssist_Cloud_V2.rag.administrative import (
+    ORDER_LAW, extract_points, order_at_event, point_in_scope, relevant_excerpt,
+)
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
@@ -3255,6 +3258,7 @@ def audit_citations_against_corpus(
 ) -> Dict[str, Any]:
     """Verify citations and check supported topic rules when a question is supplied."""
     parsed = parse_legal_query(text or "")
+    points_by_citation = cited_points(parsed)
     citations: List[Dict[str, Any]] = []
     verified_labels: List[str] = []
     unverified_labels: List[str] = []
@@ -3265,6 +3269,9 @@ def audit_citations_against_corpus(
     cursor = 0
     for cit in parsed.citations:
         label = cit.label()
+        points = points_by_citation.get((cit.law_code, cit.article_number, cit.clause_number), ())
+        if points:
+            label = f"Điểm {', '.join(points)} {label}"
         corpus_hits = []
         reason = "UNRESOLVED_LAW"
         if cit.law_code is not None or (allowed_doc_ids is not None and not parsed.out_of_corpus_law_mentioned):
@@ -3280,13 +3287,21 @@ def audit_citations_against_corpus(
                     "ND1442021", 7, clause_number=2, include_inactive=True
                 ) if d.doc_id == ORDER_LAW and relevant_excerpt(d)]
             reason = "MISSING_IN_CORPUS" if not corpus_hits else "OUTSIDE_CONTEXT"
+            if corpus_hits and points and cit.clause_number is not None:
+                corpus_hits = [d for d in corpus_hits if extract_points(d.content, cit.clause_number, points)]
+                if not corpus_hits:
+                    reason = "MISSING_POINT_IN_CORPUS"
             if scope and allowed_doc_ids is not None and cit.raw_match:
                 offset = parsed.normalized_nfc.find(cit.raw_match, cursor)
                 lead = parsed.normalized_nfc[cursor:offset] if offset >= 0 else ""
                 if offset >= 0:
                     cursor = offset + len(cit.raw_match)
                 original = corpus_hits
-                corpus_hits = [d for d in original if point_in_scope(scope, d, cit.clause_number, lead)]
+                point_leads = [f"điểm {point}" for point in points] if points else [lead]
+                corpus_hits = [
+                    d for d in original
+                    if all(point_in_scope(scope, d, cit.clause_number, part) for part in point_leads)
+                ]
                 if original and not corpus_hits:
                     reason = "OUTSIDE_CONTEXT"
         hits = corpus_hits if allowed_doc_ids is None else [
