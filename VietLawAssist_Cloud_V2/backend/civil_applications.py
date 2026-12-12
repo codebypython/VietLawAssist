@@ -39,6 +39,19 @@ _OLD_YEAR = re.compile(r"\b(?:nam|ngay \d{1,2} \d{1,2}) (19\d{2}|20(?:0\d|1[0-6]
 # Clause fingerprints pin the operative text as well as source identity. For
 # numbered articles, an excerpt must still carry the clauses the answer uses.
 _BASIS = {
+    158: {None: ("quyen chiem huu quyen su dung va quyen dinh doat tai san",)},
+    165: {1: ("duoc chuyen giao quyen chiem huu thong qua giao dich dan su phu hop voi quy dinh cua phap luat",)},
+    179: {
+        1: ("nam giu chi phoi tai san mot cach truc tiep hoac gian tiep",),
+        2: ("chiem huu cua nguoi khong phai la chu so huu",),
+    },
+    184: {2: ("nguoi chiem huu duoc suy doan la nguoi co quyen do", "phai chung minh")},
+    275: {1: ("hop dong",), 5: ("gay thiet hai do hanh vi trai phap luat",)},
+    584: {
+        1: ("quyen loi ich hop phap khac cua nguoi khac ma gay thiet hai thi phai boi thuong",),
+        2: ("su kien bat kha khang hoac hoan toan do loi cua ben bi thiet hai",
+            "tru truong hop co thoa thuan khac hoac luat co quy dinh khac"),
+    },
     10: {
         1: ("gay thiet hai cho nguoi khac", "vi pham nghia vu cua minh", "muc dich khac trai phap luat"),
         2: ("tinh chat hau qua", "khong bao ve mot phan hoac toan bo", "buoc boi thuong neu gay thiet hai",
@@ -471,7 +484,72 @@ _CAPACITY_RULE = _Rule(
 )
 
 
+def _explain_possession(_: tuple[str, ...]) -> str:
+    return (
+        "**Nắm giữ tài sản chưa đủ để kết luận một người là chủ sở hữu.** "
+        "Theo Điều 158 BLDS 2015, quyền sở hữu gồm quyền chiếm hữu, quyền sử dụng và quyền định đoạt. "
+        "Nhìn thấy ai đang giữ một vật chưa cho biết họ có được quyết định bán hoặc tặng vật đó hay không.\n\n"
+        "**Căn cứ chiếm hữu.** Khoản 1 và khoản 2 Điều 179 BLDS 2015 xác định chiếm hữu là việc "
+        "nắm giữ, chi phối tài sản một cách trực tiếp hoặc gián tiếp như chủ thể có quyền đối với tài sản. "
+        "Cả chủ sở hữu lẫn người không phải chủ sở hữu đều có thể chiếm hữu.\n\n"
+        "**Ví dụ.** Linh cho An mượn máy ảnh một tuần theo hợp đồng hợp pháp và đã giao máy. "
+        "An trực tiếp giữ máy. Việc Linh chuyển giao quyền chiếm hữu thông qua giao dịch dân sự phù hợp "
+        "pháp luật là căn cứ theo điểm c khoản 1 Điều 165 BLDS 2015. Hợp đồng mượn không chuyển quyền "
+        "sở hữu nên Linh vẫn là chủ sở hữu, An phải trả máy khi hết hạn như đã thỏa thuận.\n\n"
+        "**Khi có tranh chấp**, khoản 2 Điều 184 BLDS 2015 cho phép suy đoán người chiếm hữu có quyền "
+        "đang tranh chấp. Người tranh chấp với họ phải chứng minh họ không có quyền đó. "
+        "Đây là suy đoán có thể bị bác bỏ, chẳng hạn bằng chứng từ mua máy và hợp đồng cho mượn."
+    )
+
+
+def _explain_noncontractual_loss(_: tuple[str, ...]) -> str:
+    return (
+        "**Nghĩa vụ bồi thường có thể phát sinh ngoài hợp đồng.** Việc chưa ký văn bản tự nó chưa loại trừ "
+        "hợp đồng vì việc giao kết có thể theo hình thức khác. Ngay cả khi giữa hai người hoàn toàn không "
+        "có hợp đồng, khoản 1 và khoản 5 Điều 275 BLDS 2015 vẫn phân biệt hai căn cứ phát sinh nghĩa vụ "
+        "là hợp đồng và việc gây thiệt hại do hành vi trái pháp luật.\n\n"
+        "**Điều kiện.** Theo khoản 1 Điều 584 BLDS 2015, người xâm phạm quyền hoặc lợi ích hợp pháp "
+        "của người khác mà gây thiệt hại phải bồi thường, trừ trường hợp Bộ luật hoặc luật liên quan "
+        "quy định khác. Cần chỉ ra hành vi xâm phạm, thiệt hại thực tế và quan hệ nhân quả giữa hai yếu tố đó.\n\n"
+        "**Ví dụ.** Khi chuyển đồ, một người trưởng thành đủ năng lực bất cẩn làm vỡ cửa kính của nhà bên. "
+        "Việc va vào cửa trực tiếp làm hỏng tài sản, khiến chủ nhà phải thay kính. Nếu không có căn cứ miễn, "
+        "người gây thiệt hại phải bồi thường dù hai bên chưa từng giao kết hợp đồng.\n\n"
+        "**Loại trừ.** Theo khoản 2 Điều 584 BLDS 2015, nếu thiệt hại do sự kiện bất khả kháng hoặc "
+        "hoàn toàn do lỗi của bên bị thiệt hại thì người gây thiệt hại không phải bồi thường, trừ khi "
+        "có thỏa thuận khác hoặc luật có quy định khác. Lỗi một phần của người bị thiệt hại chưa đủ để "
+        "miễn toàn bộ theo căn cứ này."
+    )
+
+
+def _abstract_issue(norm: str) -> _Rule | None:
+    """Limit concept derivations to why-questions with no separate facts or application demand."""
+    if (not re.match(r"^(?:(?:theo )?(?:blds|bo luat dan su)(?: nam)? 2015 )?"
+                     r"(?:hay )?(?:giai thich |phan tich )?(?:tai sao|vi sao)\b", norm)
+            or re.search(r"\b(?:nhat duoc|ban tai san|thue|tranh chap|ap dung|tinh huong|"
+                         r"hinh su|hanh chinh|lao dong|dat dai|giao thong|bao hiem|so sanh|"
+                         r"truong hop cu the|nguon nguy hiem|suc khoe|tinh mang|boi thuong bao nhieu|"
+                         r"di san|thu hoi|chuyen nhuong|mua ban|giai quyet|gia su|neu la|xe co gioi|"
+                         r"bao lau|the nao de|xet|tinh huong|theo de|muc boi thuong|thoi hieu)\b", norm)
+            or re.search(r"\b(?!2015\b)\d+\b", norm)):
+        return None
+    if (re.search(r"\b(?:khong|chua|chua tung) (?:ky |giao ket |co )?hop dong\b", norm)
+            and "boi thuong thiet hai" in norm
+            and not re.search(r"\b(?:khong (?:phai )?boi thuong|khong co thiet hai|vi pham hop dong)\b", norm)):
+        return _Rule("tort_basis", (275, 584), "Tách căn cứ phát sinh nghĩa vụ, quan hệ nhân quả và ngoại lệ.",
+                     _explain_noncontractual_loss)
+    if (re.search(r"\b(?:nam giu|nguoi (?:dang )?giu|chiem huu)\b", norm)
+            and re.search(r"\b(?:chua du|chua chac|khong du|khong dong nghia|khong nhat thiet)\b", norm)
+            and re.search(r"\b(?:chu so huu|quyen so huu)\b", norm)
+            and not re.search(r"\b(?:chiem huu (?:trai|khong)|khong phai|chua phai|nguoi thu ba)\b", norm)):
+        return _Rule("possession_and_title", (158, 165, 179, 184),
+                     "Phân biệt nắm giữ thực tế, căn cứ chiếm hữu, quyền sở hữu và suy đoán quyền.",
+                     _explain_possession)
+    return None
+
+
 def _route(norm: str) -> _Rule | None:
+    if abstract := _abstract_issue(norm):
+        return abstract
     if re.search(_COMPARE, norm) and re.search(_PHOTO, norm) and re.search(_HONOR, norm) and (
         re.search(_PUBLISH, norm) and re.search(_BAD_INFO, norm)
     ):
