@@ -1,5 +1,5 @@
 """Date-specific text for amended provisions on territorial scope, retroactivity and expiry."""
-from datetime import date
+from datetime import date, timedelta
 from hashlib import sha256
 import re
 
@@ -37,25 +37,43 @@ _ORIGINAL = {
 _START = date(2025, 4, 1)
 _AMENDED = date(2025, 7, 1)
 _END = date(2027, 3, 1)
-_AS_OF = re.compile(
-    r"\b(?:(?:tai|vao|den|luc|ngay) )?(?:ngay )?(\d{1,2}) (?:thang )?(\d{1,2}) (?:nam )?(\d{4})\b"
+_DATE = re.compile(
+    r"\b(?P<before>(?:ngay )?truoc (?:ngay )?)?"
+    r"(?:(?P<year>\d{4}) (?P<month>\d{1,2}) (?P<day>\d{1,2})"
+    r"|(?P<d>\d{1,2}) (?:thang )?(?P<m>\d{1,2}) (?:nam )?(?P<y>\d{4}))\b"
+)
+_REFERENCE = re.compile(
+    r"\b(?:(?:blhs|blds|blld|bo luat hinh su|bo luat dan su|hien phap|vbqppl|"
+    r"ban hanh van ban quy pham phap luat) (?:nam )?\d{4}|\d+ \d{4} qh\d+)\b"
 )
 
 
 def edition(text: str) -> date | None:
-    """Resolve an unambiguous period only. Numbers in 64/2025/QH15 are not dates."""
+    """Select one edition. Ignore law identifiers but keep both ends of a time range."""
+    timeline = _REFERENCE.sub(" ", text)
+    if "hien hanh" in timeline:
+        timeline = re.sub(r"\b(?:hanh vi (?:da )?)?(?:xay ra|thuc hien) (?:vao )?nam \d{4}\b", "", timeline)
+    if re.search(r"\bthang \d{1,2} (?:va|den) (?:thang )?\d{1,2}\b", timeline):
+        return None
+    dates = []
     try:
-        dates = [date(int(y), int(m), int(d)) for d, m, y in _AS_OF.findall(text)]
-    except ValueError:
+        for match in _DATE.finditer(timeline):
+            day = date(int(match["year"] or match["y"]), int(match["month"] or match["m"]),
+                       int(match["day"] or match["d"]))
+            dates.append(day - timedelta(days=1) if match["before"] else day)
+        remaining = _DATE.sub(" ", timeline)
+        for month, year in re.findall(r"\bthang (\d{1,2}) (?:nam )?(\d{4})\b", remaining):
+            dates.append(date(int(year), int(month), 1))
+    except (ValueError, OverflowError):
         return None
-    # Publication years in references to other laws are not event dates.
-    timeline = re.sub(r"\b(?:blhs|blds|blld|bo luat hinh su|bo luat dan su|hien phap) (?:nam )?\d{4}\b", "", text)
-    if re.search(r"\b(?:19\d\d|20(?:[01]\d|2[0-4]|2[7-9]|[3-9]\d))\b", timeline):
+    if re.search(r"\b(?:19\d\d|20(?:[01]\d|2[0-4]|2[7-9]|[3-9]\d))\b", remaining):
         return None
-    if not dates:
-        if re.search(r"\b(?:dau nam 2025|truoc (?:ngay|thang))\b", text):
-            return None
-        dates = [date(2025, int(m), 1) for m in re.findall(r"\bthang (0?[1-9]|1[012]) (?:nam )?2025\b", text)]
+    if re.search(r"\b(?:dau nam 2025|truoc (?:ngay|thang))\b", remaining):
+        return None
+    if re.search(r"\b(?:ban goc|ban ban dau|chua sua doi)\b", text):
+        dates.append(_START)
+    if "hien hanh" in text:
+        dates.append(date.today())
     today = date.today()
     dates = dates or [today]
     if any(d < _START or d >= _END or d > today for d in dates):
@@ -64,9 +82,19 @@ def edition(text: str) -> date | None:
     return revisions.pop() if len(revisions) == 1 else None
 
 
+def amendment_note(doc: RetrievedDoc) -> str:
+    if (doc.law_code == "VBQPPL2025" and doc.article_number in _ORIGINAL
+            and doc.effective_date == _AMENDED.isoformat()):
+        clause = {54: 20, 55: 21, 57: 22}[doc.article_number]
+        return f" [Sửa đổi theo khoản {clause} Điều 1 Luật số 87/2025/QH15]"
+    return ""
+
+
 def bind_edition(doc: RetrievedDoc, revision: date | None) -> RetrievedDoc | None:
-    if doc.law_code != "VBQPPL2025" or doc.article_number not in _ORIGINAL:
+    if doc.law_code != "VBQPPL2025":
         return doc
+    if doc.article_number not in _ORIGINAL:
+        return doc if revision is not None else None
     expected, original = _ORIGINAL[doc.article_number]
     if revision is None or sha256(" ".join(doc.content.split()).encode()).hexdigest() != expected:
         return None

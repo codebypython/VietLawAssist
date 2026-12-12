@@ -25,7 +25,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import qhpl_article_ids
 from VietLawAssist_Cloud_V2.rag.implied_sources import implied_course_sources
-from VietLawAssist_Cloud_V2.rag.effective_text import bind_edition, edition
+from VietLawAssist_Cloud_V2.rag.effective_text import amendment_note, bind_edition, edition
 from VietLawAssist_Cloud_V2.rag.legal_topics import (
     PROPERTY_DAMAGE_ARTICLES,
     injury_articles,
@@ -299,6 +299,7 @@ class RAGPipelineV2:
         for idx, doc in enumerate(evidence, start=1):
             if doc.doc_type == "article":
                 header = f"[{idx}] [{doc.law_code} | Điều {doc.article_number} | Hiệu lực: {doc.effective_date or 'N/A'}]"
+                header += amendment_note(doc)
                 if doc.deprecation_warning:
                     header += f" [CẢNH BÁO HIỆU LỰC: {doc.deprecation_warning}]"
                 body = f"{header}\n{doc.title}\n{doc.content}"
@@ -754,8 +755,8 @@ class RAGPipelineV2:
 
         # Apply the time selection to FTS hits as well as explicit citations.
         amended = {"VBQPPL2025_D54", "VBQPPL2025_D55", "VBQPPL2025_D57"}
-        for key in amended:
-            if key in candidates and key not in exact_docs:
+        for key in list(candidates):
+            if candidates[key].law_code == "VBQPPL2025" and key not in exact_docs:
                 selected = bind_edition(candidates[key], revision)
                 if selected is None:
                     candidates.pop(key)

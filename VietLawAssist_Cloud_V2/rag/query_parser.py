@@ -53,7 +53,7 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
     "VBQPPL2015": (
         "80 2015 qh13",
         "vbqppl2015",
-        *(f"{title} {year}" for title in ("ban hanh van ban quy pham phap luat", "vbqppl")
+        *(f"{title} {year}" for title in ("ban hanh van ban quy pham phap luat", "ban hanh vbqppl", "vbqppl")
           for year in ("2015", "nam 2015")),
     ),
     "VBQPPL2025": (

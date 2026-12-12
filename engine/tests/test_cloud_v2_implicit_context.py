@@ -123,3 +123,48 @@ def test_mixed_question_remains_scoped_to_both_laws(rag):
     query = "Giải thích Điều 55 Luật số 64/2025/QH15 và Điều 7 BLHS 2015."
     response = rag.retrieve(query,mode=M.GENERAL_THEORY)
     assert {"VBQPPL2025_D55", "BLHS2015_D7"} <= {d.doc_id for d in response.evidence}
+
+@pytest.mark.parametrize("version", [
+    "Tại ngày 2025-06-30", "Tại 30.06.2025", "Trong bản gốc", "Ngay trước ngày 01/07/2025",
+    "Vào tháng 6 năm 2025", "Tại ngày 30 tháng 6 năm 2025",
+])
+def test_original_version_cannot_switch_conclusion_by_date_format(rag,version):
+    result = rag.retrieve(f"{version}, khoản 2 Điều 57 Luật Ban hành VBQPPL năm 2025 quy định gì?",mode=M.FREE_CHAT)
+    assert "tiếp tục có hiệu lực trong trường hợp không trái" in result.formatted_context
+    assert "2025-04-01" in result.formatted_context
+
+
+@pytest.mark.parametrize("version", [
+    "Tại ngày 2025-07-01", "Tại 1.7.2025", "Trong bản sửa đổi theo Luật số 87/2025/QH15",
+])
+def test_prompt_must_name_amendment_for_revised_clause(rag,version):
+    result = rag.retrieve(f"{version}, khoản 2 Điều 57 Luật Ban hành VBQPPL 2025 quy định gì?",mode=M.FREE_CHAT)
+    assert "trừ trường hợp được công bố tiếp tục" in result.formatted_context
+    assert "khoản 22 Điều 1 Luật số 87/2025/QH15" in result.formatted_context
+
+
+@pytest.mark.parametrize("version", [
+    "Tại 31/03/2025", "Tại 2025-03-30", "Tháng 6 và tháng 7 năm 2025 có gì khác",
+    "Từ ngày 1/06/2025 đến 01/08/2025", "Ngay trước ngày 01/04/2025",
+    "Tại ngày 2025-11-31", "Tại 2027-03-02",
+])
+def test_no_single_text_for_unsupported_or_multiple_periods(rag,version):
+    for number in (55,58):
+        result = rag.retrieve(f"{version}, Điều {number} Luật số 64/2025/QH15 có nội dung gì?",mode=M.FREE_CHAT)
+        assert result.abstain.should_abstain and not result.formatted_context
+
+
+@pytest.mark.parametrize("year", ["2015","năm 2015"])
+def test_both_publication_years_can_be_cited(rag,year):
+    text = f"Đối chiếu Điều 152 Luật Ban hành VBQPPL {year} và Điều 55 Luật Ban hành VBQPPL 2025 tại ngày 1/8/2025."
+    from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode
+    result = rag.retrieve(text,mode=detect_archetype_mode(text))
+    assert {"VBQPPL2015_D152","VBQPPL2025_D55"} <= {d.doc_id for d in result.evidence}
+    assert "2025-07-01" in result.formatted_context
+
+
+def test_explicit_current_rules_can_refer_to_earlier_conduct(rag):
+    text = ("Theo Luật Ban hành VBQPPL hiện hành, có được quy định hồi tố trách nhiệm pháp lý nặng hơn "
+            "đối với hành vi xảy ra năm 2024 không?")
+    result = rag.retrieve(text,mode=M.GENERAL_THEORY)
+    assert RETRO <= {d.doc_id for d in result.evidence}
