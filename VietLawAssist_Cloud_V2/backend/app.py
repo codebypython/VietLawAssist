@@ -41,6 +41,8 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
     resolve_temperature,
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
+from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl
+from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
     study_concept_context,
@@ -437,7 +439,7 @@ def create_app(
         # A self-contained comparison may use the curated table directly. When there
         # are facts to apply, keep the learner's full question and supply the outline.
         concept_note = None
-        concept_audit = None
+        rule_audit = None
         concept_docs = []
         if (symbolic is None and local_reply is None and not explicit_missing
                 and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
@@ -467,11 +469,29 @@ def create_app(
                             }):
                         symbolic = SymbolicReply("evidence_rule", direct)
                         concept_docs.extend(checked.get("expanded_docs", ()))
-                        concept_audit = {**audit, "audit_target": "final_answer"}
+                        rule_audit = {**audit, "audit_target": "final_answer"}
         if concept_note and symbolic is None:
             bundle = _concept_bundle(bundle, concept_note, concept_docs, getattr(rag, "max_context_chars", 6500))
             if "concept_context_chars" not in bundle.telemetry:
                 concept_docs = []
+        analysis = None
+        if (symbolic is None and local_reply is None and not explicit_missing
+                and scope_kind == "default" and not trusted_context
+                and not bundle.abstain.should_abstain):
+            if resolved_mode == ArchetypeMode.VPPL_ELEMENTS:
+                analysis = inspect_vppl(solving_query, bundle.evidence)
+            elif resolved_mode == ArchetypeMode.QHPL_STRUCTURE:
+                analysis = inspect_qhpl(solving_query, bundle.evidence)
+        if analysis and analysis.answer:
+            audit = audit_citations_against_corpus(
+                analysis.answer, store, allowed_doc_ids=set(analysis.source_ids),
+                query=solving_query, mode=resolved_mode,
+            )["guardrail"]
+            if (audit["total_citations"] == audit["verified_count"]
+                    and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
+                    and set(analysis.source_ids) <= {d.doc_id for d in bundle.evidence}):
+                symbolic = SymbolicReply("evidence_rule", analysis.answer)
+                rule_audit = {**audit, "audit_target": "final_answer"}
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
@@ -566,7 +586,7 @@ def create_app(
             upstream_done = False
             raw_llm_used = False
             error = None
-            guardrail = concept_audit
+            guardrail = rule_audit
             audited_candidate_stage = None
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
@@ -583,6 +603,9 @@ def create_app(
                     and states_validity_conditions_as_prohibition(text)
                 ):
                     result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
+                if analysis and resolved_mode == ArchetypeMode.VPPL_ELEMENTS:
+                    if conflict := vppl_draft_conflict(text, analysis):
+                        result["guardrail"]["grounding_issue"] = conflict
                 if qppl is not None and (issue := reward_grounding_issue(qppl, text)):
                     result["guardrail"]["grounding_issue"] = issue
                 if qppl is not None and (issue := civil_grounding_issue(qppl, text)):
@@ -650,6 +673,8 @@ def create_app(
                         else [{"role": m.role, "content": m.content} for m in req.messages]
                     ),
                 )
+                if analysis and analysis.guidance:
+                    llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
                 if scope_kind == "mixed":
                     llm_messages[0]["content"] += (
                         "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
@@ -790,6 +815,8 @@ def create_app(
                 "extraction_missing_fields": missing_fields,
                 "self_repair_attempted": self_repair_attempted,
                 "self_repair_succeeded": self_repair_succeeded,
+                **({"case_analysis": analysis.reason, "case_sources": list(analysis.source_ids)}
+                   if analysis else {}),
                 **({"qppl_evidence_status": qppl.reason} if qppl is not None else {}),
                 "expanded_citations_count": guardrail.get("expanded_count", 0) if guardrail else 0,
             }
