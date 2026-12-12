@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cache
 from itertools import zip_longest
 from pathlib import Path
 
+from VietLawAssist_Cloud_V2.backend.study_theory import TheoryApplication, inspect_theory_application
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
@@ -154,6 +155,7 @@ class StudySource:
     label: str
     law: str | None = None
     effective_from: date | None = None
+    unit_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,7 @@ def _catalog() -> Catalog:
             source["label"],
             source.get("law"),
             date.fromisoformat(source["effective_from"]) if source.get("effective_from") else None,
+            source.get("unit_code"),
         )
         for key, source in raw["sources"].items()
     }
@@ -453,12 +456,68 @@ def _applied_comparison(
     return None
 
 
+@cache
+def _application_notes() -> dict:
+    return json.loads(_CATALOG_PATH.read_text(encoding="utf-8")).get("application_notes", {})
+
+
+def _render_theory(application: TheoryApplication, concepts: list[Concept], catalog: Catalog) -> str:
+    if not application.roles:
+        # Enrich the answer to a concrete hypothetical without changing the
+        # reference card used by general explanations and model prompts.
+        concept = concepts[0]
+        notes = _application_notes().get(concept.key)
+        if notes:
+            concept = replace(concept, cells=tuple(notes["cells"]), caution=notes["caution"])
+        return f"{application.conclusion}\n\n{_render_card(concept, catalog)}"
+
+    rule, decision = concepts
+    norm_label, decision_label = application.roles
+    lines = [
+        application.conclusion,
+        f"**{norm_label}** có nội dung của một văn bản quy phạm pháp luật. "
+        f"{' '.join(rule.cells)}",
+        f"**{decision_label}** là quyết định áp dụng pháp luật cá biệt. Quyết định dùng quy tắc của "
+        f"**{norm_label}** để giải quyết hồ sơ hoặc vụ việc đã xác định. "
+        f"{' '.join(decision.cells)}",
+        f"**Căn cứ**. {_citations(rule, catalog)}.",
+    ]
+    return "\n\n".join(lines)
+
+
+def _qualified_theory_application(
+    question: str, normalized: str, catalog: Catalog,
+) -> tuple[TheoryApplication, list[Concept]] | None:
+    application = inspect_theory_application(question, normalized)
+    if application is None:
+        return None
+    concepts = [catalog.concepts[key] for key in application.concepts]
+    return (application, concepts) if _compatible(question, normalized, concepts) else None
+
+
+def theory_application_source(question: str, mode: str) -> str | None:
+    """Identify the reviewed theory chunk required by the direct application."""
+    if mode not in _SUPPORTED_MODES or not question or len(question) > 1600:
+        return None
+    catalog = _catalog()
+    qualified = _qualified_theory_application(question, normalize_for_search(question), catalog)
+    if qualified is None:
+        return None
+    _, concepts = qualified
+    source_keys = {ref.source for concept in concepts for ref in concept.refs}
+    if len(source_keys) == 1:
+        return catalog.sources[source_keys.pop()].unit_code
+    return None
+
+
 def answer_study_concept(question: str, mode: str) -> str | None:
     """Answer a self-contained concept question without assuming case facts."""
     if mode not in _SUPPORTED_MODES or not question or len(question) > 1600:
         return None
     normalized = normalize_for_search(question)
     catalog = _catalog()
+    if qualified := _qualified_theory_application(question, normalized, catalog):
+        return _render_theory(*qualified, catalog)
     if applied := _applied_comparison(question, catalog):
         concepts, illustration = applied
         if _compatible(question, normalized, concepts):

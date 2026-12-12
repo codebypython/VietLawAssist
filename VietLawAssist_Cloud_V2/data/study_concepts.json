@@ -1,5 +1,15 @@
 {
   "schema_version": 1,
+  "application_notes": {
+    "stateOverview": {
+      "cells": [
+        "Chính thể xét cách tổ chức, thành lập và quan hệ giữa các cơ quan quyền lực tối cao, cùng mức độ tham gia của người dân vào việc thiết lập chính quyền. Đây là phương diện độc lập với cấu trúc lãnh thổ. Việc nguyên thủ được bầu theo nhiệm kỳ gợi dấu hiệu của chính thể cộng hòa.",
+        "Cấu trúc lãnh thổ xét cách tổ chức nhà nước theo lãnh thổ và quan hệ quyền lực giữa trung ương với các đơn vị hợp thành. Hãy hỏi các đơn vị có địa vị thành viên được hiến pháp liên bang xác lập hay là các địa phương trong một nhà nước thống nhất. Với liên bang, cần xem hiến pháp phân định và bảo đảm thẩm quyền riêng của thành viên, chẳng hạn thẩm quyền lập pháp, như thế nào.",
+        "Chế độ chính trị trả lời quyền lực nhà nước được thực hiện bằng cách nào, gồm những cơ chế tham gia và bảo đảm quyền chính trị nào."
+      ],
+      "caution": "Nhà nước đơn nhất vẫn có thể phân cấp và trao quyền tự chủ cho địa phương. Cả hai cấu trúc đều có thể có một hiến pháp chung cho toàn quốc. Cần dựa vào địa vị lãnh thổ và cách phân định quyền lực để phân loại."
+    }
+  },
   "sources": {
     "civil": {
       "label": "BLDS 2015",
@@ -1444,7 +1454,7 @@
         ]
       ],
       "cells": [
-        "Đặt ra quy tắc xử sự chung có hiệu lực bắt buộc chung, ban hành đúng thẩm quyền, hình thức, trình tự, thủ tục theo pháp luật về ban hành văn bản.",
+        "Văn bản đặt ra quy tắc xử sự chung, bắt buộc trong phạm vi điều chỉnh. Để xác định đầy đủ tư cách văn bản quy phạm pháp luật, còn phải kiểm tra việc ban hành đúng thẩm quyền, hình thức, trình tự và thủ tục luật định.",
         "Cá nhân, tổ chức hoặc nhóm đối tượng thuộc phạm vi của quy tắc, thường xác định theo đặc điểm chung.",
         "Dùng làm căn cứ lặp lại cho các trường hợp đáp ứng điều kiện trong thời gian và phạm vi hiệu lực."
       ],
@@ -1469,7 +1479,7 @@
       "cells": [
         "Áp dụng quy tắc có sẵn để xử lý một vụ việc hoặc xác định hậu quả pháp lý cụ thể.",
         "Đối tượng được xác định cụ thể trong vụ việc, có thể là một người, nhiều người hoặc một tổ chức.",
-        "Áp dụng cho vụ việc cụ thể. Hệ quả của quyết định có thể kéo dài sau ngày ra quyết định."
+        "Được áp dụng một lần để giải quyết vụ việc cụ thể. Hệ quả của quyết định có thể kéo dài sau ngày ra quyết định."
       ],
       "example": "Văn bản cấp phép cho một tổ chức có tên, căn cứ điều kiện đã được pháp luật quy định."
     },

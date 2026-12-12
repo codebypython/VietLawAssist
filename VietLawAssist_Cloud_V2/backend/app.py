@@ -58,6 +58,7 @@ from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
     study_concept_context,
     study_concept_sources,
+    theory_application_source,
 )
 from VietLawAssist_Cloud_V2.backend.study_scope import LOCAL_REPLIES, StudyScope, classify_scope, linked_seed
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
@@ -193,6 +194,25 @@ def _build_default_rag(settings: CloudV2Settings, store: CorpusStore) -> RAGPipe
             encoder = BgeM3Encoder()
         reranker = BgeRerankerV2M3()
     return RAGPipelineV2(store, dense_index=dense_index, encoder=encoder, reranker=reranker)
+
+
+_COURSE_REVISIONS = {
+    "TH_CH01_SEC05_STATE_FORMS": (1, "8072ed37f5ac86ca4837a9846d06e7da5176967fc80eeccfb99e8ea504bf3fdc"),
+    "TH_CH03_SEC04_LAW_SOURCES": (3, "ce95170d88aee80e33d190d744999648c31ffd63c5146473f95979c0e659bb60"),
+}
+
+
+def _course_reference(store: CorpusStore, doc_id: str) -> RetrievedDoc | None:
+    """Verify the revision used to write a course rule, independently of search rank."""
+    if doc_id not in _COURSE_REVISIONS:
+        return None
+    chapter, digest = _COURSE_REVISIONS[doc_id]
+    doc = store.get_doc_by_id(doc_id, doc_type="textbook")
+    if (doc is None or doc.doc_id != doc_id or not doc.is_active or doc.doc_type != "textbook"
+            or doc.chapter_number != chapter):
+        return None
+    content = " ".join(doc.content.split()).encode()
+    return doc if hashlib.sha256(content).hexdigest() == digest else None
 
 
 def _concept_bundle(
@@ -482,6 +502,7 @@ def create_app(
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
         rule_audit = None
+        course_id = None
         if (resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
                 and not local_reply and not explicit_missing and not trusted_context
                 and scope_kind in {"default", "natural_evidence"}
@@ -492,6 +513,7 @@ def create_app(
                 derivation, store, allowed_doc_ids=set(), query=solving_query, mode=resolved_mode,
             )["guardrail"]
             if not checked["total_citations"] and not checked.get("grounding_issue"):
+                course_id = proposition.doc_id
                 symbolic = SymbolicReply("evidence_rule", derivation)
                 rule_audit = {**checked, "audit_target": "final_answer"}
         # Direct extraction suits a self-contained disposition. Interpretation of
@@ -542,6 +564,13 @@ def create_app(
                     concept_note = application.guidance
                 else:
                     concept_docs = []
+            course_doc = None
+            if direct and not application_sources:
+                needed = theory_application_source(req.query, resolved_mode.value)
+                if needed:
+                    course_doc = _course_reference(store, needed)
+                    if not course_doc:
+                        direct, concept_note, concept_docs = None, None, []
             if direct:
                 # A family heading can cite a shared general provision in addition
                 # to the sources of each concept. Verify it against the same database.
@@ -555,6 +584,9 @@ def create_app(
                         and {d.doc_id for d in concept_docs} <= {
                             c["article_id"] for c in audit["citations"] if c["verified"]
                         }):
+                    if course_doc:
+                        course_id = course_doc.doc_id
+                        concept_docs.append(course_doc)
                     symbolic = SymbolicReply("evidence_rule", direct)
                     concept_docs.extend(checked.get("expanded_docs", ()))
                     rule_audit = {**audit, "audit_target": "final_answer"}
@@ -951,6 +983,9 @@ def create_app(
                 if anchor.get("status") == "CONDITIONAL":
                     final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
+            if course_id and status == "answer" and answer_source == "evidence_rule":
+                # Course references are distinct from statutory citations.
+                final_provenance["verified_parts"]["textbook_ids"] = [course_id]
             if expanded_docs:
                 expanded_hits = [
                     _doc_to_provenance_hit(d, idx)

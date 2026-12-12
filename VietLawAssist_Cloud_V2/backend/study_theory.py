@@ -1,0 +1,130 @@
+"""Recognize self-contained applications of concepts to classroom premises."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+
+
+_SENTENCES = re.compile(r"[.!?;\n]+|,\s*(?=(?:còn|trong khi|ngược lại)\s)", re.IGNORECASE)
+_HEAD = r"(?:nguyen thu(?: quoc gia)?|nguoi dung dau(?: nha nuoc| quoc gia)?|tong thong)"
+_ELECTED_HEAD = re.compile(
+    rf"\b{_HEAD} (?:(?:do|duoc)(?: (?:nguoi dan|dan|nhan dan|cu tri|quoc hoi))? |la nguoi )?"
+    r"bau(?: ra| chon)? (?:theo|voi|trong)(?: mot)? nhiem ky\b"
+)
+_HEREDITARY_HEAD = re.compile(
+    rf"\b{_HEAD} (?:len ngoi|ke vi|nam quyen|duoc chon) "
+    r"(?:theo (?:nguyen tac )?)?(?:the tap|cha truyen con noi|thua ke)\b"
+)
+_INFER = re.compile(r"\b(?:giai thich|vi sao|tai sao|co du|suy ra|ket luan|xac dinh)\b")
+_STRUCTURE_FACT = re.compile(
+    r"\b(?:co (?:cac |nhung )?(?:bang|nha nuoc|tieu bang) thanh vien"
+    r"|(?:don vi|dia phuong|bang) (?:co|duoc|chi la) (?:dia vi|tham quyen|quyen|dia phuong)"
+    r"|(?:hien phap|trung uong) (?:bao dam|phan (?:quyen|dinh|chia)))\b"
+)
+_REVERSE_INFERENCE = re.compile(r"\b(?:suy ra|ket luan|xac dinh) (?:rang )?(?:ai|cach|nguyen thu|nguoi dung dau|tong thong)\b")
+_SPECIFIC_REMEDY = re.compile(r"\b(?:cua toi|cho toi biet toi|khieu nai|khoi kien|khieu kien|huy bo|vo hieu)\b")
+
+_DOCUMENT_NAMES = {
+    "van ban": "Văn bản",
+    "quyet dinh": "Quyết định",
+    "nghi quyet": "Nghị quyết",
+    "chi thi": "Chỉ thị",
+    "thong tu": "Thông tư",
+}
+_DOCUMENT = rf"(?P<kind>{'|'.join(_DOCUMENT_NAMES)}) (?P<label>[a-z]|i{{1,3}}|[1-9]\d?)\b"
+_DOCUMENT_SUBJECT = re.compile(rf"(?:con |trong khi |nguoc lai |trong do )?{_DOCUMENT} (?P<effect>.+)")
+_CLASSROOM = re.compile(r"\b(?:gia su|gia dinh|bai tap|tinh huong gia dinh|vi du minh hoa)\b")
+_DOC_REQUEST = re.compile(r"\b(?:phan biet|so sanh|doi chieu|khac biet|khac nhau)\b")
+_SET_RULE = re.compile(
+    r"\b(?:dat(?: ra)?|quy dinh|ban hanh|thiet lap|chua(?: dung)?) "
+    r"(?:mot )?(?:quy tac (?:xu su )?chung|quy pham phap luat)\b"
+)
+_REPEAT = re.compile(r"\b(?:ap dung|van dung) (?:lap lai|lap di lap lai|nhieu lan|moi lan)\b")
+_OPEN_CLASS = re.compile(r"\b(?:tat ca|moi|bat ky|cac) (?:ca nhan|to chuc|doanh nghiep|nguoi|chu the|ho so|truong hop)\b")
+_BASIS_VERB = r"(?:can cu|dua (?:vao|tren)|ap dung|van dung|chieu theo)"
+_RULE_REFERENCE = re.compile(rf"\b{_BASIS_VERB} (?:(?:theo )?{_DOCUMENT}|(?P<bare>[a-z]|i{{1,3}}|[1-9]\d?)\b)")
+_RESOLVE_CASE = re.compile(r"\b(?:giai quyet|xu ly|chap thuan|tu choi|cap phep|xac dinh|cong nhan)\b")
+_FIXED_CASE = re.compile(
+    r"\b(?:duy nhat|dich danh|cu the|doi tuong (?:da )?xac dinh)\b"
+    r"|\b(?:mot |tung )?(?:vu viec|ho so|truong hop|yeu cau) (?:[\w ]{1,65} )?cua\b"
+)
+_NEGATION = re.compile(r"\b(?:khong|chua|chang|khong phai|khong he)\b")
+
+
+@dataclass(frozen=True)
+class TheoryApplication:
+    concepts: tuple[str, ...]
+    conclusion: str
+    roles: tuple[str, ...] = ()
+
+
+def _parts(question: str) -> list[str]:
+    return [part for raw in _SENTENCES.split(question) if (part := normalize_for_search(raw))]
+
+
+def _state_application(parts: list[str]) -> TheoryApplication | None:
+    for index, part in enumerate(parts):
+        indicator = _ELECTED_HEAD.search(part)
+        detail = ""
+        if indicator is None:
+            indicator = _HEREDITARY_HEAD.search(part)
+            detail = " Việc nguyên thủ kế vị theo nguyên tắc thế tập gợi dấu hiệu của chính thể quân chủ."
+        if indicator is None or re.search(r"\b(?:khong|chua|chang)\b", part[:indicator.start()]):
+            continue
+        # Use the premise before the proposed inference. A territorial premise
+        # or a question going in the opposite direction needs its own analysis.
+        inquiry = " ".join((part[indicator.end():], *parts[index + 1:]))
+        if not ("don nhat" in inquiry and "lien bang" in inquiry and _INFER.search(inquiry)):
+            continue
+        if _REVERSE_INFERENCE.search(inquiry) or any(
+            _STRUCTURE_FACT.search(other) and not _INFER.search(other) for other in parts
+        ):
+            return None
+        return TheoryApplication(
+            ("stateOverview",),
+            f"**Chưa đủ dữ kiện để xác định cấu trúc nhà nước.**{detail}",
+        )
+    return None
+
+
+def _document_application(parts: list[str], normalized: str) -> TheoryApplication | None:
+    if not (_CLASSROOM.search(normalized) and _DOC_REQUEST.search(normalized)):
+        return None
+    identified = [match for part in parts if (match := _DOCUMENT_SUBJECT.fullmatch(part))]
+    if len(identified) != 2 or identified[0]["label"] == identified[1]["label"]:
+        return None
+    rules, decisions = [], []
+    for match in identified:
+        effect = match["effect"]
+        if _NEGATION.search(effect):
+            continue
+        if _SET_RULE.search(effect) and _REPEAT.search(effect) and _OPEN_CLASS.search(effect):
+            rules.append(match)
+        if _RULE_REFERENCE.search(effect) and _RESOLVE_CASE.search(effect) and _FIXED_CASE.search(effect):
+            decisions.append(match)
+    if len(rules) != 1 or len(decisions) != 1 or rules[0] is decisions[0]:
+        return None
+    rule, decision = rules[0], decisions[0]
+    reference = _RULE_REFERENCE.search(decision["effect"])
+    assert reference is not None  # A decision is selected only with an explicit rule reference.
+    if (reference["label"] or reference["bare"]) != rule["label"]:
+        return None
+    roles = tuple(f"{_DOCUMENT_NAMES[match['kind']]} {match['label'].upper()}" for match in (rule, decision))
+    return TheoryApplication(
+        ("normDocument", "caseDecision"),
+        "Nếu cùng một cơ quan ký, chữ ký cho biết chủ thể ban hành. "
+        "Hãy xét nội dung và tác dụng pháp lý của từng văn bản, "
+        "nhất là phạm vi áp dụng, cách xác định đối tượng và việc đặt ra hay áp dụng quy tắc.",
+        roles,
+    )
+
+
+def inspect_theory_application(question: str, normalized: str) -> TheoryApplication | None:
+    if _SPECIFIC_REMEDY.search(normalized):
+        return None
+    parts = _parts(question)
+    return _state_application(parts) or _document_application(parts, normalized)
+
