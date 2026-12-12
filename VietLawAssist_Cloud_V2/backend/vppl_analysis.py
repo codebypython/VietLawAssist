@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 import re
 from typing import Literal
 
@@ -663,11 +664,151 @@ def _article_341(parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> VPPLA
     )
 
 
+
+_THEFT_ACTOR = re.compile(
+    r"\b(?P<age>1[6-9]|[2-9]\d)\s+tuoi\b[^.!?;\n]{0,40}"
+    r"\b(?:nhan thuc va dieu khien hanh vi binh thuong|"
+    r"(?:co )?(?:day )?du kha nang nhan thuc va dieu khien hanh vi)\b"
+)
+_THEFT_TAKING = re.compile(r"\b(?:len(?: lut)?|bi mat) (?:lay|mang|dem|lay di)\b")
+_THEFT_CONTROL_LOSS = re.compile(
+    r"\b(?:dua|mang|dem|chuyen|lay)(?: [a-z0-9]+){0,9} ra khoi "
+    r"(?:(?:su|tam|pham vi) )?(?:quan ly|kiem soat|nam giu)\b"
+)
+_THEFT_OWNERSHIP = re.compile(
+    r"\b(?:thuoc so huu cua|cua) (?:nguoi khac|(?:ong|ba|anh|chi|co|chu) [a-z]+)\b"
+)
+_THEFT_VALUE = re.compile(
+    r"\b(?:tri gia|duoc dinh gia|co gia tri)(?: la)? "
+    r"(?P<amount>(?P<number>\d{1,3}(?:\.\d{3}){1,3}|\d{1,12}(?:,\d{1,6})?)"
+    r"(?: (?P<scale>nghin|ngan|trieu))? (?:dong|vnd))\b"
+)
+_THEFT_PURPOSE = re.compile(
+    r"\b(?:de|nham|voi muc dich) (?:chiem doat|chiem lam cua minh|lay lam cua minh)\b"
+)
+_THEFT_CONTRADICTION = re.compile(
+    r"\b(?:hoac|neu|gia su|du dinh|chi dinh|dinh lay|dinh dua|dang dinh|su dung tam|"
+    r"(?:chua|khong)(?: the| he| duoc)? (?:len|bi mat|lay|dua|mang|dem|chuyen|"
+    r"chiem doat|thoat|biet|nhan thuc|dinh gia|(?:co )?(?:day )?du kha nang)|"
+    r"cuop|cong nhien|lua dao|dung vu luc|de doa|bi ep|"
+    r"giu ho|gui giu|cho muon|cho thue|duoc giao|nhan giu|"
+    r"(?:da )?(?:dong y|cho phep) (?:cho |de )?|"
+    r"do minh so huu|thuoc so huu cua minh|da mua|mua cua|duoc tang|duoc cho|"
+    r"uoc tinh|chua chot|khong chac|khong the xac dinh|"
+    r"co to chuc|co tinh chat chuyen nghiep|tai pham nguy hiem|bao vat quoc gia)\b"
+)
+_THEFT_REQUEST = re.compile(r"\b(?:phan tich|xac dinh loai|trinh bay|hay neu)\b")
+_THEFT_RETURN = re.compile(r"\b(?:tra lai|hoan tra|thu hoi)\b")
+
+
+def _theft_sources(evidence: Sequence[RetrievedDoc]) -> tuple[str, ...]:
+    first_clauses = {
+        173: "nguoi nao trom cap tai san cua nguoi khac tri gia tu 2 000 000 dong den duoi 50 000 000 dong",
+        12: "nguoi tu du 16 tuoi tro len phai chiu trach nhiem hinh su ve moi toi pham",
+    }
+    present = {
+        doc.article_number: doc.doc_id
+        for doc in evidence
+        if doc.article_number in first_clauses
+        and doc.doc_type == "article" and doc.law_code == "BLHS2015"
+        and doc.doc_id == f"BLHS2015_D{doc.article_number}"
+        and doc.source_doc == "100/2015/QH13" and doc.effective_date == "2018-01-01"
+        and doc.is_active and doc.verification_status == "verified_official"
+        and normalize_for_search(doc.content).startswith(f"1 {first_clauses[doc.article_number]}")
+    }
+    return tuple(present[number] for number in first_clauses if number in present)
+
+
+def _stated_property_value(match: re.Match[str]) -> int | None:
+    scale = match["scale"]
+    number = match["number"]
+    if "." in number and scale:
+        return None
+    if "," in number and not scale:
+        return None
+    value = Decimal(number.replace(".", "").replace(",", "."))
+    value *= {None: 1, "nghin": 1_000, "ngan": 1_000, "trieu": 1_000_000}[scale]
+    return int(value) if value == value.to_integral_value() else None
+
+
+def _completed_theft(text: str, parsed: ParsedQuery, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
+    if (
+        parsed.historical_laws or parsed.out_of_corpus_law_mentioned or _explicit_event_before(parsed, 2018)
+        or set(parsed.mentioned_laws) - {"BLHS2015"}
+        or any(c.law_code not in (None, "BLHS2015") or c.article_number not in (12, 173)
+               or c.clause_number not in (None, 1) for c in parsed.citations)
+    ):
+        return None
+    facts = _THEFT_REQUEST.split(_plain(text), maxsplit=1)[0]
+    taking = _THEFT_TAKING.search(facts)
+    if not taking or _INCONSISTENT_ACTORS.search(facts) or _HYPOTHETICAL.search(facts):
+        return None
+    if _THEFT_CONTRADICTION.search(facts):
+        return None
+    actor = _THEFT_ACTOR.search(facts, 0, taking.start())
+    if not actor or re.search(r"[.!?;\n]", facts[actor.end():taking.start()]):
+        return None
+    loss = _THEFT_CONTROL_LOSS.search(facts, taking.end())
+    purpose = _THEFT_PURPOSE.search(facts, taking.end())
+    if not loss or not purpose:
+        return None
+    end = max(loss.end(), purpose.end())
+    if re.search(r"[!?;\n]|(?<!\d)\.|\.(?!\d)", facts[taking.end():end]):
+        return None
+    property_end = min(loss.start(), purpose.start())
+    ownership = _THEFT_OWNERSHIP.search(facts, taking.end(), property_end)
+    values = list(_THEFT_VALUE.finditer(facts, taking.end(), property_end))
+    if not ownership or len(values) != 1:
+        return None
+    valuation = values[0]
+    value = _stated_property_value(valuation)
+    if value is None or not 2_000_000 <= value < 50_000_000:
+        return None
+    asset_end = min(ownership.start(), valuation.start())
+    asset = text[taking.end():asset_end].strip(" ,")
+    if not asset or re.search(r"[.!?;\n]", asset):
+        return None
+    sources = _theft_sources(evidence)
+    guidance = (
+        "Kiểm tra việc lấy tài sản lén lút, quyền sở hữu của người khác, thời điểm người quản lý "
+        "mất quyền kiểm soát, mục đích chiếm đoạt, giá trị tài sản và năng lực trách nhiệm hình sự."
+    )
+    if len(sources) != 2:
+        return VPPLAssessment(None, guidance, sources, None, "theft_missing_sources")
+    amount = text[valuation.start("amount"):valuation.end("amount")]
+    age = text[actor.start("age"):actor.end("age")]
+    fault = FaultAssessment(
+        "direct_intent", "cố ý trực tiếp",
+        "Biết tài sản thuộc người khác và thấy trước việc lấy lén sẽ làm người đang quản lý mất quyền kiểm soát tài sản.",
+        "Vẫn chủ động lấy với mục đích chiếm đoạt, mong muốn biến tài sản thành của mình.",
+        text[taking.start():purpose.end()],
+    )
+    returned = _THEFT_RETURN.search(facts, end)
+    answer = _answer(
+        category="criminal", conduct="action",
+        act=f"Người thực hiện lén lút lấy {asset} của người khác nhằm chiếm đoạt.",
+        rule=f"Việc lấy lén xâm phạm quyền sở hữu. Trị giá {amount} nằm trong khoảng từ 2 triệu đồng "
+             "đến dưới 50 triệu đồng theo dấu hiệu cơ bản tại khoản 1 Điều 173 BLHS 2015.",
+        objective=f"Việc lấy lén trực tiếp làm người đang quản lý mất sự kiểm soát đối với {asset} "
+                  f"trị giá {amount}. Tài sản đã bị đưa ra khỏi sự quản lý nên hành vi chiếm đoạt đã hoàn thành.",
+        fault=fault,
+        actor=f"Cá nhân {age} tuổi có đủ khả năng nhận thức và điều khiển hành vi theo đề, "
+              "đủ tuổi chịu trách nhiệm hình sự theo khoản 1 Điều 12 BLHS 2015.",
+        interest=f"Hành vi xâm phạm quan hệ sở hữu tài sản. Vật bị lấy là {asset}.",
+        consequence="Dữ kiện cho thấy đủ dấu hiệu của tội trộm cắp tài sản."
+                    + (" Việc hoàn trả tài sản sau đó không làm mất tính chất hình sự của hành vi đã hoàn thành."
+                       if returned else ""),
+    )
+    return VPPLAssessment(answer, guidance, sources, fault, "completed_theft", "criminal", "action")
+
+
 def inspect_vppl(question: str, evidence: Sequence[RetrievedDoc]) -> VPPLAssessment | None:
     """Assess grounded patterns when called after VPPL routing and actual retrieval."""
     text = normalize_nfc(question)
     parsed = parse_legal_query(text, mode=ArchetypeMode.VPPL_ELEMENTS)
     if result := _article_341(parsed, evidence):
+        return result
+    if result := _completed_theft(text, parsed, evidence):
         return result
     fault = classify_fault(text)
     if result := _hypothetical(text, parsed, fault):
@@ -696,7 +837,7 @@ _FAULT_ASSERTIONS = {
     "co y truc tiep": "direct_intent", "co y gian tiep": "indirect_intent",
     "vo y vi qua tu tin": "overconfidence", "vo y do cau tha": "carelessness",
 }
-_CATEGORY_WORDS = {"civil": "dan su", "administrative": "hanh chinh"}
+_CATEGORY_WORDS = {"civil": "dan su", "administrative": "hanh chinh", "criminal": "hinh su"}
 
 
 def vppl_draft_conflict(answer: str, assessment: VPPLAssessment) -> str | None:

@@ -32,6 +32,9 @@ _OFFICIAL_CONTENT = {
     245: ("bat dong san chiu huong quyen", "nham phuc vu cho viec khai thac mot bat dong san khac"),
     254: ("khong co hoac khong du loi di ra duong cong cong", "loi di hop ly", "phai den bu",
           "tru truong hop co thoa thuan khac", "vi tri gioi han chieu dai chieu rong chieu cao"),
+    401: ("1 hop dong duoc giao ket hop phap co hieu luc tu thoi diem giao ket",
+          "tru truong hop co thoa thuan khac hoac luat lien quan co quy dinh khac",
+          "2 tu thoi diem hop dong co hieu luc cac ben phai thuc hien quyen va nghia vu"),
     430: ("ben ban chuyen quyen so huu tai san cho ben mua", "ben mua tra tien cho ben ban"),
     439: ("tai san duoc giao khong dung chung loai", "2 yeu cau giao tai san dung chung loai va boi thuong thiet hai",
           "3 huy bo hop dong"),
@@ -341,6 +344,82 @@ def _gift(text: str, facts: str) -> _Case | None:
     return None
 
 
+
+_PERSON_NAME = r"[A-ZÀ-ỸĐ][^\W\d_]*(?: [A-ZÀ-ỸĐ][^\W\d_]*){0,2}"
+_SALE_SIGNING = re.compile(
+    r"\bký(?: kết)? hợp đồng mua bán(?: tài sản)?(?: và hợp đồng)? có hiệu lực ngay"
+    r"(?: khi ký| từ lúc ký)?(?=[.,;!?]|\s*$)", re.I,
+)
+_SALE_ROLES = re.compile(
+    rf"(?P<seller>{_PERSON_NAME}) (?i:bán) (?P<asset>[^.,;!?\n]{{2,90}}?)"
+    rf"(?: (?i:thuộc sở hữu của mình))? (?i:cho) (?P<buyer>{_PERSON_NAME})"
+    rf" (?i:với giá|giá) (?P<amount>{_AMOUNT})(?=[.,;!?\s]|$)"
+)
+_SALE_DATE = r"\d{1,2}/\d{1,2}(?:/\d{4})?"
+_SALE_DUE = re.compile(
+    rf"\b(?:hẹn|thỏa thuận) giao (?!và\b)[^.!?;,\n]{{2,70}}? và (?:thanh toán|trả tiền)"
+    rf"(?: vào)?(?: cùng)? ngày (?P<due>{_SALE_DATE})(?![\d/])",
+    re.I,
+)
+_SALE_SCOPE_EXCLUSIONS = re.compile(
+    r"\b(?:du dinh|se ky|chua ky|khong ky|khong hop phap|vo hieu|chua co hieu luc|"
+    r"cham tra|khong tra tien|khong thanh toan|khong giao|tu choi giao|giao sai|"
+    r"tra lai|tra gop|tranh chap|uy quyen|dat coc|co dieu kien|"
+    r"bat dong san|nha o|quyen su dung dat|so huu chung)\b"
+)
+
+
+def _ordinary_sale(text: str, facts: str) -> _Case | None:
+    if _SALE_SCOPE_EXCLUSIONS.search(text):
+        return None
+    signing = _SALE_SIGNING.search(facts)
+    if not signing:
+        return None
+    contract = _SALE_ROLES.search(facts, signing.end())
+    if not contract:
+        return None
+    seller, buyer, asset, price = (contract[key] for key in ("seller", "buyer", "asset", "amount"))
+    names = re.escape(seller) + r"\s+và\s+" + re.escape(buyer)
+    reversed_names = re.escape(buyer) + r"\s+và\s+" + re.escape(seller)
+    signature_context = facts[:signing.start()]
+    if seller == buyer or not re.search(rf"\b(?:{names}|{reversed_names})\b", signature_context, re.I):
+        return None
+    date = re.findall(rf"\bngày\s+({_SALE_DATE})(?![\d/])", signature_context, re.I)
+    if len(date) > 1:
+        return None
+    signed_at = f" ngày {date[0]}" if date else ""
+    due = _SALE_DUE.search(facts, contract.end())
+    if not due and re.search(r"\b(?:hen|thoa thuan) giao\b", text):
+        return None
+    deadline = f"đúng ngày {due['due']}" if due else "theo thỏa thuận"
+    transfer = (
+        f"- **{seller}** có quyền yêu cầu {buyer} trả đủ {price} {deadline}. "
+        f"{seller} có nghĩa vụ giao {asset} {deadline} và chuyển quyền sở hữu tài sản cho {buyer}.\n"
+        f"- **{buyer}** có quyền yêu cầu {seller} giao {asset} {deadline} và chuyển quyền sở hữu tài sản. "
+        f"{buyer} có nghĩa vụ trả đủ {price} cho {seller} {deadline}."
+    )
+    event = (
+        f"**Sự kiện pháp lý** — {seller} và {buyer} ký hợp đồng mua bán{signed_at}. "
+        "Theo khoản 1 Điều 401 BLDS 2015 và dữ kiện về hiệu lực ngay khi ký, quyền và nghĩa vụ "
+        "theo hợp đồng phát sinh từ thời điểm đó."
+    )
+    if due:
+        event += f" Ngày {due['due']} là thời hạn hai bên thỏa thuận giao tài sản và thanh toán."
+    return _Case(
+        "ordinary_sale", (401, 430),
+        "Xác định thời điểm hợp đồng có hiệu lực, thời hạn thực hiện đã thỏa thuận, "
+        "hai chủ thể và lợi ích tài sản mà họ hướng đến.",
+        event + "\n\n" + _sections(
+            "Quan hệ pháp luật dân sự về mua bán tài sản",
+            "Khoản 1 Điều 401 và Điều 430 BLDS 2015",
+            f"- **Bên bán** — {seller}.\n- **Bên mua** — {buyer}.",
+            transfer,
+            f"Khách thể là lợi ích tài sản mà hai bên hướng tới. {buyer} hướng đến việc nhận "
+            f"quyền sở hữu đối với {asset} và {seller} hướng đến việc nhận {price}.",
+        ),
+    )
+
+
 def _case(question: str) -> _Case | None:
     parsed = parse_legal_query(question, mode=ArchetypeMode.QHPL_STRUCTURE)
     if (
@@ -355,7 +434,7 @@ def _case(question: str) -> _Case | None:
     if not facts:
         return None
     text = normalize_for_search(facts)
-    matches = [case for matcher in (_safekeeping, _passage, _wrong_kind, _gift)
+    matches = [case for matcher in (_safekeeping, _passage, _wrong_kind, _gift, _ordinary_sale)
                if (case := matcher(text, facts)) is not None]
     if len(matches) != 1:
         return None
