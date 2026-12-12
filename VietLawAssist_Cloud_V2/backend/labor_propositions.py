@@ -59,14 +59,16 @@ _TF_END = re.compile(
     r"(?: (?:giai thich(?: vi sao| tai sao| ngan gon)?|vi sao|tai sao|neu can cu(?: phap ly)?)){0,2}"
 )
 _TF_LABEL = re.compile(r"(?:nhận định|khẳng định)\s*(?:sau(?: đây)?\s*)?:\s*", re.IGNORECASE)
+_TF_INTRO = re.compile(r"\b(?:nhận định|khẳng định)\s*(?:sau(?: đây)?\s*)?:?\s*$", re.IGNORECASE)
 _SENTENCE_BREAK = re.compile(r"[.!?;]\s+|\n+")
 
-_DAILY = re.compile(r"\b(?:theo ngay|che do ngay)\b")
-_WEEKLY = re.compile(r"\b(?:theo tuan|che do tuan)\b")
-_HOURS_SCOPE = re.compile(
-    r"\b(?:gio lam them|lam them gio|tang ca|lam dem|lam bu|nghi giua gio|nghi trua|nghi le|luan phien|"
-    r"(?:khong|chua) lam viec|rieng|tru|nghi|phut)\b"
+_EMPLOYER = r"(?:co so|cua hang|cong ty|doanh nghiep|xuong)"
+_CASE_DATE = re.compile(
+    r"(?:ap dung phap luat viet nam(?: nam \d{4})?|"
+    r"(?:ap dung phap luat viet nam )?(?:(?:tai|vao) )?(?:ngay )?"
+    r"\d{1,4}(?: phay)? \d{1,2}(?: phay)? \d{1,4})"
 )
+
 _WEEKDAYS = {
     "thu hai": 0, "thu 2": 0, "thu ba": 1, "thu 3": 1, "thu tu": 2, "thu 4": 2,
     "thu nam": 3, "thu 5": 3, "thu sau": 4, "thu 6": 4, "thu bay": 5, "thu 7": 5, "chu nhat": 6,
@@ -75,10 +77,14 @@ _WEEKDAY_PATTERN = "(?:" + "|".join(_WEEKDAYS) + ")"
 _DAY_RANGE = re.compile(rf"\b(?:tu )?({_WEEKDAY_PATTERN}) (?:den|toi) ({_WEEKDAY_PATTERN})\b")
 _DAY_COUNT = re.compile(r"\b([1-7]) ngay (?:moi tuan|trong (?:mot |1 |01 )?tuan|mot tuan)\b")
 _HOUR_NUMBER = r"[0-9]{1,2}(?: phay [0-9]{1,2})?"
-_HOURS_QUANTITY = re.compile(rf"\b{_HOUR_NUMBER} gio\b")
-_DAILY_HOURS = re.compile(
-    rf"\b(?:moi ngay (?:lam |co )?(?P<after>{_HOUR_NUMBER}) gio|"
-    rf"(?P<before>{_HOUR_NUMBER}) gio (?:moi ngay|ngay))\b"
+_HOURS_QUANTITY = re.compile(rf"\b({_HOUR_NUMBER}) gio\b")
+_DAILY_HOURS = rf"(?:moi ngay (?:lam |co )?{_HOUR_NUMBER} gio|{_HOUR_NUMBER} gio (?:moi ngay|ngay))"
+_SCHEDULE_DAYS = rf"(?:{_DAY_RANGE.pattern}|(?:lam )?{_DAY_COUNT.pattern})"
+_SCHEDULE = re.compile(
+    rf"(?:{_EMPLOYER} (?:ap dung|cong bo|thong bao|quy dinh) )?"
+    r"(?:lich(?: lam viec)?|thoi (?:gio|gian) lam viec) binh thuong "
+    r"(?:theo|che do) (?P<period>ngay|tuan) "
+    rf"(?:{_SCHEDULE_DAYS} {_DAILY_HOURS}|{_DAILY_HOURS} {_SCHEDULE_DAYS})"
 )
 _HOURS_CLAIM = re.compile(
     r"(?:lich(?: lam viec)? (?:nay|tren)|lich lam viec) "
@@ -88,31 +94,37 @@ _HOURS_CLAIM = re.compile(
     rf"(?: vi moi ngay (?:chi )?(?:co |lam(?: viec)? )?(?P<reason>{_HOUR_NUMBER}) gio(?: lam viec)?)?"
 )
 
+_WORKERS = r"(?:nguoi lao dong|nhan vien|cong nhan)"
+_SCHEDULE_REFERENCE = r"(?:lich(?: lam viec)?|thoi gio(?: lam viec)?)(?: nay| tren)?"
 _NOTICE_ABSENT = re.compile(
-    r"\b(?:chua (?:co )?(?:nguoi lao dong|nhan vien|cong nhan) nao duoc (?:thong )?bao (?:ve )?"
-    r"(?:lich|thoi gio)|(?:chua|khong) (?:he )?(?:thong bao|bao|cong bo) "
-    r"(?:ve )?(?:lich|thoi gio)\b.{0,50}\bcho (?:nguoi lao dong|nhan vien|cong nhan))"
+    rf"(?:chua (?:co )?{_WORKERS} nao duoc (?:thong )?bao (?:ve )?{_SCHEDULE_REFERENCE}|"
+    rf"(?:{_EMPLOYER} )?(?:chua|khong) (?:he )?(?:thong bao|bao|cong bo) "
+    rf"(?:ve )?{_SCHEDULE_REFERENCE} cho {_WORKERS})"
 )
 _NOTICE_CONFIRMED = re.compile(
-    r"\b(?:da (?:thong bao|bao) (?:ve )?(?:lich|thoi gio)\b.{0,50}\bcho "
-    r"(?:nguoi lao dong|nhan vien|cong nhan)|(?:nguoi lao dong|nhan vien|cong nhan) "
-    r"da duoc (?:thong )?bao (?:ve )?(?:lich|thoi gio))\b"
+    rf"(?:(?:{_EMPLOYER} )?da (?:thong bao|bao) (?:ve )?{_SCHEDULE_REFERENCE} cho {_WORKERS}|"
+    rf"{_WORKERS} da duoc (?:thong )?bao (?:ve )?{_SCHEDULE_REFERENCE})"
 )
 
-_AGREEMENT = re.compile(r"\b(?:ky|giao ket|lap|thoa thuan)\b")
-_OTHER_TITLE = re.compile(r"\b(?:mang ten|ten goi la|goi la|dat ten)\b")
+_AGREEMENT = re.compile(
+    rf"(?P<employer>{_EMPLOYER}(?: [a-z]+){{0,4}}?) (?:ky|giao ket|lap) "
+    r"(?:voi )?(?P<worker>[a-z]+(?: [a-z]+){0,3}?) (?:mot )?"
+    r"(?:van ban|hop dong|thoa thuan|giay to) (?:mang ten|ten goi la|goi la|dat ten)"
+)
 _COORDINATOR = r"(?:, (?:va )?|va )"
 _CONTROL = r"(?:quan ly|dieu hanh|giam sat|chi dao)"
-_EMPLOYMENT_FACT = re.compile(
-    rf"(?P<work>(?:lam viec|thuc hien cong viec)\b[^,]{{0,100}}) {_COORDINATOR}"
-    r"(?P<pay>(?:(?:nhan|huong|duoc tra|duoc nhan|co) (?:tien )?(?:luong|thu lao)|duoc tra cong)"
-    rf"\b[^,]{{0,60}}) {_COORDINATOR}(?:chiu|duoi|theo) (?:su )?"
-    rf"{_CONTROL}(?:(?: ,(?: va)?| va) {_CONTROL}){{0,3}}(?: truc tiep)?"
-    r"(?: cua (?P<supervisor>[a-z0-9 ]{1,80}))?"
-)
 _ASSIGNER = re.compile(r"\btheo (?:ca|lich) do (?P<party>[a-z0-9 ]{1,55}?) (?:phan cong|sap xep|an dinh)\b")
 _WORK_RECIPIENT = re.compile(r"\b(?:lam viec|thuc hien cong viec) cho (?P<party>[a-z0-9 ]{1,80})$")
 _PAY_SOURCE = re.compile(r"\b(?:cua|tu|do) ([a-z0-9 ]{1,80})$")
+_EMPLOYMENT_FACT = re.compile(
+    r"(?P<work>(?:lam viec|thuc hien cong viec)"
+    rf"(?: {_ASSIGNER.pattern}| cho [a-z0-9 ]{{1,80}})?) {_COORDINATOR}"
+    r"(?P<pay>(?:(?:nhan|huong|duoc tra|duoc nhan|co) (?:tien )?(?:luong|thu lao)|duoc tra cong)"
+    rf"(?: (?:hang|moi) (?:ngay|tuan|thang))?(?: {_PAY_SOURCE.pattern.removesuffix('$')})?) "
+    rf"{_COORDINATOR}(?:chiu|duoi|theo) (?:su )?"
+    rf"{_CONTROL}(?:(?: ,(?: va)?| va) {_CONTROL}){{0,3}}(?: truc tiep)?"
+    r"(?: cua (?P<supervisor>[a-z0-9 ]{1,80}))?"
+)
 _UNCERTAIN_FACT = re.compile(
     r"\b(?:neu|gia su|khong|chua|chang|du kien|chi hua|thu viec|hoc nghe|tap nghe|thuc tap)\b"
 )
@@ -123,14 +135,6 @@ _CONTRACT_CLAIM = re.compile(
     r"(?: la)?(?: (?!va |hoac |nen )[a-z]+){1,12})?"
 )
 
-_COMPARE = re.compile(r"\b(?:so sanh|phan biet)\b")
-_INDEFINITE = re.compile(r"\bkhong xac dinh thoi han\b")
-_FIXED = re.compile(r"(?<!khong )\bxac dinh thoi han\b")
-_OTHER_COMPARISON = re.compile(
-    r"\b(?:don phuong|thu tuc|boi thuong|hinh thuc|thu viec|tiep tuc lam viec|gia han|"
-    r"tai ky|trach nhiem|tien luong|bao truoc|bao hiem|ngoai le|cac truong hop cham dut|moi khia canh|toan dien)\b"
-)
-_COMPARISON_ANGLE = re.compile(r"\b(?:ve|theo) (?!luat\b|quy dinh\b|khoan\b|dieu\b)")
 _DURATION_QUESTION = re.compile(
     r"(?:hop dong (?:lao dong )?(?:co thoi han|xac dinh thoi han) |thoi han (?:cua hop dong )?)?"
     r"(?:duoc an dinh |la |co the dai )?(?:toi da )?(?:bao lau|bao nhieu thang)(?: va tinh tu moc nao)?"
@@ -142,8 +146,19 @@ _SIGNING_DATE_QUESTION = re.compile(
     r"(?:cua )?(?:loai|hop dong(?: lao dong)?) (?:xac dinh )?thoi han "
     r"(?:la )?bao (?:nhieu(?: thang)?|lau) va (?:bat dau |duoc )?tinh tu (?:ngay|moc|thoi diem) nao"
 )
-_DURATION_ANGLE = re.compile(
+_DURATION_ANGLE = (
     r"(?:cach cac ben an dinh )?(?:thoi diem|thoi han) (?:cham dut|ket thuc) hieu luc(?: cua hop dong)?"
+)
+_INDEFINITE = r"khong xac dinh thoi han"
+_FIXED = r"xac dinh thoi han"
+_CONTRACT_TYPE = r"hop dong lao dong "
+_COMPARISON = re.compile(
+    r"(?:hay )?(?:so sanh|phan biet) (?:(?:su khac nhau )?giua )?"
+    rf"{_CONTRACT_TYPE}(?:{_INDEFINITE} (?:va|voi|so voi) (?:{_CONTRACT_TYPE})?{_FIXED}"
+    rf"|{_FIXED} (?:va|voi|so voi) (?:{_CONTRACT_TYPE})?{_INDEFINITE})"
+    rf"(?: (?:ve|theo) {_DURATION_ANGLE})?"
+    r"(?: theo (?:quy dinh (?:tai|cua) )?(?:khoan 1 )?dieu 20"
+    r"(?: blld 2019| bo luat lao dong(?: nam)? 2019)?)?"
 )
 
 
@@ -205,7 +220,9 @@ def _supports(evidence: Sequence[RetrievedDoc], article: int, clause: int) -> bo
 def _tf_parts(query: str) -> tuple[str, str] | None:
     for quoted in _QUOTED.finditer(query):
         if _TF_END.fullmatch(_norm(query[quoted.end():])):
-            return query[:quoted.start()], _norm(next(group for group in quoted.groups() if group is not None))
+            facts = _TF_INTRO.sub("", query[:quoted.start()])
+            claim = next(group for group in quoted.groups() if group is not None)
+            return facts, _norm(claim)
     labels = list(_TF_LABEL.finditer(query))
     if len(labels) == 1:
         label = labels[0]
@@ -215,17 +232,20 @@ def _tf_parts(query: str) -> tuple[str, str] | None:
     return None
 
 
-def _day_count(facts: str) -> int | None:
-    counts = {int(days) for days in _DAY_COUNT.findall(facts)}
-    ranges = _DAY_RANGE.findall(facts)
-    if len(ranges) > 1:
-        return None
-    if ranges:
-        first, last = (_WEEKDAYS[day] for day in ranges[0])
-        if first > last:
-            return None
-        counts.add(last - first + 1)
-    return next(iter(counts)) if len(counts) == 1 else None
+def _case_sentences(facts: str) -> list[str]:
+    return [
+        sentence.strip() for sentence in _SENTENCE_BREAK.split(facts)
+        if (normalized := _norm(sentence)) and not _CASE_DATE.fullmatch(normalized)
+    ]
+
+
+def _day_count(schedule: str) -> int | None:
+    if day_range := _DAY_RANGE.search(schedule):
+        first, last = (_WEEKDAYS[day] for day in day_range.groups())
+        return last - first + 1 if first <= last else None
+    if days := _DAY_COUNT.search(schedule):
+        return int(days[1])
+    return None
 
 
 def _hours_number(value: str) -> Decimal:
@@ -243,18 +263,32 @@ def _tf_answer(truth: bool, article: int, clause: int, explanation: str) -> str:
 
 def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     claim_match = _HOURS_CLAIM.fullmatch(claim)
-    weekly = bool(_WEEKLY.search(facts))
-    if not claim_match or weekly == bool(_DAILY.search(facts)) or _HOURS_SCOPE.search(facts):
+    sentences = [_norm(sentence) for sentence in _case_sentences(facts)]
+    if not claim_match or not sentences:
         return None
-    if "lam viec binh thuong" not in facts or len(_HOURS_QUANTITY.findall(facts)) != 1:
+    schedule, *notices = sentences
+    schedule_match = _SCHEDULE.fullmatch(schedule)
+    if not schedule_match:
         return None
-    days = _day_count(facts)
-    matches = list(_DAILY_HOURS.finditer(facts))
-    if days is None or len(matches) != 1:
+    notice_missing = False
+    notice_given = False
+    for notice in notices:
+        if _NOTICE_ABSENT.fullmatch(notice):
+            notice_missing = True
+        elif _NOTICE_CONFIRMED.fullmatch(notice):
+            notice_given = True
+        else:
+            return None
+    if notice_missing and notice_given:
         return None
-    hours = _hours_number(matches[0]["after"] or matches[0]["before"])
+    days = _day_count(schedule)
+    quantity = _HOURS_QUANTITY.search(schedule)
+    if days is None or not quantity:
+        return None
+    hours = _hours_number(quantity[1])
     if not 0 < hours <= 24:
         return None
+    weekly = schedule_match["period"] == "tuan"
     clause, daily_limit = (2, 10) if weekly else (1, 8)
     if claim_match["clause"] and int(claim_match["clause"]) != clause:
         return None
@@ -265,13 +299,13 @@ def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> 
     if total > 48:
         breaches.append("trần tuần")
     covers_notice = bool(claim_match["lawful"] or claim_match["scope"] == "quy dinh ve")
-    notice_missing = covers_notice and bool(_NOTICE_ABSENT.search(facts))
+    notice_missing = covers_notice and notice_missing
     # A numeric violation already disproves compliance. If the numbers fit,
     # reserve a broad conclusion for facts that establish the notice outcome.
     if not (breaches or notice_missing):
         if claim_match["lawful"]:
             return None
-        if covers_notice and not _NOTICE_CONFIRMED.search(facts):
+        if covers_notice and not notice_given:
             return None
     violates = bool(breaches or notice_missing)
     asserts_breach = claim_match["claim"] in {"vuot", "vi pham"}
@@ -353,30 +387,24 @@ def _employment_relationship(
     claim_match = _CONTRACT_CLAIM.fullmatch(claim)
     if not claim_match or _UNCERTAIN_FACT.search(_norm(facts)):
         return None
-    sentences = _SENTENCE_BREAK.split(facts)
-    agreements = [_norm(text) for text in sentences if _AGREEMENT.search(_norm(text)) and _OTHER_TITLE.search(_norm(text))]
-    if len(agreements) != 1:
+    sentences = _case_sentences(facts)
+    if len(sentences) != 2:
         return None
-    # Bind the worker to the actual agreement. A second person's job cannot
-    # supply the missing employment conditions of an unrelated document.
-    parties = re.search(
-        r"(?:^| )(?P<employer>(?:co so|cua hang|cong ty|doanh nghiep|xuong)(?: [a-z]+){0,4}?) "
-        r"(?:ky|giao ket|lap) (?:voi )(?P<worker>[a-z]+(?: [a-z]+){0,3}?) "
-        r"(?:mot )?(?:van ban|hop dong|thoa thuan|giay to)\b", agreements[0],
-    )
+    agreement, sentence = sentences
+    titles = list(_QUOTED.finditer(agreement))
+    if len(titles) != 1 or _norm(agreement[titles[0].end():]):
+        return None
+    parties = _AGREEMENT.fullmatch(_norm(agreement[:titles[0].start()]))
     if not parties:
         return None
-    jobs = []
-    for sentence in sentences:
-        labels = " , ".join(_norm(part) for part in sentence.split(","))
-        prefix = parties["worker"] + " "
-        if not labels.startswith(prefix):
-            continue
-        if job := _EMPLOYMENT_FACT.fullmatch(labels[len(prefix):]):
-            jobs.append((sentence.strip(), job))
-    if len(jobs) != 1:
+    labels = " , ".join(_norm(part) for part in sentence.split(","))
+    labels = labels.removeprefix("theo van ban nay , ")
+    worker_prefix = parties["worker"] + " "
+    if not labels.startswith(worker_prefix):
         return None
-    sentence, job = jobs[0]
+    job = _EMPLOYMENT_FACT.fullmatch(labels[len(worker_prefix):])
+    if not job:
+        return None
     if not re.fullmatch(r"[\w ,()/-]{1,280}", sentence):
         return None
 
@@ -386,7 +414,10 @@ def _employment_relationship(
         label = re.sub(r"^(?:nguoi )?quan ly ", "", label)
         # "cua hang" may mean "cửa hàng", so also keep the unsplit form.
         aliases = (label, label.removeprefix("cua "))
-        return any((employer + " ").startswith(alias + " ") for alias in aliases if alias)
+        return any(
+            employer == alias or (re.fullmatch(_EMPLOYER, alias) and employer.startswith(alias + " "))
+            for alias in aliases
+        )
 
     assigner = _ASSIGNER.search(job["work"])
     paid_by = _PAY_SOURCE.search(job["pay"])
@@ -424,19 +455,14 @@ def _employment_relationship(
 
 
 def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
-    sentences = (_norm(sentence) for sentence in _SENTENCE_BREAK.split(query))
-    comparison = next((sentence for sentence in sentences if _COMPARE.search(sentence)), "")
-    extra = [sentence for sentence in sentences if sentence]
+    sentences = [normalized for sentence in _SENTENCE_BREAK.split(query) if (normalized := _norm(sentence))]
+    if not sentences:
+        return None
+    comparison, *extra = sentences
+    if not _COMPARISON.fullmatch(comparison):
+        return None
     signing_date = len(extra) == 1 and _SIGNING_DATE_QUESTION.fullmatch(extra[0])
     if not signing_date and any(not _DURATION_QUESTION.fullmatch(sentence) for sentence in extra):
-        return None
-    start = _COMPARE.search(comparison)
-    if not start or "hop dong lao dong" not in comparison[start.end():]:
-        return None
-    if not (_INDEFINITE.search(comparison) and _FIXED.search(comparison)) or _OTHER_COMPARISON.search(comparison):
-        return None
-    angle = _COMPARISON_ANGLE.search(comparison, pos=start.end())
-    if angle and not _DURATION_ANGLE.fullmatch(comparison[angle.end():]):
         return None
     if not _supports(evidence, 20, 1):
         return None
@@ -542,7 +568,7 @@ def labor_answer(
     explicit_articles = {int(number) for number in _ARTICLE.findall(normalized)}
     if mode == ArchetypeMode.TRUE_FALSE and (parts := _tf_parts(query)):
         facts, claim = parts
-        if not explicit_articles - {105} and (result := _working_hours(_norm(facts), claim, evidence)):
+        if not explicit_articles - {105} and (result := _working_hours(facts, claim, evidence)):
             return result
         if not explicit_articles - {13}:
             return _employment_relationship(
