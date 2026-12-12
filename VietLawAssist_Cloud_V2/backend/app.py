@@ -531,7 +531,9 @@ def create_app(
                 conclusion = public_rule.render(bundle.evidence)
                 permitted_ids = set(public_rule.references)
             else:
-                conclusion = labor_answer(solving_query, resolved_mode.value, bundle.evidence)
+                conclusion = labor_answer(
+                    solving_query, resolved_mode.value, bundle.evidence, explain_separate_relationship=True,
+                )
                 permitted_ids = {d.doc_id for d in bundle.evidence if d.law_code == "BLLD2019"}
             if conclusion:
                 checked = audit_citations_against_corpus(

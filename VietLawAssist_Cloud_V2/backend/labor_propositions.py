@@ -136,6 +136,15 @@ _DURATION_QUESTION = re.compile(
     r"(?:duoc an dinh |la |co the dai )?(?:toi da )?(?:bao lau|bao nhieu thang)(?: va tinh tu moc nao)?"
     r"|(?:thoi han )?(?:duoc )?tinh tu (?:moc|thoi diem) nao"
 )
+_SIGNING_DATE_QUESTION = re.compile(
+    r"(?:neu|khi|truong hop) ngay ky (?:hop dong )?khac(?: voi)? "
+    r"(?:ngay (?:hop dong )?co hieu luc|ngay hieu luc) thoi han toi da "
+    r"(?:cua )?(?:loai|hop dong(?: lao dong)?) (?:xac dinh )?thoi han "
+    r"(?:la )?bao (?:nhieu(?: thang)?|lau) va (?:bat dau |duoc )?tinh tu (?:ngay|moc|thoi diem) nao"
+)
+_DURATION_ANGLE = re.compile(
+    r"(?:cach cac ben an dinh )?(?:thoi diem|thoi han) (?:cham dut|ket thuc) hieu luc(?: cua hop dong)?"
+)
 
 
 def _norm(text: str) -> str:
@@ -294,7 +303,50 @@ def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> 
     )
 
 
-def _employment_relationship(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+_ORGANIZATION = re.compile(
+    r"(?:cong ty|doanh nghiep|cua hang|co so|xuong)(?: [a-z]+){1,5}"
+)
+
+
+def _entity_spelling(entity: str, sentence: str) -> str | None:
+    words = list(re.finditer(r"[^\W_]+", sentence))
+    parts = entity.split()
+    for left in range(len(words) - len(parts) + 1):
+        right = left + len(parts) - 1
+        label = sentence[words[left].start():words[right].end()]
+        if _norm(label) == entity:
+            return label
+    return None
+
+
+def _separate_relationship_explanation(
+    employer: str, recipient: str, facts: str, job_sentence: str, worker: str,
+) -> str | None:
+    if (not _ORGANIZATION.fullmatch(employer) or not _ORGANIZATION.fullmatch(recipient)
+            or (recipient + " ").startswith(employer + " ")
+            or (employer + " ").startswith(recipient + " ")
+            or re.search(r"\b(?:thay mat|dai dien|uy quyen|cho thue lai|chi nhanh|cung tap doan)\b", _norm(facts))):
+        return None
+    signing_party = _entity_spelling(employer, facts)
+    pay_party = _entity_spelling(recipient, job_sentence)
+    worker_name = _entity_spelling(worker, job_sentence)
+    if not (signing_party and pay_party and worker_name):
+        return None
+    return (
+        "Điều kiện nhận diện hợp đồng lao động gồm việc làm có trả công, tiền lương và việc quản lý, "
+        "điều hành, giám sát trong quan hệ giữa các bên của thỏa thuận. "
+        "Tên gọi của văn bản không quyết định loại hợp đồng.\n\n"
+        f"Văn bản được hỏi do {signing_party} ký với {worker_name}. Đề nêu "
+        f"{worker_name} làm việc cho {pay_party} và cũng nhận lương từ bên này. "
+        f"Những dữ kiện đó không đủ để coi văn bản với {signing_party} "
+        "là hợp đồng lao động. Muốn kết luận như vậy, cần chứng minh chính văn bản đang xét thể hiện "
+        "các dấu hiệu của quan hệ lao động giữa các bên ký."
+    )
+
+
+def _employment_relationship(
+    facts: str, claim: str, evidence: Sequence[RetrievedDoc], *, explain_separate_relationship: bool,
+) -> str | None:
     claim_match = _CONTRACT_CLAIM.fullmatch(claim)
     if not claim_match or _UNCERTAIN_FACT.search(_norm(facts)):
         return None
@@ -336,6 +388,15 @@ def _employment_relationship(facts: str, claim: str, evidence: Sequence[Retrieve
     assigner = _ASSIGNER.search(job["work"])
     paid_by = _PAY_SOURCE.search(job["pay"])
     recipient = _WORK_RECIPIENT.search(job["work"])
+    if (explain_separate_relationship and not claim_match["denies"] and " vi " not in claim
+            and not assigner and paid_by and recipient and paid_by[1] == recipient["party"]
+            and not matches_employer(recipient["party"])
+            and job["supervisor"] in (None, recipient["party"])
+            and _supports(evidence, 13, 1)):
+        if explanation := _separate_relationship_explanation(
+            employer, recipient["party"], facts, sentence, parties["worker"],
+        ):
+            return _tf_answer(False, 13, 1, explanation)
     if ((assigner and not matches_employer(assigner["party"]))
             or (paid_by and not matches_employer(paid_by[1]))
             or (recipient and not matches_employer(recipient["party"]))
@@ -362,7 +423,9 @@ def _employment_relationship(facts: str, claim: str, evidence: Sequence[Retrieve
 def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     sentences = (_norm(sentence) for sentence in _SENTENCE_BREAK.split(query))
     comparison = next((sentence for sentence in sentences if _COMPARE.search(sentence)), "")
-    if any(sentence and not _DURATION_QUESTION.fullmatch(sentence) for sentence in sentences):
+    extra = [sentence for sentence in sentences if sentence]
+    signing_date = len(extra) == 1 and _SIGNING_DATE_QUESTION.fullmatch(extra[0])
+    if not signing_date and any(not _DURATION_QUESTION.fullmatch(sentence) for sentence in extra):
         return None
     start = _COMPARE.search(comparison)
     if not start or "hop dong lao dong" not in comparison[start.end():]:
@@ -370,7 +433,7 @@ def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | No
     if not (_INDEFINITE.search(comparison) and _FIXED.search(comparison)) or _OTHER_COMPARISON.search(comparison):
         return None
     angle = _COMPARISON_ANGLE.search(comparison, pos=start.end())
-    if angle and not re.search(r"\b(?:thoi han|thoi diem) (?:cham dut|ket thuc) hieu luc\b", comparison[angle.end():]):
+    if angle and not _DURATION_ANGLE.fullmatch(comparison[angle.end():]):
         return None
     if not _supports(evidence, 20, 1):
         return None
@@ -379,23 +442,44 @@ def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | No
         "- **Không xác định thời hạn.** Hai bên không ấn định thời hạn và thời điểm chấm dứt hiệu lực.\n"
         "- **Xác định thời hạn.** Hai bên ấn định thời hạn và thời điểm chấm dứt hiệu lực. "
         "Thời hạn tối đa là 36 tháng kể từ thời điểm hợp đồng có hiệu lực."
+        + (" Khi ngày ký khác ngày có hiệu lực, thời hạn tối đa được tính từ ngày hợp đồng có hiệu lực." if signing_date else "")
     )
 
 
-_HOURLY_PAY = re.compile(
-    r"(?:tien )?luong (?:gio )?thuc tra(?: theo cong viec dang lam)?(?: dung lam can cu)? "
-    r"(?:la )?(?P<rate>[1-9][0-9]{0,8}) dong (?:moi |mot |1 |tren )?gio"
+_NUMBER_WORDS = (
+    "khong", "mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin",
+    "muoi", "muoi mot", "muoi hai", "muoi ba", "muoi bon", "muoi lam",
+    "muoi sau", "muoi bay", "muoi tam", "muoi chin", "hai muoi",
+    "hai muoi mot", "hai muoi hai", "hai muoi ba", "hai muoi bon",
 )
-_OVERTIME = re.compile(
-    r"(?:nguoi lao dong |(?:anh |chi |ong |ba )?[a-z]+ )?lam them (?:gio )?(?:vao )?ban ngay "
-    r"(?P<shifts>.+?) (?:hay )?(?:giai thich cach tinh va )?(?:tinh|xac dinh|cho biet) "
-    r"(?:tong )?(?:so )?(?:tien )?luong lam them (?:gio )?(?:toi thieu|it nhat)"
-    rf"(?: cho (?P<total>{_HOUR_NUMBER}) gio(?: nay| tren)?)?"
+_OVERTIME_WORDS = {word: Decimal(index) for index, word in enumerate(_NUMBER_WORDS) if index}
+_OVERTIME_NUMBER = "(?:" + "|".join((_HOUR_NUMBER, *_OVERTIME_WORDS)) + ")"
+_HOURLY_PAY = (
+    r"(?:can cu (?:la|tinh la) )?(?:tien )?luong (?:gio )?thuc tra(?: theo cong viec dang lam)?"
+    r"(?: dung lam can cu)? (?:la )?(?P<rate>[1-9][0-9]{0,8}) dong (?:moi |mot |1 |tren )?gio"
 )
+_OVERTIME_SHIFTS = (
+    r"(?:lam them (?:gio )?(?:vao )?ban ngay (?:nguoi lao dong|(?:anh |chi |ong |ba )?[a-z]+) co"
+    r"|(?:nguoi lao dong |(?:anh |chi |ong |ba )?[a-z]+ )?lam them (?:gio )?(?:vao )?ban ngay)"
+    r" (?P<shifts>.+?)"
+)
+_OVERTIME_TASK = (
+    r"(?:hay )?(?:giai thich (?:cach tinh|tung phep tinh) va )?(?:tinh|xac dinh|cho biet) "
+    r"(?:tong )?(?:so )?(?:tien luong|luong|tien) lam them (?:gio )?(?:toi thieu|it nhat)"
+    rf"(?: cong chung)?(?: cho (?P<total>{_OVERTIME_NUMBER}) gio(?: nay| tren)?)?"
+)
+_OVERTIME_ORDERS = tuple(re.compile(order + " " + _OVERTIME_TASK) for order in (
+    _HOURLY_PAY + " " + _OVERTIME_SHIFTS,
+    _OVERTIME_SHIFTS + " " + _HOURLY_PAY,
+))
 _SHIFT = re.compile(
-    rf"(?P<hours>{_HOUR_NUMBER}) gio (?:vao )?ngay "
+    rf"(?P<hours>{_OVERTIME_NUMBER}) gio (?:vao )?ngay "
     r"(?:(?P<rest>nghi hang tuan)|(?:lam viec binh )?thuong)"
 )
+
+
+def _overtime_hours(value: str) -> Decimal:
+    return _OVERTIME_WORDS[value] if value in _OVERTIME_WORDS else _hours_number(value)
 
 
 def _dong(value: Decimal) -> str:
@@ -413,21 +497,21 @@ def _day_overtime(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     text = re.sub(r"^áp dụng pháp luật việt nam (?:tại |vào )?ngày \d\d?/\d\d?/\d{4}[.,]?\s*", "",
                   text.strip(), flags=re.I)
     norm = _norm(text)
-    rate = _HOURLY_PAY.match(norm)
-    if not rate or not (work := _OVERTIME.fullmatch(norm[rate.end():].strip())):
+    work = next((match for order in _OVERTIME_ORDERS if (match := order.fullmatch(norm))), None)
+    if not work:
         return None
-    base = Decimal(rate["rate"])
+    base = Decimal(work["rate"])
     shifts: dict[bool, Decimal] = {}
     for item in work["shifts"].split(" va "):
         part = _SHIFT.fullmatch(item)
         if not part:
             return None
         rest = bool(part["rest"])
-        hours = _hours_number(part["hours"])
+        hours = _overtime_hours(part["hours"])
         if not 0 < hours <= 24 or rest in shifts:
             return None
         shifts[rest] = hours
-    if work["total"] and _hours_number(work["total"]) != sum(shifts.values()):
+    if work["total"] and _overtime_hours(work["total"]) != sum(shifts.values()):
         return None
     if not _supports(evidence, 98, 1):
         return None
@@ -445,7 +529,9 @@ def _day_overtime(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     return "\n".join(lines) + f"\n\nTổng tiền lương làm thêm ban ngày tối thiểu là **{_dong(total)} đồng**."
 
 
-def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+def labor_answer(
+    query: str, mode: str, evidence: Sequence[RetrievedDoc], *, explain_separate_relationship: bool = False,
+) -> str | None:
     """Return a scoped answer only when a matching provision is in the evidence."""
     normalized = _norm(query)
     if not _applies_on_requested_date(query):
@@ -456,7 +542,9 @@ def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str
         if not explicit_articles - {105} and (result := _working_hours(_norm(facts), claim, evidence)):
             return result
         if not explicit_articles - {13}:
-            return _employment_relationship(facts, claim, evidence)
+            return _employment_relationship(
+                facts, claim, evidence, explain_separate_relationship=explain_separate_relationship,
+            )
     if mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}:
         if not explicit_articles - {98} and "lam them" in normalized:
             return _day_overtime(query, evidence)
