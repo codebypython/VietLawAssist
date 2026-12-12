@@ -51,12 +51,16 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
         "xlvphc",
     ),
     "VBQPPL2015": (
-        "luat ban hanh van ban quy pham phap luat",
+        "80 2015 qh13",
+        "vbqppl2015",
+        *(f"{title} {year}" for title in ("ban hanh van ban quy pham phap luat", "vbqppl")
+          for year in ("2015", "nam 2015")),
+    ),
+    "VBQPPL2025": (
         "ban hanh van ban quy pham phap luat",
         "ban hanh vbqppl",
         "vbqppl",
-    ),
-    "VBQPPL2025": (
+        "ban hanh van ban quy pham phap luat nam 2025",
         "luat ban hanh van ban quy pham phap luat 2025",
         "ban hanh van ban quy pham phap luat 2025",
         "ban hanh vbqppl 2025",
@@ -112,6 +116,11 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
 }
 
 OUT_OF_CORPUS_LAW_ALIASES: Tuple[Tuple[str, str], ...] = (
+    ("32 2026 qh16", "Luật Ban hành VBQPPL 2026"),
+    ("vbqppl nam 2026", "Luật Ban hành VBQPPL 2026"),
+    ("vbqppl 2026", "Luật Ban hành VBQPPL 2026"),
+    ("ban hanh van ban quy pham phap luat nam 2026", "Luật Ban hành VBQPPL 2026"),
+    ("ban hanh van ban quy pham phap luat 2026", "Luật Ban hành VBQPPL 2026"),
     ("luat dau tu", "Luật Đầu tư"),
     ("luat doanh nghiep", "Luật Doanh nghiệp"),
     ("luat thuong mai", "Luật Thương mại"),
@@ -218,6 +227,7 @@ def _extract_historical_laws(ascii_text: str) -> Tuple[List[str], str]:
 
 def _find_laws_in_text(ascii_text: str) -> List[str]:
     _, masked = _extract_historical_laws(ascii_text)
+    masked = re.sub(r"\b(?:ban hanh van ban quy pham phap luat|(?:ban hanh )?vbqppl) (?:nam )?2026\b", " ", masked)
     found: List[str] = []
     padded = f" {masked} "
     for pattern, code in _ALIAS_PATTERNS:

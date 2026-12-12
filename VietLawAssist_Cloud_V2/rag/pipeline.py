@@ -24,6 +24,8 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
 )
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import qhpl_article_ids
+from VietLawAssist_Cloud_V2.rag.implied_sources import implied_course_sources
+from VietLawAssist_Cloud_V2.rag.effective_text import bind_edition, edition
 from VietLawAssist_Cloud_V2.rag.legal_topics import (
     PROPERTY_DAMAGE_ARTICLES,
     injury_articles,
@@ -195,6 +197,8 @@ def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
             return tuple((doc_id, "article") for doc_id in related)
     if related := _scenario_sources(parsed):
         return related
+    if implied := implied_course_sources(parsed):
+        return implied
     if civil_docs := _civil_issue_documents(parsed):
         return civil_docs
     if parsed.mentioned_laws or parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
@@ -457,6 +461,7 @@ class RAGPipelineV2:
         exact_clauses: Dict[str, set[Optional[int]]] = {}
         missing_citations: List[str] = []
 
+        revision = edition(parsed.normalized_ascii)
         for cit in parsed.citations:
             if cit.law_code is None and parsed.out_of_corpus_law_mentioned is not None:
                 missing_citations.append(cit.label(parsed.out_of_corpus_law_mentioned))
@@ -472,7 +477,10 @@ class RAGPipelineV2:
             elif len(hits) != 1:
                 missing_citations.append(f"{cit.label()} (chưa xác định duy nhất văn bản)")
             else:
-                hit = hits[0]
+                hit = bind_edition(hits[0], revision)
+                if hit is None:
+                    missing_citations.append(f"{cit.label()} (chưa xác định bản có hiệu lực)")
+                    continue
                 exact_docs[hit.doc_id] = hit
                 exact_references.setdefault(hit.doc_id, []).append(cit.label())
                 if mode == ArchetypeMode.QPPL_STRUCTURE:
@@ -744,6 +752,26 @@ class RAGPipelineV2:
                     candidates[doc_id] = doc
                     rubric_ids.add(doc_id)
 
+        # Apply the time selection to FTS hits as well as explicit citations.
+        amended = {"VBQPPL2025_D54", "VBQPPL2025_D55", "VBQPPL2025_D57"}
+        for key in amended:
+            if key in candidates and key not in exact_docs:
+                selected = bind_edition(candidates[key], revision)
+                if selected is None:
+                    candidates.pop(key)
+                    rubric_ids.discard(key)
+                else:
+                    candidates[key] = selected
+        if amended.intersection(exact_docs):
+            # A request for a dated amendment must not be mixed with an
+            # undated textbook or a stray match on the same article number.
+            candidates = {k: v for k, v in candidates.items()
+                          if k in exact_docs or k in rubric_ids}
+        elif revision is None or revision.isoformat() < "2025-07-01":
+            candidates.pop("TB_CH02_2.3.4_2.3.5", None)
+        if {"BLDS2015_D16", "BLDS2015_D21"}.issubset(scenario_ids):
+            candidates = {k: v for k, v in candidates.items()
+                          if v.doc_type != "article" or v.law_code == "BLDS2015" or v.exact_match}
         pool = self._reserve_rerank_pool(list(candidates.values()), mode, rubric_ids)
         reranker_available = self.reranker is not None and len(pool) > 0
         if reranker_available:
