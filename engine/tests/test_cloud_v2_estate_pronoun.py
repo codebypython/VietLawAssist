@@ -63,3 +63,25 @@ def test_ambiguous_ownership_does_not_become_an_estate_amount(case):
     reply = resolve(case)
     assert reply.source == "clarification", reply.answer
     assert reply.anchor is None
+
+
+@pytest.mark.parametrize("joint_debt,owned,share,total", [
+    ("", "600,000,000", "200,000,000", "800,000,000"),
+    ("nợ chung vợ chồng là 160 triệu đồng, ", "520,000,000", "180,000,000", "700,000,000"),
+])
+def test_spouses_property_is_outside_the_balanced_estate(joint_debt, owned, share, total):
+    q = CASE.replace("tài sản riêng của ông", joint_debt + "tài sản riêng của ông")
+    reply = resolve(q)
+    assert reply.source == "symbolic"
+    assert f"{owned} đồng thuộc phần của Nguyệt" in reply.answer
+    assert f"Nguyệt nhận thêm {share} đồng" in reply.answer
+    assert f"cộng hai phần là {total} đồng" in reply.answer
+    assert "| Người hưởng |" in reply.answer
+    assert sum(a["amount_vnd"] for a in reply.anchor["structured_table"]) == 4 * int(share.replace(",", ""))
+
+
+def test_no_spouse_total_on_single_owner_estate():
+    q = CASE.replace("Ông có vợ là bà Nguyệt và ba", "Ông chỉ có ba")
+    q = q.replace("Tài sản chung vợ chồng là 1,2 tỷ đồng, mỗi bên một nửa, tài sản", "Tài sản")
+    reply = resolve(q)
+    assert "cộng hai phần" not in reply.answer

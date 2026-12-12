@@ -142,7 +142,7 @@ def _legal_capacity(facts: tuple[ExamFact, ...], assertion: str) -> CivilTest | 
             return None
     discusses_gift = _GIFT_WORDS.search(claim[0]) is not None
     explanation = (
-        "Cá nhân có năng lực pháp luật dân sự từ khi sinh ra."
+        "Cá nhân có năng lực pháp luật dân sự từ khi sinh ra. Năng lực này chấm dứt khi người đó chết."
     )
     sources = [(21, clause)]
     if age is not None:
@@ -462,8 +462,12 @@ def _reward(facts: tuple[ExamFact, ...], assertion: str) -> CivilTest | None:
             return None
         clause, expected = 3, "equal"
         application = (
-            "Những người hoàn thành đủ điều kiện vào cùng một thời điểm được chia đều một phần thưởng. "
-            "Tổng số tiền chi trả bằng mức tiền thưởng đã hứa."
+            "Trong tình huống này, những người làm độc lập và cùng hoàn thành đúng yêu cầu vào "
+            "một thời điểm được chia đều một phần thưởng theo khoản 3 Điều 572. "
+            "Tổng số tiền chi trả bằng mức tiền thưởng đã hứa. Nếu họ làm độc lập nhưng hoàn thành "
+            "vào các thời điểm khác nhau, người hoàn thành đầu tiên nhận thưởng theo khoản 2. "
+            "Nếu họ cùng cộng tác theo yêu cầu của người hứa thưởng thì khoản 4 quy định chia "
+            "theo mức đóng góp của từng người."
         )
         finishers = {
             _reward_person_count(match["all"] or match["number"])
@@ -502,7 +506,8 @@ def _reward(facts: tuple[ExamFact, ...], assertion: str) -> CivilTest | None:
             3: "Hai người làm độc lập và cùng hoàn thành đủ điều kiện vào lúc 9 giờ. Mỗi người nhận một nửa phần thưởng đã hứa.",
             4: "Nếu hai người cùng làm theo yêu cầu và góp lần lượt một phần tư và ba phần tư công việc, họ nhận các phần thưởng tương ứng.",
         }[clause],
-        clause=clause, additional_sources=((570, 1),),
+        clause=clause,
+        additional_sources=((570, 1), (572, 2), (572, 4)) if clause == 3 else ((570, 1),),
     )
 
 

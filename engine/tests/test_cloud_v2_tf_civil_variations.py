@@ -166,3 +166,14 @@ def test_chat_retrieves_the_decisive_articles_and_skips_the_model(corpus, tmp_pa
     result = events[-1]["data"]
     assert result["outcome"] == "answer" and result["answer_source"] == "symbolic"
     assert articles <= {hit["article_number"] for hit in result["final_provenance"]["statutory_hits"]}
+
+
+def test_capacity_covers_both_endpoints(sources):
+    assert "chấm dứt khi" in assess(CAPACITY, list(sources.values())).render()
+
+
+def test_equal_rewards_are_distinct_from_priority_and_working_together(sources):
+    decision = assess(REWARD, list(sources.values()))
+    reply = decision.render()
+    assert all(term in reply for term in ("độc lập", "đầu tiên", "cộng tác", "đóng góp"))
+    assert {(572, 2), (572, 3), (572, 4)} <= set(decision.required_sources)

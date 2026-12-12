@@ -2557,6 +2557,35 @@ def run_criminal_age_verification(
     }
 
 
+def _spouse_balance(data: Dict[str, Any]) -> str | None:
+    """Keep the survivor's share outside the estate and the allocation ledger."""
+    from VietLawAssist_Cloud_V2.symbolic.ast_sandbox import check_sum
+
+    state = data.get("case_state") or {}
+    spouse = state.get("spouse_name")
+    if not spouse or state.get("stated_net_estate_vnd") is not None:
+        return None
+    joint, debt = state["tai_san_chung_vnd"], state["no_chung_vo_chong_vnd"]
+    half, remainder = divmod(joint - debt, 2)
+    if half <= 0 or remainder:
+        return None
+    rows = [
+        r for r in data["v2_result"]["allocations"]
+        if r["relation"] == "SPOUSE" and r["heir_name"] == spouse
+    ]
+    if len(rows) != 1:
+        return None
+    inherited = rows[0]["amount_vnd"]
+    total = half + inherited
+    if not check_sum(joint, [debt, half, half]) or not check_sum(total, [half, inherited]):
+        raise ValueError("Invalid spouse balance")
+    return (
+        f"Trong tài sản chung sau khi trừ nợ chung, {half:,} đồng thuộc phần của {spouse} "
+        f"và nằm ngoài di sản. {spouse} nhận thêm {inherited:,} đồng thừa kế, "
+        f"cộng hai phần là {total:,} đồng."
+    )
+
+
 def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     outcome = data["v2_result"]
     steps = {}
@@ -2574,7 +2603,14 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     arithmetic_steps = [f"Bước {i}. {title}: {description}" for i, (title, description) in enumerate(sections, 1)]
     rows = outcome["allocations"]
     lines = [f"**{step.partition(':')[0]}:**{step.partition(':')[2]}" for step in arithmetic_steps]
-    lines.extend(f"- {row['heir_name']}: {row['amount_vnd']:,} đồng ({row['exact_fraction']} di sản)." for row in rows)
+    if rows:
+        table = ["| Người hưởng | Tỷ lệ di sản | Số tiền (đồng) |", "| --- | ---: | ---: |"]
+        for row in rows:
+            name = " ".join(row["heir_name"].splitlines()).replace("|", r"\|")
+            table.append(f"| {name} | {row['exact_fraction']} | {row['amount_vnd']:,} |")
+        lines.append("\n".join(table))
+        if balance := _spouse_balance(data):
+            lines.append(balance)
     if outcome["state_escheat_622_vnd"]:
         lines.append(f"- Thuộc về Nhà nước theo Điều 622 BLDS 2015: {outcome['state_escheat_622_vnd']:,} đồng.")
     if data.get("opening_timeline"):
