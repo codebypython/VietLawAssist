@@ -285,15 +285,20 @@ def _answer_sections(answer: str) -> dict[str, list[str]]:
 
 _VALIDITY_AS_BAN = re.compile(
     r"^(?:(?:quy pham|dieu luat) nay )?(?:nghiem cam|cam) "
-    r"(?=.*\b(?:tham gia|xac lap|thuc hien) (?:giao dich|hop dong)\b)"
+    r"(?:"
+    r"(?:hanh vi )?(?:giao dich(?: dan su)?|hop dong) (?:(?:khi|neu|trong truong hop) )?"
+    r"(?:khong (?:co du|du|dap ung(?: du)?)|thieu) (?:cac )?dieu kien\b"
+    r"|(?=.*\b(?:tham gia|xac lap|thuc hien) (?:giao dich|hop dong)\b)"
     r"(?=.*\b(?:khong (?:co|du) nang luc|thieu nang luc|khong (?:hoan toan )?tu nguyen"
     r"|khong (?:du|dap ung) (?:cac )?dieu kien)\b)"
+    r")"
 )
 
 
 def states_validity_conditions_as_prohibition(answer: str) -> bool:
     """Find a direct participation ban in the disposition, excluding cited or quoted text."""
-    dispositions = _answer_sections(answer).get("quy định", [])
+    # A Markdown heading immediately followed by an inline label has no text of its own.
+    dispositions = [section for section in _answer_sections(answer).get("quy định", []) if section.strip()]
     return len(dispositions) == 1 and any(
         _VALIDITY_AS_BAN.match(normalized)
         and not re.search(r'["“”‘’«»]', piece)

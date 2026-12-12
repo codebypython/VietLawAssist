@@ -79,3 +79,50 @@ def test_exact_clause_qualifies_only_for_pure_validity_conditions(point, expecte
     )
     decision = inspect_qppl("Phân tích cơ cấu quy phạm tại khoản 1 Điều 901 BLDS 2015.", [doc])
     assert decision.reason == expected
+
+
+@pytest.mark.parametrize(("heading", "disposition"), [
+    ("", "Nghiêm cấm giao dịch dân sự nếu không đáp ứng các điều kiện có hiệu lực."),
+    ("### Quy định\n\n", SHORTFALL),
+    ("### Quy định\n\n", "Cấm [hành vi] giao dịch dân sự khi thiếu các điều kiện để có hiệu lực."),
+])
+def test_validity_rejects_direct_transaction_ban_and_repeated_heading(corpus, tmp_path, heading, disposition):
+    draft = (
+        "### Giả định\n\nCác chủ thể xác lập giao dịch dân sự.\n\n"
+        f"{heading}**Quy định (ngầm định): {disposition}**\n\n"
+        f"### Chế tài\n\nKhoản này không nêu chế tài trực tiếp.\n\n**Căn cứ:** {REFERENCE}."
+    )
+    visible, stored, calls = exchange(corpus, tmp_path / "direct-ban.db", query=QUERY,
+                                     mode="AUTO", stream=True, replies=(draft, VALID_LOGIC))
+    telemetry = visible["telemetry"]
+    assert visible["provenance"]["mode"] == "QPPL_STRUCTURE"
+    assert telemetry["qppl_evidence_status"] == "validity_conditions"
+    assert calls == 2 and telemetry["self_repair_succeeded"]
+    assert telemetry["answer_source"] == visible["provenance"]["answer_source"] == "llm_repaired"
+    assert visible["answer"] == stored["content"] == VALID_LOGIC
+    rejected, = telemetry["rejected_draft_audits"]
+    assert rejected["stage"] == "draft" and rejected["verified_count"] == 1
+    assert rejected["status"] == "REFERENCE_EXISTS" and "grounding_issue" in rejected
+
+
+@pytest.mark.parametrize(("query", "reference", "disposition"), [
+    (QUERY, REFERENCE, "Không cấm giao dịch dân sự nếu thiếu điều kiện có hiệu lực. "
+                       "Cần xem xét hiệu lực của giao dịch."),
+    (QUERY, REFERENCE, "Không nên viết: “Cấm giao dịch dân sự khi thiếu các điều kiện có hiệu lực.” "
+                       "Quy định này xác định khi nào giao dịch phát sinh hiệu lực."),
+    (QUERY, REFERENCE, "Giao dịch chỉ có hiệu lực nếu các bên đủ năng lực, tự nguyện, "
+                       "mục đích và nội dung hợp pháp, phù hợp đạo đức xã hội. "
+                       "Theo Điều 122 BLDS 2015, thiếu điều kiện dẫn đến vô hiệu, trừ ngoại lệ của Bộ luật."),
+    (QUERY.replace("khoản 1", "khoản 2"), "Khoản 2 Điều 117 BLDS 2015",
+     "Hình thức là điều kiện có hiệu lực khi luật có quy định."),
+    ("Phân tích cơ cấu quy phạm tại khoản 1 Điều 468 BLDS 2015.", "Khoản 1 Điều 468 BLDS 2015",
+     "Cấm thỏa thuận lãi suất vượt trần 20%/năm, trừ trường hợp luật khác có quy định."),
+])
+def test_validity_change_keeps_scoped_and_negated_dispositions(corpus, tmp_path, query, reference, disposition):
+    reply = section_answer(reference, "Các chủ thể xác lập giao dịch thuộc phạm vi khoản đang xét.",
+                           disposition, "Hậu quả pháp lý áp dụng theo đúng phạm vi điều khoản.")
+    visible, stored, calls = exchange(corpus, tmp_path / "validity-scope.db", query=query,
+                                     mode="AUTO", stream=True, replies=(reply,))
+    assert calls == 1 and visible["answer"] == stored["content"] == reply
+    assert visible["telemetry"]["answer_source"] == "llm"
+    assert not visible["telemetry"]["self_repair_attempted"]
