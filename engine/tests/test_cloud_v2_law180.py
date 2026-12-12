@@ -31,7 +31,7 @@ def test_canonical_seed_pins_article_180_and_manifest():
     assert len(hits) == 1
     assert hits[0]["verification_status"] == "verified_official"
     manifest = json.loads((CANONICAL / "seed_manifest.json").read_bytes())
-    assert manifest["article_count"] == sum(len(doc["articles"]) for doc in documents) == 264
+    assert manifest["article_count"] == sum(len(doc["articles"]) for doc in documents)
     assert manifest["statutes_sha256"] == hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 

@@ -1,0 +1,52 @@
+{
+  "official_number": "91/2015/QH13",
+  "issuing_body": "Quốc hội",
+  "promulgated": "2015-11-24",
+  "effective_from": "2017-01-01",
+  "source_url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942",
+  "source_sha256": "bfe7cd00ac5dff68a2d8dede284f7289cffaaf31bc1f20336005a54fdf54364a",
+  "scope": "Toàn văn điện tử do CSDL quốc gia về pháp luật công bố, theo bản gốc. Ngày 01/01/2017 là ngày có hiệu lực ban đầu theo Điều 689.",
+  "extraction": "Giải mã chuỗi HTML trong self.__next_f.push, kiểm 689 tiêu đề duy nhất, giữ phân đoạn và số khoản. Văn bản chuẩn hóa Unicode NFC và khoảng trắng trong từng đoạn.",
+  "articles": {
+    "149": {
+      "vbpl_html_heading_id": "e14f97aa-df56-11f0-94e1-abdd18b6f285",
+      "paragraph_count": 3,
+      "title_and_text_sha256": "c75f83893f1e75ab6446f38af118ab1739f71b5228e82a693398ec2ed1692ec0"
+    },
+    "212": {
+      "vbpl_html_heading_id": "e14f9ebc-df56-11f0-9ad7-d33db966d333",
+      "paragraph_count": 3,
+      "title_and_text_sha256": "74fbe947e4b06491861c4899506b4c228a99267df685f77d8ca2fb462d75ce49"
+    },
+    "328": {
+      "vbpl_html_heading_id": "e151124c-df56-11f0-ac17-939a4703306c",
+      "paragraph_count": 2,
+      "title_and_text_sha256": "efa1b03bff07a80b9d3d76c12d652b638781c030f0c6db43c945113accb3acdd"
+    },
+    "335": {
+      "vbpl_html_heading_id": "e151133c-df56-11f0-b211-a779122445c0",
+      "paragraph_count": 2,
+      "title_and_text_sha256": "a58b46bb01e40060f2f680a8d71d44b3508aa2a8547c4934b5a60c8029b760a7"
+    },
+    "430": {
+      "vbpl_html_heading_id": "e1511f62-df56-11f0-b787-89caaed4586e",
+      "paragraph_count": 2,
+      "title_and_text_sha256": "d289b5eb30d3d23a7e606494fe66d395b955ab473a542cb89136250163036502"
+    },
+    "439": {
+      "vbpl_html_heading_id": "e151208e-df56-11f0-bd2c-e35ad33b32a5",
+      "paragraph_count": 5,
+      "title_and_text_sha256": "7cbb16f43ae44c2b06e482edd5dfcd1f97660099ccaf41da134ddac78398f972"
+    },
+    "619": {
+      "vbpl_html_heading_id": "e1524a7c-df56-11f0-8405-258d73cb3672",
+      "paragraph_count": 1,
+      "title_and_text_sha256": "1f4ca7eba31023b868bc0ffe9e0cbbdedd5a1d44ea2941693a073c3145988b02"
+    },
+    "662": {
+      "vbpl_html_heading_id": "e152515c-df56-11f0-882c-a9025750bbb8",
+      "paragraph_count": 2,
+      "title_and_text_sha256": "fc717f6da17c30e6e7416c00e912a0cd332e1012fa08ece7ce73d2979372375e"
+    }
+  }
+}
