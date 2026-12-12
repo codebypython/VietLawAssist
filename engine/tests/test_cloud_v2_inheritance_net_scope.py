@@ -145,3 +145,108 @@ def test_second_estate_net_cannot_be_used_as_net_for_first_opening(client):
     assert result["symbolic_anchor"] is None
     assert "inheritance_progress" not in result["provenance"]
     assert "số tiền thực tế" in result["answer"]
+
+
+@pytest.mark.parametrize("asset", [
+    "một chiếc ô tô trị giá 672 triệu đồng",
+    "một căn hộ riêng được định giá 672 triệu đồng",
+    "căn nhà có giá trị là 672 triệu đồng",
+    "một thửa đất riêng trị giá 0,672 tỷ",
+])
+def test_whole_net_estate_can_be_one_valued_item(client, asset):
+    r = ask(client, BEGIN + f"Di sản ròng của ông Vinh là {asset}. " + ROSTER + NO_WILL_ASK)
+    assert shares(r) == {"Oanh": ("1/2", 336_000_000), "Lam": ("1/2", 336_000_000)}
+    basis = r["symbolic_anchor"]["estate_input"]
+    assert basis["basis"] == "stated_net"
+    assert basis["amount_vnd"] == 672_000_000
+    assert asset in basis["statement"]
+
+
+@pytest.mark.parametrize("statement", [
+    "Di sản ròng là một căn hộ chưa định giá.",
+    "Di sản ròng là căn nhà trị giá 672 triệu và sổ tiết kiệm 91 triệu.",
+    "Di sản ròng là căn nhà trị giá 672 triệu, còn có 25 triệu tiền mặt.",
+    "Di sản ròng là căn nhà trị giá 672 triệu hoặc 790 triệu.",
+    "Ví dụ minh họa, di sản ròng là căn nhà trị giá 672 triệu.",
+    "Di sản ròng của bà Bình là căn nhà trị giá 672 triệu.",
+    "Di sản ròng gồm một căn hộ trị giá 672 triệu và hiện vật khác.",
+    "Di sản ròng là một căn nhà trị giá 672 triệu của người khác.",
+    "Di sản ròng là căn nhà trị giá 672 triệu, một nửa là của vợ.",
+    "Di sản ròng là căn nhà trị giá 672 triệu mỗi mét vuông.",
+    "Di sản ròng là chiếc xe trị giá 672 triệu, không còn tài sản khác nhưng thêm tiền gửi 40 triệu.",
+])
+def test_part_of_estate_is_not_whole_value(client, statement):
+    r = ask(client, BEGIN + statement + " " + ROSTER + NO_WILL_ASK)
+    assert r["telemetry"]["answer_source"] == "clarification"
+    assert r["symbolic_anchor"] is None
+
+
+@pytest.mark.parametrize("negative", [
+    "không còn tài sản nào khác",
+    "không có tài sản hoặc khoản nợ khác",
+    "không có tài sản hay nghĩa vụ nào khác",
+    "không còn tài sản và nợ khác",
+])
+def test_single_item_can_have_explicit_no_other_assets(client, negative):
+    r = ask(client, BEGIN + f"Di sản ròng là chiếc xe riêng trị giá 672 triệu, {negative}. "
+            + ROSTER + NO_WILL_ASK)
+    assert shares(r)["Lam"] == ("1/2", 336_000_000)
+
+
+@pytest.mark.parametrize("speaker", ["Bà Oanh, vợ còn sống,", "Ông Kỳ, chồng còn sống,"])
+def test_surviving_spouse_in_apposition_keeps_share(client, speaker):
+    opening = "Ông Thọ" if "Oanh" in speaker else "Bà Ngọc"
+    expected = "Oanh" if "Oanh" in speaker else "Kỳ"
+    r = ask(client, f"{opening} qua đời, không có di chúc. Di sản ròng là một căn hộ trị giá 980 triệu. "
+            f"{speaker} cùng con gái Trúc là hai người duy nhất thuộc hàng thừa kế thứ nhất. Chia di sản.")
+    assert shares(r) == {expected: ("1/2", 490_000_000), "Trúc": ("1/2", 490_000_000)}
+
+
+@pytest.mark.parametrize("s", [
+    "Bà Thu, vợ còn sống của ông Kỳ, hiện ở xa.",
+    "Bà Thu, vợ của Kỳ, ở xa.",
+    "Bà Thu, vợ cũ, đã ly hôn.",
+])
+def test_do_not_import_unrelated_spouse(client, s):
+    assert shares(ask(client, BEGIN + NET + ROSTER + s + " Chia di sản.")) == {
+        "Oanh": ("1/2", 406_000_000), "Lam": ("1/2", 406_000_000)
+    }
+
+
+def test_conflicting_living_spouses_never_silently_merge(client):
+    r = ask(client, BEGIN + NET + "Bà Huyền, vợ còn sống, cùng con gái Lam. Chia di sản.")
+    assert r["telemetry"]["answer_source"] == "clarification"
+    assert r["symbolic_anchor"] is None
+
+
+def _deferral_query(death, request):
+    return (f"Ông Thọ mất {death}, không để lại di chúc. Vợ là An. Con gái Mai. "
+            "Di sản ròng là một căn hộ trị giá 980 triệu đồng. " + request + " Tính suất và chia di sản.")
+
+
+def test_postponement_limits_from_opening_not_court_date(client):
+    r = ask(client, _deferral_query("ngày 02/05/2021", "Chia ngay ảnh hưởng nghiêm trọng đến đời sống "
+            "bà An và gia đình. Ngày 11/06/2021, bà An yêu cầu Tòa án hoãn chia và hỏi điều kiện gia hạn."))
+    assert shares(r) == {"An": ("1/2", 490_000_000), "Mai": ("1/2", 490_000_000)}
+    a = r["answer"]
+    assert "02/05/2024" in a and "02/05/2027" in a and "11/06/2024" not in a
+    assert all(term in a for term in ["Điều 661", "một lần", "chứng minh", "không làm mất", "nếu"])
+    assert "Điều 661 BLDS 2015" in r["symbolic_anchor"]["citations"]
+
+
+def test_deferral_without_an_opening_day_does_not_reuse_petition_date(client):
+    r = ask(client, _deferral_query("năm 2020", "Vợ xin hoãn chia tại Tòa án ngày 22/08/2020."))
+    assert "Điều 661" in r["answer"] and "22/08/2023" not in r["answer"]
+    assert "ngày mở thừa kế" in r["answer"]
+
+
+def test_agreement_not_bound_by_surviving_spouse_limit(client):
+    r = ask(client, _deferral_query("ngày 14/04/2020", "Tất cả những người thừa kế thỏa thuận hoãn chia 4 năm."))
+    assert "Điều 661" in r["answer"] and "thỏa thuận" in r["answer"]
+    assert "14/04/2023" not in r["answer"] and "14/04/2026" not in r["answer"]
+
+
+def test_no_deferral_when_no_request(client):
+    r = ask(client, _deferral_query("ngày 14/04/2020", "Người vợ sống ở xa."))
+    assert "Điều 661" not in r["answer"]
+    assert "14/04/2023" not in r["answer"]

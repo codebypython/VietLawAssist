@@ -585,6 +585,14 @@ _OPENING_SPOUSE_PRONOUN = re.compile(
     rf"(?:^|[.;!?]\s*)(?i:vợ\s+ông\s+là|chồng\s+bà\s+là)\s+"
     rf"{_PERSON_TITLE}(?P<name>{_PERSON})"
 )
+_SURVIVING_SPOUSE = re.compile(
+    rf"(?:^|[.;!?]\s*)(?i:ông|bà|anh|chị)\s+(?P<name>{_PERSON})\s*,\s*"
+    rf"(?i:(?:vợ|chồng)\s+còn\s+sống)\s*(?=,|[.;!?]|$)"
+)
+_FORMER_SPOUSE_DIVORCE = re.compile(
+    rf"(?:^|[.;!?]\s*){_PERSON_TITLE}{_PERSON}\s*,\s*"
+    rf"(?i:(?:vợ|chồng) cũ,\s*đã ly hôn)(?=[.;!?]|$)"
+)
 _UNQUALIFIED_SPOUSE = re.compile(rf"(?i:\b(?:vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+)?)(?P<name>{_PERSON})")
 
 
@@ -607,6 +615,10 @@ def _spouse_from_query(query: str) -> str | None:
 
     # An explicitly owned spouse statement must not be read as an unqualified
     # spouse declaration, even when it concerns someone outside this estate.
+    for match in _SURVIVING_SPOUSE.finditer(query):
+        name = match["name"]
+        if name not in _NAME_STOP:
+            names[name.casefold()] = name
     for match in _UNQUALIFIED_SPOUSE.finditer(query):
         if any(bound.start() <= match.start() < bound.end() for bound in [*owned, *pronouns]):
             continue
@@ -882,6 +894,15 @@ _NET_MONEY = (
 _NET_OWNERSHIP = rf"(?:\s+(?i:của)\s+{_PERSON_TITLE}(?P<estate_owner>{_PERSON}))?(?!\s+(?i:của)\b)"
 _NET_START = rf"^\s*(?:{_PERSON_TITLE}(?P<amount_owner>{_PERSON})\s+(?i:có|để lại)\s+)?"
 _NET_PATTERNS = (
+    # A valuation is the whole net estate only if the single item exhausts it.
+    # A list, a partial interest or a unit price cannot supply this amount.
+    re.compile(
+        rf"(?i:\b{_NET_LABEL}){_NET_OWNERSHIP}"
+        rf"(?i:\s+(?:là|chỉ gồm)\s+(?:một\s+)?"
+        rf"(?:căn (?:nhà|hộ)|thửa đất|chiếc (?:ô tô|xe(?: máy)?)|ngôi nhà)(?: riêng)?\s+"
+        rf"(?:trị giá|được định giá|có giá trị)(?: là)?\s+{_NET_MONEY}"
+        rf"(?:\s*,\s*không (?:có|còn) tài sản(?: (?:hoặc|hay|và) (?:khoản nợ|nợ|nghĩa vụ))?(?: nào)? khác)?\s*$)"
+    ),
     re.compile(
         rf"(?i:\b{_NET_LABEL}){_NET_OWNERSHIP}"
         rf"(?i:(?:\s+(?:đã\s+(?:được\s+)?xác định|còn lại))?"
@@ -916,7 +937,7 @@ def _stated_cash_amount(match: re.Match) -> int:
 
 
 def read_stated_net_estate(query: str) -> tuple[int, str] | None:
-    """Read a cash amount explicitly stated as net for the current estate."""
+    """Read an explicit net estate value in VND for the current opening."""
     values: dict[int, str] = {}
     declared = {
         m["name"].casefold() for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
@@ -1507,7 +1528,8 @@ def extract_inheritance_state_from_query(
         if re.search(r"\b(?:thỏa thuận|thoả thuận|tỷ lệ|tỉ lệ)\b", low):
             raise IncompleteLegalFacts("phần quyền sở hữu của người để lại di sản trong tài sản chung hợp nhất")
 
-    no_spouse = bool(re.search(r"\b(đã ly hôn|độc thân|không có (?:vợ|chồng))\b", low))
+    marriage_facts = _FORMER_SPOUSE_DIVORCE.sub(" ", clean_q).lower()
+    no_spouse = bool(re.search(r"\b(đã ly hôn|độc thân|không có (?:vợ|chồng))\b", marriage_facts))
     if overrides.get("co_vo_chong") is False:
         spouse = None
         no_spouse = True
@@ -1684,6 +1706,59 @@ def _conditional_estate_assumptions(
     return ["khối tài sản nêu trong đề là toàn bộ khối di sản", *assumptions]
 
 
+def _division_restriction(query: str, state: InheritanceCaseState) -> Optional[str]:
+    """Explain a delay of distribution separately from the solver's vested shares."""
+    if not re.search(
+        r"\b(?:hoãn (?:việc )?(?:phân )?chia|hạn chế (?:phân )?chia|chưa cho chia|"
+        r"chưa được (?:phân )?chia|điều 661)\b", query, re.I,
+    ):
+        return None
+    rule = (
+        "Điều 661 BLDS 2015 cho phép xác định phần hưởng trước khi giao tài sản. "
+        "Việc hoãn chia không làm mất quyền hưởng hay thay đổi các suất ở trên."
+    )
+    agreement = (
+        "Nếu người lập di chúc ấn định thời hạn hoặc tất cả người thừa kế cùng thỏa thuận, "
+        "chỉ chia sau khi hết thời hạn đó."
+    )
+    if not state.spouse_name or not re.search(
+        r"\b(?:tòa án|toà án|ảnh hưởng nghiêm trọng|gia hạn|(?:vợ|chồng) (?:xin|yêu cầu))\b", query, re.I,
+    ):
+        return f"{rule} {agreement}"
+
+    # Bind a full date to the deceased. A filing, will or court date is not the opening.
+    deaths = re.findall(
+        rf"\b{re.escape(state.deceased_name)}\s+(?:đã\s+)?(?:mất|qua đời|chết|tử vong)"
+        r"\s+(?:(?:vào\s+)?ngày\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})\b",
+        query, re.I,
+    ) if state.deceased_name else []
+    opened = _parse_vn_date(deaths[0]) if len(set(deaths)) == 1 else None
+    if opened and not 2017 <= opened.year <= 9993:
+        raise IncompleteLegalFacts("ngày mở thừa kế và quy định có hiệu lực tại thời điểm đó")
+    court = (
+        "Nếu chia ngay ảnh hưởng nghiêm trọng đến đời sống của người vợ hoặc chồng còn sống "
+        "và gia đình, người còn sống có quyền yêu cầu Tòa án xác định phần hưởng nhưng chưa "
+        "cho chia trong tối đa 3 năm kể từ ngày mở thừa kế (Điều 611 BLDS 2015). "
+        "Khi hết 3 năm, nếu chứng minh được ảnh hưởng nghiêm trọng vẫn còn, người này có thể "
+        "yêu cầu Tòa án gia hạn một lần, tối đa 3 năm nữa. Gia hạn không tự động."
+    )
+    if opened:
+        def anniversary(years: int) -> str:
+            try:
+                day = opened.replace(year=opened.year + years)
+            except ValueError:
+                # A leap day has no corresponding day in the target year.
+                day = opened.replace(year=opened.year + years, day=28)
+            return day.strftime("%d/%m/%Y")
+        dates = (
+            f"Tính từ {opened:%d/%m/%Y}, nếu Tòa cho hoãn đủ thời hạn, mốc đầu là {anniversary(3)}. "
+            f"Nếu được gia hạn đủ thêm 3 năm, mốc sau là {anniversary(6)}."
+        )
+    else:
+        dates = "Cần xác định ngày mở thừa kế cụ thể để tính hai mốc theo lịch."
+    return f"{rule} {agreement} {court} {dates}"
+
+
 def run_inheritance_verification(
     *,
     query: Optional[str] = None,
@@ -1750,6 +1825,12 @@ def run_inheritance_verification(
     result = solve_inheritance(state)
     if timeline_notes:
         result.citations.extend(ref for ref in ("Điều 611 BLDS 2015", "Điều 613 BLDS 2015") if ref not in result.citations)
+    restriction = _division_restriction(clean_q, state)
+    if restriction:
+        timeline_notes.append(restriction)
+        for ref in ("Điều 611 BLDS 2015", "Điều 661 BLDS 2015"):
+            if ref not in result.citations:
+                result.citations.append(ref)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     total_distributed = sum(a.amount_vnd for a in result.allocations) + result.state_escheat_622_vnd
