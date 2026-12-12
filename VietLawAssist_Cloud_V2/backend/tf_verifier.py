@@ -157,6 +157,15 @@ _PARTY_REQUEST = re.compile(
 _BEFORE_FIRST_INSTANCE = r"\btruoc khi toa an (?:cap )?so tham (?:ra|tuyen)\b"
 
 
+_FIRST_REQUEST_ON_APPEAL = re.compile(
+    r"(?:toa an )?(?:van )?phai ap dung (?:thoi hieu )?(?:neu|khi) "
+    r"(?:mot ben|mot trong cac ben|duong su) "
+    r"(?:yeu cau(?: ap dung thoi hieu)? lan dau|lan dau yeu cau(?: ap dung thoi hieu)?) "
+    r"(?:tai|o|trong) (?:cap |phien toa |giai doan )?phuc tham"
+)
+_CONTRAST = re.compile(r"\b(?:nhung|tuy nhien|song|trai lai)\b")
+
+
 def _limitation(text: str) -> CivilTest | None:
     if not all(phrase in text for phrase in ("thoi hieu", "toa an", "ap dung")):
         return None
@@ -175,6 +184,24 @@ def _limitation(text: str) -> CivilTest | None:
     insufficient = re.search(r"\b(?:chua du|khong du de|khong tu dong|chua the .{0,36}chi (?:do|vi))\b", text)
     expired = re.search(r"\b(?:da het|het thoi hieu)\b", text)
 
+    # A necessary request and its deadline are distinct conditions. A valid
+    # first clause cannot settle a second assertion about a later request.
+    claims = _CONTRAST.split(text)
+    if len(claims) > 1 or "phuc tham" in text:
+        if not (
+            len(claims) == 2 and denied and no_request
+            and max(denied.end(), no_request.end()) <= len(claims[0])
+            and _FIRST_REQUEST_ON_APPEAL.fullmatch(claims[1].strip())
+        ):
+            return None
+        return CivilTest(
+            149, False,
+            "Vế đầu đúng vì Tòa án không tự động áp dụng thời hiệu khi không bên nào yêu cầu. "
+            "Vế sau sai vì yêu cầu phải được đưa ra trước khi Tòa án cấp sơ thẩm ra bản án "
+            "hoặc quyết định giải quyết vụ, việc. Yêu cầu lần đầu ở phúc thẩm đã quá mốc đó.",
+            "Nếu bên vay chỉ yêu cầu áp dụng thời hiệu khi xét xử phúc thẩm thì Tòa án "
+            "không thể dựa vào yêu cầu muộn đó để áp dụng thời hiệu.",
+        )
     if denied and (no_request or timely):
         conclusion = True
     elif timely and (necessary or insufficient) and not re.search(
@@ -196,6 +223,15 @@ def _limitation(text: str) -> CivilTest | None:
 _UNIVERSAL = re.compile(r"\b(?:luon(?: luon)?|khong bao gio|bat ke|moi (?:truong hop|(?:su )?im lang)|bat ky truong hop nao)\b")
 
 
+_ACCEPT_BY_SILENCE = r"(?:ve (?:viec )?)?chap nhan (?:de nghi )?bang (?:su )?im lang"
+_TIMELY_SILENCE = re.compile(
+    rf"(?:(?:neu|khi) )?(?:(?:hai|cac) ben )?(?:da )?co thoa thuan hop phap {_ACCEPT_BY_SILENCE} "
+    r"(?:su )?im lang dung han cua ben duoc de nghi "
+    r"(?P<rejection>khong (?:phai )?)?(?:(?:duoc )?(?:coi|xem|tinh) )?la "
+    r"chap nhan de nghi giao ket hop dong"
+)
+
+
 def _silence(text: str) -> CivilTest | None:
     if not all(phrase in text for phrase in ("im lang", "chap nhan", "de nghi", "hop dong")):
         return None
@@ -214,7 +250,39 @@ def _silence(text: str) -> CivilTest | None:
         text,
     )
     acceptance = re.search(r"\b(?:coi la|xem la|tinh la|la) chap nhan\b", text)
+    # A denial about a different term of the contract does not negate
+    # an express agreement about the means of accepting this offer.
+    claims = _CONTRAST.split(text)
+    agreed = _TIMELY_SILENCE.fullmatch(claims[-1].strip())
+    if agreed and (len(claims) == 1 or (
+        len(claims) == 2 and no_exception and no_exception.end() <= len(claims[0])
+        and claims[0][no_exception.end():].startswith(" ve ")
+        and not re.search(r"\b(?:im lang|chap nhan)\b", claims[0])
+    )):
+        return CivilTest(
+            393, not agreed["rejection"],
+            "Im lặng thường không được coi là chấp nhận đề nghị giao kết hợp đồng. "
+            "Ở đây hai bên đã có thỏa thuận hợp pháp về việc chấp nhận bằng im lặng. "
+            "Bên được đề nghị im lặng đúng hạn nên thuộc ngoại lệ theo thỏa thuận. "
+            "Không cần đồng thời có thói quen đã được xác lập giữa các bên.",
+            "Nếu hai bên không thỏa thuận về im lặng và cũng không có thói quen tương ứng, "
+            "bên nhận đề nghị không trả lời khi hết hạn chưa đủ để kết luận đã chấp nhận.",
+        )
+    if len(claims) > 1:
+        return None
     if no_exception and acceptance:
+        tail = text[no_exception.end():].strip()
+        # Only an unqualified absence or a qualification on silence
+        # supports this rule. The condition can precede or follow the claim.
+        qualifier = (
+            r"(?:nao )?(?:(?:da )?duoc xac lap giua (?:cac|hai) ben )?"
+            rf"(?:(?:{_ACCEPT_BY_SILENCE}|ve (?:su )?im lang) )?"
+        )
+        if acceptance.start() < no_exception.start():
+            if not re.fullmatch(qualifier, tail + " " if tail else ""):
+                return None
+        elif not re.match(rf"^{qualifier}(?:thi )?(?:su )?im lang\b", tail):
+            return None
         conclusion = bool(ordinary_rejection)
     elif exception and ordinary_rejection and not _UNIVERSAL.search(text):
         conclusion = True
