@@ -109,6 +109,9 @@ def test_private_warranty_has_contractual_omission_route():
     WARRANTY_QUESTION.replace("hợp đồng mua bán dân sự hợp pháp", "hợp đồng mua bán đang tranh chấp về hiệu lực"),
     WARRANTY_QUESTION.replace("Bên bán đã thành niên, đầy đủ năng lực,", "Bên mua đã thành niên, đầy đủ năng lực. Bên bán"),
     WARRANTY_QUESTION.replace("Hạn sửa đã hết.", "Hạn đăng ký hộ kinh doanh đã qua."),
+    "Năm 2015, " + WARRANTY_QUESTION,
+    "Ngày 12/11/2015, " + WARRANTY_QUESTION,
+    WARRANTY_QUESTION.replace("đầy đủ năng lực", "không có đầy đủ năng lực"),
 ])
 def test_warranty_conditions_keep_guidance_when_fact_missing(question):
     result = inspect_vppl(question, WARRANTY)
@@ -173,3 +176,8 @@ def test_conflict_checks_require_an_explicit_contradictory_claim():
     assert not vppl_draft_conflict("Đây là vi phạm dân sự, không phải vi phạm hành chính.", assessment)
     assert not vppl_draft_conflict("Nếu còn dữ kiện khác mới xem có vi phạm hành chính hay không.", assessment)
     assert not vppl_draft_conflict("Không có lỗi vô ý do cẩu thả. Đây là lỗi cố ý.", assessment)
+
+
+def test_statute_publication_year_does_not_date_the_event():
+    result = inspect_vppl(WARRANTY_QUESTION + ' Dựa theo Bộ luật Dân sự năm 2015.', WARRANTY)
+    assert result and result.answer

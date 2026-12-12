@@ -145,7 +145,7 @@ def classify_fault(question: str) -> FaultAssessment | None:
 _ADULT = re.compile(r"\b(?:(?:da )?thanh nien|(?:[2-9]\d|1[89]) tuoi|tu du 18 tuoi|nguoi truong thanh)\b")
 _MINOR = re.compile(r"\b(?:chua thanh nien|chua du 18 tuoi|(?:[1-9]|1[0-7]) tuoi)\b")
 _CAPACITY = re.compile(r"\b(?:day )?du nang luc\b")
-_NO_CAPACITY = re.compile(r"\b(?:khong|chua) (?:day )?du nang luc\b")
+_NO_CAPACITY = re.compile(r"\b(?:khong|chua) (?:co )?(?:day )?du nang luc\b")
 _PAST_DEADLINE = re.compile(
     r"\b(?:han|thoi han)(?: [a-z]+){0,4} (?:da |vua )?(?:het|qua)\b"
     r"|\b(?:het|qua) (?:han|thoi han)\b"
@@ -223,10 +223,23 @@ def _official_articles(evidence: Sequence[RetrievedDoc], numbers: tuple[int, ...
     return tuple(present[number] for number in numbers) if all(n in present for n in numbers) else ()
 
 
+_DATED_EVENT = re.compile(
+    r"\b(?:ngay \d{1,2}/\d{1,2}/|(?:vao |tu |trong |thang \d{1,2} )?nam )"
+    r"((?:19|20)\d{2})\b"
+)
+
+
 def _civil_scope(parsed: ParsedQuery) -> bool:
-    return not parsed.historical_laws and not parsed.out_of_corpus_law_mentioned and set(
-        parsed.mentioned_laws
-    ) <= {"BLDS2015"}
+    dates_text = _plain(parsed.normalized_nfc)
+    # A law year names the source and does not date the event.
+    dates_text = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? \d{4}\b", "", dates_text)
+    explicitly_older = any(int(match[1]) < 2017 for match in _DATED_EVENT.finditer(dates_text))
+    return not (
+        parsed.historical_laws
+        or parsed.out_of_corpus_law_mentioned
+        or explicitly_older
+        or set(parsed.mentioned_laws) - {"BLDS2015"}
+    )
 
 
 def _motivation(fault: FaultAssessment) -> str:
