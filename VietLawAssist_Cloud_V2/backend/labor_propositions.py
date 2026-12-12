@@ -1,0 +1,304 @@
+"""Answer narrowly scoped labor-law exercises from the retrieved statutory text."""
+
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+import re
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
+from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+
+
+_LAW_CODE = "BLLD2019"
+_SOURCE_DOC = "45/2019/QH14"
+_EFFECTIVE = date(2021, 1, 1)
+_SOURCE_STATUSES = {"curated_unverified", "verified_official"}
+_CLAUSES = {
+    (13, 1): (
+        "Hợp đồng lao động là sự thỏa thuận giữa người lao động và người sử dụng lao động về việc làm có trả công, "
+        "tiền lương, điều kiện lao động, quyền và nghĩa vụ của mỗi bên trong quan hệ lao động. "
+        "Trường hợp hai bên thỏa thuận bằng tên gọi khác nhưng có nội dung thể hiện về việc làm có trả công, "
+        "tiền lương và sự quản lý, điều hành, giám sát của một bên thì được coi là hợp đồng lao động."
+    ),
+    (20, 1): (
+        "Hợp đồng lao động phải được giao kết theo một trong các loại sau đây: "
+        "a) Hợp đồng lao động không xác định thời hạn là hợp đồng mà trong đó hai bên không xác định "
+        "thời hạn, thời điểm chấm dứt hiệu lực của hợp đồng; "
+        "b) Hợp đồng lao động xác định thời hạn là hợp đồng mà trong đó hai bên xác định thời hạn, "
+        "thời điểm chấm dứt hiệu lực của hợp đồng trong thời gian không quá 36 tháng kể từ thời điểm có hiệu lực "
+        "của hợp đồng."
+    ),
+    (105, 1): (
+        "Thời giờ làm việc bình thường không quá 08 giờ trong 01 ngày và không quá 48 giờ trong 01 tuần."
+    ),
+    (105, 2): (
+        "Người sử dụng lao động có quyền quy định thời giờ làm việc theo ngày hoặc tuần nhưng phải thông báo "
+        "cho người lao động biết; trường hợp theo tuần thì thời giờ làm việc bình thường không quá "
+        "10 giờ trong 01 ngày và không quá 48 giờ trong 01 tuần."
+    ),
+}
+_PINNED_CLAUSES = {key: normalize_for_search(clause) for key, clause in _CLAUSES.items()}
+
+_LAW_VERSION = re.compile(r"\b(?:blld|bo luat lao dong)(?: nam)? (\d{4})\b")
+_OTHER_LAW = re.compile(r"\b(?:blds|blhs|bo luat dan su|bo luat hinh su|luat nuoc ngoai|bo luat cu)\b")
+_CALENDAR_DATE = re.compile(r"\b(?:ngay|tai|vao|den) (\d{1,4}) (\d{1,2}) (\d{1,4})\b")
+_CALENDAR_YEAR = re.compile(r"\bnam (\d{4})\b")
+_ARTICLE = re.compile(r"\bdieu (\d+)\b")
+
+_QUOTED = re.compile(r'“([^”\n]+)”|"([^"\n]+)"|‘([^’\n]+)’')
+_TF_END = re.compile(
+    r"(?:la )?(?:dung hay sai|dung sai)"
+    r"(?: (?:giai thich(?: vi sao| tai sao| ngan gon)?|vi sao|tai sao|neu can cu(?: phap ly)?)){0,2}"
+)
+_TF_LABEL = re.compile(r"(?:nhận định|khẳng định)\s*(?:sau(?: đây)?\s*)?:\s*", re.IGNORECASE)
+_SENTENCE_BREAK = re.compile(r"[.!?;]\s+|\n+")
+
+_DAILY = re.compile(r"\b(?:theo ngay|che do ngay)\b")
+_WEEKLY = re.compile(r"\b(?:theo tuan|che do tuan)\b")
+_HOURS_SCOPE = re.compile(
+    r"\b(?:gio lam them|lam them gio|tang ca|lam dem|lam bu|nghi giua gio|nghi trua|nghi le|luan phien|"
+    r"(?:khong|chua) (?:thong bao|cong bo|cho biet|lam viec)|rieng|tru|nghi|phut)\b"
+)
+_WEEKDAYS = {
+    "thu hai": 0, "thu 2": 0, "thu ba": 1, "thu 3": 1, "thu tu": 2, "thu 4": 2,
+    "thu nam": 3, "thu 5": 3, "thu sau": 4, "thu 6": 4, "thu bay": 5, "thu 7": 5, "chu nhat": 6,
+}
+_WEEKDAY_PATTERN = "(?:" + "|".join(_WEEKDAYS) + ")"
+_DAY_RANGE = re.compile(rf"\b(?:tu )?({_WEEKDAY_PATTERN}) (?:den|toi) ({_WEEKDAY_PATTERN})\b")
+_DAY_COUNT = re.compile(r"\b([1-7]) ngay (?:moi tuan|trong (?:mot |1 |01 )?tuan|mot tuan)\b")
+_HOUR_NUMBER = r"[0-9]{1,2}(?: phay [0-9]{1,2})?"
+_HOURS_QUANTITY = re.compile(rf"\b{_HOUR_NUMBER} gio\b")
+_DAILY_HOURS = re.compile(
+    rf"\b(?:moi ngay (?:lam |co )?(?P<after>{_HOUR_NUMBER}) gio|"
+    rf"(?P<before>{_HOUR_NUMBER}) gio (?:moi ngay|ngay))\b"
+)
+_HOURS_CLAIM = re.compile(
+    r"(?:lich(?: lam viec)? (?:nay|tren)|lich lam viec) "
+    r"(?:(?P<claim>dap ung|tuan thu|phu hop(?: voi)?|khong vuot|vuot|vi pham) "
+    r"(?:cac )?(?:gioi han|muc tran|quy dinh ve) thoi (?:gio|gian) lam viec binh thuong|(?P<lawful>hop phap))"
+    r"(?: theo (?:khoan (?P<clause>[12]) )?dieu 105(?: blld ?2019| bo luat lao dong(?: nam)? 2019)?)?"
+    rf"(?: vi moi ngay (?:chi )?(?:co |lam(?: viec)? )?(?P<reason>{_HOUR_NUMBER}) gio(?: lam viec)?)?"
+)
+
+_AGREEMENT = re.compile(r"\b(?:ky|giao ket|lap|thoa thuan)\b")
+_OTHER_TITLE = re.compile(r"\b(?:mang ten|ten goi la|goi la|dat ten)\b")
+_COORDINATOR = r"(?:, (?:va )?|va )"
+_EMPLOYMENT_FACT = re.compile(
+    rf"\b(?:lam viec|thuc hien cong viec)\b[^,]{{0,100}} {_COORDINATOR}"
+    r"(?:(?:nhan|huong|duoc tra|duoc nhan|co) (?:tien )?(?:luong|thu lao)|duoc tra cong)"
+    rf"\b[^,]{{0,60}} {_COORDINATOR}(?:chiu|duoi|theo) (?:su )?(?:quan ly|dieu hanh|giam sat|chi dao)\b"
+)
+_UNCERTAIN_FACT = re.compile(
+    r"\b(?:neu|gia su|khong|chua|chang|du kien|chi hua|thu viec|hoc nghe|tap nghe|thuc tap)\b"
+)
+_CONTRACT_CLAIM = re.compile(
+    r"(?:van ban|thoa thuan|hop dong)(?: nay| tren)? "
+    r"(?P<denies>khong (?:the )?)?(?:van )?(?:(?:co the )?duoc (?:coi|xem) la|la) hop dong lao dong"
+    r"(?: du mang ten khac| vi (?:ten van ban|ten goi|van ban mang ten|thoa thuan mang ten)"
+    r"(?: la)?(?: (?!va |hoac |nen )[a-z]+){1,12})?"
+)
+
+_COMPARE = re.compile(r"\b(?:so sanh|phan biet)\b")
+_INDEFINITE = re.compile(r"\bkhong xac dinh thoi han\b")
+_FIXED = re.compile(r"(?<!khong )\bxac dinh thoi han\b")
+_OTHER_COMPARISON = re.compile(
+    r"\b(?:don phuong|thu tuc|boi thuong|hinh thuc|thu viec|tiep tuc lam viec|gia han|"
+    r"tai ky|trach nhiem|tien luong|bao truoc|bao hiem|ngoai le|cac truong hop cham dut|moi khia canh|toan dien)\b"
+)
+_COMPARISON_ANGLE = re.compile(r"\b(?:ve|theo) (?!luat\b|quy dinh\b|khoan\b|dieu\b)")
+_DURATION_QUESTION = re.compile(
+    r"(?:hop dong (?:lao dong )?(?:co thoi han|xac dinh thoi han) |thoi han (?:cua hop dong )?)?"
+    r"(?:duoc an dinh |la |co the dai )?(?:toi da )?(?:bao lau|bao nhieu thang)(?: va tinh tu moc nao)?"
+    r"|(?:thoi han )?(?:duoc )?tinh tu (?:moc|thoi diem) nao"
+)
+
+
+def _norm(text: str) -> str:
+    # Preserve decimal hours when search normalization strips punctuation.
+    return normalize_for_search(re.sub(r"(?<=\d)[,.](?=\d)", " phay ", text))
+
+
+def _applies_on_requested_date(query: str) -> bool:
+    if _OTHER_LAW.search(query) or any(year != "2019" for year in _LAW_VERSION.findall(query)):
+        return False
+    dated_query = _LAW_VERSION.sub("", query)
+    today = date.today()
+    if any(not _EFFECTIVE.year <= int(year) <= today.year for year in _CALENDAR_YEAR.findall(dated_query)):
+        return False
+    dates = _CALENDAR_DATE.findall(dated_query)
+    for first, middle, last in dates:
+        year, month, day = (first, middle, last) if len(first) == 4 else (last, middle, first)
+        try:
+            if not _EFFECTIVE <= date(int(year), int(month), int(day)) <= today:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _supports(evidence: Sequence[RetrievedDoc], article: int, clause: int) -> bool:
+    expected = _PINNED_CLAUSES[article, clause]
+    for doc in evidence:
+        if (
+            doc.doc_type != "article" or doc.law_code != _LAW_CODE
+            or doc.article_number != article or doc.doc_id != f"{_LAW_CODE}_D{article}"
+            or not doc.is_active or doc.effective_date != _EFFECTIVE.isoformat()
+            or doc.source_doc != _SOURCE_DOC or doc.verification_status not in _SOURCE_STATUSES
+            or doc.deprecation_warning
+        ):
+            continue
+        marks = list(CLAUSE_LINE_RE.finditer(doc.content))
+        candidates = [
+            doc.content[mark.end():marks[index + 1].start() if index + 1 < len(marks) else None]
+            for index, mark in enumerate(marks)
+            if int(mark[1]) == clause
+        ]
+        if len(candidates) == 1 and normalize_for_search(candidates[0]) == expected:
+            return True
+    return False
+
+
+def _tf_parts(query: str) -> tuple[str, str] | None:
+    for quoted in _QUOTED.finditer(query):
+        if _TF_END.fullmatch(_norm(query[quoted.end():])):
+            return query[:quoted.start()], _norm(next(group for group in quoted.groups() if group is not None))
+    labels = list(_TF_LABEL.finditer(query))
+    if len(labels) == 1:
+        label = labels[0]
+        match = re.fullmatch(r"(.+?) (?:la )?((?:dung hay sai|dung sai).*)", _norm(query[label.end():]))
+        if match and _TF_END.fullmatch(match[2]):
+            return query[:label.start()], match[1]
+    return None
+
+
+def _day_count(facts: str) -> int | None:
+    counts = {int(days) for days in _DAY_COUNT.findall(facts)}
+    ranges = _DAY_RANGE.findall(facts)
+    if len(ranges) > 1:
+        return None
+    if ranges:
+        first, last = (_WEEKDAYS[day] for day in ranges[0])
+        if first > last:
+            return None
+        counts.add(last - first + 1)
+    return next(iter(counts)) if len(counts) == 1 else None
+
+
+def _hours_number(value: str) -> Decimal:
+    return Decimal(value.replace(" phay ", "."))
+
+
+def _hours_label(value: Decimal) -> str:
+    return format(value.normalize(), "f").replace(".", ",")
+
+
+def _tf_answer(truth: bool, article: int, clause: int, explanation: str) -> str:
+    verdict = "ĐÚNG" if truth else "SAI"
+    return f"**{verdict}.**\n\n**Khoản {clause} Điều {article} Bộ luật Lao động 2019.**\n\n{explanation}"
+
+
+def _working_hours(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    claim_match = _HOURS_CLAIM.fullmatch(claim)
+    weekly = bool(_WEEKLY.search(facts))
+    if not claim_match or weekly == bool(_DAILY.search(facts)) or _HOURS_SCOPE.search(facts):
+        return None
+    if "lam viec binh thuong" not in facts or len(_HOURS_QUANTITY.findall(facts)) != 1:
+        return None
+    days = _day_count(facts)
+    matches = list(_DAILY_HOURS.finditer(facts))
+    if days is None or len(matches) != 1:
+        return None
+    hours = _hours_number(matches[0]["after"] or matches[0]["before"])
+    if not 0 < hours <= 24:
+        return None
+    clause, daily_limit = (2, 10) if weekly else (1, 8)
+    if claim_match["clause"] and int(claim_match["clause"]) != clause:
+        return None
+    total = days * hours
+    breaches = []
+    if hours > daily_limit:
+        breaches.append("trần ngày")
+    if total > 48:
+        breaches.append("trần tuần")
+    # Compliance with Article 105 alone cannot establish that a schedule is lawful.
+    if claim_match["lawful"] and not breaches:
+        return None
+    asserts_breach = claim_match["claim"] in {"vuot", "vi pham"}
+    if reason := claim_match["reason"]:
+        # An incomplete rationale does not settle a compliant schedule's verdict.
+        if asserts_breach or not breaches or _hours_number(reason) != hours:
+            return None
+    if not _supports(evidence, 105, clause):
+        return None
+    schedule_type = "tuần" if weekly else "ngày"
+    result = "Lịch này vượt " + " và ".join(breaches) + "." if breaches else (
+        "Lịch này đáp ứng cả giới hạn ngày và giới hạn tuần."
+    )
+    return _tf_answer(
+        bool(breaches) == asserts_breach, 105, clause,
+        f"Với chế độ làm việc theo {schedule_type}, thời giờ làm việc bình thường tối đa là "
+        f"{daily_limit} giờ/ngày và 48 giờ/tuần. Lịch đã nêu có "
+        f"{days} ngày × {_hours_label(hours)} giờ/ngày = {_hours_label(total)} giờ/tuần. {result}",
+    )
+
+
+def _employment_relationship(facts: str, claim: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    claim_match = _CONTRACT_CLAIM.fullmatch(claim)
+    if not claim_match or _UNCERTAIN_FACT.search(_norm(facts)):
+        return None
+    sentences = _SENTENCE_BREAK.split(facts)
+    normalized_sentences = (_norm(text) for text in sentences)
+    if not any(_AGREEMENT.search(text) and _OTHER_TITLE.search(text) for text in normalized_sentences):
+        return None
+    if not any(_EMPLOYMENT_FACT.search(" , ".join(_norm(part) for part in text.split(","))) for text in sentences):
+        return None
+    if not _supports(evidence, 13, 1):
+        return None
+    return _tf_answer(
+        not bool(claim_match["denies"]), 13, 1,
+        "Một thỏa thuận mang tên khác vẫn được coi là hợp đồng lao động nếu nội dung thể hiện "
+        "việc làm có trả công, tiền lương và sự quản lý, điều hành, giám sát của một bên. "
+        "Trong tình huống này, việc làm có trả lương và chịu sự điều hành hoặc giám sát của bên giao việc. "
+        "Vì vậy, văn bản được coi là hợp đồng lao động.",
+    )
+
+
+def _compare_contracts(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    sentences = (_norm(sentence) for sentence in _SENTENCE_BREAK.split(query))
+    comparison = next((sentence for sentence in sentences if _COMPARE.search(sentence)), "")
+    if any(sentence and not _DURATION_QUESTION.fullmatch(sentence) for sentence in sentences):
+        return None
+    start = _COMPARE.search(comparison)
+    if not start or "hop dong lao dong" not in comparison[start.end():]:
+        return None
+    if not (_INDEFINITE.search(comparison) and _FIXED.search(comparison)) or _OTHER_COMPARISON.search(comparison):
+        return None
+    angle = _COMPARISON_ANGLE.search(comparison, pos=start.end())
+    if angle and not re.search(r"\b(?:thoi han|thoi diem) (?:cham dut|ket thuc) hieu luc\b", comparison[angle.end():]):
+        return None
+    if not _supports(evidence, 20, 1):
+        return None
+    return (
+        "**Khoản 1 Điều 20 Bộ luật Lao động 2019** quy định hai loại hợp đồng lao động.\n\n"
+        "- **Không xác định thời hạn.** Hai bên không ấn định thời hạn và thời điểm chấm dứt hiệu lực.\n"
+        "- **Xác định thời hạn.** Hai bên ấn định thời hạn và thời điểm chấm dứt hiệu lực. "
+        "Thời hạn tối đa là 36 tháng kể từ thời điểm hợp đồng có hiệu lực."
+    )
+
+
+def labor_answer(query: str, mode: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    """Return a scoped answer only when a matching provision is in the evidence."""
+    normalized = _norm(query)
+    if not _applies_on_requested_date(normalized):
+        return None
+    explicit_articles = {int(number) for number in _ARTICLE.findall(normalized)}
+    if mode == ArchetypeMode.TRUE_FALSE and (parts := _tf_parts(query)):
+        facts, claim = parts
+        if not explicit_articles - {105} and (result := _working_hours(_norm(facts), claim, evidence)):
+            return result
+        if not explicit_articles - {13}:
+            return _employment_relationship(facts, claim, evidence)
+    if mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT} and not explicit_articles - {20}:
+        return _compare_contracts(query, evidence)
+    return None
