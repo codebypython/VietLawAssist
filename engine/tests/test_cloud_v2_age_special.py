@@ -108,3 +108,20 @@ def test_stage_and_age_are_not_conflated_with_the_offence_catalog(corpus):
 def test_article_101_limit_not_used_for_a_2025_offence(corpus):
     r = check(corpus, cap_case(when="12/03/2025"))
     assert r.source == "clarification" and "63 tháng" not in r.answer
+
+
+@pytest.mark.parametrize("facts,settled", [
+    ("Các điều kiện còn lại đều thỏa mãn.", True),
+    ("Đủ các yếu tố cấu thành tội phạm.", True),
+    ("Đề giả định các điều kiện khác đều đủ.", True),
+    ("Chưa đủ các yếu tố cấu thành tội phạm.", False),
+    ("Không thể khẳng định đủ các yếu tố cấu thành tội phạm.", False),
+    ("", False),
+])
+def test_explicitly_stipulated_other_elements(corpus, facts, settled):
+    r = check(corpus, cap_case() + " " + facts)
+    assert r.source == "symbolic"
+    assert ("phải chịu trách nhiệm hình sự về tội đã xác định" in r.answer) is settled
+    assert ("Cần xét riêng ngoại lệ" in r.answer) is (not settled)
+    assert "khoản 1 Điều 12" in r.answer
+    assert r.anchor["sentence_cap_months"] == 63

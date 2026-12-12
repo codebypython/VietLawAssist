@@ -2248,8 +2248,20 @@ def _historical_youth_rule(query, inp, result, db_path):
         limit = int(months * factor)
         facts = {"sentence_cap_months": limit}
         citations.append(f"khoản {clause} Điều 101 BLHS 2015 theo bản áp dụng năm {inp.offense_date.year}")
+        age_conclusion = result.reasoning_summary
+        # Only an express stipulation in the hypothetical can settle the other elements.
+        if clause == 1 and re.search(
+            r"(?:^|[.;!]\s*)(?:(?:đề )?giả định )?(?:các điều kiện (?:khác|còn lại) đều "
+            r"(?:đủ|thỏa mãn|thoả mãn)|đủ các yếu tố cấu thành tội phạm)(?=\s*(?:[.;!]|$))",
+            low,
+        ):
+            age_conclusion = (
+                f"Người {_age_label(age)} đã đủ 16 tuổi theo khoản 1 Điều 12 BLHS 2015. "
+                "Với giả thiết các điều kiện khác đều đủ, người này phải chịu trách nhiệm hình sự "
+                "về tội đã xác định trong đề."
+            )
         summary = (
-            f"{result.reasoning_summary} Mức tối đa của khung tại khoản {inp.offense_clause_blhs} "
+            f"{age_conclusion} Mức tối đa của khung tại khoản {inp.offense_clause_blhs} "
             f"Điều {article} là {bracket.maximum_label}. Đây là mức dùng để phân loại theo Điều 9. "
             f"Nếu Tòa án chọn tù có thời hạn, {citations[-1]} giới hạn mức tù ở "
             f"{factor} × {months} tháng = {limit} tháng tù. "
