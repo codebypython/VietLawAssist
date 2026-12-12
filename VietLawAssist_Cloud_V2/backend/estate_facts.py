@@ -120,7 +120,7 @@ def _exhausted(query, gross, payments):
         f"Di sản riêng chưa trừ nghĩa vụ là {gross:,} đồng theo Điều 612. "
         "Theo Điều 658 phải thanh toán chi phí mai táng hợp lý trước các khoản nợ thông thường. "
         "Bảng dưới đây xếp theo thứ tự ưu tiên của từng khoản.",
-        "Sau thanh toán còn 0 đồng. Suất thừa kế theo pháp luật của mỗi người đều bằng 0 đồng.",
+        "Di sản ròng bằng 0 đồng. Không còn di sản để chia nên không xác định suất thừa kế theo pháp luật.",
         "Không còn giá trị ròng để tính hay trích phần bắt buộc theo Điều 644.",
         f"{worship} Phần theo di chúc của {recipients} và phần của mỗi người thừa kế khác đều bằng 0 đồng.",
         f"Tổng đã thanh toán {gross:,} đồng, còn thiếu {short:,} đồng. Theo Điều 615, trước khi chia, "

@@ -158,3 +158,14 @@ def test_explicit_reservation_does_not_ignore_unknown_parent_or_will(client):
     for query in (UNBORN.replace("Cha mẹ đều đã chết", "Mẹ của Cẩm còn sống"),
                   UNBORN.replace("không để lại di chúc", "di chúc vô hiệu một phần")):
         assert ask(client, query)["telemetry"]["answer_source"] == "clarification"
+
+
+@pytest.mark.parametrize("cash", [390, 480])
+def test_zero_net_never_implies_a_computed_share(client, cash):
+    text, anchor = checked(client, LIMITED.replace("480 triệu", f"{cash} triệu"))
+    statutory_step = anchor["arithmetic_steps"][1]
+    assert "không xác định suất" in statutory_step.casefold()
+    assert "suất thừa kế theo pháp luật của mỗi người" not in text
+    assert "không còn" in statutory_step.casefold()
+    assert anchor["estate_conservation"]["net_estate_vnd"] == 0
+    assert anchor["unpaid_vnd"] == (cash - 390) * 1_000_000
