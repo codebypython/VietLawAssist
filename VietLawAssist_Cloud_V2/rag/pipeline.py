@@ -177,7 +177,7 @@ class RAGPipelineV2:
         abstain_gate: Optional[AbstainGate] = None,
         rrf_k: int = 60,
         rerank_pool_size: int = 16,
-        top_k: int = 5,
+        top_k: Optional[int] = None,
         max_context_chars: int = 6500,
     ) -> None:
         self.store = store
@@ -187,7 +187,8 @@ class RAGPipelineV2:
         self.abstain_gate = abstain_gate or AbstainGate()
         self.rrf_k = rrf_k
         self.rerank_pool_size = rerank_pool_size
-        self.top_k = top_k
+        self._adaptive_limit = top_k is None
+        self.top_k = 5 if top_k is None else top_k
         self.max_context_chars = max_context_chars
 
     @staticmethod
@@ -606,6 +607,12 @@ class RAGPipelineV2:
             scores = self.reranker.score_pairs(parsed.normalized_nfc, passages)
             for doc, sc in zip(pool, scores):
                 doc.rerank_score = float(sc)
+
+        # For a relationship analysis, keep reciprocal rights and duties alongside
+        # the course guide. Explicit search limits and the character budget still apply.
+        if top_k is None and self._adaptive_limit and mode == ArchetypeMode.QHPL_STRUCTURE:
+            related = {key for key, kind in course_docs if kind == "article" and key in rubric_ids}
+            k = max(k, len(related) + 1)
 
         final_evidence = self._select_final_evidence(
             pool,

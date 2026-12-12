@@ -138,9 +138,11 @@ def is_oral_will_question(parsed: ParsedQuery) -> bool:
 # Date of formation matters for transitional rules. A statute's publication
 # year, the date of a dispute and a pre-2017 death are not transaction dates.
 _OLD_TRANSACTION = re.compile(
-    r"\b(?:xac lap|giao ket|ky ket|ky hop dong|duoc ky|da ky)"
-    r"(?: (?:giao dich|dan su|hop dong|vao|tu|luc|ngay|thang|nam|truoc)){0,5}"
-    r"(?: [0-3]?\d [01]?\d)? (?:19\d{2}|200\d|201[0-6])\b"
+    r"\b(?:xac lap|giao ket|ky ket|ky)"
+    r"(?: (?:giao dich|dan su|hop dong|vao|tu|luc)){0,4}"
+    r"(?: truoc (?:ngay )?0?1 (?:thang )?0?1 (?:nam )?2017"
+    r"|(?: truoc)?(?: (?:ngay )?[0-3]?\d)?(?: (?:thang )?[01]?\d)?"
+    r" (?:nam )?(?:19\d{2}|200\d|201[0-6]))\b"
 )
 _CIVIL_PROPERTY = re.compile(r"\b(?:tai san|khoan tien|tien|chuyen khoan|hoan tra|duoc loi)\b")
 
@@ -154,8 +156,9 @@ def obligation_provisions(parsed: ParsedQuery) -> tuple[int, ...]:
         return ()
     if re.search(r"\b(?:giao dich|hop dong)\b", text) and _OLD_TRANSACTION.search(text):
         return (688, 689)
-    if (re.search(r"\bkhong co can cu (?:phap luat|phap ly)\b", text)
-            and _CIVIL_PROPERTY.search(text)):
+    if ("khong co can cu" in text and _CIVIL_PROPERTY.search(text)
+            and re.search(r"\b(?:nhan (?:tien|tai san)|chuyen nham|duoc loi|"
+                          r"hoan tra|chiem huu|su dung tai san)\b", text)):
         return (579, 275)
     if re.search(r"\b(?:thuc hien )?cong viec (?:ma )?khong co uy quyen\b", text):
         return (574, 576)
@@ -167,11 +170,22 @@ def obligation_provisions(parsed: ParsedQuery) -> tuple[int, ...]:
         return (254, 245, 248)
     if re.search(r"\btang cho\b", text) and re.search(r"\bdieu kien\b", text):
         return (457, 462)
-    if (re.search(r"\b(?:gui giu tai san|hop dong gui giu|ben gui tai san|ben giu tai san)\b", text)
-            and not re.search(r"\bkhong (?:phai )?(?:la )?(?:hop dong )?gui giu\b", text)):
-        return (554, 557, 559, 556)
-    if re.search(r"\bbao hanh\b", text) and re.search(
-        r"\b(?:ben ban|ben mua|mua ban|vat ban|vat mua)\b", text
+    custody = re.search(r"\b(?:gui giu tai san|hop dong gui giu|ben gui tai san|ben giu tai san)\b", text)
+    # Safekeeping and restitution also occur in loans and leases. Look for a
+    # custodian undertaking to return the very item received, not a borrower.
+    entrusted = (
+        all(re.search(rf"\b{term}\b", text) for term in ("nhan", "tai san", "bao quan", "tra lai"))
+        and re.search(r"\b(?:chinh|dung|nguyen ven|tien cong|tien giu)\b", text)
+        and not re.search(r"\b(?:ben thue|cho thue|thue tai san|tai san thue|muon|vay|cam co|sua chua|van chuyen)\b", text)
+    )
+    if (custody or entrusted) and not re.search(
+        r"\bkhong (?:phai )?(?:la )?(?:hop dong )?gui giu\b", text
     ):
+        if parsed.mode == ArchetypeMode.QHPL_STRUCTURE:
+            return (554, 557, 559, 556, 555, 558)
+        return (554, 557, 559, 556)
+    if (re.search(r"\bbao hanh\b", text)
+            and re.search(r"\b(?:ben ban|ben mua|nguoi ban|nguoi mua|mua ban|vat ban|vat mua)\b", text)
+            and not re.search(r"\b(?:goi dich vu|bao hiem|phat hanh)\b", text)):
         return (446, 447, 448, 351)
     return ()

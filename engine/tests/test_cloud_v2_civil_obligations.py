@@ -58,3 +58,70 @@ def test_civil_issues_do_not_invent_topic_or_version(query, excluded):
     parsed = parse_legal_query(query, mode=detect_archetype_mode(query))
     suggested = {doc_id for doc_id, _ in _civil_issue_documents(parsed)}
     assert suggested.isdisjoint(f"BLDS2015_D{n}" for n in excluded)
+
+
+@pytest.mark.parametrize(("question", "require"), [
+    ("Nhận tiền do chuyển nhầm, không có căn cứ nhận tiền. Có phải hoàn trả không?", {579, 275}),
+    ("Người bán từ chối sửa chữa hàng trong thời hạn bảo hành theo hợp đồng mua thiết bị.", {446, 447, 448, 351}),
+    ("Phân tích theo BLDS quan hệ khi một người nhận tài sản của người khác để bảo quản, "
+     "sau đó phải trả lại chính tài sản đó và được nhận tiền công.", {554, 557, 559}),
+])
+def test_roles_and_conduct_can_identify_the_civil_relationship(pipeline, question, require):
+    result = pipeline.retrieve(question, mode=detect_archetype_mode(question))
+    assert not result.abstain.should_abstain
+    assert require <= {d.article_number for d in result.evidence if d.law_code == "BLDS2015"}
+
+
+@pytest.mark.parametrize(("query", "excluded"), [
+    ("Chứng cứ không có căn cứ pháp luật trong vụ án chiếm đoạt tiền.", {579, 275}),
+    ("Cơ quan có quyền bảo quản hồ sơ theo luật lưu trữ. Khi nào phải trả lại?", {554, 557, 559}),
+    ("Phải bảo quản và trả lại tài sản thuê theo hợp đồng thuê có trả tiền.", {554, 557, 559}),
+    ("Bên mượn phải tự bảo quản và trả lại tài sản mượn cho bên cho mượn.", {554, 557, 559}),
+    ("Người bán gói dịch vụ bảo hành có phải là người thực hiện bảo hành không?", {446, 447, 448}),
+])
+def test_nearby_issues_do_not_trigger_sale_or_custody(query, excluded):
+    parsed = parse_legal_query(query, mode=detect_archetype_mode(query))
+    ids = {key for key, _ in _civil_issue_documents(parsed)}
+    assert not ids.intersection(f"BLDS2015_D{n}" for n in excluded)
+
+
+@pytest.mark.parametrize("date_phrase", [
+    "xác lập trước ngày 01/01/2017",
+    "được ký ngày 31 tháng 12 năm 2016",
+    "giao kết vào tháng 11 năm 2014",
+    "ký năm 2016",
+])
+def test_transition_rules_follow_transaction_date(pipeline, date_phrase):
+    q = f"Hợp đồng {date_phrase} thì áp dụng Bộ luật Dân sự nào?"
+    result = pipeline.retrieve(q, mode=detect_archetype_mode(q))
+    assert {688, 689} <= {d.article_number for d in result.evidence if d.law_code == "BLDS2015"}
+    assert "Thời hiệu được áp dụng theo quy định của Bộ luật này" in result.formatted_context
+
+
+@pytest.mark.parametrize("query", [
+    "Hợp đồng ký ngày 01 tháng 01 năm 2017 có hiệu lực khi nào?",
+    "Hợp đồng giao kết năm 2018 thực hiện theo Bộ luật Dân sự 2015.",
+    "Hợp đồng ký năm 2020, người bán sinh năm 1988, người mua sinh năm 1991.",
+    "Phân tích quyền và nghĩa vụ của bên thuê tài sản, bảo quản và trả lại chính tài sản thuê.",
+])
+def test_no_implicit_backdating_or_custody(query):
+    parsed = parse_legal_query(query, mode=detect_archetype_mode(query))
+    suggested = {key for key, _ in _civil_issue_documents(parsed)}
+    assert suggested.isdisjoint({f"BLDS2015_D{i}" for i in (554, 557, 559, 688, 689)})
+
+
+def test_entrusting_custody_preserves_both_parties_and_search_limits(pipeline):
+    from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+
+    q = ("Anh Huy thuê một cửa hàng bảo quản bộ tranh để nhận lại sau chuyến đi. "
+         "Cửa hàng nhận tiền công và phải trả lại chính bộ tranh. Phân tích quan hệ "
+         "pháp luật, quyền và nghĩa vụ hai bên đối với tài sản theo BLDS.")
+    mode = ArchetypeMode.QHPL_STRUCTURE
+    result = pipeline.retrieve(q, mode=mode)
+    ids = {d.doc_id for d in result.evidence}
+    assert {f"BLDS2015_D{i}" for i in range(554, 560)} <= ids
+    assert "TH_CH04_SEC03_QHPL_ELEMENTS" in ids
+    assert len(result.formatted_context) <= pipeline.max_context_chars
+    assert len(pipeline.retrieve(q, mode=mode, top_k=3).evidence) <= 3
+    limited = RAGPipelineV2(pipeline.store, top_k=4)
+    assert len(limited.retrieve(q, mode=mode).evidence) <= 4
