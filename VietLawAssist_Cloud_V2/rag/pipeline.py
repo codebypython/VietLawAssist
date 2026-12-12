@@ -424,13 +424,20 @@ class RAGPipelineV2:
             excerpt = _selected_clauses(doc.content, primary)
             if excerpt:
                 update = {"content": excerpt}
-                if contrast:
-                    companion = _selected_clauses(doc.content, {3})
+                companion_number = 3 if contrast else None
+                if (
+                    len(parsed.citations) == 1 and doc.is_active and doc.verification_status == "verified_official"
+                    and (doc.law_code, doc.article_number, primary) == ("BLDS2015", 458, {1})
+                    and self.store.exact_article_lookup("BLDS2015", 458, clause_number=2)
+                ):
+                    companion_number = 2
+                if companion_number is not None:
+                    companion = _selected_clauses(doc.content, {companion_number})
                     if companion and len(self._format_context([
                         doc.model_copy(update={"content": excerpt, "comparison_content": companion})
                     ])) <= self.max_context_chars:
                         update["comparison_content"] = companion
-                    else:
+                    elif contrast:
                         missing_citations.append("Khoản 3 Điều 572 BLDS 2015 (đối chiếu)")
                 exact_docs[doc_id] = doc.model_copy(update=update)
             else:

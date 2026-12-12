@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Sequence
 
 from VietLawAssist_Cloud_V2.backend.civil_compensation import compensation_sections, delay_grounding_issue
-from VietLawAssist_Cloud_V2.backend.qppl_clause_structure import Rule, split_statutory_clause
+from VietLawAssist_Cloud_V2.backend.qppl_clause_structure import (
+    Rule, matching_registration_timing, split_statutory_clause,
+)
 from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_sections
 from VietLawAssist_Cloud_V2.backend.qppl_roles import concurrent_role_sections
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -319,8 +321,24 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         return QPPLDecision("answer", answer, reason, reference)
     if doc.verification_status == "verified_official":
         if composed := split_statutory_clause(text, ref.law_code):
+            registration = None
+            if ref.law_code == "BLDS2015" and ref.clause_number is not None and doc.comparison_content:
+                registration = matching_registration_timing(text, ref.clause_number, doc.comparison_content)
+            comparison_note = ""
+            if registration:
+                number, provision = registration
+                composed = replace(
+                    composed,
+                    condition=(
+                        composed.condition
+                        + " Phạm vi mốc nhận tài sản là động sản mà luật không quy định đăng ký quyền sở hữu."
+                    ),
+                )
+                comparison_note = (
+                    f"\n\n**Đối chiếu**\n\nKhoản {number} Điều {ref.article_number} {law_label}. {provision}"
+                )
             return QPPLDecision(
-                "answer", _render(composed, reference), "structured_clause", reference,
+                "answer", _render(composed, reference) + comparison_note, "structured_clause", reference,
                 audit_no_sanction=composed.audit_no_sanction and requests_clause_structure_only(query),
             )
     if rule is None:

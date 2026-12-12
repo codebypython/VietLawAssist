@@ -73,6 +73,17 @@ _VALIDITY = re.compile(r"^(?P<subject>.+?)\s+có hiệu lực\s+(?:khi|nếu)\b"
 _EXCEPTION = re.compile(r"[,;]\s+trừ (?:trường hợp|khi)\s+", re.I)
 _TIME_ORIGIN = r"(?:kể từ|từ)\s+(?:thời điểm|ngày|lúc|khi)\s+"
 _EFFECTIVE_DATE = re.compile(rf"(?P<subject>[^,;]+?)\s+có hiệu lực\s+{_TIME_ORIGIN}\S[^,;]*", re.I)
+_RECEIPT_EFFECT = re.compile(
+    rf"(?P<contract>hợp đồng [^,;]+?) động sản có hiệu lực {_TIME_ORIGIN}"
+    r"(?:bên [^,;]+? )?nhận (?:tài sản|động sản)",
+    re.I,
+)
+_REGISTRATION_EFFECT = re.compile(
+    r"Khoản (?P<number>[1-9]\d?)\.\s+(?P<body>(?:đối với )?động sản "
+    r"(?:mà luật có quy định|phải) đăng ký quyền sở hữu(?:,\s*(?:thì )?|\s+thì )"
+    rf"(?P<contract>hợp đồng [^,;]+?) có hiệu lực {_TIME_ORIGIN}đăng ký(?: quyền sở hữu)?\.)",
+    re.I,
+)
 _RISK_PHASES = re.compile(
     r"(?:(?P<scope>đối với [^,;]+),\s+)?"
     r"(?P<earlier_party>[^,;]+?)\s+chịu rủi ro\b[^,;]*?\s+(?P<before>(?:trước khi|cho đến khi)\s+[^,;]+?)"
@@ -141,6 +152,25 @@ def _risk_scope(phases: re.Match[str]) -> str:
     return f"Trong quan hệ giữa {earlier} và {later}."
 
 
+def matching_registration_timing(
+    primary: str, primary_number: int, companion: str,
+) -> tuple[int, str] | None:
+    """Identify a separate registration rule for the same legal transaction."""
+    core = _EXCEPTION.split(primary.removesuffix("."), maxsplit=1)[0]
+    receipt = _RECEIPT_EFFECT.fullmatch(core)
+    registration = _REGISTRATION_EFFECT.fullmatch(companion)
+    if (
+        receipt is None or registration is None
+        or re.search(r"\b(?:không|chưa)\b", core, re.I)
+        or receipt["contract"].casefold() != registration["contract"].casefold()
+    ):
+        return None
+    number = int(registration["number"])
+    if number == primary_number:
+        return None
+    return number, registration["body"]
+
+
 def _civil_relation(head: str) -> Rule | None:
     """Recognize definitions, status, allocation and liability in a complete civil clause."""
     if _UNBOUND_PENALTY.search(head):
@@ -166,7 +196,10 @@ def _civil_relation(head: str) -> Rule | None:
                 "khi có căn cứ phát sinh trách nhiệm bồi thường."
             )
             return Rule(
-                _sentence(condition), f"{qualified_effect} {explanation}", _NO_SANCTION, audit_no_sanction=True,
+                _sentence(condition), f"{qualified_effect} {explanation}",
+                "Phần điều khoản đang xét không nêu chế tài trực tiếp đối với việc không thực hiện "
+                "nghĩa vụ bồi thường.",
+                audit_no_sanction=True,
             )
         return None
     if re.match(rf"^{_CIRCUMSTANCE}\b", core, re.I):

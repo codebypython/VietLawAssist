@@ -1,6 +1,8 @@
 """Keep statutory conditions, legal effects, and sanctions in their own sections."""
 
 import json
+import shutil
+import sqlite3
 
 import httpx
 import pytest
@@ -18,9 +20,10 @@ from VietLawAssist_Cloud_V2.backend.qppl_rules import (
 )
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from engine.tests.cloud_corpus_fixture import build_pinned_corpus
+from engine.tests.test_cloud_v2_qppl_final_audit import corpus, exchange
 
 
-def analyze(clause, *, article=300, number=1, verified=True):
+def analyze(clause, *, article=300, number=1, verified=True, comparison=None):
     content = f"Khoản {number}. {clause}"
     evidence = [RetrievedDoc(
         doc_id=f"BLDS2015_D{article}",
@@ -32,6 +35,7 @@ def analyze(clause, *, article=300, number=1, verified=True):
         content=content,
         exact_match=True,
         verification_status="verified_official" if verified else "curated_unverified",
+        comparison_content=comparison,
     )]
     query = f"Phân tích giả định, quy định và chế tài của khoản {number} Điều {article} BLDS 2015."
     result = inspect_qppl(query, evidence)
@@ -281,6 +285,7 @@ def test_api_uses_verified_scope_and_repairs_a_mislabeled_compensation(tmp_path)
             assert audit["citations"][0]["source_verification_status"] == "verified_official"
             assert "Phải tự bồi thường." in result["answer"]
             assert "không nêu chế tài trực tiếp" in result["answer"]
+            assert "không thực hiện nghĩa vụ bồi thường" in result["answer"]
             assert "là một chế tài" not in result["answer"]
             assert len(calls) == expected_calls
 
@@ -288,3 +293,108 @@ def test_api_uses_verified_scope_and_repairs_a_mislabeled_compensation(tmp_path)
                 rejected = telemetry["rejected_draft_audits"]
                 assert [record["stage"] for record in rejected] == ["draft", "repair"]
                 assert all("không nêu chế tài trực tiếp" in record["grounding_issue"] for record in rejected)
+
+
+REGISTERED_GIFT = (
+    "Khoản 2. Đối với động sản mà luật có quy định đăng ký quyền sở hữu thì hợp đồng tặng cho "
+    "có hiệu lực kể từ thời điểm đăng ký."
+)
+
+
+@pytest.mark.parametrize(("clause", "companion", "number"), [
+    (GIFT_EFFECT, REGISTERED_GIFT, 2),
+    (
+        "Hợp đồng thuê động sản có hiệu lực từ ngày bên thuê nhận tài sản, "
+        "trừ khi có thỏa thuận khác.",
+        "Khoản 3. Động sản phải đăng ký quyền sở hữu thì hợp đồng thuê có hiệu lực từ ngày "
+        "đăng ký quyền sở hữu.",
+        3,
+    ),
+])
+def test_verified_registration_rule_scopes_the_default_without_merging_two_clauses(clause, companion, number):
+    result = analyze(clause, comparison=companion)
+    headings = result.answer.split("\n\n")
+    assert "động sản mà luật không quy định đăng ký quyền sở hữu" in headings[1]
+    assert headings[3].startswith(clause)
+    assert "thời điểm đăng ký" not in headings[3]
+    assert "không nêu chế tài trực tiếp" in headings[5]
+    assert headings[6] == "**Căn cứ:** Khoản 1 Điều 300 BLDS 2015."
+    assert headings[7] == "**Đối chiếu**"
+    assert f"Khoản {number} Điều 300 BLDS 2015" in headings[8]
+
+
+@pytest.mark.parametrize("companion", [
+    REGISTERED_GIFT.replace("Khoản 2.", "Khoản 1."),
+    REGISTERED_GIFT.replace("hợp đồng tặng cho", "hợp đồng mua bán"),
+    REGISTERED_GIFT.replace("kể từ thời điểm đăng ký.", "kể từ thời điểm đăng ký..."),
+    REGISTERED_GIFT + " Khoản 3. Bên chịu trách nhiệm phải trả phí.",
+])
+def test_registration_note_requires_a_distinct_complete_companion_for_the_same_transaction(companion):
+    result = analyze(GIFT_EFFECT, comparison=companion)
+    sections(result)
+    assert "đăng ký" not in result.answer and "Đối chiếu" not in result.answer
+
+
+@pytest.mark.parametrize(("mode", "stream", "expected_calls"), [
+    ("AUTO", False, 0),
+    ("AUTO", True, 0),
+    ("QPPL_STRUCTURE", True, 2),
+])
+def test_api_cites_verified_registration_scope_without_expanding_the_target_clause(
+    corpus, tmp_path, mode, stream, expected_calls,
+):
+    visible, saved, calls = exchange(
+        corpus, tmp_path / "registration.db", mode=mode, stream=stream,
+        query="Hãy tách ba bộ phận của quy phạm trong khoản 1 Điều 458 BLDS 2015.",
+    )
+    answer = visible["answer"]
+    assert calls == expected_calls and visible["telemetry"]["answer_source"] == "evidence_rule"
+    assert "động sản mà luật không quy định đăng ký quyền sở hữu" in answer
+    assert "Khoản 2 Điều 458 BLDS 2015" in answer and "thời điểm đăng ký" in answer
+    assert answer == saved["content"]
+    audit = visible["telemetry"]["guardrail"]
+    assert audit["verified_count"] == audit["total_citations"] == 2
+    assert {c["clause_number"] for c in audit["citations"]} == {1, 2}
+    assert all(c["source_verification_status"] == "verified_official" for c in audit["citations"])
+    [gift_source] = [s for s in visible["provenance"]["statutory_hits"] if s["doc_id"] == "BLDS2015_D458"]
+    assert gift_source["content"] == "Khoản 1. " + GIFT_EFFECT
+
+
+def test_api_keeps_the_primary_rule_when_the_companion_is_not_indexed(corpus, tmp_path):
+    reduced = tmp_path / "reduced.db"
+    shutil.copyfile(corpus, reduced)
+    with sqlite3.connect(reduced) as conn:
+        conn.execute("DELETE FROM article_clauses WHERE clause_id = ?", ("BLDS2015_D458_K2",))
+    visible, saved, calls = exchange(
+        reduced, tmp_path / "missing-companion.db", mode="AUTO",
+        query="Tách ba bộ phận của quy phạm tại khoản 1 Điều 458 Bộ luật Dân sự 2015.",
+    )
+    answer = visible["answer"]
+    assert calls == 0 and visible["telemetry"]["answer_source"] == "evidence_rule"
+    assert answer == saved["content"]
+    assert GIFT_EFFECT in answer
+    assert "đăng ký" not in answer and "Khoản 2" not in answer
+    audit = visible["telemetry"]["guardrail"]
+    assert audit["verified_count"] == audit["total_citations"] == 1
+
+
+@pytest.mark.parametrize("clause", [
+    SELF_COMPENSATION,
+    "Cá nhân từ đủ 21 tuổi gây thiệt hại thì người đó phải tự mình bồi thường, "
+    "trừ trường hợp luật có quy định khác.",
+])
+def test_self_compensation_distinguishes_the_trigger_from_failure_to_perform(clause):
+    result = analyze(clause)
+    condition, disposition = sections(result)
+    sanction = result.answer.split("\n\n")[5]
+    assert "gây thiệt hại" in condition
+    assert "bồi thường" in disposition and "chính người gây thiệt hại" in disposition
+    assert "không thực hiện nghĩa vụ bồi thường" in sanction
+
+
+def test_self_compensation_does_not_certify_a_no_sanction_rule_over_a_separate_consequence():
+    result = analyze(
+        "Người gây thiệt hại thì phải tự bồi thường. "
+        "Nếu không thực hiện nghĩa vụ bồi thường thì phải trả lãi."
+    )
+    assert result.outcome == "clarification" or "không nêu chế tài trực tiếp" not in result.answer
