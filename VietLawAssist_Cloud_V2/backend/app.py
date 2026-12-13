@@ -65,6 +65,9 @@ from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
     inspect_civil_application,
 )
+from VietLawAssist_Cloud_V2.backend.collateral import (
+    delivery_comparison, delivery_conflict, delivery_example, delivery_sources_match,
+)
 from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
     civil_comparison,
@@ -629,6 +632,7 @@ def create_app(
         # Keep the full question for applications of a concept to specific facts.
         concept_note = None
         concept_docs = []
+        delivery_asset = None
         if (symbolic is None and local_reply is None and not explicit_missing
                 and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
                 and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
@@ -647,7 +651,11 @@ def create_app(
                 references = study_concept_sources(req.query, resolved_mode.value) if concept_note or direct else ()
                 if cfg.prefer_verified_civil and scope_kind == "default" and not grounded_source:
                     # A narrow question about a definition is best served by the text of the law.
-                    civil = civil_definition(req.query, store)
+                    delivery_asset = delivery_example(req.query)
+                    if delivery_asset:
+                        civil = (delivery_comparison(delivery_asset), (("BLDS2015", 309), ("BLDS2015", 317)))
+                    else:
+                        civil = civil_definition(req.query, store)
                     if not civil and not direct:
                         civil = civil_comparison(req.query)
                     if civil:
@@ -659,6 +667,9 @@ def create_app(
                     concept_note, direct, concept_docs = None, None, []
                     break
                 concept_docs.append(hits[0])
+            if delivery_asset and not delivery_sources_match(store, concept_docs):
+                explicit_missing = True
+                concept_docs, direct = [], None
             if application_sources and concept_docs:
                 application = inspect_civil_application(req.query, concept_docs, resolved_mode)
                 if application and application.source_ids:
@@ -697,6 +708,9 @@ def create_app(
                     symbolic = SymbolicReply("evidence_rule", direct)
                     concept_docs.extend(checked.get("expanded_docs", ()))
                     rule_audit = {**audit, "audit_target": "final_answer"}
+            if delivery_asset and symbolic is None:
+                # No inferred legal conclusion if the bounded comparison failed its citation audit.
+                explicit_missing = True
         if concept_note and symbolic is None:
             bundle = _concept_bundle(bundle, concept_note, concept_docs, getattr(rag, "max_context_chars", 6500))
             if "concept_context_chars" not in bundle.telemetry:
@@ -757,7 +771,7 @@ def create_app(
         else:
             source = "llm"
 
-        evidence = list(bundle.evidence)
+        evidence = [] if delivery_asset and symbolic is not None else list(bundle.evidence)
         if concept_docs:
             known = {doc.doc_id for doc in evidence}
             evidence.extend(doc for doc in concept_docs if doc.doc_id not in known)
@@ -859,6 +873,9 @@ def create_app(
                     )
                     if issue and not report.get("grounding_issue"):
                         report["grounding_issue"] = issue
+                if expand and cfg.prefer_verified_civil:
+                    if conflict := delivery_conflict(route_query, text):
+                        result["guardrail"]["grounding_issue"] = conflict
                 if analysis and resolved_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if conflict := vppl_draft_conflict(text, analysis):
                         result["guardrail"]["grounding_issue"] = conflict

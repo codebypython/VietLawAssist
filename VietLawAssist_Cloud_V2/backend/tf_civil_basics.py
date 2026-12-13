@@ -54,6 +54,10 @@ _TEXT = {
         "Cầm cố tài sản là việc một bên (sau đây gọi là bên cầm cố) giao tài sản thuộc quyền sở hữu "
         "của mình cho bên kia (sau đây gọi là bên nhận cầm cố) để bảo đảm thực hiện nghĩa vụ."
     ),
+    (317, 2): (
+        "Tài sản thế chấp do bên thế chấp giữ. Các bên có thể thỏa thuận giao cho người thứ ba "
+        "giữ tài sản thế chấp."
+    ),
     (317, 1): (
         "Thế chấp tài sản là việc một bên (sau đây gọi là bên thế chấp) dùng tài sản thuộc sở hữu "
         "của mình để bảo đảm thực hiện nghĩa vụ và không giao tài sản cho bên kia "
@@ -80,8 +84,12 @@ def passage_matches(doc: RetrievedDoc, article: int, clause: int | None) -> bool
 
 
 def indexed_passages_match(store: CorpusStore, decision: CivilTest) -> bool:
+    return indexed_sources_match(store, decision.required_sources)
+
+
+def indexed_sources_match(store: CorpusStore, sources: tuple[tuple[int, int | None], ...]) -> bool:
     """Check the independent clause index used by students opening a source."""
-    for article, clause in decision.required_sources:
+    for article, clause in sources:
         parent = f"BLDS2015_D{article}"
         row = store.get_clause_by_id(f"{parent}_K{clause or 0}")
         if (not row or row.article_id != parent or row.article_number != article
@@ -119,7 +127,7 @@ _ONLY_WRITING = re.compile(
     r"giao dich dan su chi (?:co the )?(?:duoc )?(?:the hien|xac lap|giao ket) bang van ban"
 )
 _TRANSFER = re.compile(
-    r"ben (?P<kind>cam co|the chap) (?P<neg>khong )?(?:bat buoc )?phai (?:ban )?giao "
+    r"ben (?P<kind>cam co|the chap) (?P<neg>khong )?(?:(?:bat buoc )?phai )?(?:ban )?giao "
     r"tai san(?: (?P=kind))? cho ben nhan (?P=kind)"
 )
 _OWNERSHIP = r"quyen (?:chiem huu|su dung|dinh doat)"
@@ -242,7 +250,48 @@ def _property(text: str) -> CivilTest | None:
     )
 
 
+def _custody(text: str) -> CivilTest | None:
+    if re.fullmatch(
+        r"(?:ben the chap luon (?:la nguoi |tu )?giu tai san the chap|"
+        r"tai san the chap luon do ben the chap giu)", text,
+    ):
+        truth = False
+    elif re.fullmatch(
+        r"tai san the chap do ben the chap giu tru (?:khi|truong hop) cac ben thoa thuan "
+        r"giao (?:tai san (?:the chap )?)?cho nguoi thu ba giu", text,
+    ):
+        truth = True
+    elif match := re.fullmatch(
+        r"cac ben (co the|duoc|khong the|khong duoc) thoa thuan giao "
+        r"(?:tai san the chap cho nguoi thu ba giu|cho nguoi thu ba giu tai san the chap)", text,
+    ):
+        truth = not match[1].startswith("khong")
+    else:
+        return None
+    return CivilTest(
+        317, truth,
+        "Tài sản thế chấp do bên thế chấp giữ. Các bên có thể thỏa thuận giao cho người thứ ba "
+        "giữ tài sản thế chấp. Người giữ theo thỏa thuận không vì thế trở thành bên nhận thế chấp.",
+        "An thế chấp xe để vay của Bình. Hai bên thỏa thuận để Chi giữ chiếc xe trong thời hạn thế chấp.",
+        clause=2,
+    )
+
+
 def _security(text: str) -> CivilTest | None:
+    if custody := _custody(text):
+        return custody
+    if re.fullmatch(
+        r"(?:ca )?(?:cam co va the chap|the chap va cam co) deu (?:khong )?(?:phai )?"
+        r"giao tai san cho ben nhan bao dam", text,
+    ):
+        return CivilTest(
+            309, False,
+            "Khi xác lập, bên cầm cố giao tài sản cho bên nhận cầm cố. Bên thế chấp "
+            "không giao tài sản cho bên nhận thế chấp.",
+            "An dùng xe của mình để bảo đảm khoản vay của Bình. Nếu cầm cố thì An giao xe cho Bình. "
+            "Nếu thế chấp thì An không giao xe cho Bình khi xác lập.",
+            clause=None, additional_sources=((317, 1),),
+        )
     match = _TRANSFER.fullmatch(text)
     if not match:
         return None
