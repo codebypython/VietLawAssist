@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
+from VietLawAssist_Cloud_V2.backend.study_scope import has_implicit_violation_elements
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.qhpl_roles import role_context, sale_roles
@@ -95,17 +96,20 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         return ArchetypeMode.QPPL_STRUCTURE
     qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)
     relationship = qhpl or re.search(r"\b(?:quan he|hop dong|giao dich|tang cho|gui giu|loi di qua|mua ban|cho thue|cho vay)\b", norm)
+    legal_event = re.search(r"\b(?:su kien|su bien|hanh vi) phap ly\b", norm)
+    violation_elements = has_implicit_violation_elements(query or "")
     qhpl_components = (
-        (relationship or re.search(r"\btang\b.{1,100}\bcho\b.{1,90}\bdieu kien\b", norm))
+        (relationship or legal_event or re.search(r"\btang\b.{1,100}\bcho\b.{1,90}\bdieu kien\b", norm))
         and re.search(r"\bchu the\b", norm) and re.search(r"\bkhach the\b", norm)
         and (re.search(r"\bnoi dung\b", norm) or (
             re.search(r"\bquyen\b", norm) and re.search(r"\bnghia vu\b", norm)
         ))
+        and not violation_elements
         and not re.search(r"\b(?:cau thanh vi pham|cau thanh vppl|so sanh)\b", norm)
     )
-    legal_event = qhpl and re.search(r"\b(?:su kien|su bien|hanh vi) phap ly\b", norm)
     if re.search(rf"\b(?:{structure} (?:cua )?|phan tich )(?:quan he phap luat|qhpl)\b", norm) or (
-        (qhpl_components or legal_event) and re.search(r"\b(?:phan tich|xac dinh|phan biet|neu)\b", norm)
+        (qhpl_components or (qhpl and legal_event))
+        and re.search(r"\b(?:phan tich|xac dinh|phan biet|neu|xet)\b", norm)
     ):
         return ArchetypeMode.QHPL_STRUCTURE
     if (
@@ -122,7 +126,9 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     age_question = r"\b(?:co (?:phai )?chiu|chua du tuoi chiu) (?:trach nhiem hinh su|tnhs)\b"
     if re.search(age_question, norm):
         return ArchetypeMode.CRIMINAL_AGE
-    if re.search(r"\b(?:phan tich|xac dinh) (?:cau thanh )?(?:vi pham phap luat|vppl)\b", norm) or re.search(
+    if violation_elements or re.search(
+        r"\b(?:phan tich|xac dinh) (?:cau thanh )?(?:vi pham phap luat|vppl)\b", norm
+    ) or re.search(
         r"\b(?:cau thanh vi pham phap luat|cau thanh vppl|loai vi pham|co phai la vi pham phap luat|"
         r"phan tich hanh vi va (?:trach nhiem phap ly|tnpl))\b", norm
     ) or re.search(

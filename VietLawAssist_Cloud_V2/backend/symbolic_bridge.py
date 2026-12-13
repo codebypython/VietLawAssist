@@ -8,6 +8,7 @@ from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
+import calendar
 import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -1026,6 +1027,56 @@ _NET_POINTER = re.compile(
 _NET_PRIOR_CASH = re.compile(rf"{_NET_START}(?i:{_NET_MONEY})\s*$")
 
 
+_ESTATE_CASH_LABEL = (
+    "|".join(_INHERITANCE_AMOUNT_LABELS.values()) + r"|(?:chi phí )?mai táng(?: hợp lý)?|khoản nợ (?:chung|riêng)|nợ"
+)
+_ESTATE_AMOUNT_FIRST_ITEM = re.compile(
+    rf"{_NET_MONEY}\s+(?P<label>{_ESTATE_CASH_LABEL})", re.IGNORECASE,
+)
+_ESTATE_LABEL_FIRST_ITEM = re.compile(_MONEY_RE_TEMPLATE.format(label=_ESTATE_CASH_LABEL), re.IGNORECASE)
+_ESTATE_CASH_CLAUSE = re.compile(
+    rf"^(?P<prefix>\s*(?:{_PERSON_TITLE}(?P<owner>{_PERSON})\s+"
+    rf"(?:(?i:{_BACKGROUND_DEATH})\s*,?\s+)?(?i:có|để lại|phải trả)\s+)?)"
+    rf"(?P<items>(?=\d|(?i:{_ESTATE_CASH_LABEL})\b).+)$",
+)
+_ESTATE_CASH_SEPARATOR = re.compile(r"(?<!\d),\s*(?:và\s+)?|\s+và\s+", re.IGNORECASE)
+
+
+def _normalize_estate_amount_order(query: str) -> str:
+    """Normalize cash lists that state an amount before its financial label."""
+    clauses = re.split(r"([.!?](?=\s|$)|[;\n])", query)
+    declared = {
+        m["name"].casefold() for m in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
+    }
+    estate_owner = _opening_roster_owner(query, declared)
+    has_named_opening = bool(estate_owner or _opening_person_names(query))
+    for index in range(0, len(clauses), 2):
+        clause = _ESTATE_CASH_CLAUSE.fullmatch(clauses[index])
+        if not clause:
+            continue
+        subject = clause["owner"]
+        if subject and has_named_opening and subject.casefold() != estate_owner:
+            continue
+        amounts = []
+        changed = False
+        for part in _ESTATE_CASH_SEPARATOR.split(clause["items"]):
+            item = part.strip()
+            if match := _ESTATE_AMOUNT_FIRST_ITEM.fullmatch(item):
+                unit = match["unit"]
+                if unit.casefold() in {"vnđ", "vnd"}:
+                    unit = "đồng"
+                amounts.append(f"{match['label']} {match['number']} {unit}")
+                changed = True
+            elif _ESTATE_LABEL_FIRST_ITEM.fullmatch(item):
+                amounts.append(item)
+            else:
+                break
+        else:
+            if changed:
+                clauses[index] = clause["prefix"] + ", ".join(amounts)
+    return "".join(clauses)
+
+
 def _stated_cash_amount(match: re.Match) -> int:
     unit = match["unit"].lower()
     return _money_vnd(match["number"], "đồng" if unit in {"vnd", "vnđ"} else unit)
@@ -1717,8 +1768,9 @@ def extract_inheritance_state_from_query(
         overrides.get(field) is not None for field in ("tai_san_chung", "tai_san_rieng", "nghia_vu_tai_san")
     ):
         raise IncompleteLegalFacts("giá trị di sản ròng mới sau khi thay đổi tài sản hoặc nghĩa vụ")
+    financial_query = _normalize_estate_amount_order(clean_q) if stated_net is None else clean_q
     assets = {
-        key: _parse_vnd_amount(clean_q, labels)
+        key: _parse_vnd_amount(financial_query, labels)
         for key, labels in _INHERITANCE_AMOUNT_LABELS.items()
     } if stated_net is None else dict.fromkeys(_INHERITANCE_AMOUNT_LABELS, 0)
     if stated_net is None:
@@ -1752,7 +1804,7 @@ def extract_inheritance_state_from_query(
             raise IncompleteLegalFacts("thông tin thống nhất về di chúc của người để lại di sản")
         no_will = not valid_will and not invalid_will
 
-    financial_gaps = _explicit_financial_gaps(clean_q, assets) if stated_net is None else {}
+    financial_gaps = _explicit_financial_gaps(financial_query, assets) if stated_net is None else {}
     if not (valid_will or no_will or invalid_will) and will_text:
         raise IncompleteLegalFacts(*_will_clarification_fields(
             clean_q, assets, financial_gaps, validity_unknown=True, net_known=stated_net is not None
@@ -1961,6 +2013,7 @@ def _conditional_estate_assumptions(
     ):
         return []
 
+    query = _normalize_estate_amount_order(query)
     assumptions = []
     if (
         state.no_rieng_vnd == 0
@@ -2456,6 +2509,26 @@ def _historical_clause(path: Optional[Path], article: int, clause: int) -> str:
     raise IncompleteLegalFacts(f"chính văn khoản {clause} Điều {article} BLHS tại thời điểm thực hiện hành vi")
 
 
+def _calendar_age(years: float, birth: Optional[str], incident: Optional[str]) -> tuple[str, int]:
+    """Use completed calendar months when both dates are known, preserving solver years."""
+    if not birth or not incident:
+        return _age_label(years), round(years * 12)
+    start, end = date.fromisoformat(birth), date.fromisoformat(incident)
+    months = (end.year - start.year) * 12 + end.month - start.month
+
+    def anniversary(count: int) -> date:
+        year, offset = divmod(start.year * 12 + start.month - 1 + count, 12)
+        day = min(start.day, calendar.monthrange(year, offset + 1)[1])
+        return date(year, offset + 1, day)
+
+    if anniversary(months) > end:
+        months -= 1
+    days = (end - anniversary(months)).days
+    whole, part = divmod(months, 12)
+    label = f"{whole} tuổi" + (f" {part} tháng" if part else "") + (f" {days} ngày" if days else "")
+    return label, months
+
+
 def _age_label(years: float) -> str:
     months = round(years * 12)
     if abs(months - years * 12) > 1e-7:
@@ -2637,6 +2710,11 @@ def run_criminal_age_verification(
                 if extra:
                     res = res.model_copy(update={"reasoning_summary": res.reasoning_summary + extra})
     basis = scope + _classification_basis(res.severity_resolved.value, maximum)
+    age_label, months = _calendar_age(res.age_years, dob_iso, crime_iso)
+    if dob_iso and crime_iso:
+        res = res.model_copy(update={
+            "reasoning_summary": res.reasoning_summary.replace(_age_label(res.age_years), age_label)
+        })
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]
@@ -2644,10 +2722,10 @@ def run_criminal_age_verification(
         "normalized_query": clean_q,
         "extracted_dob": dob_iso,
         "extracted_crime_date": crime_iso,
-        "age_str": _age_label(res.age_years),
+        "age_str": age_label,
         **special,
         "age_years": res.age_years,
-        "age_months": int(round(res.age_years * 12)),
+        "age_months": months,
         "severity": res.severity_resolved.value,
         "is_liable": special.get("preparation_punishable", res.liable_for_criminal_responsibility),
         "age_requirement_met": res.liable_for_criminal_responsibility,
@@ -2910,7 +2988,8 @@ def _verify_age_penalty_options(
         "structured_table": rows,
         "citations": citations,
     }
-    age_fact = f"**Tuổi khi thực hiện hành vi:** {age:g} tuổi."
+    age_label, months = _calendar_age(age, dob_iso, crime_iso)
+    age_fact = f"**Tuổi khi thực hiện hành vi:** {age_label}."
     if first["art_417_rule"]:
         age_fact += f" {first['art_417_rule']}."
     if age < 14:
@@ -2944,9 +3023,9 @@ def _verify_age_penalty_options(
         "normalized_query": query,
         "extracted_dob": dob_iso,
         "extracted_crime_date": crime_iso,
-        "age_str": f"{age} tuổi",
+        "age_str": age_label,
         "age_years": age,
-        "age_months": int(round(age * 12)),
+        "age_months": months,
         "severity": severity,
         "is_liable": meets_age,
         "age_requirement_met": meets_age,

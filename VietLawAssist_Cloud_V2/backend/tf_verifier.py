@@ -57,6 +57,10 @@ def tf_verdict_issue(answer: str) -> tuple[str | None, bool]:
 # If the controlling part of a cited clause is absent, leave the candidate to retrieval
 # and generation. The bridge passes the actual retrieved documents rather than article IDs alone.
 _BASIS = {
+    (119, 1): ("giao dich dan su duoc the hien bang loi noi bang van ban hoac bang hanh vi cu the",
+               "thong diep du lieu", "duoc coi la giao dich bang van ban"),
+    (119, 2): ("truong hop luat quy dinh", "van ban co cong chung chung thuc dang ky",
+               "phai tuan theo quy dinh do"),
     (16, 3): ("co tu khi nguoi do sinh ra", "cham dut khi nguoi do chet"),
     (17, 2): ("quyen so huu quyen thua ke va quyen khac doi voi tai san",),
     (21, 1): ("nguoi chua thanh nien la nguoi chua du muoi tam tuoi",),
@@ -570,6 +574,27 @@ def _family_property(assertion: str, facts: tuple[_ExamFact, ...]) -> CivilTest 
     )
 
 
+def _mandatory_written_form(text: str) -> CivilTest | None:
+    """Only a universal requirement, never a particular transaction or a validity question."""
+    if not re.fullmatch(
+        r"(?:(?:moi|tat ca(?: cac)?) giao dich dan su (?:deu )?(?:luon )?|"
+        r"giao dich dan su luon )(?:bat buoc )?phai (?:duoc )?"
+        r"(?:lap thanh|(?:lap|the hien|xac lap|giao ket) bang) van ban",
+        text,
+    ):
+        return None
+    return CivilTest(
+        119, False,
+        "Giao dịch dân sự có thể được thể hiện bằng lời nói, bằng văn bản hoặc bằng hành vi cụ thể. "
+        "Thông điệp dữ liệu theo quy định của pháp luật về giao dịch điện tử được coi là văn bản. "
+        "Khi luật quy định hình thức văn bản có công chứng, chứng thực, đăng ký thì các bên phải "
+        "tuân theo quy định đó.",
+        "Ở hiệu sách, người mua và người bán thỏa thuận miệng về giá một quyển vở, "
+        "giao vở và trả tiền ngay. Hai bên có thể xác lập giao dịch này mà không cần lập hợp đồng viết.",
+        clause=1, additional_sources=((119, 2),),
+    )
+
+
 def _deceit_and_invalidity(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
     text = " ".join((*facts, assertion))
     if not all(part in text for part in ("giao dich dan su", "bi lua doi", "vo hieu")):
@@ -614,7 +639,7 @@ _QUESTION_INTRODUCTION = re.compile(
 )
 _FOLLOWING_INSTRUCTION = re.compile(
     r"^(?:(?:hay |vui long )?giai thich(?:(?: bang | theo )(?:blds|bo luat dan su)(?: nam)? 2015)?"
-    r"(?: va cho (?:mot )?vi du(?: ngan)?)?|cho (?:mot )?vi du(?: ngan)?)$"
+    r"(?: va (?:cho|neu) (?:mot )?(?:phan )?vi du(?: ngan)?)?|cho (?:mot )?vi du(?: ngan)?)$"
 )
 _EXCEPTION_ASSUMPTION = re.compile(
     r"^(?:gia su|gia dinh) khong (?:co luat khac quy dinh|thuoc dieu 236(?: (?:blds|bo luat dan su)(?: nam)? 2015)?)$"
@@ -660,6 +685,9 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if split is None:
         return None
     facts, statements = split
+    # A trailing verdict question can refer to a single preceding proposition.
+    if not statements and len(facts) == 1 and _mandatory_written_form(facts[0].normalized):
+        statements, facts = facts, ()
     parts = tuple(part.normalized for part in statements)
     context = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b", "blds", parsed.normalized_ascii)
     if not parts or re.search(
@@ -676,7 +704,9 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if re.search(r"\bdong thoi\b", context) and not matches:
         return None
     if not facts:
-        for matcher in (_limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs):
+        for matcher in (
+            _limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs, _mandatory_written_form,
+        ):
             if decision := matcher(" ".join(parts)):
                 continuation = _CONTINUATIONS.get(decision.article)
                 if not after or (len(after) == 1 and continuation and continuation.fullmatch(after[0])):

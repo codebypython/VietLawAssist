@@ -65,7 +65,11 @@ _STUDY_DOMAIN = re.compile(
     r"thoi hieu|quan ly tai san|tai san (?:chung|rieng)|xam pham|so huu|"
     r"thua ke|di chuc|phap dinh|nguoi co nghia vu|phap luat dai cuong)\b"
 )
-_VIOLATION_ELEMENTS = re.compile(r"\b(?:bon|4) mat cau thanh\b")
+_VIOLATION_ELEMENTS = re.compile(
+    r"\b(?:bon|4) mat cau thanh"
+    r"(?: (?:cua|trong) (?:hanh vi|tinh huong|vu viec|truong hop) (?:nay|tren|do))?"
+    r"(?: (?:nao|la gi|gom (?:nhung )?gi))?$"
+)
 _OTHER_COMPONENTS = re.compile(r"\b(?:may giat|dong co|rap may)\b")
 _STATE = re.compile(r"\bnha nuoc\b")
 _STATE_TOPIC = re.compile(r"\b(?:nguon goc|ban chat|kieu|hinh thuc|chuc nang|dac trung|lien bang)\b")
@@ -163,11 +167,20 @@ def _has_direct_reference(query: str) -> bool:
                 or parsed.out_of_corpus_law_mentioned or parsed.has_quoted_provision)
 
 
-def _study_issue(norm: str) -> bool:
+def has_implicit_violation_elements(query: str) -> bool:
+    """Recognize the course's four-face exercise without assuming an unrelated target is legal."""
+    for clause in _CLAUSE_SEPARATOR.split(query):
+        norm = normalize_for_search(clause)
+        if _VIOLATION_ELEMENTS.search(norm) and not _OTHER_COMPONENTS.search(norm):
+            return True
+    return False
+
+
+def _study_issue(query: str, norm: str) -> bool:
     return bool(
         _LEGAL_ISSUE.search(norm) or _STUDY_DOMAIN.search(norm)
         or (_STATE.search(norm) and _STATE_TOPIC.search(norm))
-        or (_VIOLATION_ELEMENTS.search(norm) and not _OTHER_COMPONENTS.search(norm))
+        or has_implicit_violation_elements(query)
         or _CRIMINAL_AGE.search(norm)
     )
 
@@ -176,7 +189,7 @@ def _legal_request(query: str) -> bool:
     norm = normalize_for_search(query)
     return bool(
         (_LEGAL_REQUEST.match(norm) or _RIGHTS_QUESTION.search(norm))
-        and (_has_direct_reference(query) or _source_hint(norm) or _study_issue(norm))
+        and (_has_direct_reference(query) or _source_hint(norm) or _study_issue(query, norm))
     )
 
 
@@ -267,7 +280,7 @@ def classify_strict_scope(query: str) -> StudyScope:
     if scope.kind != "default":
         return scope
     if (
-        _has_direct_reference(unquoted) or _study_issue(norm)
+        _has_direct_reference(unquoted) or _study_issue(unquoted, norm)
         or (_NORM_SEGMENTS.search(norm) and _NORM_SCENARIO.search(normalize_for_search(query)))
     ):
         return scope
