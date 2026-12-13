@@ -29,6 +29,8 @@ import {
   type Section,
 } from "@/context/study";
 import { useResource } from "./useResource";
+import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import { AccountReader, type SavedReader } from "./AccountReader";
 import "./book-reader.css";
 import guide from "./learning.json";
 
@@ -39,15 +41,9 @@ const title = (e: Entry) => e.section?.title || (e.unit && cleanSection(e.unit))
 const startOf = (e: Entry) => e.unit?.spans[0].pdf ?? e.section?.start_pdf ?? 1;
 const size = 8;
 
-export default function BookReader({
-  catalog,
-  chapters,
-  ask,
-  user,
-  active,
-  source,
-  returnToAnswer,
-}: {
+const lessonIds = new Set(learning.chapters.flatMap(c=>c.sections.map(s=>s.id)));
+
+type ReaderProps = {
   active: boolean;
   source?: BookCitation;
   returnToAnswer: () => void;
@@ -55,22 +51,43 @@ export default function BookReader({
   chapters: Chapter[];
   ask: (s: string) => void;
   user?: string;
-}) {
+};
+
+export default function BookReader(props: ReaderProps) {
+  const {features, profile} = useWorkspaceSessions();
+  if (features.reader_sync === true && profile?.role === "student" && props.user &&
+      props.catalog.source_sha256 === pdfDigest && props.catalog.mode !== "fixture") {
+    return (
+      <AccountReader user={props.user} edition={pdfDigest} ids={lessonIds}>
+        {reader => <Reader {...props} reader={reader} />}
+      </AccountReader>
+    );
+  }
+  return <Reader {...props} />;
+}
+
+function Reader({catalog, chapters, ask, user, active, source, returnToAnswer, reader}:
+  ReaderProps & {reader?: SavedReader}) {
   const fixture = catalog.mode === "fixture";
   const { remember } = useBook();
   useEffect(() => {
     remember(catalog);
   }, [catalog, remember]);
-  const storeKey = user ? localBookKey(user, catalog.source_sha256) : undefined;
-  const [memory, save] = useState<Progress>(() => {
+  const storeKey = user && !reader ? localBookKey(user, catalog.source_sha256) : undefined;
+  const [localMemory, save] = useState<Progress>(() => {
     try {
       return readProgress(storeKey ? localStorage.getItem(storeKey) : null);
     } catch {
       return readProgress(null);
     }
   });
+  const memory = reader?.queue.value ?? localMemory;
   const [unavailable, setUnavailable] = useState(false);
   function update(edit: StudyEdit) {
+    if (reader) {
+      reader.change(reviseProgress(reader.queue.value, edit));
+      return;
+    }
     let current = memory;
     if (storeKey && !unavailable) {
       try {
@@ -98,6 +115,9 @@ export default function BookReader({
     addEventListener("storage", sync);
     return () => removeEventListener("storage", sync);
   }, [storeKey, unavailable]);
+  useEffect(() => {
+    if (!active && reader?.queue.dirty) reader.flush();
+  }, [active]);
   const groups = useMemo(() => {
     return chapters.map((ch, i) => {
       const units = ch.theory_units
@@ -176,6 +196,7 @@ export default function BookReader({
             e.section?.study,
             e.section?.example,
             e.section?.toc_number,
+            e.section?.id === String(e.chapter) ? groups[e.chapter - 1]?.overview : "",
           ].join(" "),
           query,
         ),
@@ -183,6 +204,8 @@ export default function BookReader({
     const primary = (e: Entry) =>
       findStudy([title(e), e.key, e.section?.study, e.section?.example].join(" "), query);
     const combined = [...hits, ...direct];
+    const exact = combined.find(e => e.key === query);
+    if (exact) return [exact, ...combined.filter(e => e !== exact)];
     // Full phrase in a lesson beats partial matches from the page index.
     if (query.trim().split(/\s+/).length >= 5 || /^\d+(?:\.\d+)+$/.test(query))
       return [...combined.filter(primary), ...combined.filter((e) => !primary(e))];
@@ -431,6 +454,7 @@ export default function BookReader({
           {entries.length} {query ? "kết quả" : "mục"}
         </span>
       </div>
+      {reader?.status}
       {query && matched.status}
       {!selected ? (
         <p className="sub" role="status">
@@ -640,14 +664,23 @@ export default function BookReader({
                       hold(selected, page);
                       editNote(selected.key);
                     }}
-                    onBlur={() => editNote("")}
+                    onBlur={() => {
+                      editNote("");
+                      reader?.flush();
+                    }}
                     onChange={(e) => update({ id: selected.key, pdf: page, note: e.target.value })}
                   />
                 </label>
                 <p className="sub" role="status">
-                  {unavailable
-                    ? "Không thể lưu trên thiết bị này."
-                    : "Lưu theo tài khoản trong trình duyệt này. Tránh ghi thông tin nhạy cảm trên máy dùng chung."}
+                  {reader
+                    ? reader.queue.issue
+                      ? "Chưa lưu thay đổi. Xem thông báo phía trên mục lục."
+                      : reader.queue.dirty
+                        ? "Đang lưu…"
+                        : "Ghi chú riêng theo tài khoản. Dữ liệu có thể mất sau 7 ngày không hoạt động."
+                    : unavailable
+                      ? "Không thể lưu trên thiết bị này."
+                      : "Chỉ lưu trong trình duyệt này. Đăng xuất có thể xóa ghi chú và tiến độ."}
                 </p>
                 <details>
                   <summary className="sub">Thông tin nguồn</summary>

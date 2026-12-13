@@ -75,7 +75,9 @@ async function request<T>(
     const res = await fetch(url, {
       ...options,
       signal: ctrl.signal,
-      headers: options.body ? { "Content-Type": "application/json" } : options.headers,
+      headers: options.body
+        ? { ...Object.fromEntries(new Headers(options.headers)), "Content-Type": "application/json" }
+        : options.headers,
     });
     if (!res.ok) {
       const err: ApiError = new Error("HTTP " + res.status);
@@ -98,8 +100,11 @@ async function request<T>(
     options.signal?.removeEventListener("abort", abort);
   }
 }
-export function requestJson<T = Record<string, unknown>>(url: string, options: RequestInit = {}) {
+export function requestJson<T = Record<string, unknown>>(
+  url: string, options: RequestInit = {}, checkHeaders?: (headers: Headers) => void,
+) {
   return request(url, options, async (res) => {
+    checkHeaders?.(res.headers);
     if (!res.headers.get("Content-Type")?.toLowerCase().startsWith("application/json"))
       throw invalid();
     const data: unknown = await res.json().catch(() => null);
