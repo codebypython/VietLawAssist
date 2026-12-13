@@ -29,6 +29,57 @@ def table(headers, rows):
             "</tr></thead><tbody>" + body + "</tbody></table></div>")
 
 
+
+def progress_002(root):
+    if not (root / "evidence/scope-002.json").exists():
+        return ""
+    settings = load_json(root / "evidence/scope-002.json")
+    require(settings["backup_key_custodian"] == "RV01" and not settings["release_exception"]
+            and not settings["cloud_authorized"], "reconcile owner scope")
+    counts = load_json(root / "evidence/crosswalk-002/audit.json")["counts"]
+    stats = counts["by_gap"]
+    box = """<h2>RV01 · Việc cần xác nhận</h2>
+<p><a href="drafts/rv01-002/RV01.html">Mở phiếu ngoại tuyến</a> ·
+<a href="drafts/rv01-002/README.md">Cách nộp riêng và xác nhận quyền</a></p>
+<p>6 quyết định, 14 nhóm quyền và 16 mục thử nghiệm. Đã nhận 0/32 lượt rà độc lập.
+Chưa có người duyệt chuyên môn thứ hai, biên bản quyền đầy đủ hay ngoại lệ phát hành.
+Cần xuất JSON trước khi đóng phiếu. Tệp xuất chỉ chứa đề xuất.</p>"""
+    qpath = root / "drafts/review-legal-002/queue.json"
+    if qpath.exists():
+        q = load_json(qpath)
+        batches = load_json(qpath.with_name("BATCHES.json"))
+        require(q["keys"] == 882 and q["publishable"] == 0 and batches["items"] == 967,
+                "workload drift")
+        box += f"""<h2>Đợt bổ sung 002</h2>
+<p><a href="drafts/review-legal-002/REVIEW.html">Tra 882 khóa và kiểm mốc hiệu lực</a> ·
+<a href="drafts/review-legal-002/BATCHES.json">Danh sách phiếu và SHA</a></p>
+<p>Tìm thêm {q['new_locators']}/39 vị trí nguồn. {q['historical_locators']} điều BLHS có bằng chứng
+riêng trong bản ban hành năm 2015, không dùng làm căn cứ hiện hành. Đã phân luồng {q['date_checks']}
+khóa lệch ngày và {q['boundary_cases']} ca kiểm tra biên ngày. Còn {len(q['unresolved_keys'])} khóa trong
+lô bổ sung chưa ghim được vị trí. Mỗi bên A và B có {batches['batches_per_slot']} phiếu chia nhỏ.
+Chỉ rà trước các điều và liên kết cần cho lát pilot. Toàn bộ hàng vẫn chờ duyệt.</p>"""
+        box += table(["Tín hiệu mới trong 39 khóa", "Số khóa"], sorted(q["additional_comparisons"].items()))
+    box += f"""<p><a href="evidence/crosswalk-002/audit.json">Đối chiếu hai chiều</a> ·
+{counts['matched_pointers']}/{counts['pointers']} con trỏ có vị trí ứng viên, {counts['reverse_edges']}
+liên kết ngược trên {counts['reverse_article_versions']} bản điều.
+{stats['AMBIGUOUS_SOURCE_VERSION']} con trỏ có nhiều bản ứng viên,
+{stats['NEEDS_OFFICIAL_EXACT_SUBSPAN']} cần kiểm đoạn khoản hoặc điểm chính thức.
+Chưa có liên kết được duyệt trích dẫn.</p>
+<h2>Sao lưu cục bộ</h2><p>RV01 giữ khóa theo phân công. DPAPI gắn với tài khoản Windows hiện tại.
+Chưa có thiết bị độc lập, chưa đạt 3-2-1. Không có ngoại lệ phát hành.</p>"""
+    verification = root / "evidence/backup-002/readback.json"
+    if verification.exists():
+        record = load_json(verification)
+        require(record["full_readback"] and record["acl_ok"] and not record["synthetic_only"]
+                and not record["release_eligible"], "backup state")
+        require(record["sha256"] == digest(root / "backups" / record["archive"] / "checkpoint.dpapi"),
+                "backup integrity")
+        box += f"""<p>Đã đọc lại {record['files']} tệp kỹ thuật từ bản mã hóa cùng máy.
+Chỉ phục hồi thử bằng dữ liệu giả. Không chứa corpus, đề, phiếu, tài liệu cá nhân hay bộ cài.
+<a href="evidence/backup-002/readback.json">Biên bản đọc lại</a> · SHA256 <code>{record['sha256']}</code></p>"""
+    return box
+
+
 def render(root):
     def get(name):
         return load_json(root / name)
@@ -117,6 +168,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_002(root)}
 <h2>Kiểm tra pháp luật</h2>
 <p>P18 có 714 điều, 2.280 hàng khoản hoặc điểm. F có 882 khóa thuộc 17 văn bản.
 Trong 714 khóa chung, {numbers['IDENTICAL_BYTES']} thân điều trùng byte, {numbers['TONE_PLACEMENT_CANDIDATE']} khác vị trí dấu thanh,
@@ -125,7 +177,7 @@ Có {legal['inherited_date_counts']['DIFFERENT_INHERITED_FIELDS']} khóa khác t
 <p>FTS5 tra nhãn và vị trí. Kiểm SQLite {checks['quick_check']}, {checks['foreign_key_violations']} lỗi khóa ngoại.
 Chưa duyệt căn cứ trích dẫn theo từng phiên bản. <a href="legal-snapshot/MANIFEST.json">Manifest luật</a> ·
 <a href="coverage-8.json">Độ phủ 8 dạng</a> · <a href="profiles.json">Bốn kho</a></p>
-<h3>Tổng hợp đối chiếu chính thức</h3>{signals}
+<h3>Đường cơ sở 001 trước khi rà bổ sung</h3>{signals}
 <h3>Đối chiếu chính thức đợt đầu</h3>{official_table}
 <ul><li><a href="evidence/official-recheck/official-evidence.json">Nguồn, vị trí và mốc chuyển tiếp</a></li>{extra}</ul>
 <h2>Học liệu và quyền sử dụng</h2>

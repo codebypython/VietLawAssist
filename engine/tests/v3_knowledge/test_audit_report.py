@@ -37,3 +37,12 @@ def test_inspect_local_metrics_without_publishing():
     assert "714" in text and "882" in text and "P0.3" in text and "K12" in text
     assert "review-001" in text and "chưa phát hành" in text.casefold()
     assert "C:/" not in text
+
+def test_rv01_report_tracks_scope_and_current_backup():
+    from pathlib import Path
+    from research.v3.knowledge.audit_report import progress_002
+    root = Path.home() / ".codex/vietlaw-v3/03-knowledge"
+    body = progress_002(root)
+    Resources().feed(body)
+    assert "RV01.html" in body and "DPAPI" in body and "3-2-1" in body
+    assert "85" in body and "161" in body and "0/32" in body
