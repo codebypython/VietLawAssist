@@ -206,10 +206,11 @@ Chưa kiểm câu hỏi, đáp án hoặc bộ kín.</p>"""
         from .revision import verify_review
         current=verify_review(root)
         require(current["approval_count"]==0,"review scope")
-        box="""<h2>Dùng cho buổi trình diễn</h2>
-<p><a href="drafts/demo-006/DEMO.html">Mở demo ngoại tuyến</a> ·
-Thử ba trạng thái tuổi, kiểm căn cứ và mở tám mục ôn tập. Minh họa theo nhánh tính sẵn.
-Không dùng dữ liệu kiểm thử kín, không gọi dịch vụ, chưa phát hành V1.</p>
+        box="""<h2>Kiểm thử ứng dụng VietLaw</h2>
+<p>Giao diện React gửi câu hỏi đến FastAPI trên <code>http://127.0.0.1:18083/</code>.
+Xem <a href="runtime-007/README.md">cách khởi động lại và phạm vi trả lời</a>.
+Câu về hai mặt của bản chất Nhà nước được đối chiếu với mục lý luận Chương 1.
+Quy tắc trên CPU xử lý từng nhận định đã hỗ trợ. LLM tắt. Không thay đổi production hoặc cấp phép dữ liệu.</p>
 <h2>Đợt 006 · Kết quả rà lần hai</h2>
 <p><a href="drafts/revision-006/REVIEW.html">45 đề xuất sau khi thay 17 mô tả</a> ·
 <a href="evidence/routes-006/routes.json">Tra nguồn K07 hai chiều</a></p>

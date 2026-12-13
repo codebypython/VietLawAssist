@@ -1,0 +1,141 @@
+"""Closed Vietnamese proposition grammar for two concepts in the state theory unit."""
+from dataclasses import dataclass
+import hashlib
+import re
+import unicodedata
+
+NATURE = "TH_CH01_SEC02_STATE_NATURE"
+FUNCTIONS = "TH_CH01_SEC04_STATE_FUNCTIONS"
+DIGEST = {
+    NATURE: "9a23db8bda027f90ab40a8f436a4682191481bc657575acf5a20e86a5453320f",
+    FUNCTIONS: "25f68daee5b5c9e15e129ed04edc20dbcf93ecbe54c966fa986caea237c03851",
+}
+ASPECTS = {
+    "giai cap": "tính giai cấp",
+    "xa hoi": "tính xã hội",
+    "doi noi": "chức năng đối nội",
+    "doi ngoai": "chức năng đối ngoại",
+}
+HEADER = re.compile(
+    r"^(?:hay )?(?:xac dinh )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
+    r"(?: (?:duoi day|sau day|sau|nay))? )?(?:la )?(?:dung (?:hay |hoac |va )?sai|d s)"
+    r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?(?: |$)"
+)
+TAIL = re.compile(
+    r" (?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong)"
+    r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?$"
+)
+
+
+def fold(text):
+    text = unicodedata.normalize("NFD", text.lower().replace("Đ", "đ")).replace("đ", "d")
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def strip_prompt(raw):
+    """Consume presentation syntax, never logical operators or an extra assertion."""
+    text = fold(raw)
+    text = re.sub(r"\b(dung|d)\s*[/–-]\s*(sai|s)\b", r"\1 \2", text)
+    text = re.sub(r"(^|[?:.\n]\s*)\s*(?:cau\s*)?\d{1,2}[.)]\s*", r"\1 ", text, count=1)
+    if re.search(r"[^a-z0-9\s.,!?():“”'\"‘’]", text):
+        return ""
+    text = " ".join(re.findall("[a-z]+|[0-9]+", text))
+    text = HEADER.sub("", text, count=1)
+    text = re.sub(r"^(?:nhan dinh|menh de|khang dinh)(?: sau day| sau| nay)? ", "", text)
+    text = re.sub(r" (?:va )?(?:cho|neu|lay) (?:mot )?vi du$", "", text)
+    text = TAIL.sub("", text)
+    return re.sub(r" (?:hay )?(?:giai thich|vi sao|tai sao)$", "", text)
+
+
+@dataclass(frozen=True)
+class Claim:
+    doc_id: str
+    verdict: bool
+    first: str
+    reason: str
+
+    def render(self, docs):
+        matches = [d for d in docs if d.doc_id == self.doc_id]
+        if len(matches) != 1:
+            return None
+        doc = matches[0]
+        if not (doc.is_active and doc.doc_type == "textbook" and doc.chapter_number == 1
+                and hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest() == DIGEST[self.doc_id]):
+            return None
+        label = "ĐÚNG." if self.verdict else "SAI."
+        if self.doc_id == NATURE:
+            basis = ("Theo lý luận Mác – Lênin, bản chất của Nhà nước thể hiện ở hai mặt cùng tồn tại."
+                     "\n\n- **Tính giai cấp** thể hiện ở việc Nhà nước dùng quyền lực công để bảo vệ "
+                     "lợi ích cơ bản của giai cấp nắm quyền và duy trì trật tự phù hợp với lợi ích đó."
+                     "\n- **Tính xã hội** thể hiện ở việc Nhà nước tổ chức giải quyết những công việc "
+                     "chung mà từng cá nhân riêng lẻ khó tự thực hiện.")
+            example = ("Khi Nhà nước tổ chức phòng dịch hoặc xây dựng hệ thống đê điều, nhiều nhóm "
+                       "dân cư cùng được bảo vệ. Vì vậy, nếu chỉ nhìn vào lợi ích của giai cấp nắm "
+                       "quyền thì sẽ bỏ sót vai trò phục vụ cộng đồng.")
+        else:
+            basis = ("Xét theo phạm vi hoạt động, Nhà nước có chức năng đối nội và chức năng đối ngoại. "
+                     "Đối nội là quản lý các công việc trong nước. Đối ngoại là xử lý quan hệ với "
+                     "các quốc gia và tổ chức quốc tế.")
+            example = ("Tổ chức phòng dịch trong nước là hoạt động đối nội. Phối hợp với nước láng giềng "
+                       "để kiểm soát dịch qua biên giới là hoạt động đối ngoại.")
+        return (f"{label}\n\n**Căn cứ lý luận.** Pháp luật đại cương, Chương 1. {basis}\n\n"
+                f"**Giải thích.** {self.reason}\n\n**Ví dụ.** {example}")
+
+
+# Paired constructions distinguish “không chỉ ... mà còn” from negative predicates.
+_PAIR = (
+    (r"khong (?:chi|nhung) {a} ma (?:con )?{b}", True),
+    (r"vua {a} vua {b}", True),
+    (r"(?:khong the|khong) dong thoi {a} va {b}", False),
+    (r"chi {a} (?:ma |va |chu |hoan toan |ma hoan toan )?khong {b}", False),
+    (r"{a} (?:nhung |va |ma )?khong {b}", False),
+    (r"(?:dong thoi )?{a} (?:va |lan |dong thoi ){b}", True),
+)
+
+
+def parse_state(raw):
+    text = strip_prompt(raw)
+    if text.startswith("co phai ") and text.endswith(" khong"):
+        text = text[8:-6]
+    if m := re.fullmatch(
+            r"tinh (giai cap|xa hoi) va tinh (giai cap|xa hoi) "
+            r"(la hai mat cua ban chat (?:cua )?nha nuoc|cua nha nuoc loai tru nhau)", text):
+        if m[1] == m[2]:
+            return None
+        return Claim(NATURE, m[3].startswith("la "), m[1],
+                     "Tính giai cấp và tính xã hội cùng tồn tại trong bản chất của Nhà nước.")
+    match = re.fullmatch(
+        r"(?:(ban chat|chuc nang)(?: cua)? )?nha nuoc (.+)", text)
+    if not match:
+        return None
+    topic, pred = match.groups()
+    for doc, keys, noun, verb in [
+        (NATURE, ("giai cap", "xa hoi"), r"(?:tinh|ban chat)", r"(?:co|mang|the hien|bao gom|gom|la)"),
+        (FUNCTIONS, ("doi noi", "doi ngoai"), "chuc nang", r"(?:co|thuc hien|bao gom|gom|la)"),
+    ]:
+        if topic and (topic == "ban chat") != (doc == NATURE):
+            continue
+        if doc == NATURE:
+            pred = re.sub(r"^(?:co|gom|bao gom) (?:hai|2) (?:thuoc tinh|mat) la (?=tinh (?:giai cap|xa hoi) va )", "", pred)
+        for first, other in (keys, keys[::-1]):
+            a = rf"(?:{verb} )?(?:ca )?{noun} {first}"
+            b = rf"(?:{verb} )?(?:{noun} )?{other}"
+            one, two = ASPECTS[first], ASPECTS[other]
+            for pattern, both in _PAIR:
+                if re.fullmatch(pattern.format(a=a, b=b), pred):
+                    if both:
+                        why = (f"Nhận định ghi nhận đồng thời {one} và {two}. "
+                               "Hai mặt này không loại trừ nhau." if doc == NATURE
+                               else f"Nhận định bao quát cả {one} và {two}.")
+                    else:
+                        why = f"Nhận định loại trừ khả năng cùng có {one} và {two}, trong khi cả hai cùng tồn tại."
+                    return Claim(doc, both, first, why)
+            if topic and re.fullmatch(rf"{noun} {first} {noun} {other}", pred) and "," in raw:
+                return Claim(doc, True, first, f"Nhận định đã nêu cả {one} và {two}.")
+            if re.fullmatch(rf"chi (?:duy nhat )?{a}(?: ma thoi)?", pred):
+                return Claim(doc, False, first, f"Từ “chỉ” làm nhận định sai vì đã loại bỏ {two}.")
+            if re.fullmatch(rf"(?:hoan toan )?khong (?:he )?{a}", pred):
+                return Claim(doc, False, first, f"Nhận định phủ nhận {one}, một mặt có thật của Nhà nước.")
+            if re.fullmatch(a, pred) or re.fullmatch(rf"co {noun} {first} khong", pred):
+                return Claim(doc, True, first, f"Nhận định đúng khi xác định {one} mà không phủ nhận {two}.")
+    return None
