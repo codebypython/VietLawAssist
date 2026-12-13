@@ -165,17 +165,13 @@ def crypto_image(image):
         "--no-cache-dir --disable-pip-version-check cffi==1.17.1 cryptography==44.0.3 pycparser==2.22",
         'PYTHONPATH=/opt/vl-crypto python3 -c "from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey; '
         'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; X25519PrivateKey.generate(); AESGCM.generate_key(bit_length=256)"',
-    )
+    ).env({"PYTHONPATH": "/root:/opt/vl-crypto"})
 
 
 def register(app, end):
     lease(time.time(), end)
-    image = (
-        base.inference_image(sdk, prepare=crypto_image)
-        .env({"PYTHONPATH": "/root:/opt/vl-crypto"})
-        .add_local_file(
-            Path(__file__), "/root/VietLawAssist_Cloud_V2/deploy/modal_research.py"
-        )
+    image = base.inference_image(sdk, prepare=crypto_image).add_local_file(
+        Path(__file__), "/root/VietLawAssist_Cloud_V2/deploy/modal_research.py"
     )
     return app.cls(
         image=image,

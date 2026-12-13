@@ -507,6 +507,10 @@ def test_crypto_preflight_runs_before_adding_private_worker_source():
     steps = []
 
     class Build:
+        def env(self, values):
+            steps.append(values)
+            return self
+
         def run_commands(self, *args):
             steps.extend(args)
             return self
@@ -514,4 +518,5 @@ def test_crypto_preflight_runs_before_adding_private_worker_source():
     image = Build()
     assert crypto_image(image) is image
     assert "cffi==" in steps[0] and "cryptography==" in steps[0]
-    assert "X25519PrivateKey.generate()" in steps[-1] and "AESGCM" in steps[-1]
+    assert "X25519PrivateKey.generate()" in steps[1] and "AESGCM" in steps[1]
+    assert steps[-1] == {"PYTHONPATH": "/root:/opt/vl-crypto"}
