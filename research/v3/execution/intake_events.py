@@ -1,11 +1,13 @@
 """Validate the append-only dataset transfer event streams without writing them."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from typing import Callable
 from pathlib import Path
 
 from .intake import (
-    ContractError, VerifiedPackage, _EVENT_NAME, _RELEASE_ID, _exact_path,
-    _json, _need, _read, _schema, _utc, sha256,
+    ContractError, Evidence, VerifiedPackage, _EVENT_NAME, _RELEASE_ID, _exact_path,
+    _json, _need, _read, _schema, _utc, sha256, verify_package,
 )
 
 
@@ -183,6 +185,7 @@ def _fresh(package):
 
 
 def authorize(package: VerifiedPackage, contract, events, offer: Offer | None, *,
+              now: datetime, get_evidence: Callable[[VerifiedPackage], Evidence],
               require_ack: bool = True, replacements: frozenset[str] = frozenset(),
               resolution_evidence: frozenset[str] = frozenset(), transport_retries: frozenset[str] = frozenset(),
               lineage=None) -> Authorization:
@@ -193,7 +196,16 @@ def authorize(package: VerifiedPackage, contract, events, offer: Offer | None, *
     The returned receipt carries no compute or external transfer authorization.
     """
     def inspect(current, stream, recorded_offer, *, ancestor=False):
+        _need(now.utcoffset() == timedelta(0) and now >= current.request.now, "UTC")
         _fresh(current)
+        proof = get_evidence(current)
+        _need(isinstance(proof, Evidence), "RIGHTS")
+        current = verify_package(
+            current.path, contract, request=replace(current.request, now=now), evidence=proof,
+            dev=next((x for x in current.prerequisites if x.request.version == "DEV"), None),
+            parent=next((x for x in current.prerequisites if x.request.version != "DEV"), None),
+            snapshot=current.path.parent.parent.name == "inputs",
+        )
         by_owner = _events(stream, contract, current)
         _incidents((*by_owner["03"], *by_owner["04"]), resolution_evidence)
         ready, closure = _publisher_state(by_owner["03"], current, contract, replacements)

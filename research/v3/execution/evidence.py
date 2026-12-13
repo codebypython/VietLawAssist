@@ -107,6 +107,7 @@ def check_receipt(root, path, pin):
         require(target.stat().st_size == entry["bytes"] and digest(target) == entry["sha256"], entry["path"])
     if data["state"] == "PASS":
         require(data["commands"] and data["outputs"] and data["gate_evidence"], "unsupported pass")
+        require(any(item["exit"] == 0 for item in data["commands"]), "no successful check")
     for item in data["commands"]:
         require(item["command"] and type(item["exit"]) is int and
                 digest(local(root, item["log"])) == item["log_sha256"], "invalid log")
@@ -134,6 +135,12 @@ def replay(root, plan):
             chain = local(root, f"coordination/{plan[name]['owner']}/{name}")
             matches = [f for f in chain.glob("*/receipt.json") if digest(ordinary(f)) == dep["sha"]]
             require(len(matches) == 1, f"unverified dependency {name}")
+            # A blocker can cite a published negative receipt without accessing private inputs.
+            if task["owner"] == "04" and row["state"] != "PASS" and plan[name]["owner"] == "03":
+                blocked = json.loads(matches[0].read_bytes())
+                require(blocked["owner"] == "03" and blocked["id"] == name and
+                        blocked["plan_manifest_sha256"] == PLAN, "foreign blocker identity")
+                continue
             check(name, matches[0], dep["sha"], seen | {task_id})
             if row["state"] == "PASS":
                 require(verified[name, dep["sha"]] == "PASS", f"blocked dependency {name}")
@@ -150,12 +157,21 @@ def replay(root, plan):
     return result
 
 
+def check_index(root, index, rows):
+    for task, pin in index.items():
+        require(task in rows and rows[task]["sha"] == pin["sha"] and
+                rows[task]["receipt"] == pin["receipt"], "index mismatch " + task)
+        require(digest(local(root, pin["receipt"])) == pin["sha"], "changed receipt")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     root = parser.parse_args().root.absolute()
     plan = verify_handoff(root)
     rows = replay(root, plan)
+    index = json.loads(local(root, "04-execution/EVIDENCE-INDEX.json").read_bytes())
+    check_index(root, index["receipts"], rows)
     for sha in {v["code_sha"] for v in rows.values()}:
         for parent, child in ((FOUNDATION, sha), (sha, "HEAD")):
             subprocess.run(["git", "merge-base", "--is-ancestor", parent, child], cwd=REPO, check=True)

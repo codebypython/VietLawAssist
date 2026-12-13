@@ -20,12 +20,14 @@ def test_fresh_copy_hashes_and_one_bit_mutation(versions, tmp_path):
         name: sha(data) for name, data in source.files.items()
     }
     events, offer = v1.events()
-    assert authorize(copy, v1.contract, events, offer, lineage={dev.id: dev.events()}).manifest_sha256 == v1.digest
+    check = dict(now=v1.request().now, get_evidence=lambda pkg: (v1 if pkg.release_id == v1.id else dev).evidence(),
+                 lineage={dev.id: dev.events()})
+    assert authorize(copy, v1.contract, events, offer, **check).manifest_sha256 == v1.digest
     train = snapshot / "train.jsonl"
     body = train.read_bytes()
     train.write_bytes(bytes([body[0] ^ 1]) + body[1:])
     with pytest.raises(ContractError, match="PAYLOAD_DIGEST"):
-        authorize(copy, v1.contract, events, offer, lineage={dev.id: dev.events()})
+        authorize(copy, v1.contract, events, offer, **check)
 
 
 def test_nack_must_be_cleared_by_validated_transport_retry(versions):
@@ -79,3 +81,27 @@ def test_review_content_digest_is_bound(versions):
     proofs = {key: replace(proof, content_sha256="a" * 64) for key, proof in evidence.reviews.items()}
     with pytest.raises(ContractError, match="HUMAN_REVIEW"):
         v1.package(evidence=replace(evidence, reviews=proofs))
+
+
+def test_refresh_authorization_including_ancestors(versions):
+    from datetime import timedelta
+    from test_intake_contract import NOW
+
+    dev, v1, v2 = versions
+    package = v2.package()
+    events, offer = v2.events()
+    fresh = {x.id: x.evidence() for x in versions}
+
+    def recheck(when):
+        return authorize(package, v2.contract, events, offer, now=when,
+                         get_evidence=lambda current: fresh[current.release_id],
+                         lineage={dev.id: dev.events(), v1.id: v1.events()})
+
+    assert recheck(NOW + timedelta(seconds=2)).manifest_sha256 == package.digest
+    with pytest.raises(ContractError, match="RIGHTS"):
+        recheck(NOW + timedelta(days=1))
+    with pytest.raises(ContractError, match="UTC"):
+        recheck(NOW - timedelta(minutes=1))
+    fresh[v1.id] = replace(fresh[v1.id], rights={})
+    with pytest.raises(ContractError, match="RIGHTS"):
+        recheck(NOW + timedelta(seconds=3))

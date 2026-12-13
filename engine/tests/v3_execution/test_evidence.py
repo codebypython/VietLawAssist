@@ -87,3 +87,20 @@ def test_publish_no_replace(tmp_path):
     with pytest.raises(FileExistsError):
         ev.publish(path, {"n": 2})
     assert json.loads(path.read_bytes()) == {"n": 1}
+
+
+def test_all_checks_failed(tmp_path):
+    path, data = fixture(tmp_path)
+    data["commands"][0]["exit"] = 1
+    write(path, data)
+    with pytest.raises(ValueError):
+        ev.check_receipt(tmp_path, path, ev.digest(path))
+
+
+def test_index_changed_even_if_files_are_consistent(tmp_path):
+    path, data = fixture(tmp_path)
+    plan = {"E04": {"depends_on": [], "owner": "04"}}
+    index = ev.replay(tmp_path, plan)
+    write(path, dict(data, gate_evidence=["changed"]))
+    with pytest.raises(ValueError):
+        ev.check_index(tmp_path, index, ev.replay(tmp_path, plan))

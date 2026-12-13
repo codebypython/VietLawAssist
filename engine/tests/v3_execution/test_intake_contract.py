@@ -229,13 +229,17 @@ def versions(tmp_path, contract):
 def permit(fixture, events=None, offer=True, **kwargs):
     baseline_events, real_offer = fixture.events()
     lineage = {}
+    proofs = {fixture.id: fixture.evidence()}
     queue = [fixture.dev, fixture.parent]
     while queue:
         parent = queue.pop()
         if parent is not None:
+            proofs[parent.id] = parent.evidence()
             lineage[parent.id] = parent.events()
             queue.extend([parent.dev, parent.parent])
     kwargs.setdefault("lineage", lineage)
+    kwargs.setdefault("now", NOW)
+    kwargs.setdefault("get_evidence", lambda pkg: proofs[pkg.release_id])
     return authorize(
         fixture.package(), fixture.contract, baseline_events if events is None else events,
         real_offer if offer is True else offer, **kwargs,

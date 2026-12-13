@@ -108,3 +108,20 @@ def test_corrupt_lease_stays_closed(job, budget, usage, tmp_path):
         ctl.acquire(job, budget, usage, 101)
     with pytest.raises(Denied):
         ctl.inspect()
+
+
+def test_interrupted_release_requires_matching_receipt(job, budget, usage, tmp_path):
+    ctl = Simulation(tmp_path)
+    token = ctl.acquire(job, budget, usage, 100)
+    before = ctl.path.read_bytes()
+    flags = dict(worker_stopped=True, volumes_checked=True, billing_checked=True)
+    receipt = ctl.release(token, **flags)
+    ctl.path.write_bytes(before)
+    with pytest.raises(Denied):
+        ctl.heartbeat(token, usage, 101)
+    assert ctl.release(token, **flags) == receipt
+    ctl.path.write_bytes(before)
+    receipt.write_text("{}", encoding="utf8")
+    with pytest.raises(Denied):
+        ctl.release(token, **flags)
+    assert ctl.path.exists()

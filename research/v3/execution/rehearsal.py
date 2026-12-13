@@ -1,5 +1,6 @@
 """Rehearse release, lease and checkpoint controls on synthetic inputs only."""
 import argparse
+import importlib.metadata
 from dataclasses import replace
 import json
 import os
@@ -89,6 +90,18 @@ def run_simulation(root):
     return report
 
 
+def capture(root, files):
+    return {name: digest(ordinary(root / name)) for name in sorted(files)}
+
+
+def verify_inputs(root, locked):
+    require(capture(root, locked) == locked, "inputs changed during rehearsal")
+
+
+def environment():
+    return {dist.name: dist.version for dist in importlib.metadata.distributions()}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
@@ -104,11 +117,26 @@ def main():
     contract = json.loads((args.root / "02-planning/ACCEPTANCE.json").read_bytes())["contract_tests"]
     suites = ("e04", "meter", "training_v3", "intake_contract", "intake_restart")
     tests = [f"engine/tests/v3_execution/test_{name}.py" for name in suites]
+    files = [
+        *tests,
+        *("research/v3/execution/" + stem + ".py" for stem in
+          ("meter", "rehearsal", "evidence", "intake", "intake_events")),
+        *("VietLawAssist_Cloud_V2/training/v3/" + stem + ".py" for stem in
+          ("__init__", "checkpoint", "dry_run", "inputs", "masking", "preflight", "tokenizer_probe")),
+    ]
+    env_file = "04-execution/locks/backend-win-amd64-cp311.txt"
+    handoff = [env_file, "02-planning/ACCEPTANCE.json", "02-planning/DATA-CONTRACT.json"]
+    p05 = args.root / "coordination/04/P0.5"
+    if p05.exists():
+        handoff.extend(f.relative_to(args.root).as_posix() for f in sorted(p05.glob("*/receipt.json")))
+    lock = {"mode": "synthetic_cpu", "python": sys.version, "executable_sha256": digest(Path(sys.executable)),
+            "files": capture(REPO, files), "inputs": capture(args.root, handoff),
+            "installed": environment()}
+    publish(out / "runner.lock", lock)
     xml = out / "results.xml"
     subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                     "--junitxml", str(xml), *tests], env=env, cwd=REPO, check=True)
     results = check_results(xml, contract)
-    publish(out / "reject-fixtures.json", results)
     dest = out / "toy"
     subprocess.run([sys.executable, "-B", "-m", "VietLawAssist_Cloud_V2.training.v3.dry_run",
                     "--output-dir", str(dest)], env=env, cwd=REPO, check=True, stdout=subprocess.DEVNULL)
@@ -116,12 +144,12 @@ def main():
     training = summarize(json.loads(toy.read_bytes()))
     with TemporaryDirectory(dir=out) as sandbox:
         meter = run_simulation(Path(sandbox))
-    sources = [*(REPO / f for f in tests), *Path(__file__).parent.glob("*.py"),
-               *(REPO / "VietLawAssist_Cloud_V2/training/v3").glob("*.py")]
-    lock = {"mode": "synthetic_cpu", "python": sys.version, "executable_sha256": digest(Path(sys.executable)),
-            "files": {p.relative_to(REPO).as_posix(): digest(p) for p in sorted(sources)},
-            "contract_sha256": digest(args.root / "02-planning/DATA-CONTRACT.json")}
-    publish(out / "runner.lock", lock)
+    verify_inputs(REPO, lock["files"])
+    verify_inputs(args.root, lock["inputs"])
+    require(lock["installed"] == environment() and lock["executable_sha256"] == digest(Path(sys.executable)),
+            "interpreter drift")
+    require(json.loads((out / "runner.lock").read_bytes()) == lock, "runner lock drift")
+    publish(out / "reject-fixtures.json", results)
     publish(out / "dry-run.json", {"meter": meter, "synthetic": training, "toy_sha256": digest(toy),
                                    "checks": len(results["coverage"]), "passed": results["passed"],
                                    "runner_sha256": digest(out / "runner.lock"), "live_ack": False,

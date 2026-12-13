@@ -52,3 +52,16 @@ def test_restore_both_arms_and_reject_loss(tmp_path, monkeypatch):
     raw["scope"]["target_tokens_lost"] = 1
     with pytest.raises(ValueError):
         summarize(raw)
+
+
+def test_runner_lock_rejects_byte_change_and_ignores_unrelated_files(tmp_path):
+    from research.v3.execution.rehearsal import capture, verify_inputs
+
+    source = tmp_path / "source.py"
+    source.write_text("one", encoding="utf8")
+    locked = capture(tmp_path, ["source.py"])
+    (tmp_path / "other.py").write_text("extra", encoding="utf8")
+    verify_inputs(tmp_path, locked)
+    source.write_text("two", encoding="utf8")
+    with pytest.raises(ValueError):
+        verify_inputs(tmp_path, locked)

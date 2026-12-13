@@ -166,7 +166,7 @@ class Simulation:
     def heartbeat(self, token, usage, now):
         with self._writer():
             state = self._owned(token)
-            _check(state["halted"] is False, "halted")
+            _check(state["halted"] is False and not self._receipt(state["run"]["run_id"]).exists(), "halted")
             run = Run(**state["run"])
             grant = Budget(**{**state["budget"], "run": run})
             try:
@@ -185,7 +185,13 @@ class Simulation:
             _check(all(x is True for x in (worker_stopped, volumes_checked, billing_checked)),
                    "provider reconciliation incomplete")
             receipt = self._receipt(state["run"]["run_id"])
-            self._save(receipt, dict(simulation=True, run=state["run"], last=state["last"],
-                                     worker_stopped=True, volumes_checked=True, billing_checked=True))
+            final = dict(simulation=True, run=state["run"], last=state["last"],
+                         worker_stopped=True, volumes_checked=True, billing_checked=True)
+            if receipt.exists():
+                # A crash may have persisted the final bytes without unlinking the lease.
+                expected = (json.dumps(final, sort_keys=True, allow_nan=False) + "\n").encode()
+                _check(not receipt.is_symlink() and receipt.read_bytes() == expected, "receipt mismatch")
+            else:
+                self._save(receipt, final)
             self.path.unlink()
             return receipt
