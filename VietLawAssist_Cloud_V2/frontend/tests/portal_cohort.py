@@ -25,12 +25,12 @@ from portal_e2e import (
 
 # Measure in the document so sequential Playwright reads don't distort completion times.
 OBSERVE = """
-() => {
+mixed => {
   window.measurement = {};
   const state = window.measurement;
   const watch = new MutationObserver(() => {
     const body = document.querySelector('.answer-body .legal');
-    if (state.start && body && body.querySelector('td')) {
+    if (state.start && body && (mixed ? document.querySelector('.scope-line') : body.querySelector('td'))) {
       state.end = Date.now();
       watch.disconnect();
     }
@@ -41,7 +41,43 @@ OBSERVE = """
 """
 
 
-def exercise(browser, root):
+def mixed_questions():
+    from portal_concepts import CASES
+
+    return [
+        *((q, (part, *[f"Điều {n}" for n in laws])) for q, laws, part, _ in CASES),
+        (
+            "Phân tích giả định, quy định và chế tài của Điều 274 BLDS 2015.",
+            (
+                "Giả định",
+                "Quy định",
+                "Chế tài",
+                "Điều 274",
+                "không nêu chế tài trực tiếp",
+            ),
+        ),
+        (
+            "A sinh ngày 01/02/2010. Ngày 01/03/2025, A thực hiện hành vi giả định được đối chiếu theo khoản 1 Điều 173 BLHS, mức cao nhất của khung hình phạt là 3 năm tù. Hãy phân loại tội phạm và xét điều kiện tuổi chịu trách nhiệm hình sự.",
+            (
+                "15 tuổi 1 tháng",
+                "ít nghiêm trọng",
+                "không đáp ứng điều kiện tuổi",
+                "Điều 9",
+                "Điều 12",
+                "Điều 173",
+            ),
+        ),
+        (
+            "Ông An chết không để lại di chúc, có tài sản riêng 600 triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật.",
+            ("540,000,000", "270,000,000"),
+        ),
+    ]
+
+
+def exercise(browser, root, *, mixed=False):
+    questions = mixed_questions() if mixed else []
+    if mixed:
+        assert len(questions) == 10
     # Isolate the Windows test server from Proactor's socket shutdown errors
     # under parallel TLS. The Playwright subprocess keeps its default loop.
     loop = (
@@ -98,9 +134,9 @@ def exercise(browser, root):
             expect(p.locator(".overview h1")).to_contain_text(acct[0])
             p.get_by_role("button", name="Giải đề mới").click()
             text = f"Ông An chết không để lại di chúc, có tài sản riêng {600 + 2 * i} triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật."
-            p.locator(".composer textarea").fill(text)
+            p.locator(".composer textarea").fill(questions[i][0] if mixed else text)
             expect(p.locator(".send")).to_be_enabled()
-            p.evaluate(OBSERVE)
+            p.evaluate(OBSERVE, mixed)
             pages.append(p)
         print("Ten accounts ready")
         guest = browser.new_context(ignore_https_errors=True)
@@ -124,11 +160,18 @@ def exercise(browser, root):
             p.wait_for_url("**/solve?review=*", timeout=35000)
             answer = p.locator(".answer-body .legal")
             expect(answer).to_have_count(1)
-            expect(
-                answer.locator("td").get_by_text(f"{270 + i},000,000", exact=True)
-            ).to_have_count(2)
+            if mixed:
+                expect(p.locator(".scope-line")).to_be_visible()
+                for fragment in questions[i][1]:
+                    expect(answer).to_contain_text(fragment)
+            else:
+                expect(
+                    answer.locator("td").get_by_text(f"{270 + i},000,000", exact=True)
+                ).to_have_count(2)
+            p.wait_for_function("() => Number.isFinite(window.measurement?.end)")
             results.append((answer.inner_text(), p.evaluate("window.measurement")))
             assert "\ufffd" not in results[-1][0]
+        assert len({a for a, _ in results}) == 10
         assert not errors, errors
         for i in range(10):
             assert responses[i].body().rstrip().endswith(b"data: [DONE]")
@@ -149,7 +192,9 @@ def exercise(browser, root):
         assert max(times) <= 30000 and min(times) >= 0
         assert max(starts) - min(starts) <= 1000
         print(
-            "PASS 10/10 different exact amounts, one POST each. Client DOM ms",
+            "PASS 10/10 mixed questions, one POST each. Client DOM ms"
+            if mixed
+            else "PASS 10/10 different exact amounts, one POST each. Client DOM ms",
             times,
             "median",
             statistics.median(times),
@@ -181,6 +226,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine-root", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True)
+    parser.add_argument(
+        "--mixed",
+        action="store_true",
+        help="Four definitions, three comparisons, one legal norm, age and inheritance. Requires a backend with civil evidence rules.",
+    )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
     sys.path.insert(0, str(engine))
@@ -193,6 +243,6 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(driver)
         try:
-            exercise(browser, root)
+            exercise(browser, root, mixed=args.mixed)
         finally:
             browser.close()
