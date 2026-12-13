@@ -180,7 +180,7 @@ def create_local_app(home, sessions=None):
     )
     app = factory(settings=cfg, llm_client=LocalOnly())
     from .course_sheet import attach
-    attach(app, v2, visible_hit)
+    attach(app, v2, visible_hit, home)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[HOST, "localhost", "testserver"])
     return app
 

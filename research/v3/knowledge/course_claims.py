@@ -16,15 +16,17 @@ ASPECTS = {
     "doi noi": "chức năng đối nội",
     "doi ngoai": "chức năng đối ngoại",
 }
+_REQUEST = r"(?:giai thich(?: vi sao| tai sao)?|vi sao|tai sao)(?: ngan gon)?"
+_EXAMPLE = r"(?:cho|neu|lay) (?:mot )?vi du(?: minh hoa)?"
 HEADER = re.compile(
     r"^(?:hay )?(?:(?:xac dinh|cho biet) )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
     r"(?: (?:duoi day|sau day|sau|nay))? )?(?:la )?(?:dung (?:hay |hoac |va )?sai|d s)"
-    r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?(?: |$)"
+    rf"(?: (?:va )?(?:hay )?{_REQUEST})?(?: (?:va )?{_EXAMPLE})?(?: |$)"
 )
 TAIL = re.compile(
     r" (?:(?:hay )?(?:cho biet )?(?:nhan dinh|menh de|khang dinh|cau) (?:tren|nay) )?"
     r"(?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong)"
-    r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?$"
+    rf"(?: (?:va )?(?:hay )?{_REQUEST})?$"
 )
 
 
@@ -41,19 +43,19 @@ def strip_prompt(raw):
     text = re.sub(r"(^|[?:.\n]\s*)\s*(?:cau\s*)?\d{1,2}[.)]\s*", r"\1 ", text, count=1)
     if re.search(r"[^a-z0-9\s.,!?():“”'\"‘’]", text):
         return ""
+    text = re.sub(r"\s+(?:va )?(?:neu |chi ro |cho biet )?can cu (?:phap ly|ly luan)(?:[.!?]+)?$", "", text)
     # A question mark, period or exclamation between assertions is not a list separator.
     fragments = [" ".join(re.findall("[a-z]+|[0-9]+", part)) for part in re.split(r"[.!?]+", text)]
     claims = [f for f in fragments if f and not HEADER.fullmatch(f) and not TAIL.fullmatch(" "+f)
-              and not re.fullmatch(r"(?:va )?(?:hay )?(?:giai thich|tai sao|vi sao)(?: ngan gon)?"
-                                   r"(?: va (?:cho|neu|lay) (?:mot )?vi du)?", f)]
+              and not re.fullmatch(rf"(?:va )?(?:hay )?(?:{_REQUEST}(?: va {_EXAMPLE})?|{_EXAMPLE})", f)]
     if len(claims) > 1:
         return ""
     text = " ".join(f for f in fragments if f)
     text = HEADER.sub("", text, count=1)
     text = re.sub(r"^(?:nhan dinh|menh de|khang dinh)(?: sau day| sau| nay)? ", "", text)
-    text = re.sub(r" (?:va )?(?:cho|neu|lay) (?:mot )?vi du$", "", text)
+    text = re.sub(rf" (?:va )?{_EXAMPLE}$", "", text)
     text = TAIL.sub("", text)
-    return re.sub(r" (?:hay )?(?:giai thich|vi sao|tai sao)$", "", text)
+    return re.sub(rf" (?:hay )?{_REQUEST}$", "", text)
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ _PAIR = (
 
 def parse_state(raw):
     text = strip_prompt(raw)
+    text = re.sub(r"^theo (?:quan diem|hoc thuyet) (?:cua )?(?:chu nghia )?mac (?:le nin|lenin) ", "", text)
     if text.startswith("khong phai "):
         positive = text.removeprefix("khong phai ")
         if positive.startswith(("khong phai ", "co phai ")) or " khong " in positive:
@@ -123,10 +126,10 @@ def parse_state(raw):
         text = text[8:-6]
     if m := re.fullmatch(
             r"tinh (giai cap|xa hoi) va tinh (giai cap|xa hoi) "
-            r"(la hai mat cua ban chat (?:cua )?nha nuoc|cua nha nuoc loai tru nhau)", text):
+            r"(la hai mat cua ban chat (?:cua )?nha nuoc|cua nha nuoc (?:khong loai tru nhau|loai tru nhau|co loai tru nhau khong))", text):
         if m[1] == m[2]:
             return None
-        return Claim(NATURE, m[3].startswith("la "), m[1],
+        return Claim(NATURE, m[3].startswith("la ") or "khong loai tru" in m[3], m[1],
                      "Tính giai cấp và tính xã hội cùng tồn tại trong bản chất của Nhà nước.")
     if m := re.fullmatch(r"chuc nang (doi noi|doi ngoai) va chuc nang (doi noi|doi ngoai) "
                          r"cua nha nuoc loai tru nhau", text):
@@ -139,6 +142,15 @@ def parse_state(raw):
     if not match:
         return None
     topic, pred = match.groups()
+    if not topic and (condition := re.fullmatch(
+            r"(?:da )?(?:co|mang) tinh (giai cap|xa hoi) (?:thi|nen) "
+            r"(khong (?:con |co |mang |con co |con mang )?|van (?:co the )?(?:co|mang) )"
+            r"tinh (giai cap|xa hoi)", pred)):
+        if condition[1] == condition[3]:
+            return None
+        return Claim(NATURE, condition[2].startswith("van "), condition[1],
+                     f"Việc Nhà nước có {ASPECTS[condition[1]]} không loại trừ {ASPECTS[condition[3]]}. "
+                     "Hai mặt này cùng tồn tại.")
     pred = re.sub(r"^luon (?:luon )?", "", pred)
     for doc, keys, noun, verb in [
         (NATURE, ("giai cap", "xa hoi"), r"(?:tinh|ban chat)", r"(?:co|mang|the hien|bao gom|gom|la)"),

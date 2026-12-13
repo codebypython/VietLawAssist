@@ -186,6 +186,26 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_011(root):
+    path=root/"evidence/citation-011/live.json"
+    if not path.is_file():
+        return ""
+    info=load_json(path)
+    require(not info["llm"] and info["persisted"] and len(info["checks"])==18, "local app check")
+    body="""<h2>Đợt 011 · Tra điều khoản trên ứng dụng cục bộ</h2>
+<p>Kiểm 18 câu mở trước và sau thay đổi. Xem <a href="evidence/citation-011/live.json">kết quả</a>
+và <a href="evidence/citation-011/USAGE.md">cách tra, giới hạn và trường hợp từ chối</a>.
+Đối chiếu trên máy với bản lưu. Không đo độ chính xác mô hình hay xác nhận hiệu lực.</p>"""
+    path=root/"evidence/backup-011/readback.json"
+    if path.is_file():
+        copy=load_json(path)
+        require(copy["head"]==load_json(root/"STATE.json")["head"] and copy["archive"]=="local-011"
+                and copy["full_readback"] and copy["acl_ok"] and not copy["release_eligible"]
+                and digest(root/"backups/local-011/checkpoint.dpapi")==copy["sha256"],"archive 011")
+        body+=f'<p><a href="evidence/backup-011/readback.json">Sao lưu cùng máy · {copy["files"]} tệp</a></p>'
+    return body
+
+
 def progress_010(root):
     path=root/"drafts/corrections-010/index.json"
     if not path.is_file():
@@ -201,7 +221,8 @@ Chưa cấp quyền trích dẫn.</p>"""
     path=root/"evidence/backup-010/readback.json"
     if path.is_file():
         copy=load_json(path)
-        require(copy["head"]==load_json(root/"STATE.json")["head"] and copy["archive"]=="local-010"
+        require(copy["head"]==load_json(root/"evidence/history/010/STATE.json")["head"]
+                and copy["archive"]=="local-010"
                 and copy["full_readback"] and copy["acl_ok"] and not copy["release_eligible"]
                 and digest(root/"backups/local-010/checkpoint.dpapi")==copy["sha256"],"archive 010")
         body+=f'<p><a href="evidence/backup-010/readback.json">Sao lưu cùng máy · {copy["files"]} tệp</a></p>'
@@ -411,6 +432,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_011(root)}
 {progress_010(root)}
 {progress_009(root)}
 {progress_008(root)}

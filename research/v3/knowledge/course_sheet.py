@@ -9,6 +9,7 @@ import unicodedata
 import uuid
 
 from .course_claims import fold, strip_prompt, HEADER
+from .citation_lookup import inspect_reference, single, source_index
 
 MARK = re.compile(
     r"(?:^[ \t]*|(?<=[.?!;:])[ \t]+)"
@@ -60,12 +61,17 @@ class Item:
 
 def resolve(text, store, backend):
     from .course_chat import course_proposition, civil_form
+    if len(text) <= 2500 and (ref := inspect_reference(text)):
+        if ref.reason=="LOOKUP":
+            return Item.unknown("Hãy gửi riêng yêu cầu tra văn bản hoặc ghi một nhận định để đánh giá.")
+        return Item.unknown(ref.message())
     if len(text) > 2500 or not strip_prompt(text):
         return Item.unknown("Hãy viết lại thành một nhận định rõ nghĩa, giữ nguyên từ phủ định.")
     rule = course_proposition(text)
     legal = None if rule else civil_form(text)
     scope = backend.classify_strict_scope(text).kind
-    if scope in backend.STRICT_SCOPE_KINDS and not (scope == "off_topic" and (rule or legal)):
+    if scope in backend.STRICT_SCOPE_KINDS and not (
+            scope == "off_topic" and (rule or legal) or scope=="inheritance_delta" and legal):
         return Item.unknown("Hãy kiểm tra lại phạm vi môn học của câu này.")
     mode = backend.ArchetypeMode.TRUE_FALSE
     if rule:
@@ -89,16 +95,56 @@ def resolve(text, store, backend):
     return Item(label, body[len(label):].strip(), doc)
 
 
-def compose(items, store, backend, make_hit):
+def explanation(query):
+    """Map a single theory question to a checked course section and proof."""
+    from .course_claims import Claim, NATURE, FUNCTIONS
+    from .course_catalog import CATALOG, Finding
+    from .course_chat import course_proposition
+
+    raw = fold(query).strip().rstrip("?! .")
+    if not raw or len(raw)>2500 or re.search(r"[^a-z0-9,\s]", raw):
+        return None
+    text = " ".join(raw.replace(",", " ").split())
+    if re.fullmatch(r"(?:ban chat (?:cua )?nha nuoc la gi|(?:trinh bay|neu|phan tich) "
+                    r"ban chat (?:cua )?nha nuoc|nha nuoc (?:mang|co) ban chat gi)", text):
+        return Claim(NATURE,True,"giai cap",
+                     "Quyền lực của Nhà nước gắn với lợi ích giai cấp, đồng thời được dùng để giải quyết "
+                     "công việc chung. Hai mặt này không loại trừ nhau.")
+    if re.fullmatch(r"(?:nha nuoc (?:co|thuc hien) (?:(?:may|bao nhieu) chuc nang|nhung chuc nang nao)"
+                    r"|(?:cac )?chuc nang (?:cua )?nha nuoc la gi)",text):
+        return Claim(FUNCTIONS,True,"doi noi",
+                     "Có hai nhóm khi phân chia theo phạm vi hoạt động. Một vấn đề có thể cần cả hai nhóm.")
+    m=re.fullmatch(r"(?:hay )?(?:giai thich (?:ngan gon )?)?(?:vi sao|tai sao) (?:noi (?:rang )?)?(.+)",text)
+    if m:
+        result=course_proposition(m[1])
+        return result if isinstance(result,(Claim,Finding)) else None
+    for concept in CATALOG:
+        name,unit=fold(concept.name),fold(concept.unit)
+        if re.fullmatch(rf"(?:{name} (?:co|gom|bao gom) (?:(?:may|bao nhieu) {unit}|nhung {unit} nao)"
+                        rf"|co (?:may|bao nhieu) {unit} (?:cua )?{name})",text):
+            return Finding(concept,True,"")
+    return None
+
+
+def explain_item(proof, store):
+    doc=store.get_doc_by_id(proof.doc_id,"textbook")
+    answer=proof.render([doc]) if doc else None
+    if not answer or not answer.startswith(("ĐÚNG.\n\n","SAI.\n\n")):
+        return Item.unknown("Chưa đối chiếu được mục học liệu này. Hãy kiểm tra bản gốc.")
+    lead = "" if proof.verdict else "**Tiền đề của câu hỏi chưa đúng.**\n\n"
+    return Item("", lead+answer.split("\n\n",1)[1].replace("**Giải thích.**  ","**Giải thích.** "), doc)
+
+
+def compose(items, store, backend, make_hit, *, theory=False):
     docs, rows, sections, skipped = {}, [], [], []
-    mode = backend.ArchetypeMode.TRUE_FALSE
+    mode = backend.ArchetypeMode.GENERAL_THEORY if theory else backend.ArchetypeMode.TRUE_FALSE
     today = backend.vietnam_today()
     for i, item in enumerate(items, 1):
         if item.doc is not None:
             docs.setdefault(item.doc.doc_id, item.doc)
         else:
             skipped.append(i)
-        answer = f"### Câu {i} — {item.label}\n\n{item.answer}"
+        answer = item.answer if theory else f"### Câu {i} — {item.label}\n\n{item.answer}"
         sections.append(answer)
         rows.append(dict(number=i, verdict=item.label, source_id=item.doc.doc_id if item.doc else None,
                          source_type=item.doc.doc_type if item.doc else None,
@@ -114,7 +160,7 @@ def compose(items, store, backend, make_hit):
             or guard.get("claim_entailment") == "CONTRADICTED"):
         if docs:
             return compose([Item.unknown("Chưa đối chiếu được toàn bộ trích dẫn.") for _ in items],
-                           store, backend, make_hit)
+                           store, backend, make_hit, theory=theory)
         raise ValueError("unverified reference in abstention")
     guard["audit_target"] = "final_answer"
     outcome = "answer" if docs else "abstain"
@@ -122,12 +168,13 @@ def compose(items, store, backend, make_hit):
     warnings = backend.review_warnings(
         outcome=outcome, source=source, source_ids=sorted(law_ids), docs=list(docs.values()), as_of=today,
         scope="default", guardrail=guard, missing_fields=[], calculation="none", verified_textbook=bool(books))
-    if skipped:
+    if skipped and not theory:
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
     decision = backend.AbstainDecision(
         should_abstain=not docs,
         reason=backend.AbstainReason.PASS_EVIDENCE if docs else backend.AbstainReason.ABSTAIN_LOW_CONFIDENCE,
-        message_vi=f"Đã đối chiếu {len(rows)-len(skipped)}/{len(rows)} nhận định."
+        message_vi=(("Đã đối chiếu mục học liệu." if docs else "Chưa đối chiếu được học liệu.") if theory
+                    else f"Đã đối chiếu {len(rows)-len(skipped)}/{len(rows)} nhận định.")
     ).model_dump(mode="json")
     temperature = backend.resolve_temperature(mode)
     prov = dict(mode=mode.value, temperature=temperature, corpus_sha256=store.corpus_sha256, as_of=today.isoformat(),
@@ -140,6 +187,9 @@ def compose(items, store, backend, make_hit):
                 statement_results=rows, extraction_missing_fields=[],
                 retrieval_telemetry=dict(strategy="per_statement", final_count=len(docs),
                                          unanswered_numbers=skipped, statement_count=len(rows)))
+    if theory:
+        prov.pop("statement_results")
+        prov["retrieval_telemetry"] = dict(strategy="course_explanation", final_count=len(docs))
     return answer, prov, guard, outcome
 
 
@@ -155,30 +205,37 @@ def auto_sheet(query):
         return bool(HEADER.fullmatch(header))
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
-        if len(body) <= 2500 and (course_proposition(body) or (
+        if len(body) <= 2500 and (course_proposition(body) or inspect_reference(body) or (
                 (legal := civil_form(body)) and legal.verdict is not None)):
             return True
     return False
 
 
-def attach(app, backend, make_hit):
+def attach(app, backend, make_hit, home):
     """Only the isolated app's chat endpoint is extended, preserving its middleware and request schema."""
     route, = [r for r in app.routes if r.path == "/api/v1/chat" and "POST" in r.methods]
     active, = [m.kwargs["active"] for m in app.user_middleware if m.cls is backend._TrackChat]
     original = route.dependant.call
+    index = source_index(home)
 
     @wraps(original)
     async def chat(req, response, request):
         selected = (req.archetype_mode or "AUTO").strip().upper()
-        if selected not in ("AUTO", "TRUE_FALSE") or req.inheritance_case_action != "auto":
+        if req.inheritance_case_action != "auto":
             return await original(req, response, request)
-        if selected == "AUTO" and not auto_sheet(req.query):
-            return await original(req, response, request)
-        try:
-            parts = split_statements(req.query)
-        except SheetError as exc:
-            raise backend.HTTPException(422, str(exc)) from exc
-        if not parts:
+        parts = None
+        if selected == "TRUE_FALSE" or selected == "AUTO" and auto_sheet(req.query):
+            try:
+                parts = split_statements(req.query)
+            except SheetError as exc:
+                raise backend.HTTPException(422, str(exc)) from exc
+        ref = None if parts else inspect_reference(req.query)
+        if ref and ref.reason=="UNSUPPORTED" and selected not in (
+                "TRUE_FALSE","FREE_CHAT","GENERAL_THEORY","AUTO"):
+            ref = None
+        theory = explanation(req.query) if not (ref or parts) and selected in (
+            "AUTO","GENERAL_THEORY","FREE_CHAT") else None
+        if not (parts or ref or theory):
             return await original(req, response, request)
 
         started = time.perf_counter()
@@ -188,6 +245,10 @@ def attach(app, backend, make_hit):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if theory:
+                return compose([explain_item(theory,store)], store, backend, make_hit, theory=True)
+            if ref is not None:
+                return single(ref,store,backend,make_hit,index,selected)
             return compose([resolve(text, store, backend) for text in parts], store, backend, make_hit)
 
         answer, prov, guard, outcome = await asyncio.get_running_loop().run_in_executor(app.state.executor, solve)
