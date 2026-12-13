@@ -32,7 +32,7 @@ def exercise(browser, site, scenario):
     body = page.locator(".answer-body .legal")
     posts = []
     reads = []
-    offline = scenario in ("resume", "stop")
+    offline = scenario in ("resume", "stop", "background")
 
     def intercept(route):
         posts.append(route.request.post_data_json["query"])
@@ -88,8 +88,21 @@ def exercise(browser, site, scenario):
             expect(editor).to_have_value(QUERY)
         else:
             editor.fill(DRAFT)
+        if scenario == "background":
+            page.locator(".desktop .new").click()
+            editor.fill("Câu hỏi ở bài mới")
+            expect(
+                page.locator(".desktop .session [aria-label='Đang nhận']")
+            ).to_have_count(1)
         page.context.set_offline(False)
         page.wait_for_function("navigator.onLine === true")
+        if scenario == "background":
+            expect(
+                page.locator(".desktop .session [aria-label='Đang nhận']")
+            ).to_have_count(0, timeout=8000)
+            expect(page.locator(".turn")).to_have_count(0)
+            expect(editor).to_have_value("Câu hỏi ở bài mới")
+            page.locator(".desktop .session").get_by_title(QUERY, exact=True).click()
         if scenario == "stop":
             page.wait_for_timeout(1150)
             assert not reads
@@ -113,7 +126,9 @@ def exercise(browser, site, scenario):
         expect(body).to_contain_text("Qwen", timeout=9000)
         expect(page.locator(".question")).to_have_text(QUERY)
         expect(page.locator(".answer-actions")).to_have_count(1)
-        expect(editor).to_have_value(DRAFT if scenario == "resume" else "")
+        expect(editor).to_have_value(
+            DRAFT if scenario in ("resume", "background") else ""
+        )
         page.wait_for_url("**/solve?review=*")
         assert reads == [
             s
@@ -148,6 +163,7 @@ if __name__ == "__main__":
             try:
                 for scenario in (
                     "resume",
+                    "background",
                     "transient",
                     "gateway",
                     "stop",
