@@ -263,9 +263,22 @@ class Portal:
             return out
         return pages.entry(action == "/auth/register", "Chưa xác nhận được tài khoản. Hãy thử đăng nhập lại sau.", 503)
 
+    @staticmethod
+    def expired_response():
+        return HTMLResponse("Buổi dùng thử đã kết thúc.", 410)
+
+    def session_seconds_left(self):
+        # Max-Age has whole-second precision. Never round a session past cutoff.
+        return 0 if self.suspended else max(0, int(self.expires - time.time()))
+
     async def auth(self,action,token,body):
         async with self.lock:
-            if not await self.reconcile_accounts():
+            if action != "/auth/logout" and not self.session_seconds_left():
+                return self.expired_response()
+            ready = await self.reconcile_accounts()
+            if action != "/auth/logout" and not self.session_seconds_left():
+                return self.expired_response()
+            if not ready:
                 return self.auth_failure(action)
             if action=="/auth/logout":
                 self.store.logout(token)
@@ -304,21 +317,40 @@ class Portal:
                 try:
                     uid=await asyncio.to_thread(candidate.register,name,password)
                 except AccountError as e:
+                    if not self.session_seconds_left():
+                        return self.expired_response()
                     return pages.entry(True,ERRORS[e.code],409 if e.code in ("taken","full") else 422,name)
             else:
                 uid=await asyncio.to_thread(candidate.authenticate,name,password)
-                if not uid:
-                    return pages.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
-            cookie=candidate.new_session(uid,self.expires)
+            # Hashing a password or waiting on another login can cross the deadline.
+            if not self.session_seconds_left():
+                return self.expired_response()
+            if not uid:
+                return pages.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
+            try:
+                cookie = candidate.new_session(uid, self.expires)
+            except ValueError:
+                if not self.session_seconds_left():
+                    return self.expired_response()
+                raise
+            if not self.session_seconds_left():
+                return self.expired_response()
             self.auth_uncertain = True
             with CancelScope(shield=True):
                 if not await self.save("accounts", staged):
+                    if not self.session_seconds_left():
+                        return self.expired_response()
                     return self.auth_failure(action)
+                # A committed snapshot must stay consistent with local storage
+                # even when the acknowledgement arrives after the pilot ends.
                 staged.replace(target)
                 self.auth_uncertain = False
+            lifetime = self.session_seconds_left()
+            if not lifetime:
+                return self.expired_response()
             out=RedirectResponse("/dashboard",303)
             out.headers["clear-site-data"]=CLEAR
-            out.set_cookie(COOKIE,cookie,max_age=max(1,int(self.expires-time.time())),
+            out.set_cookie(COOKIE,cookie,max_age=lifetime,
                            secure=True,httponly=True,samesite="strict")
             out.delete_cookie("__Host-vietlaw-pilot",secure=True,httponly=True,samesite="strict")
             return out
@@ -351,7 +383,7 @@ class Portal:
         if method in ("POST","DELETE") and req.headers.getlist("origin")!=[self.origin]:
             return await fail(403)
         if time.time()>=self.expires or self.suspended:
-            return await finish(HTMLResponse("Buổi dùng thử đã kết thúc.",410))
+            return await finish(self.expired_response())
         token=req.cookies.get(COOKIE,"")
         body=bytearray()
         if method in ("POST","DELETE"):
@@ -363,6 +395,8 @@ class Portal:
                     body.extend(chunk)
             except ClientDisconnect:
                 return
+        if time.time() >= self.expires or self.suspended:
+            return await finish(self.expired_response())
         if "accounts" in self.unsynced:
             async with self.lock:
                 if "accounts" in self.unsynced:
@@ -371,6 +405,8 @@ class Portal:
                             return await finish(self.auth_failure(path))
                         return await fail(503)
                     self.unsynced.discard("accounts")
+            if time.time() >= self.expires or self.suspended:
+                return await finish(self.expired_response())
         if path in ("/auth/login","/auth/register","/auth/logout"):
             if method!="POST":
                 return await fail(405)
