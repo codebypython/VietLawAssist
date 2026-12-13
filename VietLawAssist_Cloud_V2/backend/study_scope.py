@@ -21,7 +21,7 @@ _OTHER_TASK = re.compile(
 _OUT_OF_DOMAIN = re.compile(
     r"\b(?:thoi tiet|nhiet do hom nay|du bao mua|gia vang hom nay|"
     r"mot cong may bang|tinh phep tinh|viet (?:mot )?bai hat|"
-    r"cong thuc nau an|lam mon|dat ve|choi game|huong dan lap trinh)\b"
+    r"cong thuc nau an|lam mon|dat ve|choi game|huong dan lap trinh|vong lap python)\b"
 )
 _IDENTITY = re.compile(
     r"(?:(?:hay )?(?:cho (?:toi |minh )?biet |noi ve |gioi thieu ve )?)"
@@ -51,11 +51,31 @@ _STUDY_DOMAIN = re.compile(
     r"mat chu quan|mat khach quan|quyen |nghia vu|nhan dinh|"
     r"co cau nha nuoc|quyen luc nha nuoc|nha nuoc phap quyen|hinh thuc nha nuoc|"
     r"bo may nha nuoc|loai hinh nha nuoc|nguon cua luat|hinh thuc phap luat|"
-    r"quan he phap luat|quan he dan su|phap nhan|ca nhan|"
+    r"nha nuoc la gi|goi la nha nuoc|chinh the|hinh thai nha nuoc|"
+    r"quan chu|cong hoa dai nghi|nha nuoc lien bang|nha nuoc don nhat|"
+    r"quan he phap luat|quan he dan su|giao dich dan su|phap nhan|ca nhan|"
+    r"cam co|the chap|bao lanh|dat coc|dai dien theo (?:phap luat|uy quyen)|"
+    r"ve dai dien|dai dien la gi|quyen dai dien|pham vi dai dien|"
     r"phap che|loi co y|loi vo y|phap ly|che tai|hinh phat|toi pham|chiu tnhs|"
     r"khung hinh phat|hieu luc|mat tich|di san|cap duong|vo chong|"
     r"thoi hieu|quan ly tai san|tai san (?:chung|rieng)|xam pham|so huu|"
     r"thua ke|di chuc|phap dinh|nguoi co nghia vu|phap luat dai cuong)\b"
+)
+_VIOLATION_ELEMENTS = re.compile(r"\b(?:bon|4) mat cau thanh\b")
+_OTHER_COMPONENTS = re.compile(r"\b(?:may giat|dong co|rap may)\b")
+_STATE = re.compile(r"\bnha nuoc\b")
+_STATE_TOPIC = re.compile(r"\b(?:nguon goc|ban chat|kieu|hinh thuc|chuc nang|dac trung|lien bang)\b")
+_NORM_SEGMENTS = re.compile(r"\b(?:tach|xac dinh|phan tich) (?:cac|ba|3) bo phan\b")
+_NORM_SCENARIO = re.compile(r"\b(?:khi|neu)\b.{1,150}\b(?:phai|khong duoc|duoc phep)\b")
+_CRIMINAL_AGE = re.compile(
+    r"\b\d{1,2} tuoi\b.*\b(?:trom cap|cuop giat|co y gay thuong tich|huy hoai tai san|"
+    r"lua dao|dua xe trai phep|gay roi trat tu cong cong|chong nguoi thi hanh cong vu|"
+    r"toi pham|chiu tnhs|trach nhiem hinh su|khung hinh phat)\b"
+)
+_SHORT_FOLLOWUP = re.compile(
+    r"(?:vay |the )?(?:tai sao|vi sao)(?: vay| the| a)?"
+    r"|(?:hay |vui long )?(?:neu|cho|lay) (?:mot )?vi du(?: (?:minh hoa|cu the|nua))?"
+    r"(?: (?:nhe|a|voi))?"
 )
 _INHERITANCE_DELTA = re.compile(
     r"^(?:y toi la |bo sung |dinh chinh |sua lai )?"
@@ -138,11 +158,20 @@ def _has_direct_reference(query: str) -> bool:
                 or parsed.out_of_corpus_law_mentioned or parsed.has_quoted_provision)
 
 
+def _study_issue(norm: str) -> bool:
+    return bool(
+        _LEGAL_ISSUE.search(norm) or _STUDY_DOMAIN.search(norm)
+        or (_STATE.search(norm) and _STATE_TOPIC.search(norm))
+        or (_VIOLATION_ELEMENTS.search(norm) and not _OTHER_COMPONENTS.search(norm))
+        or _CRIMINAL_AGE.search(norm)
+    )
+
+
 def _legal_request(query: str) -> bool:
     norm = normalize_for_search(query)
     return bool(
         (_LEGAL_REQUEST.match(norm) or _RIGHTS_QUESTION.search(norm))
-        and (_has_direct_reference(query) or _source_hint(norm) or _LEGAL_ISSUE.search(norm))
+        and (_has_direct_reference(query) or _source_hint(norm) or _study_issue(norm))
     )
 
 
@@ -227,13 +256,19 @@ def classify_strict_scope(query: str) -> StudyScope:
         legal = [clause for clause in (scope.legal_query or "").splitlines() if not _outside_domain(clause)]
         if not legal:
             return StudyScope("off_topic")
+        route = "\n".join(legal)
+        hint = None if _has_direct_reference(route) else _source_hint(normalize_for_search(route))
+        return StudyScope("mixed", hint, route)
     if scope.kind != "default":
         return scope
-    if _has_direct_reference(unquoted) or _LEGAL_ISSUE.search(norm) or _STUDY_DOMAIN.search(norm):
+    if (
+        _has_direct_reference(unquoted) or _study_issue(norm)
+        or (_NORM_SEGMENTS.search(norm) and _NORM_SCENARIO.search(normalize_for_search(query)))
+    ):
         return scope
     if _INHERITANCE_DELTA.search(norm):
         return StudyScope("inheritance_delta")
-    if _QUESTION_VARIANTS.fullmatch(norm):
+    if _SHORT_FOLLOWUP.fullmatch(norm) or _QUESTION_VARIANTS.fullmatch(norm):
         return StudyScope("followup")
     return StudyScope("off_topic")
 
