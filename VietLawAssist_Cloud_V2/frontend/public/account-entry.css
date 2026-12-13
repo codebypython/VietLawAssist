@@ -1,0 +1,74 @@
+/* Server-rendered sign-in, enrollment and account management. */
+.entry .panel {
+  --danger: #ad3526;
+  --note: #78520a;
+  min-width: 0;
+  padding-block: clamp(30px, 5vh, 50px);
+}
+.entry .panel .form { margin-block: 20px 16px; }
+.panel .access-field {
+  position: relative;
+  min-width: 0;
+  margin-block-end: 16px;
+}
+.panel .access-field .field { margin: 0; }
+.panel .access-field input { margin-top: 6px; padding-block: 11px; }
+.panel .access-field small {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+.access-field small:empty { display: none; }
+.panel .access-field input:focus-visible { outline-color: var(--accent); }
+.panel .access-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+.panel .access-error { color: var(--danger); }
+.panel .access-tip { color: var(--note); }
+.panel .access-field input.access-secret { padding-inline-end: 50px; }
+.panel .access-reveal {
+  appearance: none;
+  position: absolute;
+  right: 3px;
+  top: calc(1.55 * 14px + 8px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--sub);
+  border: none;
+  padding: 0;
+  border-radius: 9px;
+}
+.panel .access-reveal svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.panel .access-reveal:hover,
+.panel .access-reveal:focus-visible { color: var(--accent); background: var(--paper); }
+.panel .access-reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.panel .form[aria-busy="true"] .btn { cursor: progress; }
+.panel .error[role="alert"]:focus { outline: none; }
+.panel .error[role="alert"]:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  .entry .panel { --danger: #ffb9a8; --note: #f4d599; }
+}
+@media (max-width: 720px) {
+  .entry .panel { padding: 26px clamp(18px, 6vw, 32px); }
+  .entry .panel footer { margin-top: 18px; padding-top: 14px; }
+}
+@media (max-height: 790px) and (min-width: 721px) {
+  .entry { padding-block: 18px; }
+  .entry .panel { padding-block: 30px; }
+  .entry .panel footer { margin-top: 18px; padding-top: 14px; }
+}

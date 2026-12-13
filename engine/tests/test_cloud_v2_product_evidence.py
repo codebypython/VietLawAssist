@@ -25,6 +25,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2" / "fro
         "reconnect.test.mjs",
         "navigation.test.mjs",
         "retention.test.mjs",
+        "account-entry.test.mjs",
         "textbook298.test.mjs",
         "reader-state.test.mjs",
         "reader-sync.test.mjs",
