@@ -57,6 +57,40 @@ def test_first_concurrent_requests_share_startup_and_close_once():
     assert events == ["lifespan.startup", "lifespan.shutdown"]
 
 
+def test_failed_storage_startup_does_not_leak_lifespan_events_into_recovery():
+    attempts = []
+    events = []
+
+    def factory():
+        attempt = len(attempts) + 1
+        attempts.append(attempt)
+
+        async def inner(scope, receive, send):
+            if scope["type"] == "lifespan":
+                if attempt <= 2:
+                    # The account store can fail before the ASGI startup is read.
+                    raise RuntimeError("storage not confirmed")
+                events.append((await receive())["type"])
+                await send({"type": "lifespan.startup.complete"})
+                events.append((await receive())["type"])
+                return await send({"type": "lifespan.shutdown.complete"})
+            return await Response("ready")(scope, receive, send)
+
+        return inner
+
+    with TestClient(StudentWeb(ORIGIN, HOME, factory), base_url=ORIGIN) as client:
+        for _ in range(2):
+            response = client.get("/solve")
+            assert response.status_code == 503
+            assert response.headers["retry-after"] == "3"
+            assert "storage not confirmed" not in response.text
+        assert client.get("/solve").text == "ready"
+        assert client.get("/solve").text == "ready"
+        assert attempts == [1, 2, 3]
+        assert events == ["lifespan.startup"]
+    assert events == ["lifespan.startup", "lifespan.shutdown"]
+
+
 def test_failure_is_closed_and_does_not_disclose_exception():
     def bad():
         raise RuntimeError("private")

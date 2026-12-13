@@ -118,7 +118,7 @@ class StudentWeb:
         self.homepage = homepage
         self.started = None
         self.runtime = None
-        self.inbox = asyncio.Queue()
+        self.inbox = None
         self.headers = {
             **HEADERS, "x-robots-tag": "noindex, nofollow", "vary": "Cookie",
             "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; "
@@ -133,6 +133,9 @@ class StudentWeb:
     async def _start(self):
         await self._wait_for_import()
         app = self.factory()
+        # The store may fail before reading startup. Never let an unread
+        # message from that attempt reach the next portal's lifespan.
+        inbox = asyncio.Queue()
         ready = asyncio.Event()
 
         async def report(message):
@@ -144,11 +147,12 @@ class StudentWeb:
         async def run():
             try:
                 await app({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}},
-                          self.inbox.get, report)
+                          inbox.get, report)
             finally:
                 ready.set()
 
-        self.inbox.put_nowait({"type": "lifespan.startup"})
+        inbox.put_nowait({"type": "lifespan.startup"})
+        self.inbox = inbox
         self.runtime = asyncio.create_task(run())
         await ready.wait()
         if self.runtime.done():
@@ -165,7 +169,8 @@ class StudentWeb:
             if self.started is not None:
                 await asyncio.gather(self.started, return_exceptions=True)
             if self.runtime is not None:
-                self.inbox.put_nowait({"type": "lifespan.shutdown"})
+                if not self.runtime.done():
+                    self.inbox.put_nowait({"type": "lifespan.shutdown"})
                 await asyncio.gather(self.runtime, return_exceptions=True)
             return await send({"type": "lifespan.shutdown.complete"})
         if scope["type"] != "http":
@@ -195,12 +200,14 @@ class StudentWeb:
 
         if self.started is None:
             self.started = asyncio.create_task(self._start())
+        started = self.started
         try:
-            portal = await asyncio.shield(self.started)
+            portal = await asyncio.shield(started)
             if self.runtime.done():
                 raise RuntimeError("Account service stopped")
         except Exception:
-            if self.runtime is None or self.runtime.done():
+            # Other waiters may still be unwinding a previous failed attempt.
+            if self.started is started and (self.runtime is None or self.runtime.done()):
                 self.started = None
             return await Response("Tạm thời chưa mở được phiên. Vui lòng thử lại.",
                                   status_code=503, headers={**HEADERS, "retry-after": "3"})(scope, receive, send)
