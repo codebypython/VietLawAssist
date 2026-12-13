@@ -7,9 +7,9 @@ PDF_SHA = "021d8ee053e1ddbbd077003b5ee0f1f6abb8880d5a6f984b4f1a948a2ab2c5ff"
 TITLES = (
     "NHỮNG VẤN ĐỀ LÝ LUẬN CƠ BẢN VỀ NHÀ NƯỚC VÀ NHÀ NƯỚC CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
     "NHỮNG VẤN ĐỀ CƠ BẢN VỀ PHÁP LUẬT",
-    "NHỮNG VẤN ĐỀ CƠ BẢN VỀ LUẬT HÌNH SỰ",
-    "NHỮNG VẤN ĐỀ CƠ BẢN VỀ LUẬT DÂN SỰ",
-    "NHỮNG VẤN ĐỀ CƠ BẢN VỀ LUẬT LAO ĐỘNG",
+    "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT HÌNH SỰ",
+    "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT DÂN SỰ",
+    "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT LAO ĐỘNG",
     "LUẬT HÔN NHÂN VÀ GIA ĐÌNH",
     "PHÁP LUẬT PHÒNG, CHỐNG THAM NHŨNG",
 )

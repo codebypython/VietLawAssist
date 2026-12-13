@@ -1,8 +1,24 @@
 """The public study catalogue cannot provide context to generation."""
 import pytest
+import hashlib
+import json
+from pathlib import Path
 from starlette.testclient import TestClient
 
 from engine.tests.test_cloud_v2_v21_portal import Backing, ORIGIN, Portal, make, student, post
+
+
+def test_browser_study_notes_match_reader_catalog():
+    from VietLawAssist_Cloud_V2.deploy.public_guide import TITLES, LEARNING_SHA
+
+    src = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2/frontend/src/views/learning.json"
+    blob = src.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(blob).hexdigest() == LEARNING_SHA
+    chapters = json.loads(blob)["chapters"]
+    assert tuple(c["title"] for c in chapters) == TITLES
+    sections = [s for c in chapters for s in c["sections"]]
+    assert len(sections) == len({s["id"] for s in sections}) == 185
+    assert all(s["study"] and s["example"] for s in sections)
 
 
 def test_public_guide_is_student_only_and_not_a_chat_source(tmp_path):
