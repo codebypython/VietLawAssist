@@ -343,8 +343,8 @@ def register(app, modal, expires_at: int | Literal["on_demand"]):
     )(worker)
 
 
-def inference_image(modal):
-    return (
+def inference_image(modal, *, prepare=None):
+    image = (
         modal.Image.from_registry(VLLM_IMAGE)
         .entrypoint([])
         .run_commands(download_command())
@@ -362,7 +362,11 @@ def inference_image(modal):
             'ln -s "$(command -v pip3)" /usr/local/bin/pip; fi; '
             'python --version; pip --version; python -c "import sys, httpx; print(sys.executable)"'
         )
-        .add_local_file(
+    )
+    if prepare is not None:
+        image = prepare(image)
+    return (
+        image.add_local_file(
             Path(__file__),
             "/root/VietLawAssist_Cloud_V2/deploy/modal_inference.py",
         )

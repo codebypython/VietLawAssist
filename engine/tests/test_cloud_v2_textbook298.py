@@ -499,3 +499,19 @@ def test_research_lease():
     for pair in [(1000, 999), (1000, 1000), (1000, 4501)]:
         with pytest.raises(ValueError):
             lease(*pair)
+
+
+def test_crypto_preflight_runs_before_adding_private_worker_source():
+    from VietLawAssist_Cloud_V2.deploy.modal_research import crypto_image
+
+    steps = []
+
+    class Build:
+        def run_commands(self, *args):
+            steps.extend(args)
+            return self
+
+    image = Build()
+    assert crypto_image(image) is image
+    assert "cffi==" in steps[0] and "cryptography==" in steps[0]
+    assert "X25519PrivateKey.generate()" in steps[-1] and "AESGCM" in steps[-1]
