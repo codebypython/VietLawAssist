@@ -23,6 +23,7 @@ import {
   type StudyEdit,
   localBookKey,
   readProgress,
+  readerWindow,
   type Learning,
   type Progress,
   type Section,
@@ -130,13 +131,7 @@ export default function BookReader({
   const [saved, filter] = useState(false);
   const [focused, focus] = useState("");
   const [alternate, setAlternate] = useState<BookUnit>();
-  const [start, move] = useState(() =>
-    Math.max(
-      0,
-      Math.floor((groups[chapter]?.entries.findIndex((e) => e.key === memory.id) ?? 0) / size) *
-        size,
-    ),
-  );
+  const [editing, editNote] = useState("");
   const matched = useResource(
     (signal) =>
       query
@@ -146,10 +141,13 @@ export default function BookReader({
   );
   // Editing a note must not re-run full-text search on every keystroke.
   const savedEntries = useMemo(
-    () => saved
-      ? all.filter((e) => memory.marks.includes(e.key) || memory.notes[e.key]?.trim())
-      : undefined,
-    [saved, all, memory.marks, memory.notes],
+    () =>
+      saved
+        ? all.filter(
+            (e) => e.key === editing || memory.marks.includes(e.key) || memory.notes[e.key]?.trim(),
+          )
+        : undefined,
+    [saved, all, editing, memory.marks, memory.notes],
   );
   const entries = useMemo(() => {
     if (savedEntries) return savedEntries;
@@ -189,12 +187,8 @@ export default function BookReader({
     if (query.trim().split(/\s+/).length >= 5 || /^\d+(?:\.\d+)+$/.test(query))
       return [...combined.filter(primary), ...combined.filter((e) => !primary(e))];
     return combined;
-  }, [query, savedEntries, chapter, groups, all, matched.data]);
-  const keyOf = (e: Entry) => e.key + ":" + (e.unit?.doc_id ?? "");
-  const selected =
-    entries.find((e) => keyOf(e) === focused) ??
-    (!query ? entries.find((e) => e.key === memory.id) : undefined) ??
-    entries[0];
+  }, [query, savedEntries, chapter, groups, all, matched.data, catalog]);
+  const { selected, start } = readerWindow(entries, focused, query ? "" : memory.id, size);
   const alternatives = useMemo(
     () =>
       query && selected?.section
@@ -204,18 +198,33 @@ export default function BookReader({
         : [],
     [query, selected, matched.data, catalog],
   );
-  const unit = alternatives.find((u) => u.doc_id === alternate?.doc_id) ?? selected?.unit;
+  // Only the exact, checked citation carries the rectangle for that claim.
+  // A section or even the same chunk may cover several different pages.
+  const cited =
+    source && source === alternate && source.section === selected?.key && sameBook(source, catalog)
+      ? source
+      : undefined;
+  const unit = cited ?? alternatives.find((u) => u.doc_id === alternate?.doc_id) ?? selected?.unit;
   const section = selected?.section;
   const position = selected ? all.findIndex((e) => e.key === selected.key) : -1;
   const marked = selected && memory.marks.includes(selected.key);
-  const [manual, setManual] = useState<number>();
+  const [manual, setManual] = useState<{ key: string; pdf: number }>();
+  const readingPage =
+    manual && manual.key === selected?.key
+      ? manual.pdf
+      : selected && !query && memory.id === selected.key
+        ? memory.pdf
+        : selected
+          ? startOf(selected)
+          : 1;
+  // The PDF can be open on a cover or an appendix outside the selected
+  // lesson. Only resume there in the PDF, never in a lesson link or note.
   const page =
-    manual ??
-    (selected && !query && memory.id === selected.key
-      ? memory.pdf
-      : selected
-        ? startOf(selected)
-        : 1);
+    original || !selected || !section ||
+    (section.start_pdf <= readingPage && readingPage <= section.end_pdf) ||
+    unit?.spans.some((s) => s.pdf === readingPage)
+      ? readingPage
+      : startOf(selected);
   const unmapped = original && !fixture && !sectionForPage(all, page);
   const shown =
     unit && unit.spans.some((s) => s.pdf === page)
@@ -227,10 +236,8 @@ export default function BookReader({
     if (!source || !sameBook(source, catalog)) return;
     const item = all.find((e) => e.key === source.section && e.chapter === source.chapter_number);
     if (!item) return;
-    select(item.chapter - 1, item);
-    const pdf = source.spans[0].pdf;
-    setManual(pdf);
-    update({ id: item.key, pdf });
+    select(item.chapter - 1, item, source.spans[0].pdf);
+    setAlternate(source);
     view(false);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".book-card h2")?.focus());
   }, [source, all, catalog]);
@@ -241,11 +248,10 @@ export default function BookReader({
       row.parentElement.scrollTop = row.offsetTop - row.parentElement.offsetTop;
   }, [active, selected, start]);
 
-  useEffect(() => {
-    if (!saved) return;
-    if (start && start >= entries.length)
-      move(Math.max(0, Math.floor((entries.length - 1) / size) * size));
-  }, [saved, entries.length, start]);
+  function hold(entry: Entry, pdf: number) {
+    focus(entry.key);
+    setManual({ key: entry.key, pdf });
+  }
   function showCard() {
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(".book-card");
@@ -256,11 +262,10 @@ export default function BookReader({
         el.scrollIntoView({ block: "start" });
     });
   }
-  function choose(e: Entry) {
+  function choose(e: Entry, pdf = startOf(e)) {
     setAlternate(undefined);
-    focus(keyOf(e));
-    setManual(undefined);
-    update({ id: e.key, pdf: startOf(e) });
+    hold(e, pdf);
+    update({ id: e.key, pdf });
   }
   function turn(pdf: number) {
     if (!selected || pdf === page) return;
@@ -270,21 +275,20 @@ export default function BookReader({
       unit?.spans.some((s) => s.pdf === pdf) ? selected : undefined,
     );
     if (entry && entry.key !== selected.key) {
-      select(entry.chapter - 1, entry);
+      select(entry.chapter - 1, entry, pdf);
+      return;
     }
-    setManual(pdf);
+    hold(selected, pdf);
     update({ id: entry?.key ?? selected.key, pdf });
   }
-  function select(i: number, e = groups[i].entries[0]) {
+  function select(i: number, e = groups[i].entries[0], pdf?: number) {
     search("");
     type("");
     filter(false);
     pickChapter(i);
-    move(Math.max(0, Math.floor(groups[i].entries.indexOf(e) / size) * size));
-    if (e) choose(e);
+    if (e) choose(e, pdf);
   }
   function jump(n: number) {
-    move(n);
     if (entries[n]) choose(entries[n]);
   }
   if (
@@ -300,7 +304,19 @@ export default function BookReader({
         Danh mục chưa khớp phiên bản giáo trình. Hãy tải lại.
       </p>
     );
-  const location = original ? shown : unit;
+  function showChapter() {
+    const item = all[position] ?? previous;
+    if (item) select(item.chapter - 1, item, item === all[position] ? page : memory.pdf);
+    else select(chapter);
+  }
+  function readOriginal() {
+    if (selected) {
+      hold(selected, page);
+      update({ id: selected.key, pdf: page });
+    }
+    view(true);
+  }
+  const location = shown;
   const ground = location
     ? locator(location)
     : section
@@ -328,7 +344,7 @@ export default function BookReader({
             <BookOpen size={16} />
             Học liệu điện tử
           </button>
-          <button aria-pressed={original} disabled={fixture} onClick={() => view(true)}>
+          <button aria-pressed={original} disabled={fixture} onClick={readOriginal}>
             <FileText size={16} />
             Đọc giáo trình nguyên bản
           </button>
@@ -338,11 +354,14 @@ export default function BookReader({
         className="filters"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!text.trim()) {
+            if (query || saved) showChapter();
+            return;
+          }
           setAlternate(undefined);
           search(text.trim());
           filter(false);
           focus("");
-          move(0);
           setManual(undefined);
         }}
       >
@@ -364,11 +383,12 @@ export default function BookReader({
           type="button"
           aria-pressed={saved}
           onClick={() => {
-            filter(!saved);
+            if (saved) return showChapter();
+            filter(true);
             focus("");
             type("");
             search("");
-            move(0);
+            setAlternate(undefined);
             setManual(undefined);
           }}
         >
@@ -379,9 +399,7 @@ export default function BookReader({
           <button
             className="quiet"
             type="button"
-            onClick={() =>
-              position >= 0 ? select(all[position].chapter - 1, all[position]) : select(chapter)
-            }
+            onClick={showChapter}
           >
             Xem theo chương
           </button>
@@ -424,8 +442,8 @@ export default function BookReader({
             <div className="book-list" aria-label="Mục lục">
               {entries.slice(start, start + size).map((e) => (
                 <button
-                  key={keyOf(e)}
-                  aria-current={!unmapped && keyOf(selected) === keyOf(e) ? "true" : undefined}
+                  key={e.key}
+                  aria-current={!unmapped && selected === e ? "true" : undefined}
                   onClick={() => {
                     choose(e);
                     showCard();
@@ -485,13 +503,10 @@ export default function BookReader({
                 <button
                   className="quiet"
                   aria-pressed={!!marked}
-                  onClick={() =>
-                    update({
-                      id: selected.key,
-                      pdf: page,
-                      marked: !marked,
-                    })
-                  }
+                  onClick={() => {
+                    hold(selected, page);
+                    update({ id: selected.key, pdf: page, marked: !marked });
+                  }}
                 >
                   <Bookmark size={16} fill={marked ? "currentColor" : "none"} />
                   {marked ? "Bỏ đánh dấu" : "Đánh dấu"}
@@ -510,7 +525,7 @@ export default function BookReader({
                     if (!chosen) return;
                     const pdf = chosen.spans[0].pdf;
                     setAlternate(chosen);
-                    setManual(pdf);
+                    hold(selected, pdf);
                     update({ id: selected.key, pdf });
                   }}
                 >
@@ -556,10 +571,7 @@ export default function BookReader({
                   className="book-location"
                   disabled={fixture}
                   onClick={() => {
-                    const first = unit?.spans[0].pdf ?? startOf(selected);
-                    setManual(first);
-                    update({ id: selected.key, pdf: first });
-                    view(true);
+                    readOriginal();
                     showCard();
                   }}
                 >
@@ -570,7 +582,7 @@ export default function BookReader({
                   {fixture
                     ? "Dữ liệu mô phỏng"
                     : "Phần diễn giải do nhóm biên soạn. " +
-                      (unit ? reviewLabel(unit) : "Cần đối chiếu bản in") +
+                      (location ? reviewLabel(location) : "Cần đối chiếu bản in") +
                       ". Khi áp dụng luật, kiểm tra văn bản hiện hành."}
                 </p>
               </>
@@ -622,7 +634,13 @@ export default function BookReader({
                     rows={3}
                     maxLength={4000}
                     placeholder="Ghi lại điều cần nhớ…"
+                    key={selected.key}
                     value={memory.notes[selected.key] ?? ""}
+                    onFocus={() => {
+                      hold(selected, page);
+                      editNote(selected.key);
+                    }}
+                    onBlur={() => editNote("")}
                     onChange={(e) => update({ id: selected.key, pdf: page, note: e.target.value })}
                   />
                 </label>

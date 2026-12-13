@@ -4,6 +4,7 @@ import argparse
 import gc
 import json
 import hashlib
+import re
 import secrets
 import sys
 import tempfile
@@ -157,6 +158,30 @@ def run(b, root, book, pdf, shots):
         expect(canvas).to_have_attribute("aria-label", "Trang PDF 298")
         expect(p.get_by_role("button", name="Trang sau")).to_be_disabled()
         expect(card.get_by_role("button", name="Hỏi về mục này")).to_have_count(0)
+        # The final page has no lesson. A link back to the previous lesson
+        # must never open that unmapped page or attach its number to a note.
+        p.get_by_role("button", name="Học liệu điện tử").click()
+        expect(card.locator(".book-controls").first).to_contain_text("Chương 5")
+        label = card.locator(".book-location").inner_text()
+        related = {int(x) for x in re.findall(r"PDF (\d+)", label)}
+        assert related and 298 not in related
+        note.fill("Trang của mục trong chương 5")
+        progress = p.evaluate("""() => Object.keys(localStorage)
+          .filter(k => k.startsWith('vietlaw.reader.1.'))
+          .map(k => JSON.parse(localStorage.getItem(k)))
+          .find(s => s.notes[s.id] === 'Trang của mục trong chương 5')?.pdf""")
+        assert progress in related
+        card.locator(".book-location").click()
+        expect(canvas).to_be_visible()
+        actual = int(canvas.get_attribute("aria-label").split()[-1])
+        print(
+            "Unmapped PDF -> study -> linked page",
+            actual,
+            "allowed",
+            sorted(related),
+            flush=True,
+        )
+        assert actual in related
         num.fill("75")
         num.press("Enter")
         expect(canvas).to_have_attribute("aria-label", "Trang PDF 75")
@@ -180,13 +205,16 @@ def run(b, root, book, pdf, shots):
         material = candidate.select("cố ý gián tiếp")
         assert material
         found = None
-        import re
 
         for meta, phrase in material:
             for match in re.finditer(r"[\wÀ-ỹ]+(?: +[\wÀ-ỹ]+){5,10}", phrase):
                 text = match.group(0)
                 result = candidate.trace(material, text + ".")
-                if result["citations"]:
+                if (
+                    result["citations"]
+                    and result["citations"][0]["section"] == "2.4.1.2"
+                    and result["citations"][0]["spans"][0]["pdf"] == 75
+                ):
                     found = result
                     break
             if found:
@@ -291,9 +319,32 @@ def run(b, root, book, pdf, shots):
         panel.locator("input[type=file]").set_input_files(pdf)
         expect(panel.locator(".pdf-focus").first).to_be_visible(timeout=18000)
         audit(p, "saved citation")
+        styles = "nodes => nodes.map(el=>el.style.cssText)"
+        expected_boxes = panel.locator(".pdf-focus").evaluate_all(styles)
+        assert expected_boxes and target == 75
         panel.get_by_role("button", name="Mở mục 2.4.1.2 trong học liệu").click()
         expect(card.locator(".book-controls").first).to_contain_text("2.4.1.2")
         expect(card.locator(".study-body")).to_be_visible()
+        print(
+            "Expected PDF",
+            target,
+            "lesson locator",
+            card.locator(".book-location").text_content(),
+            flush=True,
+        )
+        card.locator(".book-location").click()
+        expect(canvas).to_have_attribute("aria-label", f"Trang PDF {target}")
+        expect(card.locator(".pdf-focus").first).to_be_visible()
+        assert card.locator(".pdf-focus").evaluate_all(styles) == expected_boxes
+        p.get_by_role("button", name="Học liệu điện tử").click()
+        expect(card.locator(".book-location")).to_contain_text("PDF 75")
+        p.get_by_role("button", name="Đọc giáo trình nguyên bản").click()
+        expect(canvas).to_have_attribute("aria-label", "Trang PDF 75")
+        expect(card.locator(".pdf-focus").first).to_be_visible()
+        assert card.locator(".pdf-focus").evaluate_all(styles) == expected_boxes
+        print(
+            "PASS exact PDF page and same highlight via sidebar, lesson link and mode switch"
+        )
         p.get_by_role("button", name="Trở về lời giải", exact=True).click()
         expect(inline).to_be_focused()
         assert len(post) == 1 and not errors

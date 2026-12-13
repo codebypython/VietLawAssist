@@ -58,6 +58,20 @@ export function sectionForPage<T extends { section?: Section }>(
   }
   return best;
 }
+// Page through the current ordering, including a list that was re-ranked
+// after the reader picked a local result. A passage is not a lesson ID.
+export function readerWindow<T extends { key: string }>(
+  entries: T[],
+  focused: string,
+  remembered: string,
+  size: number,
+) {
+  const selected = entries.find((e) => e.key === focused) ??
+    entries.find((e) => e.key === remembered) ?? entries[0];
+  const index = selected ? entries.indexOf(selected) : 0;
+  return { selected, start: Math.floor(index / size) * size };
+}
+
 export type StudyEdit = { id: string; pdf: number; note?: string; marked?: boolean };
 export function reviseProgress(current: Progress, { id, pdf, note, marked }: StudyEdit): Progress {
   const next = { ...current, id, pdf };

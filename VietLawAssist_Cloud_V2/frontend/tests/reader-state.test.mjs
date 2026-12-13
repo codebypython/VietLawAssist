@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { sectionForPage, reviseProgress, readProgress } from "../src/context/study.ts";
+import { sectionForPage, reviseProgress, readProgress, readerWindow } from "../src/context/study.ts";
 const chapters = JSON.parse(
   readFileSync(new URL("../src/views/learning.json", import.meta.url), "utf8"),
 ).chapters;
@@ -30,6 +30,21 @@ test("all 185 lessons can be reached at their printed ranges without guessing co
     "2.4.1.2",
   );
   assert.equal(sectionForPage(entries, 198)?.key.startsWith("5"), true);
+});
+test("the visible table of contents always contains the active lesson after ranking or filtering", () => {
+  assert.deepEqual(readerWindow([], "", "", 8), { selected: undefined, start: 0 });
+  for (let n = 0; n < entries.length; n++) {
+    const target = { ...entries[n], doc_id: "different passage" };
+    const list = entries.with(n, target);
+    const result = readerWindow(list, target.key, entries[0].key, 8);
+    assert.equal(result.selected, target);
+    assert.ok(list.slice(result.start, result.start + 8).includes(target));
+    assert.equal(result.start % 8, 0);
+  }
+  const opened = entries[20];
+  const filtered = entries.filter((_, i) => i % 2 === 0);
+  assert.deepEqual(readerWindow(filtered, "removed", opened.key, 8), { selected: opened, start: 8 });
+  assert.deepEqual(readerWindow(filtered, "removed", "missing", 8), { selected: entries[0], start: 0 });
 });
 test("interleaved changes only edit the specified note or bookmark", () => {
   const a = reviseProgress(readProgress(null), { id: "2.1", pdf: 42, note: "một", marked: true });
