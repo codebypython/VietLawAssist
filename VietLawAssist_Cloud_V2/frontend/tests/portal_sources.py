@@ -1,0 +1,264 @@
+"""Round-trip claim links against a local Portal, real RAG and a stub text generator.
+
+Pass an engine checkout and a read-only development corpus. The generator exercises
+rendering and provenance. No deployed service, GPU, real accounts or exam data.
+"""
+
+import argparse
+import secrets
+import shutil
+import sys
+import tempfile
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+
+from portal_e2e import (
+    FRONT,
+    Backing,
+    check_width,
+    client,
+    expect,
+    launch,
+    local_server,
+    prepare,
+    sync_playwright,
+)
+from pypdf import PdfReader
+
+QUESTION = (
+    "Hãy giải thích điểm a khoản 1 Điều 651 và khoản 2 Điều 651 Bộ luật Dân sự 2015."
+)
+ANSWER = (
+    "Theo điểm a khoản 1 Điều 651 Bộ luật Dân sự 2015, con đẻ thuộc hàng thừa kế thứ nhất. "
+    "Theo khoản 2 Điều 651 Bộ luật Dân sự 2015, những người thừa kế cùng hàng được hưởng phần di sản bằng nhau."
+)
+
+
+async def generate(_):
+    yield ANSWER
+
+
+def review(page, *, changed=False, offline=False):
+    links = page.locator(".answer-body a[href^='#cite-']")
+    back = page.locator(".backrefs button")
+    expect(links).to_have_count(2)
+    expect(back).to_have_count(2)
+    dialog = page.get_by_role("dialog")
+    for i, quote in enumerate(
+        ["a) Hàng thừa kế thứ nhất", "2. Những người thừa kế cùng hàng"]
+    ):
+        links.nth(i).click()
+        expect(dialog).to_contain_text("Bản lưu cùng lời giải")
+        expect(dialog.locator("blockquote")).to_contain_text(quote)
+        expect(dialog.locator("mark").first).to_contain_text(quote)
+        if changed:
+            expect(dialog.get_by_role("alert")).to_contain_text(
+                "Văn bản trong kho đã thay đổi"
+            )
+            dialog.locator("summary").click()
+            expect(dialog.locator("details")).to_contain_text("Bản thay đổi mô phỏng")
+        elif offline:
+            expect(dialog.get_by_role("button", name="Thử lại")).to_be_visible()
+        else:
+            expect(dialog.get_by_text("Đang tải…", exact=True)).to_have_count(0)
+            expect(dialog.get_by_role("alert")).to_have_count(0)
+        check_width(page)
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        back.nth(i).click()
+        expect(links.nth(i)).to_be_focused()
+    check_width(page)
+
+
+def exports(page):
+    with page.expect_download() as result:
+        page.get_by_role("button", name="Tải Word").click()
+    with ZipFile(result.value.path()) as doc:
+        body = doc.read("word/document.xml").decode("utf-8")
+    page.evaluate("window.print=()=>window.sentToPrinter=true")
+    page.get_by_role("button", name="In hoặc lưu PDF").click()
+    page.wait_for_function("window.sentToPrinter")
+    pdf = PdfReader(BytesIO(page.pdf(prefer_css_page_size=True)))
+    printable = " ".join(" ".join(p.extract_text() for p in pdf.pages).split())
+    for expected in [
+        "Hàng thừa kế thứ nhất",
+        "được hưởng phần di sản bằng nhau",
+        "Câu trả lời có thể chưa chính xác",
+    ]:
+        assert expected in body, ("Word", expected)
+        assert expected in printable, ("PDF", expected)
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+
+def exercise(browser, root):
+    student = ("TestLaw01", secrets.token_urlsafe(22))
+    admin = ("AdminTest", secrets.token_urlsafe(22))
+    store = Backing()
+    with local_server(root, store, admin, generate=generate) as origin:
+        page = client(browser, origin, student, register=True)
+        page.get_by_role("button", name="Giải đề mới").click()
+        page.locator(".composer textarea").fill(QUESTION)
+        page.locator(".send").click()
+        page.wait_for_url("**/solve?review=*")
+        expect(page.locator(".answer-body")).to_contain_text(
+            "con đẻ thuộc hàng thừa kế"
+        )
+        expect(page.locator(".review-note")).to_contain_text(
+            "Câu trả lời có thể chưa chính xác"
+        )
+        expect(page.locator(".scope-line")).not_to_contain_text("Nguồn đã đối chiếu")
+        review(page)
+        print(
+            "PASS point and clause from local article, exact return focus, curated source caution"
+        )
+        page.context.close()
+    with local_server(root, store, admin, generate=generate) as origin:
+        page = client(browser, origin, student, mobile=True)
+        page.locator(".recent button").first.click()
+        review(page)
+        exports(page)
+        print(
+            "PASS reload after service restart, mobile, DOCX + PDF quotes and warning"
+        )
+        path = "**/api/v1/corpus/articles/*"
+
+        def change(route):
+            result = route.fetch()
+            data = result.json()
+            data["content"] = "Bản thay đổi mô phỏng"
+            route.fulfill(response=result, json=data)
+
+        page.route(path, change)
+        review(page, changed=True)
+        page.unroute(path)
+        page.route(path, lambda r: r.fulfill(status=503, json={"detail": "Offline"}))
+        review(page, offline=True)
+        print(
+            "PASS new content and unavailable article lookup preserve original excerpt"
+        )
+        page.context.close()
+
+
+def run_solvers(browser, root, *, official=False):
+    # Open development prompts. These paths must complete without the model.
+    prompts = [
+        "Phân tích giả định, quy định và chế tài của quy phạm về nghĩa vụ trả nợ khi vay tiền ở khoản 1 Điều 466 Bộ luật Dân sự. Giả sử khoản vay không có lãi.",
+        "Ông An chết không để lại di chúc, có tài sản riêng 600 triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật.",
+        "A sinh ngày 01/02/2010. Ngày 01/03/2025, A thực hiện hành vi giả định được đối chiếu theo khoản 1 Điều 173 BLHS, mức cao nhất của khung hình phạt là 3 năm tù. Hãy phân loại tội phạm và xét điều kiện tuổi chịu trách nhiệm hình sự.",
+    ]
+    calls = []
+
+    async def no_model(_):
+        calls.append(True)
+        raise AssertionError("The local evidence fixture requires no model")
+        yield ""
+
+    with local_server(
+        root, Backing(), ("LocalAdmin", secrets.token_urlsafe(18)), generate=no_model
+    ) as origin:
+        p = client(
+            browser, origin, ("LocalCase", secrets.token_urlsafe(21)), register=True
+        )
+        expect(p.locator(".overview")).to_be_visible()
+        for i, query in enumerate(prompts):
+            if official and i == 0:
+                # 466 is present in this corpus and requires a model for the applied question.
+                continue
+            p.goto(origin + "/solve")
+            p.locator(".composer textarea").fill(query)
+            p.locator(".send").click()
+            p.wait_for_url("**/solve?review=*")
+            body = p.locator(".answer-body .legal")
+            expect(body).to_be_visible()
+            old = body.inner_text()
+            assert "ABSTAIN_" not in old and "�" not in old and "BLDS2015" not in old
+            if i == 0:
+                assert "466" in old and "Chưa đủ căn cứ" in old, old[:90]
+            elif i == 1:
+                assert "540,000,000" in old, old[:120]
+                expect(
+                    body.locator("td").get_by_text("270,000,000", exact=True)
+                ).to_have_count(2)
+                expect(p.locator(".scope-line")).to_contain_text(
+                    "Phép tính đã kiểm chứng"
+                )
+            else:
+                assert (
+                    "ít nghiêm trọng" in old and "không đáp ứng điều kiện tuổi" in old
+                )
+                for number in [9, 12, 173]:
+                    assert "Điều " + str(number) in old
+                target = body.get_by_role("paragraph").filter(has_text="Căn cứ").last
+                if official:
+                    target.locator("a[href^='#cite-']").first.click()
+                    dialog = p.get_by_role("dialog")
+                    expect(dialog).to_contain_text("Điều 9")
+                    expect(dialog.locator("a.inline-source")).to_have_attribute(
+                        "href",
+                        "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/135-vbhn-vpqh.pdf#page=5",
+                    )
+                    p.keyboard.press("Escape")
+                    expect(p.locator(".scope-line")).to_contain_text(
+                        "Nguồn đã đối chiếu"
+                    )
+                link = target.locator("a[href^='#cite-']").nth(1)
+                link.click()
+                dialog = p.get_by_role("dialog")
+                expect(dialog).to_contain_text("Điều 12")
+                expect(dialog.locator("mark").first).to_contain_text(
+                    "2. Người từ đủ 14 tuổi"
+                )
+                p.keyboard.press("Escape")
+            check_width(p)
+            p.reload()
+            expect(body).to_be_visible()
+            assert body.inner_text() == old, "Displayed answer changed after reload"
+            p.set_viewport_size({"width": 390, "height": 844})
+            p.emulate_media(color_scheme="dark")
+            check_width(p)
+            p.set_viewport_size({"width": 1366, "height": 768})
+            p.emulate_media(color_scheme="light")
+            print("PASS non-generative development case", i + 6, "saved and reopened")
+        assert not calls
+        p.context.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--official-cases",
+        action="store_true",
+        help="Check model-free cases with official articles, including the signed BLHS source at page 5.",
+    )
+    parser.add_argument(
+        "--development-cases",
+        action="store_true",
+        help="Also check the local development corpus with missing article 466, inheritance and criminal age.",
+    )
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--corpus", type=Path, required=True)
+    args = parser.parse_args()
+    engine = args.engine_root.resolve(strict=True)
+    sys.path.insert(0, str(engine))
+    with (
+        tempfile.TemporaryDirectory(dir=FRONT / "tests") as folder,
+        sync_playwright() as driver,
+    ):
+        root = Path(folder)
+        prepare(root, engine)
+        shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
+        browser = launch(driver)
+        try:
+            if args.official_cases:
+                run_solvers(browser, root, official=True)
+            else:
+                exercise(browser, root)
+                if args.development_cases:
+                    run_solvers(browser, root)
+        finally:
+            browser.close()
+            # Windows requires outstanding SQLite handles to be released before cleanup.
+            import gc
+
+            gc.collect()

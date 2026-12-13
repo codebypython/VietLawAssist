@@ -170,6 +170,8 @@ export interface Chapter {
 }
 
 export interface StatuteRequest {
+  snapshot?: Hit;
+  quote?: string;
   articleId?: string;
   clauses?: number[];
   articleNumber?: number;
@@ -181,6 +183,8 @@ export interface StatuteRequest {
 }
 
 export interface StatuteArticle {
+  document_number?: string;
+  source_url?: string;
   deprecation_warning?: string;
   is_active?: number | boolean;
   doc_type?: string;

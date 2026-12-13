@@ -1,9 +1,10 @@
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
 import {
+  checkedArticle,
   courseUrl,
   lawHit,
-  officialUrl,
+  articleUrl,
   sourceId,
   type Evidence,
   type Reference,
@@ -15,6 +16,8 @@ export function showCitation(e: Evidence, link: Reference, open: OpenSource, asO
   const hit = e.sources[link.index];
   open({
     articleId: sourceId(hit),
+    snapshot: hit,
+    quote: link.quote,
     clauses: link.clause ? [link.clause] : [],
     point: link.point,
     context: link.text,
@@ -49,7 +52,7 @@ export function CitationPanel({
         const id = sourceId(h);
         const article = lawHit(h) && id;
         const checked = article
-          ? verified.includes(article)
+          ? checkedArticle(h, p)
           : !!id && p?.verified_parts?.textbook_ids?.includes(id);
         const mentions = links.filter((l) => l.index === i);
         const numbers = [
@@ -63,7 +66,11 @@ export function CitationPanel({
           h.law_name || h.law_code,
           h.article_number && "Điều " + h.article_number,
           checked && numbers.length ? "Khoản " + numbers.join(", ") : "",
-          h.title || h.chapter || (!article ? "Học liệu" : "Văn bản"),
+          (h.title && h.article_number
+            ? h.title.replace(new RegExp("^Điều\\s+" + h.article_number + "\\s*[.:]\\s*", "i"), "")
+            : h.title) ||
+            h.chapter ||
+            (!article ? "Học liệu" : "Văn bản"),
         ]
           .filter(Boolean)
           .join(" · ");
@@ -71,10 +78,10 @@ export function CitationPanel({
           ? article
             ? "Trích dẫn đã đối soát ở cấp điều luật"
             : "Đã đối chiếu học liệu"
-          : "Tài liệu tham khảo";
-        const href = article
-          ? officialUrl(h.verification_source) || officialUrl(h.source_url)
-          : courseUrl(h);
+          : article && verified.includes(article)
+            ? "Đã khớp số điều, cần kiểm tra văn bản chính thức và hiệu lực"
+            : "Tài liệu tham khảo";
+        const href = article ? articleUrl(h) : courseUrl(h);
         const content = (
           <>
             <span className="source-icon">{article ? <Landmark /> : <BookOpen />}</span>
@@ -103,7 +110,12 @@ export function CitationPanel({
                 data-export-citation={i + 1 + ". " + name + " · " + note}
                 data-export-href={href}
                 onClick={() =>
-                  open({ articleId: article, clauses: checked ? numbers : [], asOf: p?.as_of })
+                  open({
+                    articleId: article,
+                    snapshot: h,
+                    clauses: checked ? numbers : [],
+                    asOf: p?.as_of,
+                  })
                 }
               >
                 {content}
