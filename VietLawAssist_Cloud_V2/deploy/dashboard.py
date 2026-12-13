@@ -133,8 +133,11 @@ class Portal:
     def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
                  public_guide=False,reader_sync=False,account_security=False):
         self.account_security = bool(account_security and campus
-                                     and hasattr(AccountStore, "reset_student_password")
-                                     and hasattr(pages, "entry_assets"))
+                                     and getattr(pages, "security_available", lambda: False)())
+        self.account_type = AccountStore
+        if self.account_security:
+            from .student_credentials import SecuredAccountStore
+            self.account_type = SecuredAccountStore
         self.entry_assets = pages.entry_assets(root) if self.account_security else ("", "")
         self.security_attempts = deque()
         self.password_notices = {}
@@ -174,7 +177,7 @@ class Portal:
                 if saved:
                     self.path(key).write_bytes(zlib.decompress(saved))
             await asyncio.gather(*(restore(k) for k in ("accounts",*USERS)))
-            self.store=AccountStore(self.path("accounts"))
+            self.store=self.account_type(self.path("accounts"))
             if self.campus:
                 from .campus_data import ConversationRepository, AdminService
                 self.repos = {uid: ConversationRepository(self.path(uid)) for uid in USERS}
@@ -564,7 +567,7 @@ class Portal:
             code = None
             try:
                 shutil.copyfile(target, staged)
-                candidate = AccountStore(staged)
+                candidate = self.account_type(staged)
                 if path == RESET:
                     await asyncio.to_thread(candidate.reset_student_password, fields["username"],
                                             fields["recovery_code"].strip(), fields["password"])

@@ -118,6 +118,11 @@ button,input{font:inherit}button,a{touch-action:manipulation}button{cursor:point
 """
 
 
+def security_available():
+    from importlib.util import find_spec
+    return find_spec(".student_credentials", __package__) is not None
+
+
 def entry_assets(root):
     """Read only the two operator-bundled enhancements. Forms also work without them."""
     if root is None:

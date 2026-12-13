@@ -27,7 +27,8 @@ def validate_stage(root: Path, files: dict[str, str]) -> None:
         if path.is_dir():
             continue
         name = path.relative_to(root).as_posix()
-        if (name not in {"civil.db", STATIC + "index.html", STATIC + "homepage.html", PKG + "data/study_concepts.json"}
+        if (name not in {"civil.db", STATIC + "index.html", STATIC + "homepage.html",
+                         STATIC + "account-entry.js", STATIC + "account-entry.css", PKG + "data/study_concepts.json"}
                 and not MODULE.fullmatch(name) and not ASSET.fullmatch(name)):
             raise ValueError("Unexpected runtime file")
         actual[name] = hashlib.sha256(path.read_bytes()).hexdigest()

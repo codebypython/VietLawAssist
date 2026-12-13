@@ -115,9 +115,8 @@ class StudentWeb:
         self.guest_login = guest_login
         self.entry_options = {}
         if account_security:
-            from .pilot_accounts import AccountStore
             from . import account_pages
-            if hasattr(AccountStore, "reset_student_password") and hasattr(account_pages, "entry_assets"):
+            if getattr(account_pages, "security_available", lambda: False)():
                 self.entry_options = dict(account_security=True, assets=account_pages.entry_assets(account_root))
         self.importing = None
         self.host = urlsplit(origin).netloc
