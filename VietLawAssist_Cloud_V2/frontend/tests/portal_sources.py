@@ -93,6 +93,54 @@ def exports(page, checks=None):
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
 
 
+
+def archived_origins(page):
+    """Replay snapshots for servers with and without model-first metadata."""
+    path = "**/api/v1/conversations/*"
+    expected = [
+        ("llm", False, None, "Mô hình soạn lời giải"),
+        ("llm_repaired", False, None, "Mô hình soạn và hiệu chỉnh lời giải"),
+        ("evidence_rule", True, "rejected", "Bản nháp của mô hình không qua kiểm tra."),
+        ("symbolic", True, "timeout", "Mô hình phản hồi quá thời gian cho phép."),
+    ]
+
+    def fixture(route):
+        response = route.fetch()
+        data = response.json()
+        row = data["turns"][-1]
+        meta = row["telemetry"]
+        final = meta["final_provenance"]
+        meta.update(raw_llm_used=reason != "timeout", outcome="answer")
+        for target in (meta, final):
+            target.update(
+                answer_source=source,
+                model_fallback=fallback,
+                model_attempted=True,
+                model_fallback_reason=reason,
+            )
+        route.fulfill(response=response, json=data)
+
+    page.route(path, fixture)
+    try:
+        for source, fallback, reason, label in expected:
+            page.reload()
+            origin = page.locator(".answer-origin")
+            expect(origin).to_contain_text(label)
+            if fallback:
+                expect(origin).to_contain_text("Dự phòng từ bộ giải theo quy tắc")
+                expect(origin).not_to_contain_text("Mô hình soạn")
+            details = page.locator("details.technical")
+            details.locator("summary").click()
+            expect(details).to_contain_text("Đã gửi")
+            check_width(page)
+            if source in ("llm", "evidence_rule"):
+                exports(page, [label, "Điều 651"])
+        print("PASS simulated authorship, draft rejection and timeout on mobile, Word and PDF")
+    finally:
+        page.unroute(path, fixture)
+        page.reload()
+
+
 def archived_requested_articles(page):
     """Compare an explicitly requested location with a different retrieved article."""
     path = "**/api/v1/conversations/*"
@@ -285,6 +333,27 @@ def archived_clauses(page):
         page.unroute(path, fixture)
 
 
+def model_labels(browser, root):
+    """Use the official corpus and a synthetic model callback. No live inference."""
+    student = ("TestLabel", secrets.token_urlsafe(22))
+    with local_server(
+        root, Backing(), ("AdminTest", secrets.token_urlsafe(22)), generate=generate
+    ) as origin:
+        page = client(browser, origin, student, register=True)
+        page.get_by_role("button", name="Giải đề mới").click()
+        page.locator(".composer textarea").fill(QUESTION)
+        page.locator(".send").click()
+        page.wait_for_url("**/solve?review=*")
+        expect(page.locator(".answer-body")).to_contain_text("con đẻ thuộc hàng thừa kế")
+        expect(page.locator(".scope-line")).to_contain_text("Nguồn đã đối chiếu")
+        expect(page.locator(".answer-origin")).to_have_text("Mô hình soạn lời giải")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.reload()
+        expect(page.locator(".answer-origin")).to_have_text("Mô hình soạn lời giải")
+        archived_origins(page)
+        page.context.close()
+
+
 def exercise(browser, root):
     student = ("TestLaw01", secrets.token_urlsafe(22))
     admin = ("AdminTest", secrets.token_urlsafe(22))
@@ -303,6 +372,7 @@ def exercise(browser, root):
         )
         expect(page.locator(".scope-line")).not_to_contain_text("Nguồn đã đối chiếu")
         review(page)
+        expect(page.locator(".answer-origin")).to_have_text("Mô hình soạn lời giải")
         print(
             "PASS point and clause from local article, exact return focus, curated source caution"
         )
@@ -558,6 +628,7 @@ def check_loan_followup(browser, root, *, legacy=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--model-labels", action="store_true")
     parser.add_argument(
         "--legacy-652",
         action="store_true",
@@ -592,7 +663,9 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(driver)
         try:
-            if args.check_followup:
+            if args.model_labels:
+                model_labels(browser, root)
+            elif args.check_followup:
                 check_loan_followup(browser, root, legacy=args.legacy_652)
             elif args.official_cases:
                 run_solvers(browser, root, official=True)

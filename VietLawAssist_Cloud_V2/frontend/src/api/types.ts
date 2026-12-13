@@ -94,7 +94,12 @@ export interface Hit extends CourseSource {
   content?: string;
   deprecation_warning?: string;
 }
-export interface Provenance {
+export interface ModelUse {
+  model_attempted?: boolean;
+  model_fallback?: boolean;
+  model_fallback_reason?: "unavailable" | "timeout" | "incomplete" | "empty" | "rejected" | null;
+}
+export interface Provenance extends ModelUse {
   warnings?: string[];
   session_id?: string;
   mode?: string;
@@ -120,7 +125,8 @@ export interface Provenance {
   abstain?: { should_abstain?: boolean };
   answer_source?: string;
 }
-export interface Telemetry {
+export interface Telemetry extends ModelUse {
+  raw_llm_used?: boolean;
   model_queue_ms?: number;
   warnings?: string[];
   as_of?: string;

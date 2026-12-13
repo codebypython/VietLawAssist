@@ -41,6 +41,25 @@ function send(frames, opts = {}, type = "text/event-stream", status = 200) {
     ...opts,
   });
 }
+test("later provisional information cannot replace the final source or hide an invalid session", async () => {
+  const last = { ...p, data: { ...p.data, answer_source: "llm" } };
+  const final = {
+    ...metrics,
+    data: {
+      ...metrics.data,
+      final_provenance: {
+        ...metrics.data.final_provenance,
+        answer_source: "symbolic",
+        model_fallback: true,
+      },
+    },
+  };
+  const r = await send([p, answer, final, last, done]);
+  assert.equal(r.provenance.answer_source, "symbolic");
+  assert.equal(r.provenance.model_fallback, true);
+  await assert.rejects(send([p, answer, final, { ...last, data: { session_id: "sess_b" } }, done]));
+});
+
 function pendingBody(frames) {
   let controller;
   let cancellations = 0;

@@ -7,6 +7,8 @@ import type {
   Telemetry,
 } from "../api/types";
 
+import { modelUse } from "./answer-origin.ts";
+
 export const previousKey = "vietlaw_cloud_v2_sessions";
 export const currentKey =
   previousKey + "_v3" + (typeof __MOCK__ !== "undefined" && __MOCK__ ? "_mock" : "");
@@ -176,6 +178,8 @@ export function publicTurn(t: Turn): Turn {
     ),
     anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
+      ...modelUse(m),
+      raw_llm_used: typeof m.raw_llm_used === "boolean" ? m.raw_llm_used : undefined,
       warnings: [...new Set([...list(m.warnings), ...list(p?.warnings)])],
       model_queue_ms: number(m.model_queue_ms),
       as_of: string(m.as_of),
@@ -213,6 +217,7 @@ export function publicTurn(t: Turn): Turn {
       extraction_missing_fields: list(m.extraction_missing_fields),
     },
     provenance: p && {
+      ...modelUse(p),
       warnings: list(p.warnings),
       session_id: string(p.session_id),
       mode: string(p.mode),

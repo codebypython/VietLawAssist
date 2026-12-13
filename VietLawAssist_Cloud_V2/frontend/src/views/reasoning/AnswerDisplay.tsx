@@ -8,6 +8,7 @@ import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Turn } from "@/context/history";
 import { PracticeDownload } from "@/components/PracticeDownload";
 import { AnswerActions } from "@/components/AnswerActions";
+import { answerOrigin } from "@/context/answer-origin";
 import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
@@ -228,6 +229,7 @@ export function AnswerDisplay({
   );
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
+  const origin = answerOrigin(t);
   const missing = [
     ...new Set([
       ...(t.telemetry?.extraction_missing_fields ?? []),
@@ -294,6 +296,7 @@ export function AnswerDisplay({
         </div>
       )}
       <div id={rootId} className="document-body">
+        {origin && <p className="answer-origin sub">{origin}</p>}
         {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
         {t.answer && reasons.length > 0 && (
           <aside className="callout review-note" role="status">

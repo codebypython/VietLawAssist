@@ -174,8 +174,9 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
     switch (event.type) {
       case "provenance":
         if (!object(event.data)) throw invalid();
+        acceptSession(event.data.session_id);
+        if (telemetry?.final_provenance) break;
         provenance = event.data;
-        acceptSession(provenance.session_id);
         params.onStage?.("Đã nhận thông tin nguồn, đang chờ lời giải");
         break;
       case "symbolic_anchor":

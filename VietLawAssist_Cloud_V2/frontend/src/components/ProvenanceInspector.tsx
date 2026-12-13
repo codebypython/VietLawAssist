@@ -1,3 +1,4 @@
+import { answerOrigin } from "@/context/answer-origin";
 import { isStatement, verifiedRule } from "@/context/evidence";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
@@ -45,11 +46,6 @@ const labels: Record<string, string> = {
   MOTHER: "Mẹ",
   GRANDCHILD_REPRESENTATION: "Cháu thừa kế thế vị",
   OTHER_WILL_BENEFICIARY: "Người hưởng theo di chúc",
-  llm: "Mô hình ngôn ngữ",
-  llm_repaired: "Mô hình đã hiệu chỉnh lời giải",
-  evidence_rule: "Quy tắc có căn cứ",
-  symbolic: "Bộ giải theo quy tắc",
-  evidence_only: "Trích nguồn",
   retrieval_abstain: "Chưa đủ căn cứ",
   unavailable: "Chưa có lời đáp",
   answer: "Đã nhận lời giải",
@@ -156,7 +152,13 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
             <dt>Dạng bài</dt>
             <dd>{modes[m.mode || p?.mode || t.mode] || "Pháp luật đại cương"}</dd>
             <dt>Nguồn lời đáp</dt>
-            <dd>{labels[m.answer_source || p?.answer_source || ""] || "VietLaw"}</dd>
+            <dd>{answerOrigin(t) ?? labels[m.outcome || ""] ?? "Chưa rõ"}</dd>
+            {(m.model_attempted ?? p?.model_attempted) != null && (
+              <>
+                <dt>Yêu cầu mô hình soạn bài</dt>
+                <dd>{(m.model_attempted ?? p?.model_attempted) ? "Đã gửi" : "Không gửi"}</dd>
+              </>
+            )}
             <dt>Trạng thái</dt>
             <dd>{labels[m.outcome || ""] || "Chưa rõ"}</dd>
             <dt>{isStatement(t) ? "Kiểm tra nhận định" : "Phép tính"}</dt>
