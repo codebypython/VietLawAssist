@@ -10,6 +10,8 @@ export interface Catalog extends BookVersion {
   pages: number;
   chunks: number;
   pending: number;
+  study_sections?: number;
+  rag_enabled?: boolean;
   edition?: { authors: string; title: string; year: number; publisher: string; isbn: string };
   dimensions?: Record<string, [number, number]>;
 }
@@ -77,6 +79,33 @@ export function isBook(v?: BookVersion & { mode: string }): v is Catalog | BookT
         (v.mode === "catalog" || v.mode === "offline" || v.mode === "private_modal"))
   );
 }
+// This catalog identifies the bundled study guide, independent of the PDF and OCR.
+const guideDigest = "f53711c5a8010fef3656ca2e8c5b3d376dc1e7b893dfb7bf68c61e6e224ffd8a";
+
+export function catalogKind(book: Catalog): "guide" | "corpus" | undefined {
+  if (
+    !isBook(book) ||
+    ![book.chapters, book.pages, book.chunks, book.pending].every(Number.isSafeInteger) ||
+    book.chapters < 1 ||
+    book.pages < 1 ||
+    book.pending < 0 ||
+    book.pending > book.chunks ||
+    (book.mode !== "fixture" && (book.chapters !== 7 || book.pages !== 298))
+  ) return;
+
+  if (book.study_sections !== undefined || book.corpus_sha256 === guideDigest) {
+    if (
+      book.mode === "catalog" &&
+      book.corpus_sha256 === guideDigest &&
+      book.study_sections === 185 &&
+      book.chunks === 0 &&
+      book.rag_enabled === false
+    ) return "guide";
+    return;
+  }
+  if (book.chunks > 0) return "corpus";
+}
+
 export function unitMeta(row: unknown, v: BookVersion): BookUnit | undefined {
   const u = row as BookUnit;
   if (

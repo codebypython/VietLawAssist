@@ -3,7 +3,8 @@ import test from "node:test";
 import { annotate, assess } from "../src/context/evidence.ts";
 import { publicTurn } from "../src/context/history.ts";
 
-import { checkCitations, pdfDigest } from "../src/context/textbook.ts";
+import { readFileSync } from "node:fs";
+import { catalogKind, checkCitations, pdfDigest } from "../src/context/textbook.ts";
 import { createHash } from "node:crypto";
 
 const digest = (s) => createHash("sha256").update(s).digest("hex");
@@ -192,4 +193,28 @@ test("links are checked again after JSON transport and apply only to the exact a
   assert.equal(annotate(recovered).links.length, 1);
   assert.equal(annotate({ ...recovered, answer: answer + " Nội dung khác." }).links.length, 0);
   assert.equal(annotate({ ...recovered, state: "failed" }).links.length, 0);
+});
+
+test("admin can distinguish the published study guide from OCR retrieval", () => {
+  const file = readFileSync(new URL("../src/views/learning.json", import.meta.url));
+  const { chapters } = JSON.parse(file);
+  const guide = {
+    source_id: "textbook_2023", source_sha256: pdfDigest, corpus_sha256: digest(file),
+    mode: "catalog", chapters: chapters.length, pages: 298, chunks: 0, pending: 0,
+    study_sections: chapters.flatMap(c => c.sections).length, rag_enabled: false,
+  };
+  assert.equal(catalogKind(guide), "guide");
+  for (const patch of [
+    { source_id: "unrelated" }, { source_sha256: "0".repeat(64) },
+    { corpus_sha256: "0".repeat(64) }, { mode: "offline" }, { mode: "private_modal" },
+    { study_sections: undefined }, { study_sections: 184 }, { study_sections: "185" },
+    { rag_enabled: true }, { rag_enabled: undefined }, { pending: 1 },
+    { chunks: 1 }, { pending: -1 }, { chapters: 6 }, { pages: 297 },
+  ]) assert.equal(catalogKind({ ...guide, ...patch }), undefined);
+  const corpus = { ...guide, corpus_sha256: "3".repeat(64), chunks: 1348, pending: 1323 };
+  delete corpus.study_sections;
+  delete corpus.rag_enabled;
+  assert.equal(catalogKind(corpus), "corpus");
+  assert.equal(catalogKind({ ...corpus, pending: 1349 }), undefined);
+  assert.equal(catalogKind({ ...corpus, chunks: 0, pending: 0 }), undefined);
 });
