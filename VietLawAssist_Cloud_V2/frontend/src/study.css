@@ -7,13 +7,13 @@
   --line: rgb(var(--color-frost-border));
   --blue: rgb(var(--color-frost-accent));
   --soft: rgb(var(--color-frost-accent)/0.09);
-  --sky: #dde9fb;
+  --sky: #dceee6;
   --sun: #fae1b0;
-  --shadow: 0 8px 30px #1c365810, 0 2px 5px #1c365806;
+  --shadow: 0 8px 30px #1b463a10, 0 2px 5px #1b463a06;
   --measure: 920px;
 }
 [data-theme="dark"] {
-  --sky: #344560;
+  --sky: #314f45;
   --sun: #665236;
 }
 body {
@@ -179,7 +179,7 @@ button svg,
 .primary,
 .danger {
   color: white;
-  background: #205fd2;
+  background: #106554;
   font-weight: 600;
 }
 .danger {
@@ -196,7 +196,7 @@ button svg,
   background: rgb(var(--color-frost-muted) / 0.1);
 }
 .primary:not(:disabled):hover {
-  background: #174cac;
+  background: #0b5042;
 }
 .soft:not(:disabled):hover,
 .side nav button[aria-current],
@@ -222,12 +222,12 @@ button svg,
 .mini-logo {
   display: grid;
   place-items: center;
-  background: #205fd2;
+  background: #106554;
   color: #fff;
   width: 35px;
   height: 35px;
   border-radius: 11px;
-  box-shadow: 0 2px 4px #124da621;
+  box-shadow: 0 2px 4px #184e4121;
 }
 .brand svg {
   stroke-width: 1.7;
@@ -239,7 +239,7 @@ button svg,
 }
 .side .new {
   margin: 30px 0 20px;
-  box-shadow: 0 2px 5px #1351a419;
+  box-shadow: 0 2px 5px #1d504319;
 }
 .side nav {
   display: grid;
@@ -365,11 +365,11 @@ kbd {
   bottom: -4%;
   height: auto;
   width: 43%;
-  color: #567eb7;
+  color: #267568;
   pointer-events: none;
 }
 [data-theme="dark"] .court {
-  color: #90b6e8;
+  color: #96dec6;
 }
 .intro {
   z-index: 1;
@@ -476,7 +476,7 @@ kbd {
   border-radius: 12px;
 }
 .send:disabled {
-  background: #3964ac;
+  background: #427066;
   opacity: 1;
 }
 .practice-download {
@@ -1493,6 +1493,30 @@ body #account-strip :is(a, button) {
 }
 .admin-page h2 {
   margin-top: 30px;
+  scroll-margin-top: 20px;
+}
+.admin-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.admin-sections a {
+  padding: 8px 12px;
+  color: var(--blue);
+  background: var(--soft);
+  border-radius: 10px;
+  font-weight: 550;
+}
+.admin-sections a:hover {
+  text-decoration: underline;
+}
+.admin-page .report[open] summary {
+  margin-bottom: 12px;
+}
+.admin-page .report .prose-text {
+  font-weight: 550;
+  margin: 8px 0;
 }
 .admin-page h3 {
   margin: 4px 0;

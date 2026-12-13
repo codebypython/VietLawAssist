@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { BookOpenText } from "lucide-react";
+import { idleExpiryDays } from "@/context/retention";
 import { localDate } from "@/api/account";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { focusEditor } from "./reasoning/constants";
@@ -16,7 +17,8 @@ export default function ReasoningWorkspace({
   open: OpenSource;
   exampleSet: ExampleSet;
 }) {
-  const { active, patch } = useWorkspaceSessions();
+  const { active, patch, profile } = useWorkspaceSessions();
+  const idleDays = idleExpiryDays(profile);
   const box = useRef<HTMLDivElement>(null);
   const empty = active.turns.length === 0;
   useLayoutEffect(() => {
@@ -62,8 +64,10 @@ export default function ReasoningWorkspace({
           <div className="conversation">
             {active.expiresAt && (
               <p className="sub">
-                Dự kiến xóa {localDate(active.expiresAt)} · Hãy tải bài cần giữ vì dữ liệu có thể
-                hết hạn sớm hơn.
+                Dự kiến xóa {localDate(active.expiresAt)}
+                {idleDays !== null && (
+                  <> · Hãy tải bài cần giữ vì lịch sử có thể mất sau {idleDays} ngày không truy cập.</>
+                )}
               </p>
             )}
             {active.turns.map((t, i) => (

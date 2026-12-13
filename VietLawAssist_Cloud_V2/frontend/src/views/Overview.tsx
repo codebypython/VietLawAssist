@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BookOpen, ChevronRight, History, Plus } from "lucide-react";
 import { accounts, localDate } from "@/api/account";
+import { idleExpiryDays } from "@/context/retention";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { routes, type Go } from "@/components/AppSidebar";
@@ -57,10 +58,7 @@ export function ReviewLoader({
 export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet }) {
   const { profile, create } = useWorkspaceSessions();
   const [all, toggle] = useState(false);
-  const idleDays =
-    Number.isSafeInteger(profile?.idle_expiry_days) && (profile?.idle_expiry_days ?? 0) > 0
-      ? profile?.idle_expiry_days
-      : 7;
+  const idleDays = idleExpiryDays(profile);
   const { data, status, refresh } = useResource(accounts.recent);
   function start(query = "", mode = "AUTO") {
     create(query, mode);
@@ -100,8 +98,10 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
           </button>
         </div>
         <p className="sub">
-          Bài riêng tư được lên lịch xóa sau {profile?.retention_days} ngày kể từ lần cập nhật cuối.
-          Lịch sử có thể mất sau {idleDays} ngày không truy cập. Hãy tải bài cần giữ.
+          Bài riêng tư được lưu tối đa {profile?.retention_days} ngày kể từ lần cập nhật cuối.
+          {idleDays !== null && (
+            <> Lịch sử có thể mất sau {idleDays} ngày không truy cập. Hãy tải bài cần giữ.</>
+          )}
         </p>
         {status}
         {data && (

@@ -5,7 +5,8 @@ export interface Profile {
   username: string;
   role: "admin" | "student";
   retention_days: number;
-  idle_expiry_days?: number;
+  idle_expiry_days?: number | null;
+  storage_backend?: string;
 }
 export interface Recent {
   id: number;

@@ -13,6 +13,27 @@ const states: Record<string, string> = {
   offline: "Ngoại tuyến",
   planned: "Dự kiến",
 };
+type Report = Awaited<ReturnType<typeof accounts.admin>>["reports"][number];
+
+function SharedReport({ item }: { item: Report }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="report" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary>
+        {localDate(item.created_at)} · {item.message}
+      </summary>
+      {expanded && (item.query && item.answer ? (
+        <>
+          <p className="prose-text">{item.query}</p>
+          <LegalMarkdownRenderer content={item.answer} />
+        </>
+      ) : (
+        <p>Không chia sẻ nội dung bài.</p>
+      ))}
+    </details>
+  );
+}
+
 export default function Admin() {
   const { data, refresh, status } = useResource(accounts.admin);
   const [busy, wait] = useState(false);
@@ -50,6 +71,12 @@ export default function Admin() {
         )}
         {s && data && (
           <>
+            <nav className="admin-sections" aria-label="Mục quản trị">
+              <a href="#accounts">Tài khoản ({data.accounts.length})</a>
+              <a href="#research">Nghiên cứu</a>
+              <a href="#experiments">Thực nghiệm</a>
+              <a href="#reports">Phản hồi đã chia sẻ ({data.reports.length})</a>
+            </nav>
             <dl className="measurements">
               {Object.entries({
                 "Lượt hỏi": s.requests,
@@ -73,7 +100,7 @@ export default function Admin() {
               ))}
             </dl>
             {s.scope && <p className="sub mt-3">{s.scope}</p>}
-            <h2>Tài khoản sinh viên</h2>
+            <h2 id="accounts" tabIndex={-1}>Tài khoản sinh viên</h2>
             {!data.accounts.length && <p className="sub">Chưa có người đăng ký.</p>}
             {data.accounts.map((user) => (
               <div className="admin-row" key={user.id}>
@@ -95,7 +122,7 @@ export default function Admin() {
                 </div>
               </div>
             ))}
-            <h2>Nghiên cứu và công nghệ</h2>
+            <h2 id="research" tabIndex={-1}>Nghiên cứu và công nghệ</h2>
             <div className="study-list">
               {data.research.map((item, i) => (
                 <article key={i}>
@@ -105,7 +132,7 @@ export default function Admin() {
                 </article>
               ))}
             </div>
-            <h2>Kết quả thực nghiệm</h2>
+            <h2 id="experiments" tabIndex={-1}>Kết quả thực nghiệm</h2>
             {!data.experiments.length && (
               <p className="sub">Chưa có phép đo được công bố cho bản này.</p>
             )}
@@ -116,22 +143,11 @@ export default function Admin() {
                 <p>{item.description}</p>
               </article>
             ))}
-            <h2>Phản hồi sinh viên</h2>
+            <h2 id="reports" tabIndex={-1}>Phản hồi sinh viên</h2>
             <p className="sub">Chỉ hiển thị nội dung bài khi sinh viên đồng ý chia sẻ lượt đó.</p>
+            {!data.reports.length && <p className="sub">Chưa có bài được chia sẻ.</p>}
             {data.reports.map((item) => (
-              <details key={item.id} className="report">
-                <summary>
-                  {localDate(item.created_at)} · {item.message}
-                </summary>
-                {item.query && item.answer ? (
-                  <>
-                    <p className="prose-text">{item.query}</p>
-                    <LegalMarkdownRenderer content={item.answer} />
-                  </>
-                ) : (
-                  <p>Không chia sẻ nội dung bài.</p>
-                )}
-              </details>
+              <SharedReport item={item} key={item.id} />
             ))}
           </>
         )}

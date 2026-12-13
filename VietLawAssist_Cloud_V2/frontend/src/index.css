@@ -88,16 +88,16 @@
 }
 
 :root {
-  --color-frost-canvas: 253 253 254;
-  --color-frost-rail: 243 245 249;
+  --color-frost-canvas: 252 252 248;
+  --color-frost-rail: 241 246 243;
   --color-frost-surface: 255 255 255;
   --color-frost-elevated: 245 245 244;
-  --color-frost-border: 222 227 235;
+  --color-frost-border: 216 226 221;
   --color-frost-hairline: 245 245 244;
-  --color-frost-primary: 26 35 55;
-  --color-frost-secondary: 74 87 111;
-  --color-frost-muted: 92 104 126;
-  --color-frost-accent: 31 91 202;
+  --color-frost-primary: 18 47 43;
+  --color-frost-secondary: 62 85 78;
+  --color-frost-muted: 80 102 96;
+  --color-frost-accent: 16 101 84;
   --color-frost-slate: 71 85 105;
   --color-frost-success: 9 116 84;
   --color-frost-warning: 146 76 8;
@@ -106,16 +106,16 @@
 }
 
 [data-theme="dark"] {
-  --color-frost-canvas: 24 27 34;
-  --color-frost-rail: 30 34 43;
-  --color-frost-surface: 36 41 51;
-  --color-frost-elevated: 38 38 46;
-  --color-frost-border: 61 68 82;
-  --color-frost-hairline: 38 38 46;
-  --color-frost-primary: 244 244 246;
-  --color-frost-secondary: 226 232 240;
-  --color-frost-muted: 176 187 205;
-  --color-frost-accent: 133 186 255;
+  --color-frost-canvas: 16 28 27;
+  --color-frost-rail: 21 36 34;
+  --color-frost-surface: 29 45 42;
+  --color-frost-elevated: 37 53 49;
+  --color-frost-border: 54 76 69;
+  --color-frost-hairline: 37 53 49;
+  --color-frost-primary: 241 245 237;
+  --color-frost-secondary: 223 234 228;
+  --color-frost-muted: 177 199 191;
+  --color-frost-accent: 150 222 198;
   --color-frost-slate: 100 116 139;
   --color-frost-success: 52 211 153;
   --color-frost-warning: 251 191 36;
