@@ -67,6 +67,9 @@ from VietLawAssist_Cloud_V2.backend.civil_applications import (
 )
 from VietLawAssist_Cloud_V2.backend.study_concepts import (
     answer_study_concept,
+    civil_comparison,
+    civil_definition,
+    verified_civil_source,
     grounded_theory_answer,
     study_concept_context,
     study_concept_sources,
@@ -642,6 +645,14 @@ def create_app(
                 if direct is None and (grounded := grounded_theory_answer(req.query, resolved_mode.value)):
                     direct, grounded_source = grounded
                 references = study_concept_sources(req.query, resolved_mode.value) if concept_note or direct else ()
+                if cfg.prefer_verified_civil and scope_kind == "default" and not grounded_source:
+                    # A narrow question about a definition is best served by the text of the law.
+                    civil = civil_definition(req.query, store)
+                    if not civil and not direct:
+                        civil = civil_comparison(req.query)
+                    if civil:
+                        direct, references = civil
+                        concept_note = None
             for law, number in references:
                 hits = store.exact_article_lookup(law, number)
                 if len(hits) != 1:
@@ -670,7 +681,12 @@ def create_app(
                     allow_corpus_expansion=not application_sources, query=req.query, mode=resolved_mode,
                 )
                 audit = checked["guardrail"]
-                if (audit["total_citations"] == audit["verified_count"]
+                civil_ok = not cfg.prefer_verified_civil or bool(application_sources) or all(
+                    verified_civil_source(doc)
+                    for doc in [*concept_docs, *checked.get("expanded_docs", ())]
+                    if doc.law_code == "BLDS2015"
+                )
+                if (civil_ok and audit["total_citations"] == audit["verified_count"]
                         and not audit.get("grounding_issue") and audit.get("claim_entailment") != "CONTRADICTED"
                         and {d.doc_id for d in concept_docs} <= {
                             c["article_id"] for c in audit["citations"] if c["verified"]

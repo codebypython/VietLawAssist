@@ -394,6 +394,22 @@
         "Nội dung của nguyên tắc",
         "Áp dụng thực tế"
       ]
+    },
+    "temporaryTransfer": {
+      "common": "Bên giao chuyển tài sản cho bên nhận theo thỏa thuận. Cần phân biệt tài sản phải hoàn trả và nghĩa vụ trả tiền.",
+      "axes": [
+        "Việc giao tài sản",
+        "Nghĩa vụ hoàn trả",
+        "Tiền thuê hoặc lãi"
+      ]
+    },
+    "possessionBelief": {
+      "common": "Cả hai đều là tình trạng chiếm hữu. Điểm phân biệt nằm ở căn cứ để người chiếm hữu tin mình có quyền đối với tài sản.",
+      "axes": [
+        "Nhận thức của người chiếm hữu",
+        "Căn cứ phân biệt",
+        "Dữ kiện cần xem xét"
+      ]
     }
   },
   "concepts": [
@@ -1707,6 +1723,106 @@
         "Người ở cùng điều kiện pháp lý được áp dụng cùng tiêu chí theo quy định. Người có dữ kiện khác nhau có thể nhận kết quả khác nhau khi cơ quan hoặc tổ chức áp dụng các tiêu chí một cách công bằng."
       ],
       "example": "Các thí sinh cùng diện được xét theo cùng tiêu chí tuyển sinh đã công bố. Điểm và thứ tự nguyện vọng khác nhau có thể dẫn đến kết quả khác nhau, dù các tiêu chí được áp dụng bình đẳng."
+    },
+    {
+      "key": "loan",
+      "term": "Hợp đồng vay tài sản",
+      "family": "temporaryTransfer",
+      "aliases": [
+        "vay tài sản"
+      ],
+      "cells": [
+        "Bên cho vay giao tài sản cho bên vay.",
+        "Khi đến hạn, trả tài sản cùng loại, đúng số lượng và chất lượng.",
+        "Chỉ trả lãi khi có thỏa thuận hoặc pháp luật có quy định."
+      ],
+      "example": "Vay 10 kg gạo để nấu ăn. Đến hạn trả 10 kg gạo cùng loại và chất lượng.",
+      "refs": [
+        [
+          "civil",
+          463
+        ]
+      ]
+    },
+    {
+      "key": "lease",
+      "term": "Hợp đồng thuê tài sản",
+      "family": "temporaryTransfer",
+      "aliases": [
+        "thuê tài sản"
+      ],
+      "cells": [
+        "Bên cho thuê giao tài sản để bên thuê sử dụng trong một thời hạn.",
+        "Hoàn trả tài sản thuê theo Điều 482 BLDS 2015, có tính đến hao mòn tự nhiên hoặc tình trạng đã thỏa thuận.",
+        "Bên thuê phải trả tiền thuê."
+      ],
+      "example": "Thuê xe đạp một ngày, trả tiền thuê và giao lại chiếc xe đã thuê.",
+      "refs": [
+        [
+          "civil",
+          472
+        ],
+        [
+          "civil",
+          482
+        ]
+      ]
+    },
+    {
+      "key": "gratuitousUse",
+      "term": "Hợp đồng mượn tài sản",
+      "family": "temporaryTransfer",
+      "aliases": [
+        "mượn tài sản"
+      ],
+      "cells": [
+        "Bên cho mượn giao tài sản để bên mượn sử dụng tạm thời.",
+        "Trả lại chính tài sản đó khi hết hạn hoặc khi mục đích mượn đã đạt được.",
+        "Việc sử dụng tài sản không phải trả tiền."
+      ],
+      "example": "Mượn một cuốn sách để đọc rồi trả lại đúng cuốn sách đó.",
+      "refs": [
+        [
+          "civil",
+          494
+        ]
+      ]
+    },
+    {
+      "key": "goodFaith",
+      "term": "Chiếm hữu ngay tình",
+      "family": "possessionBelief",
+      "aliases": [],
+      "cells": [
+        "Có căn cứ để tin mình có quyền đối với tài sản đang chiếm hữu.",
+        "Xem căn cứ của niềm tin vào quyền chiếm hữu.",
+        "Đối chiếu tài liệu, thông tin và hoàn cảnh khi nhận và giữ tài sản."
+      ],
+      "example": "Người thuê nhận xe đúng theo hợp đồng hợp pháp và có căn cứ tin mình được giữ xe trong thời hạn thuê.",
+      "refs": [
+        [
+          "civil",
+          180
+        ]
+      ]
+    },
+    {
+      "key": "badFaith",
+      "term": "Chiếm hữu không ngay tình",
+      "family": "possessionBelief",
+      "aliases": [],
+      "cells": [
+        "Biết hoặc phải biết mình không có quyền đối với tài sản đang chiếm hữu.",
+        "Bao gồm trường hợp phải biết, dù người chiếm hữu nói mình không biết.",
+        "Xem thông tin đã được cung cấp và những điều người chiếm hữu phải biết trong hoàn cảnh cụ thể."
+      ],
+      "example": "Người giữ xe biết mình đã hết quyền giữ xe và vẫn chiếm hữu dù không còn căn cứ nào khác.",
+      "refs": [
+        [
+          "civil",
+          181
+        ]
+      ]
     }
   ],
   "illustrations": {

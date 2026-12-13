@@ -338,6 +338,7 @@ class ComparisonIllustration:
 
 def _render_comparison(
     concepts: list[Concept], catalogs: Catalog, illustration: ComparisonIllustration | None = None,
+    *, axes: tuple[int, ...] | None = None,
 ) -> str:
     family = catalogs.families[concepts[0].family]
 
@@ -352,7 +353,8 @@ def _render_comparison(
         row(["Tiêu chí", *(concept.term for concept in concepts)]),
         "|" + "---|" * (len(concepts) + 1),
     ]
-    lines.extend(row([axis, *(concept.cells[i] for concept in concepts)]) for i, axis in enumerate(family.axes))
+    for i in axes if axes is not None else range(len(family.axes)):
+        lines.append(row([family.axes[i], *(concept.cells[i] for concept in concepts)]))
     lines.append(row(["Căn cứ", *(_citations(concept, catalogs) for concept in concepts)]))
     for concept in concepts:
         example = concept.example
@@ -412,6 +414,131 @@ def _match_comparison(
     ):
         return concepts
     return []
+
+
+
+_CIVIL_BASIS = r"(?:blds|bo luat dan su)(?: nam)? 2015"
+_DEFINITION_BASIS = re.compile(
+    rf"theo (?:(?:khoan (?P<clause>[1-9]\d?) )?dieu (?P<number>[1-9]\d{{0,2}}) )?{_CIVIL_BASIS}"
+)
+_DEFINITION_REQUEST = re.compile(
+    r"(?:(?:hay |vui long )?(?:(?:neu|trinh bay|cho biet) )?(?:khai niem(?: cua)?|dinh nghia|the nao la) "
+    r"(?P<term>.+)|(?P<subject>.+) la gi)"
+)
+
+
+def verified_civil_source(doc) -> bool:
+    return (
+        doc.doc_type == "article" and doc.law_code == "BLDS2015"
+        and doc.doc_id == f"BLDS2015_D{doc.article_number}" and doc.exact_match
+        and doc.is_active and not doc.deprecation_warning and doc.effective_date == "2017-01-01"
+        and doc.verification_status == "verified_official" and doc.source_doc == "91/2015/QH13"
+        and bool(doc.verification_source)
+    )
+
+
+def civil_definition(question, store):
+    """Quote only a complete definition under its exact BLDS heading, never a case or example."""
+    if not question or len(question) > 320 or re.search(r"[.!?]\s*\S|[\n;:/]", question.strip()):
+        return None
+    text = normalize_for_search(question)
+    basis = _DEFINITION_BASIS.search(text)
+    if basis:
+        if basis.start() == 0:
+            text = text[basis.end():].strip()
+        elif basis.end() == len(text):
+            text = text[:basis.start()].strip()
+        else:
+            return None
+    request = _DEFINITION_REQUEST.fullmatch(text)
+    if not request:
+        return None
+    term = request["term"] or request["subject"]
+    number = store.civil_definition_number(term)
+    if not number or (basis and basis["number"] and int(basis["number"]) != number):
+        return None
+    docs = store.exact_article_lookup("BLDS2015", number)
+    if len(docs) != 1 or not verified_civil_source(docs[0]):
+        return None
+    doc = docs[0]
+    title = re.sub(r"^Điều \d+\. (?:Khái niệm )?", "", doc.title)
+    if normalize_for_search(title) != term:
+        return None
+    definition = doc.content.strip()
+    citation = f"Điều {number} BLDS 2015"
+    if definition.startswith("1. "):
+        if basis and basis["clause"] not in (None, "1"):
+            return None
+        definition = re.split(r"\n\s*2\.\s+", definition[3:], maxsplit=1)[0].strip()
+        clause = store.get_clause_by_id(f"{doc.doc_id}_K1")
+        if not clause or clause.article_id != doc.doc_id or clause.clause_number != 1:
+            return None
+        body = re.sub(r"^\[[^\]]+\]\s*", "", clause.content)
+        if " ".join(body.split()) != " ".join(definition.split()):
+            return None
+        citation = "Khoản 1 " + citation
+    elif basis and basis["clause"]:
+        return None
+    if (
+        not normalize_for_search(definition).startswith((term + " la ", term + " bao gom "))
+        or not definition.endswith(".") or len(definition) > 800
+        or re.search(r"[\n\[\]<>|]", definition)
+    ):
+        return None
+    return f"**{title}**\n\n{definition}\n\n**Căn cứ**. {citation}.", (("BLDS2015", number),)
+
+
+def civil_comparison(question: str):
+    """Recognize a bounded two-term comparison, verifying each attached citation in order."""
+    if not question or len(question) > 420 or re.search(r"[.!?]\s*\S|[\n;:/]", question.strip()):
+        return None
+    normalized = normalize_for_search(question)
+    mentions = _mentions(normalized)
+    if len(mentions) != 2:
+        return None
+    a, b = mentions
+    terms = [a.concept, b.concept]
+    catalog = _catalog()
+    if (
+        a.concept == b.concept or a.concept.family != b.concept.family
+        or any(ref.source != "civil" for c in terms for ref in c.refs)
+        or not _compatible(question, normalized, terms)
+    ):
+        return None
+    family = catalog.families[a.concept.family]
+    if family.pair_introductions and frozenset(c.key for c in terms) not in family.pair_introductions:
+        return None
+    prefix = normalized[:a.start].strip()
+    join = normalized[a.end:b.start].strip()
+    tail = normalized[b.end:].strip()
+    first, second = (c.refs[0].article for c in terms)
+    if join.startswith("dieu "):
+        if not join.startswith(f"dieu {first} ") or not tail.startswith(f"dieu {second} "):
+            return None
+        join = join.removeprefix(f"dieu {first} ")
+        tail = tail.removeprefix(f"dieu {second} ")
+    adjacent = join in {"va", "voi", "so voi", "cung"}
+    basis = rf"theo (?:dieu {first} va dieu {second} )?{_CIVIL_BASIS}"
+    tail = re.sub(rf"(?:^| ){basis}$", "", tail)
+    suffix = (
+        adjacent and re.fullmatch(r"(?:khac nhau|giong va khac nhau) (?:nhu the nao|o dau|o diem nao)|co gi giong va khac nhau", tail)
+        or join in {"khac", "khac voi"} and tail in {"the nao", "nhu the nao", "o diem nao", "o dau"}
+    )
+    if re.fullmatch(rf"(?:{basis} )?{_POLITE}{_COMPARE}(?: giua)?", prefix) and adjacent:
+        if tail not in {"", "theo ba tieu chi", "theo 3 tieu chi"}:
+            return None
+    elif not (suffix and (not prefix or re.fullmatch(basis, prefix))):
+        return None
+    axes = None
+    if tail in {"theo ba tieu chi", "theo 3 tieu chi"}:
+        if len(family.axes) < 3:
+            return None
+        axes = (0, 2, 3) if a.concept.family == "security" else (0, 1, 2)
+    refs = tuple(dict.fromkeys(
+        ("BLDS2015", r.article) for group in zip_longest(*(c.refs for c in terms))
+        for r in group if r is not None
+    ))
+    return _render_comparison(terms, catalog, axes=axes), refs
 
 
 def _payment_comparison(parts: list[str], catalog: Catalog) -> tuple[list[Concept], ComparisonIllustration] | None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cached_property
 from pathlib import Path
 import sqlite3
 from typing import Dict, List, Optional
@@ -215,6 +216,26 @@ class CorpusStore:
             """
         ).fetchall()
         return [self._row_to_clause(r) for r in rows]
+
+    @cached_property
+    def _civil_titles(self) -> dict[str, int | None]:
+        # Per-connection index for the read-only corpus. Ambiguous headings stay unresolved.
+        titles: dict[str, int | None] = {}
+        for number, title, opening in self._conn.execute(
+            "SELECT article_number, title, substr(content, 1, 256) "
+            "FROM articles WHERE law_code='BLDS2015' AND is_active=1"
+        ):
+            heading = f"Điều {number}. "
+            if title.startswith(heading):
+                term = normalize_for_search(title.removeprefix(heading).removeprefix("Khái niệm "))
+                # Different chapters can have the same heading (e.g. 149 and 671).
+                lead = normalize_for_search(opening.removeprefix("1. "))
+                if lead.startswith((term + " la ", term + " bao gom ")):
+                    titles[term] = None if term in titles else number
+        return titles
+
+    def civil_definition_number(self, normalized_term: str) -> int | None:
+        return self._civil_titles.get(normalized_term)
 
     def exact_article_lookup(
         self,

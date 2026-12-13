@@ -106,7 +106,7 @@ _RIGHTS_QUESTION = re.compile(r"\b(?:co duoc|co phai|co quyen|ai phai)\b")
 _LEGAL_ILLUSTRATION = re.compile(r"\b(?:de minh hoa|de on tap|minh hoa cach ap dung|de hoc)\b")
 _LEGAL_ISSUE = re.compile(
     r"\b(?:phap luat|bo luat|hop dong|nguoi lao dong|boi thuong|thua ke|di chuc|"
-    r"tien dat coc|co quyen|co nghia vu|giu ban chinh|hoan tien|doi lai tien|"
+    r"chiem huu|(?:thue|muon|vay) tai san|tien dat coc|co quyen|co nghia vu|giu ban chinh|hoan tien|doi lai tien|"
     r"giu giay to|nang luc hanh vi|tuoi chiu trach nhiem|toa an|xu phat|quy pham)\b"
 )
 _FOLLOWUP = re.compile(
