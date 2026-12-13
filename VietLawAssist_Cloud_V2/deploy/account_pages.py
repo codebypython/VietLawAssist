@@ -147,7 +147,8 @@ def entry(reg=False,error="",status=200,name="",full=False):
         {'<small>Ít nhất 8 ký tự. Hãy dùng mật khẩu riêng cho bản thử.</small>' if reg else ''}</label>
         {confirm}<button class="btn" type="submit">{'Đăng ký' if reg else 'Đăng nhập'} {icon('arrow')}</button>
         </form><p class="swap">{other}</p>
-        <footer class="small">Bản dùng thử cho nhóm {MAX_ACCOUNTS} người · Chỉ dùng tình huống giả định</footer>
+        <footer class="small">Bản dùng thử cho nhóm {MAX_ACCOUNTS} người · Chỉ dùng tình huống giả định.
+        <br>Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ.</footer>
         </section></div></main>""",status)
 
 
@@ -246,5 +247,5 @@ def landing():
     <section id="dang-bai"><div class="topichead"><h2>Tám dạng bài luyện tập</h2>
     <p>Tự nhận diện dạng bài hoặc chọn khi nhập đề</p></div>
     <div class="topics">{topics}</div></section>
-    <footer>Bản dùng thử cho {MAX_ACCOUNTS} sinh viên. Chỉ nhập tình huống giả định. Bài được lưu trong 30 ngày từ lần cập nhật cuối.
+    <footer>Bản dùng thử cho {MAX_ACCOUNTS} sinh viên. Chỉ nhập tình huống giả định. Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ.
     VietLaw hỗ trợ học tập. Hãy kiểm tra nguồn và hiệu lực văn bản trước khi dùng kết quả.</footer></main>""")

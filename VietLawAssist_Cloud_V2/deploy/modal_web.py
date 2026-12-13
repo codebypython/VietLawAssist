@@ -86,6 +86,11 @@ class PrivateLLM:
 model_wait = contextvars.ContextVar("model_wait", default=None)
 
 
+# Leave at least 35 seconds of the web function lifetime for two durable
+# snapshot attempts, authentication checks and the last response frames.
+CAMPUS_REQUEST_SECONDS = 115.0
+
+
 class CampusLLM(PrivateLLM):
     """One queue per web worker with at most four concurrent model inputs."""
     include_finish_reason = True
@@ -103,7 +108,10 @@ class CampusLLM(PrivateLLM):
     async def stream_chat(self, **kwargs):
         kwargs.setdefault("max_tokens", CAMPUS_MAX_TOKENS)
         started = time.monotonic()
-        left = min(self.budget, request_deadline.get() - started)
+        # A request queued behind a cold model still needs time to finish.
+        # Queue, first attempt and repair share one absolute request deadline.
+        deadline = request_deadline.get()
+        left = self.budget if deadline == float("inf") else min(CAMPUS_REQUEST_SECONDS, deadline - started)
         sample = model_wait.get()
         admitted = False
         try:
@@ -112,8 +120,9 @@ class CampusLLM(PrivateLLM):
                     admitted = True
                     if sample is not None:
                         sample[0] += (time.monotonic() - started) * 1000
-                    async for chunk in super().stream_chat(**kwargs):
-                        yield chunk
+                    async with asyncio.timeout(self.budget):
+                        async for chunk in super().stream_chat(**kwargs):
+                            yield chunk
         except TimeoutError:
             if not admitted and sample is not None:
                 sample[0] += (time.monotonic() - started) * 1000
@@ -207,7 +216,7 @@ class Restricted:
             self.busy.add(identity)
             history.append(now)
         sample = model_wait.set([0.0])
-        limit = 78 if getattr(getattr(self.apps[identity], "state", None), "campus_features", False) is True else 135
+        limit = CAMPUS_REQUEST_SECONDS if getattr(getattr(self.apps[identity], "state", None), "campus_features", False) is True else 135
         token=request_deadline.set(now+limit)
         try:
             await self.apps[identity](scope,receive,send)

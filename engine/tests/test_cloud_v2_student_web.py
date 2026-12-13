@@ -65,3 +65,65 @@ def test_failure_is_closed_and_does_not_disclose_exception():
         r = c.get("/solve")
         assert r.status_code == 503 and "private" not in r.text
         assert c.get("/").content == HOME
+
+
+def test_idle_expiry_visible_for_modal_dict_and_account_pages(tmp_path):
+    from VietLawAssist_Cloud_V2.deploy import account_pages, dashboard
+    backing = Backing()
+    make(tmp_path,backing)
+    class MockDict(dashboard.Snapshots):
+        async def put(self,key,value):
+            await backing.put(key,value)
+        async def get(self,key):
+            return await backing.get(key)
+    portal = Portal(tmp_path,ORIGIN,None,None,MockDict(None),campus=True)
+    with TestClient(portal,base_url=ORIGIN,follow_redirects=False) as c:
+        assert c.post("/auth/register",headers=H,data={**CREDS,"confirm":CREDS["password"]}).status_code==303
+        data=c.get("/api/v1/me").json()
+        assert data["retention_days"]==30 and data["idle_expiry_days"]==7
+    for response in (account_pages.entry(True),account_pages.landing()):
+        assert "lưu trong 30 ngày" not in response.body.decode()
+        assert "7 ngày" in response.body.decode()
+
+
+def test_queue_does_not_consume_generation_timer_and_total_stays_bounded():
+    from VietLawAssist_Cloud_V2.deploy.modal_web import CampusLLM, CAMPUS_REQUEST_SECONDS, request_deadline
+    import time
+    from types import SimpleNamespace
+    async def run():
+        async def generate(payload):
+            await asyncio.sleep(.14)
+            yield "complete"
+        worker = SimpleNamespace(generate=SimpleNamespace(remote_gen=SimpleNamespace(aio=generate)))
+        llm = CampusLLM(worker, budget=.22)
+        assert 100 <= CAMPUS_REQUEST_SECONDS <= 115
+        for _ in range(4):
+            await llm.capacity.acquire()
+        asyncio.get_running_loop().call_later(.14, llm.capacity.release)
+        guard = request_deadline.set(time.monotonic()+1)
+        try:
+            events = [item async for item in llm.stream_chat(messages=[],temperature=0)]
+            assert events[-1]["finish_reason"] == "stop"
+        finally:
+            request_deadline.reset(guard)
+    asyncio.run(run())
+
+
+def test_queued_request_cannot_overrun_deadline_or_start_after_expiry():
+    from VietLawAssist_Cloud_V2.deploy.modal_web import CampusLLM, request_deadline
+    from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
+    import time
+    import pytest
+    async def run():
+        llm = CampusLLM(None)
+        for _ in range(4):
+            await llm.capacity.acquire()
+        guard = request_deadline.set(time.monotonic()+.03)
+        try:
+            with pytest.raises(CloudLLMError) as error:
+                async with asyncio.timeout(.6):
+                    _ = [item async for item in llm.stream_chat(messages=[],temperature=0)]
+            assert error.value.code == "LLM_TIMEOUT"
+        finally:
+            request_deadline.reset(guard)
+    asyncio.run(run())

@@ -20,7 +20,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request, ClientDisconnect
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from . import account_pages as pages
-from .modal_web import Restricted, PrivateLLM, CampusLLM, MODEL
+from .modal_web import CAMPUS_REQUEST_SECONDS, Restricted, PrivateLLM, CampusLLM, MODEL
 from .pilot_accounts import AccountStore, AccountError, MAX_ACCOUNTS
 from .pilot_gateway import HEADERS, MAX_BODY, CLEAR
 from VietLawAssist_Cloud_V2.backend.app import create_app
@@ -167,7 +167,7 @@ class Portal:
                     inheritance_follow_up=True,prefer_verified_civil=True,load_neural_models=False,
                     allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="")
                 if self.campus:
-                    settings = settings.model_copy(update={"strict_study_scope": True, "model_first": True, "request_timeout_sec": 80.0})
+                    settings = settings.model_copy(update={"strict_study_scope": True, "model_first": True, "request_timeout_sec": CAMPUS_REQUEST_SECONDS + 2})
                 self.apps[user]=create_app(settings=settings,llm_client=self.llm)
                 if self.campus:
                     self.apps[user].state.campus_features = True
@@ -449,8 +449,12 @@ class Portal:
         if path == "/api/v1/me":
             if not get:
                 return fail(405)
-            return JSONResponse(dict(username=self.store.username(user),
-                                     role="admin" if admin else "student", retention_days=30))
+            identity = dict(username=self.store.username(user),
+                            role="admin" if admin else "student", retention_days=30)
+            if isinstance(self.backing, Snapshots):
+                # An idle Dict key can expire before the application cleanup cutoff.
+                identity["idle_expiry_days"] = 7
+            return JSONResponse(identity)
         if path.startswith("/api/v1/admin/"):
             if not admin:
                 return fail(403)
