@@ -47,8 +47,11 @@ def exercise(browser, root):
         draft = "Bản nháp riêng cho buổi học"
         twin.locator(".composer textarea").fill(draft)
         page.locator("#account-strip form button").click()
-        page.wait_for_url("**/login")
-        twin.wait_for_url("**/login")
+        # The session change navigates via /dashboard. Wait for the settled
+        # login forms, even when another redirect supersedes an in-flight one.
+        for tab in (page, twin):
+            expect(tab).to_have_url(site + "/login")
+            expect(tab.locator("input[name=password]")).to_be_visible()
         expect(twin.locator(".question")).to_have_count(0)
         print("PASS logout also clears the other tab")
         page.goto(site + "/register")

@@ -137,14 +137,7 @@
     padding: 0;
     background-color: rgb(var(--color-frost-canvas));
     color: rgb(var(--color-frost-primary));
-    font-family:
-      "Inter",
-      "Segoe UI",
-      "Roboto",
-      system-ui,
-      -apple-system,
-      sans-serif;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 }
@@ -172,7 +165,7 @@
 }
 
 .swiss-label {
-  font-family: "Inter", "Segoe UI", "Roboto", system-ui, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;

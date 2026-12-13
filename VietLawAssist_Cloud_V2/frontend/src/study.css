@@ -1322,7 +1322,7 @@ summary {
   line-height: 1.1;
   text-decoration: none;
   vertical-align: super;
-  font-family: Inter, sans-serif;
+  font-family: system-ui, sans-serif;
   font-size: 0.85em;
 }
 .legal a[href^="#cite-"]:focus {
@@ -1368,10 +1368,7 @@ body #account-strip {
   color: var(--sub);
   background: var(--rail);
   border-bottom: 1px solid var(--line);
-  font:
-    500 13px Inter,
-    system-ui,
-    sans-serif;
+  font: 500 13px system-ui, sans-serif;
 }
 body:has(#account-strip) #root,
 body:has(#account-strip) .shell {

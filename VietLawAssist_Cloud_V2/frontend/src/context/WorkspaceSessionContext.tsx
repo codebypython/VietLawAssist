@@ -19,10 +19,31 @@ import {
   type Turn,
 } from "./history";
 
+function waitForStatus(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    function stop() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
 async function readSavedReply(previous: Session, query: string, signal: AbortSignal) {
   const sid = previous.serverId!;
-  const status = hasProof(sid) ? await checkSession(sid, signal) : undefined;
-  if (status && (status.pending || status.state !== "complete" || !status.last_turn_id)) return;
+  const canCheck = hasProof(sid);
+  let status = canCheck ? await checkSession(sid, signal) : undefined;
+  // Only poll a confirmed pending request. A dropped stream is never replayed.
+  for (let delay = 1000; status?.pending && status.state === "pending"; delay = Math.min(delay * 2, 6000)) {
+    await waitForStatus(delay, signal);
+    status = await checkSession(sid, signal);
+  }
+  if (canCheck && (!status || status.pending || status.state !== "complete" || !status.last_turn_id)) return;
   const recordId =
     previous.recordId ?? (await accounts.recent(signal)).find((row) => row.session_id === sid)?.id;
   if (!recordId) return;
@@ -314,10 +335,13 @@ function useNotebook() {
       if (submitted && !ctrl.signal.aborted && !(e as ApiError)?.status && navigator.onLine) {
         changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
         try {
+          // Allow the server's queue and model to finish within the original
+          // turn's time window, even when the response socket closed early.
+          const remaining = Math.max(6500, 125000 - (Date.now() - turn.startedAt!));
           const recovered = await readSavedReply(
             submitted,
             query,
-            AbortSignal.any([ctrl.signal, AbortSignal.timeout(6500)]),
+            AbortSignal.any([ctrl.signal, AbortSignal.timeout(remaining)]),
           );
           if (recovered && !ctrl.signal.aborted) {
             update(id, (s) => ({
