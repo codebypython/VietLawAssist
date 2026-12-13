@@ -136,6 +136,41 @@ def test_history_replay_sharing_deletion(tmp_path):
         assert not c.get(LIST).json()["items"]
 
 
+def test_admin_counts_only_saved_evidence_only_finals(tmp_path):
+    from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
+
+    with portal(tmp_path, Backing()) as c:
+        login(c, ADMIN)
+        assert c.get(CONTROL).json()["stats"]["evidence_only"] == 0
+        student(c)
+        private = "private-example-never-shared"
+        with closing(SessionStore(c.app.path("pilot1"))) as store:
+            for source, outcome in (("evidence_only", "fallback"), ("evidence_rule", "answer")):
+                store.append_turn(SID, "user", private, mode="AUTO")
+                store.append_turn(SID, "assistant", private, mode="AUTO",
+                                  telemetry=dict(answer_source=source, outcome=outcome,
+                                                 self_repair_attempted=True, total_ms=12))
+        detail = LIST + "/" + str(c.get(LIST).json()["items"][0]["id"])
+        for _ in range(2):
+            assert len(c.get(detail).json()["turns"]) == 2
+        assert c.get(CONTROL).status_code == 403
+        student(c, SECOND)
+        with closing(SessionStore(c.app.path("pilot2"))) as other:
+            other.append_turn(SID, "user", private, mode="AUTO")
+            other.append_turn(SID, "assistant", private, mode="AUTO",
+                              telemetry=dict(answer_source="llm", outcome="answer", total_ms=22))
+        login(c, ADMIN)
+        response = c.get(CONTROL)
+        assert private not in response.text and SID not in response.text
+        stats = response.json()["stats"]
+        assert (stats["requests"], stats["evidence_only"], stats["errors"], stats["p95_ms"]) == (3, 1, 0, 22)
+        login(c, CREDS)
+        assert c.delete(detail, headers=H).status_code == 200
+        login(c, ADMIN)
+        stats = c.get(CONTROL).json()["stats"]
+        assert (stats["requests"], stats["evidence_only"]) == (1, 0)
+
+
 def test_legacy_restore_and_expiry(tmp_path):
     backing = Backing()
     with make(tmp_path,backing) as c:

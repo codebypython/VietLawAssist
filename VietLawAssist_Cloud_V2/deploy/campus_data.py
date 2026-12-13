@@ -140,14 +140,16 @@ class ConversationRepository:
         with self.connection() as db:
             # Return counters only. Never expose telemetry, sessions or answer text.
             return [tuple(row) for row in db.execute("""
-                SELECT t.total_ms,t.failed,t.warned FROM (
+                SELECT t.total_ms,t.failed,t.warned,t.evidence_only FROM (
                 SELECT coalesce(json_extract(telemetry_json,'$.total_ms'),0) total_ms,
                        CASE WHEN json_extract(telemetry_json,'$.outcome') IN
                             ('error','timeout','model_error','llm_error') OR
                             json_extract(telemetry_json,'$.finish_reason') IN ('error','timeout')
                             THEN 1 ELSE 0 END failed,
                        CASE WHEN json_array_length(telemetry_json,'$.warnings')>0
-                            THEN 1 ELSE 0 END warned
+                            THEN 1 ELSE 0 END warned,
+                       CASE WHEN json_extract(telemetry_json,'$.answer_source')='evidence_only'
+                            THEN 1 ELSE 0 END evidence_only
                 FROM turns WHERE role='assistant'
                 ) t""")]
 
@@ -192,7 +194,7 @@ class AdminService:
             reports.extend(repo.shared(int(account["id"][5:])))
         latencies = sorted(r[0] for r in metrics)
         stats = dict(requests=len(metrics), errors=sum(r[1] for r in metrics),
-                     warnings=sum(r[2] for r in metrics),
+                     warnings=sum(r[2] for r in metrics), evidence_only=sum(r[3] for r in metrics),
                      p95_ms=round(latencies[math.ceil(len(latencies) * .95) - 1]) if latencies else 0,
                      articles=self.articles, textbooks=self.textbooks,
                      scope="Các lời giải còn lưu, tính thời gian từ khi máy chủ nhận đề đến khi tạo lời cuối.")
