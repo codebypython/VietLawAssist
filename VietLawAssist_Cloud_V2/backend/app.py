@@ -22,6 +22,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
+from VietLawAssist_Cloud_V2.backend.composition import (
+    WRITER_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor,
+)
 from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue, source_context_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
@@ -176,6 +179,9 @@ class FeedbackRequest(BaseModel):
     rating: int = Field(..., ge=-1, le=1)
     error_category: Optional[str] = None
     correction_note: Optional[str] = None
+
+
+SSE_KEEPALIVE_SECONDS = 10.0
 
 
 def _sse_line(payload: Dict[str, Any]) -> str:
@@ -494,7 +500,7 @@ def create_app(
         if scope_kind == "followup":
             if req.session_id and req.session_id.strip():
                 turns = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
-                context_seed = linked_seed(list(reversed(turns)))
+                context_seed = linked_seed(list(reversed(turns)), accept_verified_rule=cfg.model_first)
                 if context_seed:
                     linked_tail_id = turns[0]["id"]
             scope_kind = "linked_followup" if context_seed else "missing_context"
@@ -556,6 +562,21 @@ def create_app(
             )
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
+        # A follow-up can only reuse a server-owned case. Recompute amounts and ages
+        # against the current corpus, never from a submitted transcript or model prose.
+        review_mode = resolved_mode
+        if (cfg.model_first and strict and trusted_context and not explicit_missing
+                and scope_kind == "linked_followup" and symbolic is None):
+            seed_mode = detect_archetype_mode(trusted_context, "AUTO")
+            if seed_mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}:
+                prior = await _run_blocking(
+                    resolve_symbolic_reply, seed_mode, trusted_context, db_path=store.db_path,
+                    evidence=bundle.evidence,
+                )
+                if (prior is not None and prior.source == "symbolic" and prior.anchor
+                        and prior.anchor.get("status") == "VERIFIED" and not prior.missing_fields):
+                    symbolic = prior
+                    review_mode = seed_mode
         rule_audit = None
         course_id = None
         if (resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
@@ -836,6 +857,26 @@ def create_app(
                     symbolic.inheritance_state, follow_up, user_turn_id,
                 )
 
+        # Decide eligibility only after scope, follow-up ownership, missing-source and
+        # symbolic checks. A partial computation is not a complete proposed answer.
+        compose = bool(
+            cfg.model_first and strict and symbolic is not None and not local_reply
+            and source in {"symbolic", "evidence_rule"} and not abstained and not explicit_missing
+            and not symbolic.missing_fields and not symbolic.inheritance_progress
+            and (not anchor or anchor.get("status") not in {"CONDITIONAL", "PARTIAL_EXTRACTION"})
+            and scope_kind != "mixed"
+        )
+
+        required_ids = set()
+        if compose:
+            reference_audit = anchor_refs if anchor is not None else rule_audit
+            required_ids = {c["article_id"] for c in (reference_audit or {}).get("citations", ())
+                            if c.get("verified") and c.get("article_id")}
+            reference_ids = required_ids | ({course_id} if course_id else set())
+            model_bundle = reference_bundle(bundle, evidence, reference_ids)
+        else:
+            model_bundle = bundle
+
         async def finish_reply():
             ttft_ms = None
             answer = ""
@@ -844,6 +885,9 @@ def create_app(
             finish_reason = None
             upstream_done = False
             raw_llm_used = False
+            model_attempted = False
+            fallback_reason = None
+            fallback_used = False
             error = None
             guardrail = rule_audit
             audited_candidate_stage = None
@@ -873,6 +917,17 @@ def create_app(
                     )
                     if issue and not report.get("grounding_issue"):
                         report["grounding_issue"] = issue
+                if expand and cfg.model_first and strict:
+                    report = result["guardrail"]
+                    problem = source_review(report, model_bundle.evidence, as_of, required_ids=required_ids)
+                    if not problem and compose:
+                        from VietLawAssist_Cloud_V2.backend.model_review import review_draft
+                        problem = review_draft(
+                            mode=review_mode.value, question=solving_query, draft=text,
+                            reference=symbolic.answer, anchor=anchor,
+                        )
+                    if problem and not report.get("grounding_issue"):
+                        report["grounding_issue"] = problem
                 if expand and cfg.prefer_verified_civil:
                     if conflict := delivery_conflict(route_query, text):
                         result["guardrail"]["grounding_issue"] = conflict
@@ -899,6 +954,8 @@ def create_app(
 
             async def _collect_stream(messages_in: List[Dict[str, str]]) -> Tuple[str, Optional[Dict[str, Any]]]:
                 nonlocal ttft_ms, prompt_tokens, completion_tokens, finish_reason, upstream_done, raw_llm_used
+                nonlocal model_attempted
+                model_attempted = True
                 finish_reason = None
                 upstream_done = False
                 fsm = ThinkStreamFSM()
@@ -919,6 +976,13 @@ def create_app(
                                 ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
                             parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
                     parts.extend(text for channel, text in fsm.flush() if channel == "answer")
+                except (TimeoutError, ConnectionError) as exc:
+                    stream_err = {
+                        "type": "error",
+                        "code": "LLM_TIMEOUT" if isinstance(exc, TimeoutError) else "LLM_UNREACHABLE",
+                        "message": "Không nhận được lời giải từ mô hình trong thời hạn.",
+                        "retryable": True,
+                    }
                 except CloudLLMError as exc:
                     stream_err = {
                         "type": "error",
@@ -930,7 +994,7 @@ def create_app(
 
             if local_reply:
                 answer, status = local_reply.answer, local_reply.outcome
-            elif symbolic is not None:
+            elif symbolic is not None and not compose:
                 answer = symbolic.answer
                 if source == "clarification":
                     status = "clarification"
@@ -942,19 +1006,25 @@ def create_app(
                 )
                 status = "abstain"
             else:
+                guidance = analysis.guidance if analysis and analysis.guidance else ""
+                if compose:
+                    guidance = symbolic.answer
+                    answer_source = "llm"
                 llm_messages = build_messages(
                     query=route_query if strict else req.query,
-                    mode=resolved_mode,
-                    evidence_bundle=bundle,
-                    symbolic_anchor=None,
+                    mode=review_mode,
+                    evidence_bundle=model_bundle,
+                    symbolic_anchor=writer_anchor(anchor) if compose else None,
                     history=(
                         [{"role": "user", "content": trusted_context}] if trusted_context
                         else [] if strict
                         else [{"role": m.role, "content": m.content} for m in req.messages]
                     ),
                     separate_untrusted_data=strict,
-                    case_guidance=analysis.guidance if analysis and analysis.guidance else "",
+                    case_guidance=guidance,
                 )
+                if compose:
+                    llm_messages[0]["content"] += WRITER_GUIDANCE
                 if not strict and analysis and analysis.guidance:
                     llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
                 if scope_kind == "mixed":
@@ -999,7 +1069,7 @@ def create_app(
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
                         allowed_titles = "; ".join(
                             f"{d.law_code} Điều {d.article_number}"
-                            for d in evidence
+                            for d in (model_bundle.evidence if compose else evidence)
                             if d.doc_type == "article" and d.article_number
                         ) or "chỉ dùng các điều luật có trong ngữ cảnh"
                         repair_messages = [
@@ -1044,9 +1114,25 @@ def create_app(
                                 status = "fallback"
                         else:
                             status = "fallback"
+                            if repair_err:
+                                fallback_reason = failure_reason(repair_err, status)
+                            elif not upstream_done or finish_reason != "stop":
+                                fallback_reason = "incomplete"
+                            elif not repaired_candidate:
+                                fallback_reason = "empty"
                     else:
                         answer = candidate
 
+                if cfg.model_first and status != "answer" and not fallback_reason:
+                    fallback_reason = failure_reason(error, status)
+                if compose and status != "answer":
+                    # Never send the rejected candidate, its citations, or a stale error to the client.
+                    answer, answer_source, status = symbolic.answer, source, "answer"
+                    guardrail = rule_audit
+                    expanded_docs = []
+                    error = None
+                    fallback_used = True
+                    final_qppl_audit = None
                 if status == "fallback" and tort_fallback is not None:
                     expanded_docs = []
                     status, answer_source, answer = "answer", "evidence_rule", analysis.answer
@@ -1122,6 +1208,17 @@ def create_app(
                 **({"qppl_evidence_status": qppl.reason} if qppl is not None else {}),
                 "expanded_citations_count": guardrail.get("expanded_count", 0) if guardrail else 0,
             }
+            model_info = {}
+            if cfg.model_first:
+                fallback_used = fallback_used or bool(
+                    model_attempted and status == "answer" and answer_source in {"symbolic", "evidence_rule"}
+                )
+                model_info = {
+                    "model_attempted": model_attempted,
+                    "model_fallback": fallback_used,
+                    "model_fallback_reason": (fallback_reason or "rejected") if fallback_used else None,
+                }
+                telemetry.update(model_info)
             if pending is not None:
                 telemetry["inheritance_pending"] = pending
             if guardrail is not None:
@@ -1130,10 +1227,12 @@ def create_app(
                 telemetry["rejected_draft_audits"] = rejected_draft_audits
             tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
             final_provenance = {
-                **provenance_payload, "answer_source": answer_source, "user_turn_id": user_turn_id,
+                **provenance_payload, **model_info, "answer_source": answer_source, "user_turn_id": user_turn_id,
             }
             verified_citations = (
-                anchor_refs["citations"] if verified_inheritance is not None
+                anchor_refs["citations"] if verified_inheritance is not None and not (
+                    compose and answer_source in {"llm", "llm_repaired"}
+                )
                 else (guardrail or {}).get("citations", ()) if status == "answer" else ()
             )
             source_ids = sorted({c["article_id"] for c in verified_citations
@@ -1146,7 +1245,7 @@ def create_app(
                 if strict or anchor.get("status") == "CONDITIONAL":
                     final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
-            if course_id and status == "answer" and answer_source == "evidence_rule":
+            if course_id and status == "answer" and (answer_source == "evidence_rule" or compose):
                 # Course references are distinct from statutory citations.
                 final_provenance["verified_parts"]["textbook_ids"] = [course_id]
             if expanded_docs:
@@ -1203,10 +1302,27 @@ def create_app(
 
         async def event_stream() -> AsyncIterator[str]:
             if not defer_provenance:
-                yield _sse_line({"type": "provenance", "data": provenance_payload})
+                initial = provenance_payload
+                if compose:
+                    initial = {**provenance_payload, "answer_source": "llm"}
+                yield _sse_line({"type": "provenance", "data": initial})
             if anchor is not None:
                 yield _sse_line({"type": "symbolic_anchor", **anchor})
-            payload, error = await finish_reply()
+            if cfg.model_first and (compose or source == "llm"):
+                # Keep intermediaries connected without displaying unchecked tokens.
+                task = asyncio.create_task(finish_reply())
+                try:
+                    while not task.done():
+                        done, _ = await asyncio.wait((task,), timeout=SSE_KEEPALIVE_SECONDS)
+                        if not done:
+                            yield ": pending\n\n"
+                    payload, error = task.result()
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+            else:
+                payload, error = await finish_reply()
             if defer_provenance:
                 yield _sse_line({"type": "provenance", "data": payload["provenance"]})
             if error is not None:

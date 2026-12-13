@@ -48,6 +48,8 @@ class CloudV2Settings(BaseModel):
     inheritance_follow_up: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_INHERITANCE_FOLLOW_UP", "0") == "1"
     )
+    # Standalone solver and earlier clients keep their configured path. Campus opts in.
+    model_first: bool = False
     prefer_verified_civil: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_PREFER_VERIFIED_CIVIL", "0") == "1"
     )

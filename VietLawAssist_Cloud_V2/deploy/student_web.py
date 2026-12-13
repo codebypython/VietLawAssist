@@ -1,0 +1,107 @@
+"""Fast public landing page, with single, lazy startup of the student portal."""
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from urllib.parse import urlsplit
+
+from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, Response
+
+from .pilot_gateway import HEADERS
+
+
+_CACHEABLE = re.compile(r"/assets/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|webp|png)")
+
+
+class StudentWeb:
+    """Only the bundled, cookie-independent HTML can bypass account resolution."""
+
+    def __init__(self, origin, homepage, factory):
+        self.host = urlsplit(origin).netloc
+        self.factory = factory
+        self.homepage = homepage
+        self.started = None
+        self.runtime = None
+        self.inbox = asyncio.Queue()
+        self.headers = {
+            **HEADERS, "x-robots-tag": "noindex, nofollow", "vary": "Cookie",
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; "
+                                       "img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        }
+
+    async def _start(self):
+        app = self.factory()
+        ready = asyncio.Event()
+
+        async def report(message):
+            if message["type"] == "lifespan.startup.complete":
+                ready.set()
+            elif message["type"].endswith(".failed"):
+                raise RuntimeError("Could not initialize account service")
+
+        async def run():
+            try:
+                await app({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}},
+                          self.inbox.get, report)
+            finally:
+                ready.set()
+
+        self.inbox.put_nowait({"type": "lifespan.startup"})
+        self.runtime = asyncio.create_task(run())
+        await ready.wait()
+        if self.runtime.done():
+            self.runtime.result()
+            raise RuntimeError("Account service ended during startup")
+        return app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            await receive()
+            await send({"type": "lifespan.startup.complete"})
+            await receive()
+            if self.started is not None:
+                await asyncio.gather(self.started, return_exceptions=True)
+            if self.runtime is not None:
+                self.inbox.put_nowait({"type": "lifespan.shutdown"})
+                await asyncio.gather(self.runtime, return_exceptions=True)
+            return await send({"type": "lifespan.shutdown.complete"})
+        if scope["type"] != "http":
+            return await send({"type": "websocket.close", "code": 1008})
+        req = Request(scope)
+        if req.headers.getlist("host") != [self.host]:
+            return await Response(status_code=403, headers=HEADERS)(scope, receive, send)
+        path = scope["path"]
+        home = path == "/" and req.method in ("GET", "HEAD")
+        if home and not req.cookies.get("__Host-vietlaw-user"):
+            return await HTMLResponse(self.homepage, headers=self.headers)(scope, receive, send)
+
+        if self.started is None:
+            self.started = asyncio.create_task(self._start())
+        try:
+            portal = await asyncio.shield(self.started)
+            if self.runtime.done():
+                raise RuntimeError("Account service stopped")
+        except Exception:
+            if self.runtime is None or self.runtime.done():
+                self.started = None
+            return await Response("Tạm thời chưa mở được phiên. Vui lòng thử lại.",
+                                  status_code=503, headers={**HEADERS, "retry-after": "3"})(scope, receive, send)
+
+        async def output(event):
+            if event["type"] == "http.response.start" and event["status"] == 200:
+                h = MutableHeaders(scope=event)
+                if home:
+                    h.update(self.headers)
+                elif req.method in ("GET", "HEAD") and _CACHEABLE.fullmatch(path) and "set-cookie" not in h:
+                    h["cache-control"] = "private, max-age=31536000, immutable"
+            await send(event)
+
+        if home:
+            # A stale cookie must not turn a landing-page visit into a login redirect.
+            user = portal.store.resolve(req.cookies.get("__Host-vietlaw-user", ""), int(time.time()))
+            if not user and not portal.auth_uncertain:
+                return await HTMLResponse(self.homepage, headers=self.headers)(scope, receive, send)
+        return await portal(scope, receive, output)

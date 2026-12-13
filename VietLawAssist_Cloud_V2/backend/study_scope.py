@@ -325,7 +325,7 @@ def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
     return result if isinstance(result, dict) else {}
 
 
-def linked_seed(turns: list[dict[str, Any]]) -> dict[str, Any] | None:
+def linked_seed(turns: list[dict[str, Any]], *, accept_verified_rule: bool = False) -> dict[str, Any] | None:
     """Accept a bounded server-backed thread whose latest exchange was legal and answered."""
     if len(turns) < 2 or turns[-2].get("role") != "user" or turns[-1].get("role") != "assistant":
         return None
@@ -335,7 +335,9 @@ def linked_seed(turns: list[dict[str, Any]]) -> dict[str, Any] | None:
     if (
         provenance.get("user_turn_id", prev_user.get("id")) != prev_user.get("id")
         or telemetry.get("outcome") != "answer"
-        or provenance.get("answer_source") not in {"llm", "llm_repaired", "symbolic"}
+        or (provenance.get("answer_source") not in {"llm", "llm_repaired", "symbolic"}
+            and not (accept_verified_rule and provenance.get("answer_source") == "evidence_rule"
+                     and provenance.get("model_fallback") is True))
         or not (provenance.get("statutory_hits") or provenance.get("textbook_hits"))
     ):
         return None

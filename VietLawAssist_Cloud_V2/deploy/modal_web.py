@@ -19,11 +19,15 @@ from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
 from .pilot_gateway import ACCOUNT, FORM, PAGE, PilotGate
 
 MODEL = "Qwen/Qwen2.5-7B-Instruct-AWQ"
+# The web runtime ships without modal_inference.py. The transport test checks both caps.
+CAMPUS_MAX_TOKENS = 2048
 request_deadline = contextvars.ContextVar("request_deadline", default=float("inf"))
 
 
 class PrivateLLM:
     """Status reads never allocate GPUs. Record successful remote completions."""
+    include_finish_reason = False
+
     def __init__(self, worker, expires_at):
         self.worker = worker
         self.expires_at = expires_at
@@ -44,15 +48,27 @@ class PrivateLLM:
             raise CloudLLMError("LLM_TIMEOUT", "Đã hết thời gian chờ.")
         data = dict(messages=messages, temperature=temperature, max_tokens=max_tokens,
                     frequency_penalty=frequency_penalty)
+        if self.include_finish_reason:
+            data["include_finish_reason"] = True
+        finish_reason = None
         produced = False
         try:
             async with asyncio.timeout(remaining):
                 async for chunk in self.worker.generate.remote_gen.aio(data):
+                    if self.include_finish_reason:
+                        if finish_reason is not None:
+                            raise ValueError("Data after model completion.")
+                        if isinstance(chunk, dict):
+                            reason = chunk.get("finish_reason")
+                            if chunk.keys() != {"finish_reason"} or reason not in ("stop", "length"):
+                                raise ValueError("Invalid model completion.")
+                            finish_reason = reason
+                            continue
                     if not isinstance(chunk, str) or not chunk:
                         continue
                     produced = True
                     yield {"type": "delta", "content": chunk}
-                if not produced:
+                if not produced and finish_reason != "length":
                     raise ValueError("Empty stream")
         except TimeoutError:
             self.last_success = 0.0
@@ -60,15 +76,20 @@ class PrivateLLM:
         except Exception:
             self.last_success = 0.0
             raise CloudLLMError("LLM_UNREACHABLE", "Chưa nhận được luồng trả lời hoàn chỉnh.") from None
-        self.last_success = time.monotonic()
-        yield {"type":"finish","finish_reason":"stop","done":True}
+        # Legacy RPC workers deliver text only and raise on incomplete output.
+        finish_reason = finish_reason or "stop"
+        if finish_reason == "stop":
+            self.last_success = time.monotonic()
+        yield {"type": "finish", "finish_reason": finish_reason, "done": True}
 
 
 model_wait = contextvars.ContextVar("model_wait", default=None)
 
 
 class CampusLLM(PrivateLLM):
-    """One queue per web worker. Never start a second GPU for the campus."""
+    """One queue per web worker with at most four concurrent model inputs."""
+    include_finish_reason = True
+
     def __init__(self, worker, *, budget=78.0):
         super().__init__(worker, None)
         self.capacity = asyncio.Semaphore(4)
@@ -80,6 +101,7 @@ class CampusLLM(PrivateLLM):
         return round(sample[0], 2) if sample else 0.0
 
     async def stream_chat(self, **kwargs):
+        kwargs.setdefault("max_tokens", CAMPUS_MAX_TOKENS)
         started = time.monotonic()
         left = min(self.budget, request_deadline.get() - started)
         sample = model_wait.get()

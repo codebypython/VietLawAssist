@@ -167,7 +167,7 @@ class Portal:
                     inheritance_follow_up=True,prefer_verified_civil=True,load_neural_models=False,
                     allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="")
                 if self.campus:
-                    settings = settings.model_copy(update={"strict_study_scope": True, "request_timeout_sec": 80.0})
+                    settings = settings.model_copy(update={"strict_study_scope": True, "model_first": True, "request_timeout_sec": 80.0})
                 self.apps[user]=create_app(settings=settings,llm_client=self.llm)
                 if self.campus:
                     self.apps[user].state.campus_features = True
@@ -606,6 +606,9 @@ class Portal:
                 return await finish(pages.landing())
             if not user:
                 return await finish(back_to_login() if token else RedirectResponse("/login",303))
+            if self.campus and path == "/":
+                target = "/solve?admin=1" if user == "admin" else "/solve?overview=1"
+                return await finish(RedirectResponse(target,303))
             if path in ("/","/pilot","/login","/register"):
                 return await finish(RedirectResponse("/dashboard",303))
             if self.campus:
