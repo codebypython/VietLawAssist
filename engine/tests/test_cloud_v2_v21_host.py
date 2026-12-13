@@ -71,3 +71,10 @@ def test_single_worker_queue_and_timeout():
         assert active == 0
 
     asyncio.run(run())
+
+
+def test_allow_bundled_math_fonts_only_under_assets():
+    from VietLawAssist_Cloud_V2.deploy.modal_campus import ASSET, STATIC
+    assert ASSET.fullmatch(STATIC + "assets/KaTeX_Main-Regular-ypZvNtVU.ttf")
+    assert not ASSET.fullmatch(STATIC + "assets/../data/a.ttf")
+    assert not ASSET.fullmatch(STATIC + "assets/source.js.map")

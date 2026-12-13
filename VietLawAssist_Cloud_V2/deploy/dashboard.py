@@ -649,7 +649,7 @@ class Portal:
                     return await finish(JSONResponse({"status":"healthy","version":"2.1.0",
                         "service":"VietLawAssist Cloud V2","features":{
                           "account_history":True,"admin_portal":True,"feedback":False}}))
-                if path.startswith("/assets/") and re.fullmatch(r"/assets/[A-Za-z0-9_.-]+\.(?:js|css|woff2?|svg|png|webp)",path):
+                if path.startswith("/assets/") and re.fullmatch(r"/assets/[A-Za-z0-9_.-]+\.(?:js|css|woff2?|ttf|svg|png|webp)",path):
                     from starlette.responses import FileResponse
                     target=self.root/"VietLawAssist_Cloud_V2/frontend/dist"/path[1:]
                     return await finish(FileResponse(target)) if target.is_file() else await fail(404)

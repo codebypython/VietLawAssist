@@ -10,7 +10,7 @@ PKG = "VietLawAssist_Cloud_V2/"
 MOUNT = "/mnt/vietlaw-campus"
 STATIC = PKG + "frontend/dist/"
 MODULE = re.compile(PKG + r"(?:(?:backend|contracts|deploy|rag|data|symbolic)/)?[a-z_][a-z_0-9]*\.py")
-ASSET = re.compile(STATIC + r"assets/[a-zA-Z0-9_.-]+\.(?:css|js|woff2?|svg|png|webp)")
+ASSET = re.compile(STATIC + r"assets/[a-zA-Z0-9_.-]+\.(?:css|js|woff2?|ttf|svg|png|webp)")
 RUNTIME = ("fastapi==0.115.6", "pydantic==2.10.4", "httpx==0.28.1",
            "numpy==2.1.3", "uvicorn==0.34.0")
 
