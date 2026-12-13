@@ -73,3 +73,17 @@ VietLawAssist_Cloud_V2/rag/corpus.db
 engine/app/data/law_corpus.db
 engine/data/db/
 .agents/teamwork/
+
+# Local credentials, ephemeral SQLite stores and browser runs
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.pfx
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.tsbuildinfo
+playwright-report/
+test-results/

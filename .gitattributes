@@ -5,3 +5,9 @@ VietLawAssist_Cloud_V2/training/train_raft_sft_v2.py text eol=lf
 VietLawAssist_Cloud_V2/training/train_dpo_v2.py text eol=lf
 VietLawAssist_Cloud_V2/training/export_gguf_awq_v2.py text eol=lf
 VietLawAssist_Cloud_V2/training/harvest_on_policy_c3b.py text eol=lf
+
+# Preserve offline packaging and checks across Windows and Linux.
+tools/v18.lock.json text eol=lf
+tools/vla_v18.py text eol=lf
+engine/tests/test_vla_v18_foundation.py text eol=lf
+V3-FOUNDATION.md text eol=lf
