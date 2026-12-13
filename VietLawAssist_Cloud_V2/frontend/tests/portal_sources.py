@@ -261,11 +261,16 @@ def archived_clauses(page):
         "content": "1. Trích đoạn mô phỏng thứ nhất.\n2. Trích đoạn mô phỏng thứ hai.",
     }
     conflict = False
+    point_missing = True
 
     def fixture(route):
         res = route.fetch()
         data = res.json()
         row = data["turns"][-1]
+        # This fixture exercises clauses, while the real question also names point a.
+        # Keep both cases so that an omitted point cannot look verified.
+        if not point_missing:
+            row["query"] = "Đối chiếu khoản 1 và khoản 2 Điều 651 BLDS."
         row["answer"] = "Theo các khoản 2 và 1 Điều 651 BLDS."
         row["warnings"] = []
         row["telemetry"] = {
@@ -300,6 +305,10 @@ def archived_clauses(page):
     try:
         page.reload()
         note = page.locator(".review-note")
+        expect(note).to_contain_text("Chưa thấy liên kết")
+        expect(page.locator(".scope-line")).not_to_contain_text("Nguồn đã đối chiếu")
+        point_missing = False
+        page.reload()
         expect(note).to_contain_text("Chưa đối chiếu đủ từng khoản")
         expect(note).to_contain_text("Kiểm tra điều kiện giả định trong đề.")
         expect(page.locator(".scope-line")).to_contain_text("ở cấp điều luật")
@@ -354,11 +363,14 @@ def model_labels(browser, root):
         page.context.close()
 
 
-def exercise(browser, root):
+def exercise(browser, root, *, verified=False):
+    """Verify link navigation on the chosen corpus without changing source trust."""
     student = ("TestLaw01", secrets.token_urlsafe(22))
     admin = ("AdminTest", secrets.token_urlsafe(22))
     store = Backing()
-    with local_server(root, store, admin, generate=generate) as origin:
+    with local_server(
+        root, store, admin, generate=generate, loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+    ) as origin:
         page = client(browser, origin, student, register=True)
         page.get_by_role("button", name="Giải đề mới").click()
         page.locator(".composer textarea").fill(QUESTION)
@@ -370,14 +382,22 @@ def exercise(browser, root):
         expect(page.locator(".review-note")).to_contain_text(
             "Câu trả lời có thể chưa chính xác"
         )
-        expect(page.locator(".scope-line")).not_to_contain_text("Nguồn đã đối chiếu")
+        scope = page.locator(".scope-line")
+        if verified:
+            expect(scope).to_contain_text("Nguồn đã đối chiếu ở cấp trích dẫn")
+            expect(scope).to_contain_text("Kết luận cần xem xét")
+        else:
+            expect(scope).not_to_contain_text("Nguồn đã đối chiếu")
         review(page)
         expect(page.locator(".answer-origin")).to_have_text("Mô hình soạn lời giải")
         print(
-            "PASS point and clause from local article, exact return focus, curated source caution"
+            "PASS point and clause, exact return focus and caution",
+            "verified citation" if verified else "unverified article",
         )
         page.context.close()
-    with local_server(root, store, admin, generate=generate) as origin:
+    with local_server(
+        root, store, admin, generate=generate, loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+    ) as origin:
         page = client(browser, origin, student, mobile=True)
         page.locator(".recent button").first.click()
         review(page)
@@ -402,6 +422,8 @@ def exercise(browser, root):
             "PASS new content and unavailable article lookup preserve original excerpt"
         )
         page.unroute(path)
+        if verified:
+            archived_requested_articles(page)
         archived_clauses(page)
         page.context.close()
 
@@ -630,6 +652,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-labels", action="store_true")
     parser.add_argument(
+        "--verified-links",
+        action="store_true",
+        help="Check two-way links using an officially verified Article 651 instead of a curated development article.",
+    )
+    parser.add_argument(
         "--legacy-652",
         action="store_true",
         help="With --check-followup, require the warning for pre-fix answers citing Article 652.",
@@ -670,7 +697,7 @@ if __name__ == "__main__":
             elif args.official_cases:
                 run_solvers(browser, root, official=True)
             else:
-                exercise(browser, root)
+                exercise(browser, root, verified=args.verified_links)
                 if args.development_cases:
                     run_solvers(browser, root)
         finally:
