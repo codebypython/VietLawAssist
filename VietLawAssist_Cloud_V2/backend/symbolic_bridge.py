@@ -1650,12 +1650,13 @@ def _bind_estate_ownership(query: str) -> str:
     return query
 
 
+_COUNT_ONLY_NUMBER = r"\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười"
 _COUNT_ONLY_CHILDREN = re.compile(
     rf"\bhàng thừa kế thứ nhất\s+chỉ\s+(?:có|gồm|bao gồm)\s+"
-    rf"(?P<count>\d{{1,2}}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+(?:người\s+)?con"
-    rf"(?:\s+(?:{_CHILD_QUALIFIER}|ruột))*\s*,?\s*"
-    r"(?:(?:cả\s+(?P<echo>\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)|tất cả)\s+)?"
-    r"(?:đều\s+)?đủ điều kiện\s+(?:nhận|hưởng)\s+(?:di sản|thừa kế)(?=\s*(?:[.;!?]|$))",
+    rf"(?P<count>{_COUNT_ONLY_NUMBER})\s+(?:người\s+)?con"
+    rf"(?:\s+(?:{_CHILD_QUALIFIER}|ruột))*\s*(?P<separator>[.,;])?\s*"
+    rf"(?:(?:cả\s+(?P<echo>{_COUNT_ONLY_NUMBER})|(?P<all>tất cả))\s+)?"
+    r"(?:đều\s+)?đủ điều kiện\s+(?:nhận|hưởng)\s+(?:di sản|thừa kế)(?=\s*(?:[.;!]|$))",
     re.IGNORECASE,
 )
 _COUNT_ONLY_WORDS = {**_CHILD_COUNT, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
@@ -1674,11 +1675,18 @@ def _closed_unnamed_roster(query: str) -> list[HeirNode]:
     if len(matches) != 1:
         raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
     roster = matches[0]
+    if roster["separator"] in {".", ";"} and not (roster["echo"] or roster["all"]):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
     remaining = query[:roster.start()] + query[roster.end():]
     remaining = re.sub(
         r"\bkhông\s+(?:(?:để lại|lập|có)\s+)?di chúc\b", "", remaining, flags=re.IGNORECASE,
     )
     if _COUNT_ONLY_CONFLICT.search(remaining) or re.search(r"\bdi chúc\b", remaining, re.IGNORECASE):
+        raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
+    if any(
+        _OPEN_ROSTER.search(clause) and _UNCERTAIN_RELATIVE.search(clause)
+        for clause in re.split(r"[.!?;\n]", remaining)
+    ):
         raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
     # Also rule out a competing child count or name in another clause.
     if re.search(r"\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|\d+)\s+(?:người\s+)?con\b",
