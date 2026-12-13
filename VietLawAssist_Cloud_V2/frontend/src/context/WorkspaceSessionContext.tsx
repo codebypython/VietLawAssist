@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { accounts, type Profile } from "@/api/account";
 import { fromServer } from "./remote";
 import { apiClient, describeError } from "@/api/client";
-import { issueSession, forgetSession, hasProof } from "@/api/session";
+import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
 import type { ApiError, Features } from "@/api/types";
 import {
   currentKey,
@@ -11,12 +11,27 @@ import {
   titleFrom,
   finishTurn,
   mergeSaved,
+  savedReply,
   fresh,
   priorHistory,
   restore,
   type Session,
   type Turn,
 } from "./history";
+
+async function readSavedReply(previous: Session, query: string, signal: AbortSignal) {
+  const sid = previous.serverId!;
+  const status = hasProof(sid) ? await checkSession(sid, signal) : undefined;
+  if (status && (status.pending || status.state !== "complete" || !status.last_turn_id)) return;
+  const recordId =
+    previous.recordId ?? (await accounts.recent(signal)).find((row) => row.session_id === sid)?.id;
+  if (!recordId) return;
+  const data = await accounts.detail(recordId, signal);
+  if (status && status.last_turn_id !== data.last_turn_id) return;
+  const stored = fromServer(data);
+  const reply = savedReply(stored, previous, query, data.last_turn_id);
+  if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
+}
 
 function useNotebook() {
   const portal = Boolean(document.getElementById("account-strip"));
@@ -56,13 +71,14 @@ function useNotebook() {
     };
     window.addEventListener("vietlaw:expired", expired);
     connect("loading");
-    apiClient
-      .getHealth()
-      .then(async (r) => {
+    // Only the signed-in Portal has an account. Start both requests on that
+    // shell, but never enable the editor until both checks have completed.
+    Promise.all([apiClient.getHealth(), portal ? accounts.profile() : undefined])
+      .then(async ([r, profile]) => {
         if (!current) return;
         const user =
           r.features?.account_history || r.features?.admin_portal
-            ? await accounts.profile()
+            ? (profile ?? (await accounts.profile()))
             : undefined;
         if (!current) return;
         setProfile(user);
@@ -250,7 +266,7 @@ function useNotebook() {
       mode: retry?.mode ?? mode,
       action: retry?.action ?? action,
       notice: "Đang gửi đề",
-      startedAt:Date.now(),
+      startedAt: Date.now(),
     };
     update(id, (s) => ({
       ...s,
@@ -259,12 +275,15 @@ function useNotebook() {
       action: "auto",
       title: s.turns.length || s.custom ? s.title : titleFrom(query),
     }));
+    let submitted: Session | undefined;
     try {
       const issued = serverId ? undefined : await issueSession(features.session_status === true);
       ctrl.signal.throwIfAborted();
       if (features.session_status && !serverId && !issued)
         throw Error("Không tạo được phiên an toàn. Hãy mở ứng dụng qua HTTPS rồi thử lại.");
       if (issued) patch({ serverId: issued.id }, id);
+      const sid = serverId ?? issued?.id;
+      if (sid && portal && features.account_history) submitted = { ...active, serverId: sid };
       const result = await apiClient.streamChat({
         query,
         sessionId: serverId ?? issued?.id ?? null,
@@ -292,6 +311,29 @@ function useNotebook() {
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
       const expired = [401, 404, 410].includes((e as ApiError)?.status ?? 0);
+      if (submitted && !ctrl.signal.aborted && !(e as ApiError)?.status && navigator.onLine) {
+        changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
+        try {
+          const recovered = await readSavedReply(
+            submitted,
+            query,
+            AbortSignal.any([ctrl.signal, AbortSignal.timeout(6500)]),
+          );
+          if (recovered && !ctrl.signal.aborted) {
+            update(id, (s) => ({
+              ...s,
+              recordId: recovered.recordId,
+              expiresAt: recovered.expiresAt,
+              turns: s.turns.map((t) =>
+                t.id === turn.id ? { ...recovered.reply, id: turn.id, action: turn.action } : t,
+              ),
+            }));
+            return;
+          }
+        } catch {
+          // Preserve the original notice and the draft. Never resubmit a POST.
+        }
+      }
       const notice = ctrl.signal.aborted
         ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý."
         : describeError(e);

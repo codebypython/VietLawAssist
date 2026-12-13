@@ -1,6 +1,7 @@
 """Ten real browser contexts against a disposable loopback portal, no Qwen or production data."""
 
 import argparse
+import json
 import secrets
 import shutil
 import statistics
@@ -74,7 +75,7 @@ def mixed_questions():
     ]
 
 
-def exercise(browser, root, *, mixed=False):
+def exercise(browser, root, *, mixed=False, outage=False):
     questions = mixed_questions() if mixed else []
     if mixed:
         assert len(questions) == 10
@@ -116,6 +117,8 @@ def exercise(browser, root, *, mixed=False):
 
     async def offline(_):
         called.append(True)
+        if outage:
+            raise ConnectionError("Intentional outage in the disposable cohort")
         raise AssertionError("Unexpected inference")
         yield ""
 
@@ -123,7 +126,9 @@ def exercise(browser, root, *, mixed=False):
         if req.method == "POST" and urlsplit(req.url).path == "/api/v1/chat":
             posts[i] += 1
 
-    with local_server(root, store, admin, generate=offline, loop=loop) as site:
+    with local_server(
+        root, store, admin, generate=offline, loop=loop, student_web=outage
+    ) as site:
         for i, acct in enumerate(accounts):
             p = client(browser, site, acct, register=True)
             p.on("request", lambda req, i=i: sent(i, req))
@@ -174,9 +179,26 @@ def exercise(browser, root, *, mixed=False):
         assert len({a for a, _ in results}) == 10
         assert not errors, errors
         for i in range(10):
-            assert responses[i].body().rstrip().endswith(b"data: [DONE]")
+            payload = responses[i].body().decode()
+            assert (
+                payload.rstrip().endswith("data: [DONE]")
+                and payload.count("data: [DONE]") == 1
+            )
+            if outage:
+                frames = [
+                    json.loads(s[5:])
+                    for s in payload.splitlines()
+                    if s.startswith("data: {")
+                ]
+                (meta,) = [f["data"] for f in frames if f["type"] == "telemetry"]
+                from model_measurement import classify
+
+                assert classify(meta, len(called)) == "fallback"
+                assert meta["model_fallback_reason"] == "unavailable"
+                expect(pages[i].locator(".answer-origin")).to_contain_text("Dự phòng")
         assert finished == [1] * 10, finished
-        assert not called and posts == received == [1] * 10, (posts, received)
+        assert len(called) == (10 if outage else 0)
+        assert posts == received == [1] * 10, (posts, received)
         print(
             "observed",
             sum(posts),
@@ -206,7 +228,9 @@ def exercise(browser, root, *, mixed=False):
             p.context.close()
         print("reopening from snapshots")
 
-    with local_server(root, store, admin, generate=offline, loop=loop) as site:
+    with local_server(
+        root, store, admin, generate=offline, loop=loop, student_web=outage
+    ) as site:
         for i, acct in enumerate(accounts):
             p = client(browser, site, acct, mobile=(i % 2 == 1))
             expect(p.locator(".overview h1")).to_contain_text(acct[0])
@@ -215,10 +239,13 @@ def exercise(browser, root, *, mixed=False):
             answer = p.locator(".answer-body .legal")
             expect(answer).to_have_count(1)
             assert answer.inner_text() == results[i][0], i
+            if outage:
+                expect(p.locator(".answer-origin")).to_contain_text("Dự phòng")
             p.context.close()
-    assert not called
+    assert len(called) == (10 if outage else 0)
     print(
-        "PASS 10/10 histories after server restart, five mobile and five laptop contexts. In-memory backing, no model."
+        "PASS 10/10 histories after server restart, five mobile and five laptop contexts.",
+        "Simulated upstream outage." if outage else "In-memory backing, no model.",
     )
 
 
@@ -230,6 +257,11 @@ if __name__ == "__main__":
         "--mixed",
         action="store_true",
         help="Four definitions, three comparisons, one legal norm, age and inheritance. Requires a backend with civil evidence rules.",
+    )
+    parser.add_argument(
+        "--outage",
+        action="store_true",
+        help="Check model requests and labelled fallback on local version 5.",
     )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
@@ -243,6 +275,6 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(driver)
         try:
-            exercise(browser, root, mixed=args.mixed)
+            exercise(browser, root, mixed=args.mixed, outage=args.outage)
         finally:
             browser.close()

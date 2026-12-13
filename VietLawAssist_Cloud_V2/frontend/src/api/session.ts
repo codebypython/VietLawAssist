@@ -18,7 +18,7 @@ export function forgetSession(id: string) {
 export function hasProof(id: string) {
   return keys.has(id);
 }
-export async function checkSession(id: string) {
+export async function checkSession(id: string, signal?: AbortSignal) {
   const key = keys.get(id);
   if (!key) return;
   return requestJson<{
@@ -27,6 +27,7 @@ export async function checkSession(id: string) {
     state: string;
     last_turn_id: number | null;
   }>("/api/v1/chat/session/" + id + "/status", {
+    signal,
     headers: { "X-VietLaw-Session-Key": key },
     redirect: "error",
     cache: "no-store",

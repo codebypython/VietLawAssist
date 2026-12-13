@@ -57,6 +57,10 @@ export function ReviewLoader({
 export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet }) {
   const { profile, create } = useWorkspaceSessions();
   const [all, toggle] = useState(false);
+  const idleDays =
+    Number.isSafeInteger(profile?.idle_expiry_days) && (profile?.idle_expiry_days ?? 0) > 0
+      ? profile?.idle_expiry_days
+      : 7;
   const { data, status, refresh } = useResource(accounts.recent);
   function start(query = "", mode = "AUTO") {
     create(query, mode);
@@ -96,7 +100,8 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
           </button>
         </div>
         <p className="sub">
-          Lịch sử riêng của bạn được lưu {profile?.retention_days} ngày kể từ lần cập nhật cuối.
+          Bài riêng tư được lên lịch xóa sau {profile?.retention_days} ngày kể từ lần cập nhật cuối.
+          Lịch sử có thể mất sau {idleDays} ngày không truy cập. Hãy tải bài cần giữ.
         </p>
         {status}
         {data && (
@@ -109,7 +114,7 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
                 <History size={17} />
                 <strong>{row.title || "Bài đã lưu"}</strong>
                 <span className="sub">
-                  Cập nhật {localDate(row.updated_at)} · Lưu đến {localDate(row.expires_at)}
+                  Cập nhật {localDate(row.updated_at)} · Dự kiến xóa {localDate(row.expires_at)}
                 </span>
                 <ChevronRight size={16} />
               </button>

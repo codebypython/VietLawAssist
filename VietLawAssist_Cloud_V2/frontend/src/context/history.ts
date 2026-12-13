@@ -19,7 +19,7 @@ export type Turn = {
   action: CaseAction;
   state: "waiting" | "failed" | "done";
   notice?: string;
-  startedAt?:number;
+  startedAt?: number;
   expired?: boolean;
   answer?: string;
   anchor?: SymbolicAnchor;
@@ -265,6 +265,41 @@ export function finishTurn(t: Turn, result: ChatResult): Turn {
           : undefined,
   });
 }
+// Recover only a direct successor. A repeated question can have multiple
+// answers and a late read from another tab must not replace the current one.
+export function savedReply(
+  stored: Session,
+  previous: Session,
+  query: string,
+  lastId?: number,
+): Turn | undefined {
+  if (
+    !previous.serverId ||
+    stored.serverId !== previous.serverId ||
+    (previous.recordId != null && stored.recordId !== previous.recordId) ||
+    !Number.isSafeInteger(lastId) ||
+    !lastId ||
+    lastId < 1 ||
+    stored.turns.length !== previous.turns.length + 1
+  )
+    return;
+  for (const [index, earlier] of previous.turns.entries()) {
+    const id = earlier.telemetry?.turn_id;
+    const row = stored.turns[index];
+    if (!id || id >= lastId || id !== row.telemetry?.turn_id || earlier.query !== row.query) return;
+  }
+  const answer = stored.turns[stored.turns.length - 1];
+  if (
+    answer.query !== query ||
+    answer.state !== "done" ||
+    !answer.answer?.trim() ||
+    answer.telemetry?.turn_id !== lastId ||
+    ["error", "empty", "truncated"].includes(answer.telemetry?.outcome ?? "")
+  )
+    return;
+  return answer;
+}
+
 export function priorHistory(session: Session) {
   return session.turns
     .filter((t) => t.state === "done" && t.answer && t.telemetry?.outcome !== "fallback")
@@ -330,10 +365,12 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
   const remoteId = lastId ?? end?.telemetry?.turn_id;
   const localId = latest?.telemetry?.turn_id;
   if (latest?.state === "waiting") return local;
-  if (latest?.state === "done" && (
-    (localId != null && remoteId != null && localId > remoteId) ||
-    (remoteId == null && local.turns.length > incoming.turns.length)
-  )) return local;
+  if (
+    latest?.state === "done" &&
+    ((localId != null && remoteId != null && localId > remoteId) ||
+      (remoteId == null && local.turns.length > incoming.turns.length))
+  )
+    return local;
   return {
     ...incoming,
     id: local.id,

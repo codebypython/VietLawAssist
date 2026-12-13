@@ -60,7 +60,12 @@ export default function ReasoningWorkspace({
           </div>
         ) : (
           <div className="conversation">
-            {active.expiresAt && <p className="sub">Lưu riêng đến {localDate(active.expiresAt)}</p>}
+            {active.expiresAt && (
+              <p className="sub">
+                Dự kiến xóa {localDate(active.expiresAt)} · Hãy tải bài cần giữ vì dữ liệu có thể
+                hết hạn sớm hơn.
+              </p>
+            )}
             {active.turns.map((t, i) => (
               <AnswerDisplay
                 key={t.id}

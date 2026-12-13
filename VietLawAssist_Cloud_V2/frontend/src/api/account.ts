@@ -5,6 +5,7 @@ export interface Profile {
   username: string;
   role: "admin" | "student";
   retention_days: number;
+  idle_expiry_days?: number;
 }
 export interface Recent {
   id: number;
@@ -70,13 +71,13 @@ export const accounts = {
     if (!user.username || !["admin", "student"].includes(user.role)) throw invalid();
     return user;
   },
-  async recent() {
-    const data = await get<{ items: Recent[] }>("conversations");
+  async recent(signal?: AbortSignal) {
+    const data = await get<{ items: Recent[] }>("conversations", { signal });
     if (!Array.isArray(data.items)) throw invalid();
     return data.items;
   },
-  async detail(id: number) {
-    const data = await get<Detail>(conversationPath(id));
+  async detail(id: number, signal?: AbortSignal) {
+    const data = await get<Detail>(conversationPath(id), { signal });
     if (data.id !== id || !data.session_id || !Array.isArray(data.turns) || !data.turns.length)
       throw invalid();
     return data;
