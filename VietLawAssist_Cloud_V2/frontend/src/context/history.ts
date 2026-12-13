@@ -365,6 +365,16 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
   const remoteId = lastId ?? end?.telemetry?.turn_id;
   const localId = latest?.telemetry?.turn_id;
   if (latest?.state === "waiting") return local;
+  let draft = local.draft;
+  if (latest?.state === "failed") {
+    const previous = { ...local, turns: local.turns.slice(0, -1) };
+    const priorId = previous.turns[previous.turns.length - 1]?.telemetry?.turn_id;
+    // A delayed read must not discard the failed turn, its message or retry controls.
+    if (incoming.turns.length < local.turns.length &&
+        (remoteId == null || priorId == null || remoteId <= priorId)) return local;
+    if (draft === latest.query && savedReply(incoming, previous, latest.query, remoteId))
+      draft = "";
+  }
   if (
     latest?.state === "done" &&
     ((localId != null && remoteId != null && localId > remoteId) ||
@@ -374,7 +384,7 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
   return {
     ...incoming,
     id: local.id,
-    draft: local.draft,
+    draft,
     pinned: local.pinned,
     ...(local.custom ? { custom: true, title: local.title } : {}),
   };

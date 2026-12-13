@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { accounts, type Profile } from "@/api/account";
+import { accounts, type Detail, type Profile } from "@/api/account";
 import { fromServer } from "./remote";
 import { apiClient, describeError } from "@/api/client";
 import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
@@ -41,15 +41,40 @@ async function readSavedReply(
     if (!status || status.pending || status.state !== "complete" || !status.last_turn_id) return;
     expected = status.last_turn_id;
   }
-  const recordId =
-    previous.recordId ?? (await read(() => accounts.recent(signal))).find((row) => row.session_id === sid)?.id;
+  // The student portal holds a per-user write lock during a chat. Only
+  // conversation GETs use 409 to mean "still saving". Never replay the POST.
+  async function historyRead<T>(get: () => Promise<T>) {
+    for (let delay = 750; ; delay = Math.min(5000, delay * 2)) {
+      try {
+        return await read(get);
+      } catch (error) {
+        if ((error as ApiError)?.status !== 409) throw error;
+        notify("Đang chờ lưu bài để đọc lại lời giải");
+        await waitForStatus(delay,signal);
+      }
+    }
+  }
+  const recordId = previous.recordId ??
+    (await historyRead(() => accounts.recent(signal))).find((row) => row.session_id === sid)?.id;
   if (!recordId) return;
-  const data = await read(() => accounts.detail(recordId, signal));
-  signal.throwIfAborted();
-  if (expected !== undefined && expected !== data.last_turn_id) return;
-  const stored = fromServer(data);
-  const reply = savedReply(stored, previous, query, data.last_turn_id);
-  if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
+  const priorId=previous.turns[previous.turns.length-1]?.telemetry?.turn_id;
+  for(let attempt=0; ; attempt++) {
+    const data: Detail = await historyRead<Detail>(() => accounts.detail(recordId, signal));
+    signal.throwIfAborted();
+    if(data.session_id!==sid || data.id!==recordId) return;
+    // After reload the session proof is gone. Allow a brief lag for the new
+    // turn to appear, only when the response matches the previous snapshot.
+    if(attempt<3 && priorId && data.last_turn_id===priorId &&
+       data.turns.length===previous.turns.length && (expected===undefined || expected>priorId)){
+      await waitForStatus(500 * 2 ** attempt, signal);
+      continue;
+    }
+    if(expected!==undefined && expected!==data.last_turn_id) return;
+    const stored=fromServer(data);
+    const reply=savedReply(stored,previous,query,data.last_turn_id);
+    if(reply) return {reply,recordId,expiresAt:stored.expiresAt};
+    return;
+  }
 }
 
 function useNotebook() {

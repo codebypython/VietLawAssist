@@ -75,9 +75,29 @@ def check(browser, root):
         assert len(saved) == 1
         route = saved.pop()
         cut = read_saved(route)
+        lookups = []
+
+        def locked_history(route):
+            lookups.append(route.request.method)
+            if len(lookups) == 1:
+                route.fulfill(status=409, body="")
+                return
+            if len(lookups) == 2:
+                response = route.fetch()
+                old = response.json()
+                old["turns"].pop()
+                old["last_turn_id"] = old["turns"][-1]["telemetry"]["turn_id"]
+                route.fulfill(response=response, json=old)
+                return
+            route.continue_()
+
+        page.route("**/api/v1/conversations/*", locked_history)
         route.abort("connectionreset")
         expect(page.locator(".answer-body .legal")).to_have_count(2, timeout=8000)
         assert posts == [query, query]
+        assert lookups == ["GET"] * 3
+        print("PASS stale history and busy storage after reload")
+        page.unroute("**/api/v1/conversations/*", locked_history)
         expect(editor).to_have_value("")
         expect(page.locator(".send")).to_be_disabled()
         page.get_by_role("button", name="Tổng quan", exact=True).first.click()

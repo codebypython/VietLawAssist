@@ -5,8 +5,6 @@ import rehypeKatex from "rehype-katex";
 import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import type { LegalMarkdownRendererProps } from "./LegalMarkdownRenderer";
-import "katex/dist/katex.min.css";
-import "./legal-markdown.css";
 
 const markerFence = /^ {0,3}(\x60{3,}|~{3,})(.*)$/;
 const examHeading = /^(?:[IVX]+\.\s+[A-ZÀ-Ỹ]|Phần\s+\d+\s*[:/-])/u;
