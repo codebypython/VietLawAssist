@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from hashlib import sha256
 from importlib.metadata import version
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -260,15 +261,50 @@ def _write_json(path, report):
         stream.write("\n")
 
 
+def worker_environment(scratch):
+    keep = ("SystemRoot", "WINDIR", "PATH", "LANG")
+    env = {key: os.environ[key] for key in keep if key in os.environ}
+    env.update(HOME=str(scratch), USERPROFILE=str(scratch), TEMP=str(scratch), TMP=str(scratch),
+               HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", CUDA_VISIBLE_DEVICES="-1",
+               VIETLAW_AUTO_SPAWN_DAEMON="0", HF_HUB_DISABLE_TELEMETRY="1")
+    return env
+
+
+def verify_stage(stage, pins):
+    found = set()
+    for path in stage.rglob("*"):
+        if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & 0x400:
+            raise DiagnosticError("linked stage member")
+        if not path.is_dir():
+            found.add(path.relative_to(stage).as_posix())
+    if found != set(pins):
+        raise DiagnosticError("stage inventory differs")
+    for name, pin in pins.items():
+        checked_bytes(stage / name, pin)
+
+
+def _offline(event, args):
+    if event in {"socket.connect", "socket.sendto", "socket.getaddrinfo",
+                 "socket.gethostbyname", "socket.bind", "os.system", "subprocess.Popen"}:
+        raise PermissionError("network and nested processes disabled")
+
+
 def _run_worker(python, *arguments):
-    subprocess.run([str(python), "-I", "-B", str(Path(__file__).resolve()), *map(str, arguments)], check=True)
+    scratch = Path(arguments[1]).absolute().parent
+    subprocess.run(
+        [str(python), "-I", "-B", "-X", "utf8", str(Path(__file__).resolve()), *map(str, arguments)],
+        check=True, cwd=scratch, env=worker_environment(scratch), timeout=90,
+    )
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in WORKER_MODES:
+        sys.addaudithook(_offline)
         if argv[0] == "--synthetic-frozen":
-            _, stage, target = argv
+            _, stage, target, baseline = argv
+            pins = _source_inventory(json.loads(checked_bytes(Path(baseline), BASELINE_PIN)))
+            verify_stage(Path(stage), pins)
             _write_json(Path(target), _frozen_candidates(Path(stage)))
         else:
             _, frozen, assets, lock, target, profile = argv
@@ -281,10 +317,10 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--awq-assets", type=Path, help="local public AWQ tokenizer directory")
     args = parser.parse_args(argv)
-    import os
     for key, expected in (("HF_HUB_OFFLINE", "1"), ("TRANSFORMERS_OFFLINE", "1"), ("CUDA_VISIBLE_DEVICES", "-1")):
         if os.environ.get(key) != expected:
             raise DiagnosticError("set CPU-only and Hugging Face offline flags")
+    args.root = args.root.absolute()
     report_root = args.root / "04-execution/artifacts/diagnostics/001/context"
     if args.output.parent.resolve() != report_root.resolve() or args.output.exists():
         raise DiagnosticError("report path must be a new file in the diagnostic context directory")
@@ -294,14 +330,14 @@ def main(argv=None):
         raise DiagnosticError("worker intent differs from the pinned budget")
     tokenizer_report = args.root / TOKENIZER_REPORT
     profile = "awq" if args.awq_assets else "instruct"
-    assets = args.awq_assets or tokenizer_report.parent / "qwen-tokenizer-assets"
+    assets = (args.awq_assets or tokenizer_report.parent / "qwen-tokenizer-assets").absolute()
     with TemporaryDirectory(dir=report_root, prefix="p18-packing-") as scratch_root:
         scratch = Path(scratch_root)
         stage, frozen, metrics = (scratch / name for name in ("frozen", "prompt.json", "metrics.json"))
         sources = pinned_copy(args.root / "rebuilt-v18/webroot", stage, _source_inventory(lock))
         if len(sources) < 10:
             raise DiagnosticError("P18 source inventory is incomplete")
-        _run_worker(sys.executable, "--synthetic-frozen", stage, frozen)
+        _run_worker(sys.executable, "--synthetic-frozen", stage, frozen, args.root / BASELINE_LOCK)
         _run_worker(args.tokenizer_python, "--synthetic-tokenizer", frozen, assets, tokenizer_report, metrics, profile)
         cases = json.loads(metrics.read_bytes())
     _write_json(args.output, {

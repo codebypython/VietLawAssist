@@ -187,8 +187,11 @@ def _group(samples, planned, state=None):
 
 def summarize(run):
     """Validate and summarize a single origin/profile/run. Missing samples stay missing."""
+    keys = {"schema_version", "run_id", "profile_id", "origin", "unit", "clock", "observers", "design", "samples"}
+    if isinstance(run, dict) and "terminal_method" in run:
+        keys.add("terminal_method")
     _shape(
-        run, {"schema_version", "run_id", "profile_id", "origin", "unit", "clock", "observers", "design", "samples"},
+        run, keys,
         "invalid run fields",
     )
     _require(type(run["schema_version"]) is int and run["schema_version"] == 1, "unsupported schema version")
@@ -201,6 +204,10 @@ def summarize(run):
     _require(isinstance(run["observers"], dict) and run["observers"], "expected explicit observers")
     for name, observer in run["observers"].items():
         _require(_identifier(name) and observer == OBSERVATION, "invalid observer clock or unit")
+    method = run.get("terminal_method", "unspecified")
+    _require(method in ("unspecified", "post_to_dom", "backend", "browser_submit_to_full_render"),
+             "unknown terminal measurement method")
+    browser_run = run["origin"] == "real" and method == "browser_submit_to_full_render"
     design = _design(run)
     _require(isinstance(run["samples"], list), "sample inventory must be an array")
     seen = set()
@@ -246,11 +253,12 @@ def summarize(run):
         "cohorts": cohorts, "waves": wave_reports, "wave_coverage": wave_coverage,
         "all_samples_collected": complete,
         "reported_cold_max_over_attempts_ms": cohorts["cold"]["duration_to_terminal_ms"]["max"],
-        "cold_max_threshold_ms": 90_000,
-        "single_user_p50_target_ms": 30_000,
+        "terminal_method": method,
+        "cold_max_threshold_ms": 90_000 if browser_run else None,
+        "single_user_p50_target_ms": 30_000 if browser_run else None,
         "scope": "measurement_summary",
         "limitations": [
-            "Origin, cold/warm and wave membership are input assertions. The summary does not authenticate telemetry or prove wave concurrency.",
+            "Origin, terminal method, cold/warm and wave membership are input assertions. The summary does not authenticate telemetry or prove wave concurrency.",
             "Persistence and isolation summarize observed input assertions. Missing phases are null and phase values are not additive.",
             "A real-origin label, sample count or latency number alone does not establish acceptance.",
         ],

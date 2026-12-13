@@ -59,3 +59,28 @@ def test_awq_uses_its_own_pinned_config_and_identical_tokenizer_bytes():
     assert base["config.json"] == "2" * 64
     with pytest.raises(DiagnosticError):
         tokenizer_files(base, "unknown")
+
+
+def test_child_enforces_complete_pinned_inventory(tmp_path):
+    from research.v3.execution.p18_context import verify_stage
+    entry = tmp_path / "module.py"
+    entry.write_bytes(b"ok")
+    pins = {"module.py": sha_bytes(b"ok")}
+    verify_stage(tmp_path, pins)
+    entry.write_bytes(b"changed")
+    with pytest.raises(DiagnosticError, match="digest"):
+        verify_stage(tmp_path, pins)
+    entry.write_bytes(b"ok")
+    (tmp_path / "extra.py").write_bytes(b"unexpected")
+    with pytest.raises(DiagnosticError, match="inventory"):
+        verify_stage(tmp_path, pins)
+
+
+def test_context_child_environment_is_offline_and_excludes_secrets(monkeypatch, tmp_path):
+    from research.v3.execution.p18_context import worker_environment
+    monkeypatch.setenv("CLOUD_TOKEN", "do-not-forward")
+    env = worker_environment(tmp_path)
+    assert "CLOUD_TOKEN" not in env
+    assert env["HF_HUB_OFFLINE"] == env["TRANSFORMERS_OFFLINE"] == "1"
+    assert env["CUDA_VISIBLE_DEVICES"] == "-1"
+    assert env["TMP"] == str(tmp_path)

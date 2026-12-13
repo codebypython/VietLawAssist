@@ -177,3 +177,27 @@ def test_synthetic_browser_only_profile_preserves_unmeasured_cohorts(sample):
     sample["design"]["cold"] = False
     with pytest.raises(LatencyError):
         summarize(sample)
+
+
+def test_only_submit_to_full_render_can_be_compared_to_cold_goal(sample):
+    report = summarize(sample)
+    assert report["cold_max_threshold_ms"] is None
+    assert report["single_user_p50_target_ms"] is None
+    sample["terminal_method"] = "post_to_dom"
+    assert summarize(sample)["cold_max_threshold_ms"] is None
+    sample["terminal_method"] = "browser_submit_to_full_render"
+    assert summarize(sample)["cold_max_threshold_ms"] is None
+    sample["terminal_method"] = "wrong"
+    with pytest.raises(LatencyError):
+        summarize(sample)
+    sample["terminal_method"] = "browser_submit_to_full_render"
+    sample["design"] = {"cold": 20, "warm": 20, "wave_size": 10, "waves": list("ABCDE")}
+    sample["origin"] = "real"
+    for idx, row in enumerate(sample["samples"]):
+        row["origin"] = "real"
+        if row["cohort"] != "load":
+            row["worker_state_ref"] = f"{idx+1:064x}"
+    report = summarize(sample)
+    assert report["cold_max_threshold_ms"] == 90000
+    assert report["single_user_p50_target_ms"] == 30000
+    assert report["all_samples_collected"] is False
