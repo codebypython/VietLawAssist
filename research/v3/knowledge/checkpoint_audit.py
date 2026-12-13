@@ -38,6 +38,13 @@ SECOND = "4fe152bcd9bc02fccc23b1c8adf79e60152c898adca4de1614bf39be9bd9e7cc"
 THIRD = "eb4d5c865e3b7e0b241c9fb70b91a7dad915e82520e5bb350e3eb6883beb54f0"
 
 
+FOURTH = "1e7bb0a1ba6e106122075e556a0e7f55b04c685885f778d09a432df68fa5d232"
+
+
+def previous_004(base):
+    return _previous(base, "004", FOURTH)
+
+
 def previous_002(base):
     return _previous(base, "002", SECOND)
 
@@ -76,7 +83,7 @@ def check_receipts(base, state):
         if r["attempt"] == item.get("attempt"):
             require(item["receipt_sha256"] == digest(path), "latest receipt changed")
         else:
-            require(r["attempt"] in {"001", "002", "003"}, "unregistered historical attempt")
+            require(r["attempt"] in {"001", "002", "003", "004"}, "unregistered historical attempt")
             old = load_json(checked_path(base,
                 f"03-knowledge/evidence/history/{r['attempt']}/STATE.json"))
             require(old["tasks"][r["id"]]["attempt"] == r["attempt"]
@@ -96,16 +103,22 @@ def audit(workspace, base, sha256):
     state = load_json(owner / "STATE.json")
     current = state["current_checkpoint"]
     require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json",
-                        "evidence/checkpoint-004.json"),
+                        "evidence/checkpoint-004.json", "evidence/checkpoint-005.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
     if current != "evidence/checkpoint-002.json":
         previous += previous_002(base)
-    if current == "evidence/checkpoint-004.json":
+    if current in ("evidence/checkpoint-004.json", "evidence/checkpoint-005.json"):
         from .semantic_queue import assemble, verify_bundle
         previous += previous_003(base)
-        require(load_json(owner/current)["previous_sha256"] == THIRD, "wrong predecessor")
+        predecessor = THIRD
+        if current.endswith("-005.json"):
+            from .technical_review import verify_record
+            previous += previous_004(base)
+            predecessor = FOURTH
+            verify_record(owner)
+        require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")
         verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])
     suite = load_json(owner / "evidence/current-suite.json")

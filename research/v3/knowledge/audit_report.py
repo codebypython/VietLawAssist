@@ -159,6 +159,33 @@ Mất máy, ổ đĩa hoặc hồ sơ DPAPI có thể gây mất cả hai bản.
     return body
 
 
+def progress_005(root):
+    if not (root/"drafts/coordination-005/index.json").exists():
+        return ""
+    from .technical_review import verify_record
+    results=verify_record(root)
+    q=results["open_designs"]
+    require(not results["human_verified"] and not results["release_eligible"],"machine scope")
+    body=f"""<h2>Đợt 005 · Điều phối nội bộ</h2>
+<p><strong>Chỉ mở sau khi đã lưu lượt giải độc lập.</strong>
+<a href="drafts/coordination-005/REVIEW.html">Đối chiếu kết quả AI và bản biên tập</a> ·
+<a href="drafts/exercises-005/proposal.json">Năm đề sửa dự kiến, tách khỏi lời giải</a></p>
+<p>Hai lượt giải tách biệt cho 5 ca, hai góc rà pháp luật, hai lượt nhận xét 8 mục học liệu
+và một lượt kiểm quyền. Đã sử dụng kết quả trên tài liệu mở theo ủy quyền RV01.
+Chưa có hai chữ ký thật hoặc giấy phép bổ sung.</p>
+<p>Rà kỹ thuật 218 cặp. Tạm giữ {q["signals"]["HOLD"]} cặp thuộc {len(q["hold_components"])} cụm
+gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. Chưa xác nhận cặp nào an toàn.</p>"""
+    file=root/"evidence/backup-005/readback.json"
+    if file.exists():
+        info=load_json(file)
+        require(info["head"]==load_json(root/"STATE.json")["head"] and info["archive"]=="local-005"
+                and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
+                and digest(root/"backups/local-005/checkpoint.dpapi")==info["sha256"], "archive 005")
+        body+=f"""<p><a href="evidence/backup-005/readback.json">Sao lưu kỹ thuật 005</a> ·
+Đã đọc lại {info['files']} tệp cùng máy và tài khoản Windows. Chưa có bản độc lập.</p>"""
+    return body
+
+
 def render(root):
     def get(name):
         return load_json(root / name)
@@ -247,6 +274,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_005(root)}
 {progress_004(root)}
 {progress_003(root)}
 {progress_002(root)}
