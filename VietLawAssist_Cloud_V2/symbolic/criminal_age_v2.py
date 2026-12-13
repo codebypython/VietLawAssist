@@ -379,7 +379,7 @@ def completed_penalty_brackets(
         # The lead sentence specifies the applicable penalty. Lettered points
         # can refer to other penalties or crimes and are not the clause ceiling.
         lead = str(text).splitlines()[0].lower() if text else ""
-        if "chuẩn bị phạm tội" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
+        if "chuẩn bị" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
             continue
         custody_range = None
         if "tử hình" in lead:

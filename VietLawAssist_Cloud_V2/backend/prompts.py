@@ -123,14 +123,23 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     if re.search(age_question, norm):
         return ArchetypeMode.CRIMINAL_AGE
     if re.search(r"\b(?:phan tich|xac dinh) (?:cau thanh )?(?:vi pham phap luat|vppl)\b", norm) or re.search(
-        r"\b(?:cau thanh vi pham phap luat|cau thanh vppl|loai vi pham|co phai la vi pham phap luat)\b", norm
+        r"\b(?:cau thanh vi pham phap luat|cau thanh vppl|loai vi pham|co phai la vi pham phap luat|"
+        r"phan tich hanh vi va (?:trach nhiem phap ly|tnpl))\b", norm
     ) or re.search(
         r"\b(?:du dau hieu|phan tich mat (?:khach|chu) quan) (?:cua )?(?:vi pham phap luat|vppl)\b", norm
     ):
         return ArchetypeMode.VPPL_ELEMENTS
     age_fact = r"\b(?:\d{1,2} tuoi|sinh (?:ngay|thang|nam|quy|nua))\b"
     offense_fact = r"\b(?:pham toi|giet nguoi|thuc hien (?:hanh vi|toi)|(?:dieu \d+ )?(?:blhs|bo luat hinh su))\b"
-    if re.search(age_fact, norm) and re.search(offense_fact, norm):
+    # An offence can be described directly, without the words "phạm tội".
+    # A bare age and mention of a theft can also describe a civil transaction.
+    age_assessment = re.search(
+        r"\b(?:chiu tnhs|trach nhiem hinh su|phan loai toi pham)\b", norm,
+    ) or (
+        re.search(r"\b(?:dieu kien (?:ve )?tuoi|xet (?:do )?tuoi)\b", norm)
+        and re.search(r"\b(?:khung hinh phat|khoan ap dung|toi danh|toi pham|hinh su)\b", norm)
+    )
+    if re.search(age_fact, norm) and (re.search(offense_fact, norm) or age_assessment):
         return ArchetypeMode.CRIMINAL_AGE
     if re.search(r"\bgiai thich\b", norm) and re.search(
         r"\b(?:ly luan|nha nuoc|phap luat|phap ly|bo luat|blds|blhs|hien phap|hop dong|dieu \d+)\b",
