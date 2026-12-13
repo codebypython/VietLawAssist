@@ -96,6 +96,14 @@ def run(b, root, book, pdf, shots):
         )
         expect(p.locator(".pdf-local [role=alert]")).to_be_visible()
         expect(p.locator(".pdf-local canvas")).to_have_count(0)
+        p.evaluate("""() => {
+            const read = File.prototype.arrayBuffer;
+            window.reads = 0;
+            File.prototype.arrayBuffer = function(...args) {
+                if (this.size === 32555958) window.reads++;
+                return read.apply(this,args);
+            };
+        }""")
         before = len(network)
         file.set_input_files(pdf)
         canvas = p.locator(".pdf-local canvas")
@@ -121,6 +129,9 @@ def run(b, root, book, pdf, shots):
         assert canvas.evaluate(
             """el=>{const ctx=el.getContext('2d');return ctx.getImageData(0,0,el.width,el.height).data.some((c,i)=>i%4===0&&c<125)}"""
         )
+        count = p.evaluate("window.reads")
+        print("Full file reads on select", count, flush=True)
+        assert count == 1
         w = canvas.bounding_box()["width"]
         p.get_by_role("button", name="Phóng to").click()
         p.wait_for_function(

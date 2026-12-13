@@ -6,21 +6,7 @@ import { pdfDigest, sha256, type Span } from "@/context/textbook";
 import { overlay } from "@/context/study";
 import "./book-reader.css";
 
-const verified = new WeakMap<File, Promise<boolean>>();
-function matches(file: File) {
-  let checking = verified.get(file);
-  if (!checking) {
-    checking =
-      file.size === 32555958
-        ? file
-            .arrayBuffer()
-            .then(sha256)
-            .then((v) => v === pdfDigest)
-        : Promise.resolve(false);
-    verified.set(file, checking);
-  }
-  return checking;
-}
+const expectedBytes = 32555958;
 
 export default function OriginalBook({
   page,
@@ -44,6 +30,9 @@ export default function OriginalBook({
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
+  // Give PDF.js the same verified bytes once. Its worker can take ownership
+  // of the buffer, so reopening the viewer reads from the local File again.
+  const initial = useRef<{ file: File; bytes: ArrayBuffer }>();
   useEffect(
     () => () => {
       revision.current++;
@@ -65,10 +54,12 @@ export default function OriginalBook({
     ready(undefined);
     paint(0);
     (async () => {
+      const checked = initial.current;
+      initial.current = undefined;
       const [lib, worker, buffer] = await Promise.all([
         import("pdfjs-dist"),
         import("pdfjs-dist/build/pdf.worker.min.mjs?worker&url"),
-        file.arrayBuffer(),
+        checked?.file === file ? checked.bytes : file.arrayBuffer(),
       ]);
       if (!active) return;
       lib.GlobalWorkerOptions.workerSrc = worker.default;
@@ -153,12 +144,16 @@ export default function OriginalBook({
     warn("");
     checking(true);
     try {
-      if (!(await matches(f))) {
+      const bytes = f.size === expectedBytes ? await f.arrayBuffer() : undefined;
+      if (!bytes || (await sha256(bytes)) !== pdfDigest) {
         if (revision.current === version)
           warn("Tệp khác bản 298 trang đã đối chiếu. Không thể gắn đúng vị trí trích dẫn.");
         return;
       }
-      if (revision.current === version) setFile(f);
+      if (revision.current === version) {
+        initial.current = { file: f, bytes };
+        setFile(f);
+      }
     } catch {
       if (revision.current === version) warn("Chưa đọc được tệp trên thiết bị này.");
     } finally {

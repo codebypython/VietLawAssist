@@ -144,9 +144,15 @@ export default function BookReader({
         : Promise.resolve({ results: [] }),
     query,
   );
+  // Editing a note must not re-run full-text search on every keystroke.
+  const savedEntries = useMemo(
+    () => saved
+      ? all.filter((e) => memory.marks.includes(e.key) || memory.notes[e.key]?.trim())
+      : undefined,
+    [saved, all, memory.marks, memory.notes],
+  );
   const entries = useMemo(() => {
-    if (saved)
-      return all.filter((e) => memory.marks.includes(e.key) || memory.notes[e.key]?.trim());
+    if (savedEntries) return savedEntries;
     if (!query) return groups[chapter]?.entries ?? [];
     const units =
       matched.data?.results.map((r) => unitMeta(r, catalog)).filter((x): x is BookUnit => !!x) ??
@@ -183,7 +189,7 @@ export default function BookReader({
     if (query.trim().split(/\s+/).length >= 5 || /^\d+(?:\.\d+)+$/.test(query))
       return [...combined.filter(primary), ...combined.filter((e) => !primary(e))];
     return combined;
-  }, [query, saved, chapter, groups, all, memory.marks, memory.notes, matched.data]);
+  }, [query, savedEntries, chapter, groups, all, matched.data]);
   const keyOf = (e: Entry) => e.key + ":" + (e.unit?.doc_id ?? "");
   const selected =
     entries.find((e) => keyOf(e) === focused) ??
