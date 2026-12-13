@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { accounts, type Detail, type Profile } from "@/api/account";
 import { fromServer } from "./remote";
+import { StudyWrites } from "./studyWrites";
 import { readPendingRecord } from "./navigation";
 import { apiClient, describeError } from "@/api/client";
 import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
@@ -102,6 +103,7 @@ async function readSavedReply(
 
 function useNotebook() {
   const portal = Boolean(document.getElementById("account-strip"));
+  const [studyWrites] = useState(() => new StudyWrites());
   const [profile, setProfile] = useState<Profile>();
   const [initial] = useState(() => {
     // Account history is authoritative. Do not copy it to permanent browser storage.
@@ -384,7 +386,9 @@ function useNotebook() {
   async function submit(retry?: Turn) {
     const { id, serverId, mode, action, draft } = active;
     const query = (retry?.query ?? draft).trim();
-    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id)) return;
+    const coordinate = portal && features.reader_sync === true;
+    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id) ||
+        (coordinate && studyWrites.inChat)) return;
     if (
       last?.state === "failed" &&
       query === last.query &&
@@ -399,7 +403,7 @@ function useNotebook() {
       state: "waiting",
       mode: retry?.mode ?? mode,
       action: retry?.action ?? action,
-      notice: "Đang gửi đề",
+      notice: coordinate && studyWrites.writing ? "Đang lưu giáo trình trước khi gửi" : "Đang gửi đề",
       startedAt: Date.now(),
     };
     update(id, (s) => ({
@@ -413,7 +417,13 @@ function useNotebook() {
       title: s.turns.length || s.custom ? s.title : titleFrom(query),
     }));
     let submitted: Session | undefined;
+    let started = false;
     try {
+      if (coordinate) {
+        await studyWrites.beginChat(ctrl.signal);
+        ctrl.signal.throwIfAborted();
+        if (turn.notice !== "Đang gửi đề") changeTurn(id, turn.id, {notice: "Đang gửi đề"});
+      }
       const issued = serverId ? undefined : await issueSession(features.session_status === true);
       ctrl.signal.throwIfAborted();
       if (features.session_status && !serverId && !issued)
@@ -422,6 +432,7 @@ function useNotebook() {
       const sid = serverId ?? issued?.id;
       if (sid && portal && features.account_history) submitted = { ...active, serverId: sid };
       const previous = submitted;
+      started = true;
       const result = await withSavedReply(
         ctrl.signal,
         (signal) =>
@@ -481,12 +492,13 @@ function useNotebook() {
         }
       }
       const notice = ctrl.signal.aborted
-        ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý."
+        ? started ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý." : "Đã hủy trước khi gửi. Đề vẫn còn trong ô nhập."
         : describeError(e);
       changeTurn(id, turn.id, { state: "failed", expired, notice });
       update(id, (s) => ({ ...s, draft: s.draft || query }));
     } finally {
       requests.current.delete(id);
+      if (coordinate) studyWrites.endChat();
     }
   }
   async function rate(t: Turn, rating: 1 | -1, note?: string, share = false) {
@@ -548,6 +560,7 @@ function useNotebook() {
     download,
     cannotSend,
     pendingSession,
+    studyWrites,
     blockTurn,
     recoverTurn,
     warning:

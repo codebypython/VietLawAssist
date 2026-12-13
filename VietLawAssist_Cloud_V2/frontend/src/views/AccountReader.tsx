@@ -1,6 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { ReaderQueue, readerApi, parseRecord } from "@/api/reader";
 import { localBookKey, type Progress } from "@/context/study";
+import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import { loadReader } from "@/context/studyWrites";
 import { useResource } from "./useResource";
 
 type Api = ReturnType<typeof readerApi>;
@@ -10,6 +12,7 @@ export type SavedReader = {
   change: (value: Progress) => void;
   flush: () => void;
   status: React.ReactNode;
+  deferred: boolean;
 };
 
 export function AccountReader({user, edition, ids, children}: {
@@ -20,15 +23,8 @@ export function AccountReader({user, edition, ids, children}: {
 }) {
   const [api] = useState(() => readerApi(edition,
     document.getElementById("account-strip")?.dataset.readerSession ?? "", ids));
-  const {data, status, refresh} = useResource(async (signal) => {
-    try {
-      return await api.read(signal);
-    } catch (err) {
-      if ((err as {status?:number}).status === 409)
-        throw Error("Tài khoản đang lưu bài. Hãy thử lại khi nhận xong lời giải.");
-      throw err;
-    }
-  });
+  const {data, status, refresh} = useResource((signal, report) =>
+    loadReader(() => api.read(signal), signal, report));
   if (!data) return <><h1>Giáo trình</h1>{status}</>;
   return <ReaderState initial={data} api={api} refresh={refresh} user={user} ids={ids}>
     {children}
@@ -51,6 +47,7 @@ function ReaderState({initial,api,refresh,user,ids,children}: {
   ids: Set<string>;
   children: (reader: SavedReader) => React.ReactNode;
 }) {
+  const {studyWrites, pendingSession} = useWorkspaceSessions();
   const [,render] = useReducer(n=>n+1,0);
   const [queue] = useState(()=>new ReaderQueue(initial,api,render));
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -64,8 +61,16 @@ function ReaderState({initial,api,refresh,user,ids,children}: {
   });
   function flush() {
     clearTimeout(timer.current);
-    return queue.flush();
+    return studyWrites.save(() => queue.flush());
   }
+  const pending = Boolean(pendingSession);
+  const deferred = pending && queue.dirty && !studyWrites.writing;
+  useEffect(() => {
+    // Release only edits deferred behind this tab's chat. Leave failed and
+    // conflicting drafts for explicit recovery.
+    if (!pending && queue.dirty && !queue.issue) void flush();
+  }, [pending, queue]);
+
   function change(value: Progress) {
     queue.change(value);
     clearTimeout(timer.current);
@@ -132,19 +137,20 @@ function ReaderState({initial,api,refresh,user,ids,children}: {
     </div>
   ) : (
     <p className="sub" role="status" data-reader-save={queue.dirty ? "pending" : "ready"}>
-      {queue.dirty ? "Đang lưu…" : "Đã đồng bộ với tài khoản"} · PDF chỉ mở trên máy này.
+      {deferred ? "Ghi chú và tiến độ sẽ tự lưu khi nhận xong bài" :
+        queue.dirty ? "Đang lưu…" : "Đã đồng bộ với tài khoản"} · PDF chỉ mở trên máy này.
     </p>
   );
   return <>
     {legacy && !queue.dirty && !queue.value.id && <div className="callout">
       Máy này còn bản đọc cũ cho tài khoản của bạn.{" "}
-      <button className="quiet" onClick={async()=>{
+      <button className="quiet" disabled={pending} onClick={async()=>{
         offer(undefined);
         queue.change(legacy);
         if (await flush()) refresh();
       }}>Lưu bản cũ vào tài khoản</button>
       <button className="quiet" onClick={()=>offer(undefined)}>Bỏ qua</button>
     </div>}
-    {children({queue,change,flush,status})}
+    {children({queue,change,flush,status,deferred})}
   </>;
 }
