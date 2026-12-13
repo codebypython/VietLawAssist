@@ -17,12 +17,13 @@ ASPECTS = {
     "doi ngoai": "chức năng đối ngoại",
 }
 HEADER = re.compile(
-    r"^(?:hay )?(?:xac dinh )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
+    r"^(?:hay )?(?:(?:xac dinh|cho biet) )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
     r"(?: (?:duoi day|sau day|sau|nay))? )?(?:la )?(?:dung (?:hay |hoac |va )?sai|d s)"
     r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?(?: |$)"
 )
 TAIL = re.compile(
-    r" (?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong)"
+    r" (?:(?:hay )?(?:cho biet )?(?:nhan dinh|menh de|khang dinh|cau) (?:tren|nay) )?"
+    r"(?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong)"
     r"(?: (?:va )?(?:hay )?(?:giai thich|vi sao|tai sao)(?: ngan gon)?)?$"
 )
 
@@ -35,6 +36,7 @@ def fold(text):
 def strip_prompt(raw):
     """Consume presentation syntax, never logical operators or an extra assertion."""
     text = fold(raw)
+    text = re.sub(r"\bmac\s*[-–]\s*le\s*nin\b", "mac le nin", text)
     text = re.sub(r"\b(dung|d)\s*[/–-]\s*(sai|s)\b", r"\1 \2", text)
     text = re.sub(r"(^|[?:.\n]\s*)\s*(?:cau\s*)?\d{1,2}[.)]\s*", r"\1 ", text, count=1)
     if re.search(r"[^a-z0-9\s.,!?():“”'\"‘’]", text):
@@ -85,7 +87,8 @@ class Claim:
                      "các quốc gia và tổ chức quốc tế.")
             example = ("Tổ chức phòng dịch trong nước là hoạt động đối nội. Phối hợp với nước láng giềng "
                        "để kiểm soát dịch qua biên giới là hoạt động đối ngoại.")
-        return (f"{label}\n\n**Căn cứ lý luận.** Pháp luật đại cương, Chương 1. {basis}\n\n"
+        section = "Bản chất của Nhà nước" if self.doc_id == NATURE else "Chức năng của Nhà nước"
+        return (f"{label}\n\n**Căn cứ lý luận.** Pháp luật đại cương, Chương 1, mục {section}. {basis}\n\n"
                 f"**Giải thích.** {self.reason}\n\n**Ví dụ.** {example}")
 
 
@@ -94,6 +97,7 @@ _PAIR = (
     (r"khong (?:chi|nhung) {a} ma (?:con )?{b}", True),
     (r"vua {a} vua {b}", True),
     (r"(?:khong the|khong) dong thoi {a} va {b}", False),
+    (r"khong {a} (?:cung |va cung |va )khong {b}", False),
     (r"chi {a} (?:ma |va |chu |hoan toan |ma hoan toan )?khong {b}", False),
     (r"{a} (?:nhung |va |ma )?khong {b}", False),
     (r"(?:dong thoi )?{a} (?:va |lan |dong thoi ){b}", True),
@@ -124,11 +128,18 @@ def parse_state(raw):
             return None
         return Claim(NATURE, m[3].startswith("la "), m[1],
                      "Tính giai cấp và tính xã hội cùng tồn tại trong bản chất của Nhà nước.")
+    if m := re.fullmatch(r"chuc nang (doi noi|doi ngoai) va chuc nang (doi noi|doi ngoai) "
+                         r"cua nha nuoc loai tru nhau", text):
+        if m[1] == m[2]:
+            return None
+        return Claim(FUNCTIONS, False, m[1], "Hai chức năng có thể bổ trợ cho nhau trong cùng một vấn đề.")
+    text = re.sub(r"^(?:moi nha nuoc deu|bat (?:ky|cu) nha nuoc nao cung) ", "nha nuoc ", text)
     match = re.fullmatch(
         r"(?:(ban chat|chuc nang)(?: cua)? )?nha nuoc (.+)", text)
     if not match:
         return None
     topic, pred = match.groups()
+    pred = re.sub(r"^luon (?:luon )?", "", pred)
     for doc, keys, noun, verb in [
         (NATURE, ("giai cap", "xa hoi"), r"(?:tinh|ban chat)", r"(?:co|mang|the hien|bao gom|gom|la)"),
         (FUNCTIONS, ("doi noi", "doi ngoai"), "chuc nang", r"(?:co|thuc hien|bao gom|gom|la)"),
@@ -137,6 +148,8 @@ def parse_state(raw):
             continue
         if doc == NATURE:
             pred = re.sub(r"^(?:co|gom|bao gom) (?:hai|2) (?:thuoc tinh|mat) la (?=tinh (?:giai cap|xa hoi) va )", "", pred)
+        if not topic and "la" in pred.split():
+            continue  # a subject is not identical to one of its attributes
         for first, other in (keys, keys[::-1]):
             a = rf"(?:{verb} )?(?:ca )?{noun} {first}"
             b = rf"(?:{verb} )?(?:{noun} )?{other}"

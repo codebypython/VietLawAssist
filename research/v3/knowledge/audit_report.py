@@ -186,6 +186,28 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_009(root):
+    file = root/"evidence/reasoning-009/live.json"
+    if not file.is_file():
+        return ""
+    proof = load_json(file)
+    require(proof["llm"] is False and proof["persisted"] and proof["wrong_sources"] == 0,
+            "check reasoning probes")
+    body = f"""<h2>Đợt 009 · Kiểm tra nhận định và căn cứ</h2>
+<p>Đối chiếu {proof['cases']} lượt thử mở qua ứng dụng cục bộ. Kiểm câu trong ảnh, các cách diễn đạt khác,
+thực hiện pháp luật và các trường hợp dân sự. Dùng quy tắc trên CPU. Chưa đo chất lượng mô hình.
+<a href="evidence/reasoning-009/live.json">Biên bản</a> ·
+<a href="evidence/reasoning-009/USAGE.md">Thử trên ứng dụng</a></p>"""
+    file = root/"evidence/backup-009/readback.json"
+    if file.is_file():
+        info = load_json(file)
+        require(info["head"] == load_json(root/"STATE.json")["head"] and info["archive"] == "local-009"
+                and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
+                and digest(root/"backups/local-009/checkpoint.dpapi") == info["sha256"], "archive 009")
+        body += f'<p><a href="evidence/backup-009/readback.json">Bản sao cùng máy · {info["files"]} tệp</a></p>'
+    return body
+
+
 def progress_008(root):
     folder = root/"evidence/mixed-008"
     if not (folder/"edge.json").is_file():
@@ -202,7 +224,8 @@ def progress_008(root):
     file = root/"evidence/backup-008/readback.json"
     if file.is_file():
         info = load_json(file)
-        require(info["head"] == load_json(root/"STATE.json")["head"] and info["archive"] == "local-008"
+        require(info["head"] == load_json(root/"evidence/history/008/STATE.json")["head"]
+                and info["archive"] == "local-008"
                 and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
                 and digest(root/"backups/local-008/checkpoint.dpapi") == info["sha256"], "archive 008")
         body += f'<p><a href="evidence/backup-008/readback.json">Đọc lại {info["files"]} tệp kỹ thuật</a> trên cùng máy.</p>'
@@ -365,6 +388,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_009(root)}
 {progress_008(root)}
 {progress_007(root)}
 {progress_006(root)}

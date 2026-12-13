@@ -60,22 +60,20 @@ class Item:
 
 def resolve(text, store, backend):
     from .course_chat import course_proposition, civil_form
-    from .course_claims import parse_state
-    from .course_catalog import classify_structure
     if len(text) > 2500 or not strip_prompt(text):
         return Item.unknown("Hãy viết lại thành một nhận định rõ nghĩa, giữ nguyên từ phủ định.")
     rule = course_proposition(text)
-    if backend.classify_strict_scope(text).kind in backend.STRICT_SCOPE_KINDS:
-        if not (parse_state(text) or classify_structure(text)):
-            return Item.unknown("Hãy kiểm tra lại phạm vi môn học của câu này.")
+    legal = None if rule else civil_form(text)
+    scope = backend.classify_strict_scope(text).kind
+    if scope in backend.STRICT_SCOPE_KINDS and not (scope == "off_topic" and (rule or legal)):
+        return Item.unknown("Hãy kiểm tra lại phạm vi môn học của câu này.")
     mode = backend.ArchetypeMode.TRUE_FALSE
     if rule:
         code, kind, verdict = rule.doc_id, "textbook", rule.verdict
     else:
-        legal = civil_form(text)
-        if not legal or not legal.verdict:
+        if not legal or legal.verdict is None:
             return Item.unknown("Chưa có quy tắc đối chiếu trọn câu này. Hãy tách câu hoặc nêu thêm căn cứ.")
-        code, kind, verdict = legal.references[0], "article", False
+        code, kind, verdict = legal.references[0], "article", legal.verdict
         rule = legal
     doc = store.get_doc_by_id(code, kind)
     if not doc or not (body := rule.render([doc])):
@@ -145,6 +143,24 @@ def compose(items, store, backend, make_hit):
     return answer, prov, guard, outcome
 
 
+def auto_sheet(query):
+    """Do not reinterpret a numbered essay as a test just because it mentions law."""
+    from .course_chat import course_proposition, civil_form
+    text = unicodedata.normalize("NFC", query.strip()).replace("\r", "\n")
+    marks = list(MARK.finditer(text))
+    if len(marks) < 2:
+        return False
+    header = " ".join(re.findall(r"[a-z0-9]+", fold(text[:marks[0].start()])))
+    if header:
+        return bool(HEADER.fullmatch(header))
+    for i, marker in enumerate(marks[:LIMIT]):
+        body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
+        if len(body) <= 2500 and (course_proposition(body) or (
+                (legal := civil_form(body)) and legal.verdict is not None)):
+            return True
+    return False
+
+
 def attach(app, backend, make_hit):
     """Only the isolated app's chat endpoint is extended, preserving its middleware and request schema."""
     route, = [r for r in app.routes if r.path == "/api/v1/chat" and "POST" in r.methods]
@@ -156,14 +172,13 @@ def attach(app, backend, make_hit):
         selected = (req.archetype_mode or "AUTO").strip().upper()
         if selected not in ("AUTO", "TRUE_FALSE") or req.inheritance_case_action != "auto":
             return await original(req, response, request)
+        if selected == "AUTO" and not auto_sheet(req.query):
+            return await original(req, response, request)
         try:
             parts = split_statements(req.query)
         except SheetError as exc:
             raise backend.HTTPException(422, str(exc)) from exc
-        if not parts or (selected == "AUTO" and backend.detect_archetype_mode(req.query, "AUTO")
-                         != backend.ArchetypeMode.TRUE_FALSE and not any(
-                             re.search(r"\b(?:nha nuoc|phap luat|quy pham|giao dich dan su)\b",fold(x))
-                             for x in parts)):
+        if not parts:
             return await original(req, response, request)
 
         started = time.perf_counter()

@@ -50,6 +50,13 @@ SIXTH = "2041f44d40f745e7541bee564851cf37c213a6bdeeb35d17caf3e835e7bb4d30"
 SEVENTH = "4893f56c6cd198600d60dbd344e63cec66131caf6eedb2202c177c618a117051"
 
 
+EIGHTH = "878f47775caa80269561208380a73f282480552681351cf7b30b80407a8798e5"
+
+
+def previous_008(base):
+    return _previous(base, "008", EIGHTH)
+
+
 def previous_007(base):
     return _previous(base, "007", SEVENTH)
 
@@ -133,37 +140,39 @@ def audit(workspace, base, sha256):
     current = state["current_checkpoint"]
     require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json",
                         "evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                        "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json"),
+                        "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json",
+                        "evidence/checkpoint-009.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
     if current != "evidence/checkpoint-002.json":
         previous += previous_002(base)
     if current in ("evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                   "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json"):
+                   "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json",
+                        "evidence/checkpoint-009.json"):
         from .semantic_queue import assemble, verify_bundle
         previous += previous_003(base)
         predecessor = THIRD
-        if current.endswith(("-005.json","-006.json","-007.json","-008.json")):
+        if current.endswith(("-005.json","-006.json","-007.json","-008.json", "-009.json")):
             from .technical_review import verify_record
             previous += previous_004(base)
             predecessor = FOURTH
             verify_record(owner)
-        if current.endswith(("-006.json", "-007.json", "-008.json")):
+        if current.endswith(("-006.json", "-007.json", "-008.json", "-009.json")):
             from .alternatives import verify_files
             previous += previous_005(base)
             predecessor = FIFTH
             verify_files(owner)
             from .revision import verify_review
             verify_review(owner)
-        if current.endswith(("-007.json", "-008.json")):
+        if current.endswith(("-007.json", "-008.json", "-009.json")):
             previous += previous_006(base)
             predecessor = SIXTH
             from .review_links import verify_packet
             verify_packet(owner)
             check_files(base, load_json(checked_path(owner,
                 "evidence/true-false-007/runtime-manifest.json"))["files"])
-        if current.endswith("-008.json"):
+        if current.endswith(("-008.json", "-009.json")):
             previous += previous_007(base)
             predecessor = SEVENTH
             proof = load_json(checked_path(owner,"evidence/mixed-008/edge.json"))
@@ -177,6 +186,14 @@ def audit(workspace, base, sha256):
                     "original log mismatch")
             require(matrix["checked"] == len(matrix["rows"]) == 196
                     and matrix["model_calls"] == 0 and not matrix["official_metric"], "open matrix drift")
+        if current.endswith("-009.json"):
+            previous += previous_008(base)
+            predecessor = EIGHTH
+            proof = load_json(checked_path(owner, "evidence/reasoning-009/live.json"))
+            require(proof["head"] == live["head"] and proof["llm"] is False
+                    and proof["persisted"] and proof["cases"] >= 6 and proof["wrong_sources"] == 0,
+                    "check local app results")
+            check_files(base, proof["screens"])
         require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")
         verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])
