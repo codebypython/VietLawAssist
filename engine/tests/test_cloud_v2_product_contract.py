@@ -186,3 +186,22 @@ def test_mock_stream_failure_fixtures(api):
     assert error[-2]["data"]["outcome"] == "error" and error[-1] == "[DONE]"
     outside = parse_sse(fetch(api, chat, {"query": "[outside] Thời tiết"})[2])
     assert outside[-2]["data"]["final_provenance"]["abstain"]["should_abstain"]
+
+
+def test_mock_reads_bounded_unknown_post_before_returning_404():
+    # Leaving the upload unread can reset the local Windows socket before the
+    # client sees the response. Assert ordering independently of TCP timing.
+    from io import BytesIO
+
+    spec = importlib.util.spec_from_file_location("product_mock_post", MOCK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for length, consumed in (("2", 2), ("1000001", 0), ("invalid", 0)):
+        handler = object.__new__(module.FixtureHandler)
+        handler.path = "/api/v1/model/wake"
+        handler.headers = {"Content-Length": length}
+        handler.rfile = BytesIO(b"{}")
+        result = []
+        handler.fail = lambda status: result.append((status, handler.rfile.tell()))
+        handler.do_POST()
+        assert result == [(404, consumed)]

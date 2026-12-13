@@ -1,7 +1,8 @@
 """Ten real browser contexts against a disposable loopback portal, no Qwen or production data."""
 
 import argparse
-import json
+import asyncio
+from contextvars import ContextVar
 import secrets
 import shutil
 import statistics
@@ -24,22 +25,15 @@ from portal_e2e import (
     sync_playwright,
 )
 
-# Measure in the document so sequential Playwright reads don't distort completion times.
-OBSERVE = """
-mixed => {
-  window.measurement = {};
-  const state = window.measurement;
-  const watch = new MutationObserver(() => {
-    const body = document.querySelector('.answer-body .legal');
-    if (state.start && body && (mixed ? document.querySelector('.scope-line') : body.querySelector('td'))) {
-      state.end = Date.now();
-      watch.disconnect();
-    }
-  });
-  watch.observe(document.body,{childList:true,subtree:true});
-  document.querySelector('.send').addEventListener('click', () => state.start=Date.now(), {once:true});
-}
-"""
+from model_measurement import (
+    WATCH,
+    MODEL,
+    classify,
+    parse_stream,
+    read_display,
+    check_saved,
+    timing,
+)
 
 
 def mixed_questions():
@@ -75,7 +69,31 @@ def mixed_questions():
     ]
 
 
-def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=None):
+def exercise(
+    browser, root, *, mixed=False, outage=False, volume=False, book=None, fixture=False
+):
+    assert not (fixture and (mixed or outage))
+    if fixture:
+        from portal_sources import QUESTION, ANSWER
+
+    # Tag the ten test POSTs outside Portal so attempts are counted per request
+    # even under concurrency, without inspecting prompts or login credentials.
+    slot = ContextVar("local_browser_slot")
+
+    def identify(app):
+        async def wrapped(scope, receive, send):
+            if scope.get("method") != "POST" or scope.get("path") != "/api/v1/chat":
+                return await app(scope, receive, send)
+            index = int(dict(scope["headers"])[b"x-local-case"])
+            assert 0 <= index < 10
+            token = slot.set(index)
+            try:
+                return await app(scope, receive, send)
+            finally:
+                slot.reset(token)
+
+        return wrapped
+
     questions = mixed_questions() if mixed else []
     if mixed:
         assert len(questions) == 10
@@ -103,9 +121,10 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
             root,
             source,
             admin,
-            generate=offline,
+            generate=worker,
+            wrap=identify,
             loop=loop,
-            student_web=outage,
+            student_web=outage or fixture,
             textbook298=book,
         )
 
@@ -132,7 +151,9 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
             "PASS 10 students plus separate Admin, no unshared answers, correct Volume notices"
         )
 
-    called = []
+    called = [0] * 10
+    streams = []
+    queue = []
     errors = []
     pages = []
     posts = [0] * 10
@@ -158,12 +179,22 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
     def failed(r):
         network_errors.append((urlsplit(r.url).path, r.failure))
 
-    async def offline(_):
-        called.append(True)
+    def last_line(i):
+        return f"Kết thúc ví dụ {i + 1}."
+
+    async def worker(_):
+        i = slot.get()
+        called[i] += 1
+        if fixture:
+            await asyncio.sleep(0.5)
+            yield ANSWER
+            await asyncio.sleep(0.1)
+            yield "\n\n**" + last_line(i) + "**"
+            yield {"finish_reason": "stop"}
+            return
         if outage:
             raise ConnectionError("Intentional outage in the disposable cohort")
         raise AssertionError("Unexpected inference")
-        yield ""
 
     def sent(i, req):
         if req.method == "POST" and urlsplit(req.url).path == "/api/v1/chat":
@@ -172,17 +203,20 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
     with serve() as site:
         for i, acct in enumerate(accounts):
             p = client(browser, site, acct, register=True)
+            p.set_extra_http_headers({"x-local-case": str(i)})
             p.on("request", lambda req, i=i: sent(i, req))
             p.on("response", lambda r, i=i: response(i, r))
             p.on("requestfinished", lambda req, i=i: completed(i, req))
             p.on("requestfailed", failed)
-            p.on("pageerror", lambda err: errors.append(str(err)[:160]))
+            p.on("pageerror", lambda err: errors.append(type(err).__name__))
             expect(p.locator(".overview h1")).to_contain_text(acct[0])
             p.get_by_role("button", name="Giải đề mới").click()
             text = f"Ông An chết không để lại di chúc, có tài sản riêng {600 + 2 * i} triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật."
-            p.locator(".composer textarea").fill(questions[i][0] if mixed else text)
+            p.locator(".composer textarea").fill(
+                QUESTION if fixture else questions[i][0] if mixed else text
+            )
             expect(p.locator(".send")).to_be_enabled()
-            p.evaluate(OBSERVE, mixed)
+            p.evaluate(WATCH)
             pages.append(p)
         print("Ten accounts ready")
         guest = browser.new_context(ignore_https_errors=True)
@@ -206,7 +240,10 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
             p.wait_for_url("**/solve?review=*", timeout=35000)
             answer = p.locator(".answer-body .legal")
             expect(answer).to_have_count(1)
-            if mixed:
+            if fixture:
+                expect(answer).to_contain_text(last_line(i))
+                assert answer.inner_text().rstrip().endswith(last_line(i))
+            elif mixed:
                 expect(p.locator(".scope-line")).to_be_visible()
                 for fragment in questions[i][1]:
                     expect(answer).to_contain_text(fragment)
@@ -214,31 +251,33 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
                 expect(
                     answer.locator("td").get_by_text(f"{270 + i},000,000", exact=True)
                 ).to_have_count(2)
-            p.wait_for_function("() => Number.isFinite(window.measurement?.end)")
-            results.append((answer.inner_text(), p.evaluate("window.measurement")))
-            assert "\ufffd" not in results[-1][0]
+            chat_response = responses[i]
+            assert chat_response.headers["content-type"].startswith("text/event-stream")
+            text, meta = parse_stream(chat_response.body().decode("utf-8"))
+            streams.append((text, meta))
+            rendered, watch = read_display(p, text)
+            results.append((rendered, watch))
+            if outage or fixture:
+                kind = classify(meta, called[i])
+                assert timing(kind, watch)["first_30s"]
+                queue.append(meta["model_queue_ms"])
+                origin = p.locator(".answer-origin")
+                if fixture:
+                    assert (
+                        kind == "model"
+                        and text == ANSWER + "\n\n**" + last_line(i) + "**"
+                    )
+                    expect(origin).to_have_text(MODEL[meta["answer_source"]])
+                else:
+                    assert (
+                        kind == "fallback"
+                        and meta["model_fallback_reason"] == "unavailable"
+                    )
+                    expect(origin).to_contain_text("Dự phòng")
         assert len({a for a, _ in results}) == 10
         assert not errors, errors
-        for i in range(10):
-            payload = responses[i].body().decode()
-            assert (
-                payload.rstrip().endswith("data: [DONE]")
-                and payload.count("data: [DONE]") == 1
-            )
-            if outage:
-                frames = [
-                    json.loads(s[5:])
-                    for s in payload.splitlines()
-                    if s.startswith("data: {")
-                ]
-                (meta,) = [f["data"] for f in frames if f["type"] == "telemetry"]
-                from model_measurement import classify
-
-                assert classify(meta, len(called)) == "fallback"
-                assert meta["model_fallback_reason"] == "unavailable"
-                expect(pages[i].locator(".answer-origin")).to_contain_text("Dự phòng")
         assert finished == [1] * 10, finished
-        assert len(called) == (10 if outage else 0)
+        assert called == [int(outage or fixture)] * 10
         assert posts == received == [1] * 10, (posts, received)
         print(
             "observed",
@@ -250,20 +289,28 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
             "unexpected network errors",
         )
         assert not network_errors, network_errors
-        times = [t["end"] - t["start"] for _, t in results]
-        starts = [t["start"] for _, t in results]
+        times = [t["complete"] for _, t in results]
+        starts = [t["epoch"] for _, t in results]
         assert max(times) <= 30000 and min(times) >= 0
         assert max(starts) - min(starts) <= 1000
         print(
-            "PASS 10/10 mixed questions, one POST each. Client DOM ms"
-            if mixed
-            else "PASS 10/10 different exact amounts, one POST each. Client DOM ms",
-            times,
-            "median",
-            statistics.median(times),
-            "start spread",
-            max(starts) - min(starts),
+            "Local simulation. POST timing in ms, one per browser. Worker calls", called
         )
+        for name, samples in (
+            ("first visible", [t["visible"] for _, t in results]),
+            ("complete DOM", times),
+            ("Portal model queue", queue),
+        ):
+            if samples:
+                print(
+                    name,
+                    [round(x, 2) for x in samples],
+                    "median",
+                    round(statistics.median(samples), 2),
+                    "max",
+                    round(max(samples), 2),
+                )
+        print("start spread ms", round(max(starts) - min(starts), 2))
         print("closing contexts after all responses finished")
         for p in pages:
             p.context.close()
@@ -275,10 +322,17 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
             p = client(browser, site, acct, mobile=(i % 2 == 1))
             expect(p.locator(".overview h1")).to_contain_text(acct[0])
             expect(p.locator(".recent button")).to_have_count(1)
-            p.locator(".recent button").click()
+            with p.expect_response("**/api/v1/conversations/*") as saved:
+                p.locator(".recent button").click()
+            assert saved.value.status == 200
+            check_saved(saved.value.json(), *streams[i])
             answer = p.locator(".answer-body .legal")
             expect(answer).to_have_count(1)
             assert answer.inner_text() == results[i][0], i
+            if fixture:
+                expect(p.locator(".answer-origin")).to_have_text(
+                    MODEL[streams[i][1]["answer_source"]]
+                )
             if outage:
                 expect(p.locator(".answer-origin")).to_contain_text("Dự phòng")
             p.context.close()
@@ -286,10 +340,14 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=Non
         if volume:
             assert mount.writes > 0 and (root / "volume" / "snapshots.zip").is_file()
             print("PASS local Volume snapshot. Number of commits", mount.writes)
-    assert len(called) == (10 if outage else 0)
+    assert called == [int(outage or fixture)] * 10
     print(
         "PASS 10/10 histories after server restart, five mobile and five laptop contexts.",
-        "Simulated upstream outage." if outage else "No model.",
+        "Simulated upstream outage."
+        if outage
+        else "Simulated generator, no Qwen."
+        if fixture
+        else "No model.",
     )
 
 
@@ -301,6 +359,11 @@ if __name__ == "__main__":
         "--mixed",
         action="store_true",
         help="Four definitions, three comparisons, one legal norm, age and inheritance. Requires a backend with civil evidence rules.",
+    )
+    parser.add_argument(
+        "--fixture",
+        action="store_true",
+        help="Ten simulated, delayed text generators using local examples. No Qwen.",
     )
     parser.add_argument(
         "--outage",
@@ -339,6 +402,7 @@ if __name__ == "__main__":
                 root,
                 mixed=args.mixed,
                 outage=args.outage,
+                fixture=args.fixture,
                 volume=args.volume,
                 book=book,
             )

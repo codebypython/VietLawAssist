@@ -51,7 +51,7 @@ def prepare(root,engine):
     (root/"cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 @contextmanager
-def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=False,guest_login=False,textbook298=None):
+def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=False,guest_login=False,textbook298=None,wrap=None):
     from VietLawAssist_Cloud_V2.deploy.dashboard import Portal
     async def fixture(_):
         yield "## Kiểm thử học tập\n\n| Cột | Nội dung |\n| --- | --- |\n| A | Dữ liệu thử nghiệm |"
@@ -69,6 +69,8 @@ def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=Fals
             app = StudentWeb(origin, home, factory, **options)
         else:
             app = factory()
+        if wrap is not None:
+            app = wrap(app)
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",loop=loop,access_log=False,log_level="error",
             ssl_certfile=str(root/"cert.pem"),ssl_keyfile=str(root/"key.pem")))
         th=threading.Thread(target=server.run,kwargs={"sockets":[sock]},daemon=True)
@@ -89,8 +91,8 @@ def client(browser,origin,creds,register=False,mobile=False):
     ctx.route("**/*",lambda route:route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
     page=ctx.new_page()
     page.set_default_timeout(7000)
-    page.on("response",lambda response:print("HTTP",response.status,urlsplit(response.url).path) if response.status>=400 else None)
-    page.on("pageerror",lambda error:print("pageerror",str(error)[:180]))
+    page.on("response",lambda response:print("HTTP",response.status,re.sub(r"/session/[^/]+", "/session/...", urlsplit(response.url).path)) if response.status>=400 else None)
+    page.on("pageerror",lambda error:print("pageerror",type(error).__name__))
     if register:
         page.goto(origin)
         expect(page.locator('a[href="/register"]').first).to_be_visible()

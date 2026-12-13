@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from model_measurement import WATCH
 from portal_e2e import (
     FRONT,
     Backing,
@@ -56,6 +57,7 @@ def check(browser, site, scenario):
     draft = "Nháp tiếp theo, không gửi lại đề."
     editor = page.locator(".composer textarea")
     editor.fill(query)
+    page.evaluate(WATCH)
     with page.expect_request("**/api/v1/chat"):
         page.locator(".send").click()
     expect(page.locator(".waiting")).to_be_visible()
@@ -71,6 +73,7 @@ def check(browser, site, scenario):
         try:
             expect(page.locator(".answer-body")).to_contain_text("Qwen", timeout=4500)
             expect(page.locator(".answer-body")).not_to_contain_text("#cite-")
+            assert page.evaluate("window.answerWatch.complete == null")
             assert controls.count() == 4 and not controls.evaluate_all(
                 "els=>els.some(el=>!el.disabled)"
             ), "export active before ready"
@@ -81,6 +84,7 @@ def check(browser, site, scenario):
         expect(retry).to_be_visible(timeout=9000)
         expect(editor).to_have_value(draft)
         expect(page.locator(".document-body [data-document-pending]")).to_have_count(1)
+        assert page.evaluate("window.answerWatch.complete == null")
         assert len(failures) <= 5
         blocked = False
         if scenario == "online":
@@ -96,6 +100,7 @@ def check(browser, site, scenario):
     assert controls.count() == 4 and controls.evaluate_all(
         "els=>els.every(el=>!el.disabled)"
     )
+    page.wait_for_function("Number.isFinite(window.answerWatch?.complete)")
     assert not errors, errors
     assert requests == [1] and not page.locator("[data-document-pending]").count()
     if scenario == "style":

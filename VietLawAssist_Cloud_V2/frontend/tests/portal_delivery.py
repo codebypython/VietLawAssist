@@ -1,12 +1,17 @@
-"""Verify one chat submission and parallel rendering asset loading in a local browser."""
+"""Verify chat delivery and parallel rendering asset loading in a local browser."""
 
 import argparse
+import asyncio
+import json
 import secrets
 import sys
 import tempfile
 from pathlib import Path
-import json
+from threading import Event
 from urllib.parse import urlsplit
+
+from starlette.requests import Request
+from starlette.responses import StreamingResponse
 
 from portal_e2e import (
     FRONT,
@@ -101,6 +106,132 @@ def exercise(browser, root):
             "PASS one POST, renderer loaded while waiting, complete 250 segments, next draft intact"
         )
         p.context.close()
+        recover_without_terminal(browser, site)
+
+
+def recover_without_terminal(browser, site):
+    """The persisted turn may be complete even when the last frame is lost."""
+    from model_measurement import check_saved, check_text, parse_stream
+
+    page = client(
+        browser, site, ("MissingEnd", secrets.token_urlsafe(20)), register=True
+    )
+    page.get_by_role("button", name="Giải đề mới").click()
+    pending = []
+    page.route("**/api/v1/chat", lambda route: pending.append(route))
+    editor = page.locator(".composer textarea")
+    editor.fill("VietLaw đang sử dụng mô hình nào?")
+    with page.expect_request("**/api/v1/chat"):
+        page.locator(".send").click()
+    expect(page.locator(".waiting")).to_be_visible()
+    editor.fill("Nội dung nháp chưa gửi")
+    assert len(pending) == 1
+    response = pending[0].fetch()
+    assert response.status == 200
+    stream = response.text()
+    answer, meta = parse_stream(stream)
+    assert "Qwen" in answer
+    cut = stream.rsplit("data: [DONE]", 1)[0]
+    assert "[DONE]" not in cut
+    with page.expect_response("**/api/v1/conversations/*", timeout=12000) as detail:
+        pending[0].fulfill(content_type="text/event-stream", body=cut.encode())
+    assert detail.value.status == 200
+    check_saved(detail.value.json(), answer, meta)
+    body = page.locator(".answer-body .legal")
+    expect(body).to_be_visible()
+    check_text(answer, body.inner_text())
+    expect(editor).to_have_value("Nội dung nháp chưa gửi")
+    expect(page.locator(".turn")).to_have_count(1)
+    assert len(pending) == 1
+    page.context.close()
+    print(
+        "PASS missing terminal recovered from exact saved turn, one POST, draft intact"
+    )
+
+
+def exercise_delayed_terminal(browser, root):
+    from model_measurement import WATCH, read_display
+
+    allow_terminal = Event()
+    tail = "Đã nhận đầy đủ phần kết luận."
+    content = (
+        "## Kiểm tra bài có bảng\n\n"
+        "| Mục | Kết quả |\n| --- | --- |\n| A | Dữ liệu tự soạn |\n\n"
+        r"Tỷ lệ $\frac{2}{3}$."
+        "\n\n"
+        f"**{tail}**"
+    )
+
+    def delay_terminal(app):
+        async def wrapped(scope, receive, send):
+            if scope.get("method") != "POST" or scope.get("path") != "/api/v1/chat":
+                return await app(scope, receive, send)
+            sid = (await Request(scope, receive).json())["session_id"]
+
+            async def events():
+                for frame in (
+                    {"type": "provenance", "data": {"session_id": sid}},
+                    {"type": "answer", "content": content},
+                    {
+                        "type": "telemetry",
+                        "data": {
+                            "turn_id": 2,
+                            "outcome": "answer",
+                            "answer_source": "llm",
+                        },
+                    },
+                ):
+                    yield f"data: {json.dumps(frame, ensure_ascii=False)}\n\n"
+                if await asyncio.to_thread(allow_terminal.wait, 12):
+                    yield "data: [DONE]\n\n"
+
+            await StreamingResponse(events(), media_type="text/event-stream")(
+                scope, receive, send
+            )
+
+        return wrapped
+
+    with local_server(
+        root,
+        Backing(),
+        ("TerminalAdmin", secrets.token_urlsafe(20)),
+        student_web=True,
+        loop="asyncio:SelectorEventLoop",
+        wrap=delay_terminal,
+    ) as site:
+        page = client(
+            browser, site, ("TerminalTest", secrets.token_urlsafe(20)), register=True
+        )
+        body = page.locator(".answer-body .legal")
+        try:
+            expect(page.locator(".overview")).to_be_visible()
+            page.get_by_role("button", name="Giải đề mới").click()
+            page.locator(".composer textarea").fill(
+                "Giải thích một khái niệm pháp luật."
+            )
+            page.evaluate(WATCH)
+            with page.expect_response("**/api/v1/chat") as response:
+                page.locator(".send").click()
+            assert response.value.status == 200
+            expect(page.locator(".waiting")).to_contain_text("Đang nhận kết quả cuối")
+            expect(body.locator("td")).to_have_count(0)
+            assert page.evaluate("window.answerWatch.complete == null")
+            release_ms = page.evaluate("performance.now() - window.answerWatch.start")
+            allow_terminal.set()
+            expect(body.locator("td").get_by_text("Dữ liệu tự soạn")).to_have_count(1)
+            expect(body).to_contain_text(tail)
+            assert body.inner_text().rstrip().endswith(tail)
+            expect(page.locator(".waiting, [data-document-pending]")).to_have_count(0)
+            expect(body.locator(".katex .katex-html")).to_be_visible()
+            _, timing = read_display(page, content)
+            assert timing["complete"] >= round(release_ms) - 1
+            assert timing["complete"] >= timing["visible"]
+            print(
+                "PASS received table, formula and final paragraph after delayed SSE terminal"
+            )
+        finally:
+            allow_terminal.set()
+            page.context.close()
 
 
 if __name__ == "__main__":
@@ -114,5 +245,6 @@ if __name__ == "__main__":
         browser = launch(pw)
         try:
             exercise(browser, root)
+            exercise_delayed_terminal(browser, root)
         finally:
             browser.close()

@@ -2,7 +2,6 @@
 
 import argparse
 import gc
-import json
 import secrets
 import shutil
 import sys
@@ -22,6 +21,14 @@ from portal_e2e import (
 )
 from portal_sources import QUESTION, exports
 from portal_audit import audit
+from model_measurement import (
+    WATCH,
+    classify,
+    parse_stream,
+    read_display,
+    check_saved,
+    timing,
+)
 
 LABEL = "Chỉ có căn cứ tham khảo"
 REJECTED = "Bản nháp mô phỏng theo Điều 9999 BLDS 2015."
@@ -54,16 +61,15 @@ def exercise(browser, root, shots):
         page.get_by_role("button", name="Giải đề mới").click()
         draft = page.locator(".composer textarea")
         draft.fill(QUESTION)
+        page.evaluate(WATCH)
         with page.expect_response("**/api/v1/chat") as response:
             page.locator(".send").click()
         stream = response.value.text()
-        assert stream.rstrip().endswith("data: [DONE]")
-        frames = [
-            json.loads(line[5:])
-            for line in stream.splitlines()
-            if line.startswith("data: {")
-        ]
-        (meta,) = [r["data"] for r in frames if r["type"] == "telemetry"]
+        text, meta = parse_stream(stream)
+        outcome = classify(meta, len(attempts))
+        assert outcome == "evidence_only"
+        rendered, watch = read_display(page, text)
+        assert not timing(outcome, watch)["complete_90s"]
         print(
             "Simulated generator, Portal",
             {
@@ -95,7 +101,12 @@ def exercise(browser, root, shots):
             if mobile:
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.emulate_media(color_scheme="dark")
-                page.reload()
+                with page.expect_response("**/api/v1/conversations/*") as history:
+                    page.reload()
+                check_saved(history.value.json(), text, meta)
+                body = page.locator(".answer-body .legal")
+                expect(body).to_be_visible()
+                assert body.inner_text() == rendered
             root_node = page.locator(".document-body")
             expect(root_node.locator(".answer-origin")).to_have_text(LABEL)
             expect(root_node).to_contain_text("Chưa có kết luận")
