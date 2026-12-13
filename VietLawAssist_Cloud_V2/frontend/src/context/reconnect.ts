@@ -20,6 +20,31 @@ export function waitForStatus(ms: number, signal: AbortSignal, untilOnline = fal
   });
 }
 
+// Only the signed-in Portal's conversation GETs use 409 for a busy writer.
+// Keep failed mutations and other status codes out of this retry path.
+export async function readHistoryWhileSaving<T>(
+  get: () => Promise<T>,
+  signal: AbortSignal,
+  report: (message: string) => void,
+  initialDelay = 1000,
+  maxDelay = 8000,
+): Promise<T> {
+  const deadline = Date.now() + 125000;
+  for (let delay = initialDelay; ; delay = Math.min(delay * 2, maxDelay)) {
+    signal.throwIfAborted();
+    try {
+      return await get();
+    } catch (error) {
+      signal.throwIfAborted();
+      if ((error as ApiError)?.status !== 409) throw error;
+      if (Date.now() + delay > deadline)
+        throw Error("Chưa mở được lịch sử. Hãy thử lại sau khi máy chủ lưu xong bài.");
+      report("Bài đang được lưu. Lịch sử sẽ tự cập nhật");
+      await waitForStatus(delay, signal);
+    }
+  }
+}
+
 // A proxy may hold an otherwise healthy response open after the Portal has
 // already committed the entire turn. Keep the live reader until an independently
 // verified successor is available. Neither an empty nor a failed GET wins.

@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BookOpen, ChevronRight, History, Plus } from "lucide-react";
 import { accounts, localDate } from "@/api/account";
 import { idleExpiryDays } from "@/context/retention";
-import { describeError } from "@/api/client";
+import { readHistoryWhileSaving } from "@/context/reconnect";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { routes, type Go } from "@/components/AppSidebar";
 import { ExamplePicker, type ExampleSet } from "./reasoning/ExamplePicker";
@@ -20,46 +20,34 @@ export function ReviewLoader({
   done: () => void;
 }) {
   const { openSaved } = useWorkspaceSessions();
-  const [error, fail] = useState("");
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    let current = true;
-    fail("");
-    openSaved(id, () => current)
-      .then(() => {
-        if (current) done();
-      })
-      .catch((e) => {
-        if (current) fail(describeError(e));
-      });
-    return () => {
-      current = false;
-    };
-  }, [id, attempt]);
+  const { error, status } = useResource(async (signal, report) => {
+    report("Đang mở bài đã lưu");
+    await openSaved(id, signal, report);
+    if (!signal.aborted) done();
+  }, String(id));
   return (
     <section className="library">
-      {error ? (
-        <div className="callout" role="alert">
-          {error}
-          <button className="quiet" onClick={() => retry((x) => x + 1)}>
-            Thử lại
-          </button>
-          <button className="quiet" onClick={back}>
-            Về Tổng quan
-          </button>
-        </div>
-      ) : (
-        <p role="status">Đang mở bài đã lưu…</p>
+      {status}
+      {error && (
+        <button className="quiet" onClick={back}>
+          Về Tổng quan
+        </button>
       )}
     </section>
   );
 }
 
 export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet }) {
-  const { profile, create } = useWorkspaceSessions();
+  const { profile, create, pendingSession, select } = useWorkspaceSessions();
   const [all, toggle] = useState(false);
   const idleDays = idleExpiryDays(profile);
-  const { data, status, refresh } = useResource(accounts.recent);
+  const { data, status, refresh } = useResource(
+    (signal, report) =>
+      pendingSession
+        ? Promise.resolve([])
+        : readHistoryWhileSaving(() => accounts.recent(signal), signal, report),
+    pendingSession?.id,
+  );
   function start(query = "", mode = "AUTO") {
     create(query, mode);
     go("/");
@@ -93,9 +81,18 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
       <section>
         <div className="section-head">
           <h2>Bài gần đây</h2>
-          <button className="quiet" onClick={refresh}>
-            Làm mới
-          </button>
+          {pendingSession ? (
+            <button className="quiet" onClick={() => {
+              select(pendingSession.id);
+              go("/");
+            }}>
+              Về bài đang giải
+            </button>
+          ) : (
+            <button className="quiet" onClick={refresh}>
+              Làm mới
+            </button>
+          )}
         </div>
         <p className="sub">
           Bài riêng tư được lưu tối đa {profile?.retention_days} ngày kể từ lần cập nhật cuối.
@@ -103,8 +100,10 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
             <> Lịch sử có thể mất sau {idleDays} ngày không truy cập. Hãy tải bài cần giữ.</>
           )}
         </p>
-        {status}
-        {data && (
+        {pendingSession ? (
+          <p className="sub" role="status">Đang chờ lời giải. Danh sách sẽ tự cập nhật khi lưu xong.</p>
+        ) : status}
+        {!pendingSession && data && (
           <div className="recent">
             {!data.length && (
               <p className="sub">Bài đầu tiên sẽ xuất hiện ở đây khi lưu thành công.</p>

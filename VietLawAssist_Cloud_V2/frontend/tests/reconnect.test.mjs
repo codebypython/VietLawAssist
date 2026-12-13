@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readWithReconnect, waitForStatus, gatewayError, withSavedReply } from "../src/context/reconnect.ts";
+import { readWithReconnect, waitForStatus, gatewayError, withSavedReply, readHistoryWhileSaving } from "../src/context/reconnect.ts";
 
 test("only transient read failures receive another attempt", async () => {
   const signal = AbortSignal.timeout(2500);
@@ -131,4 +131,35 @@ test("the main stream stays authoritative if a late read ignores cancellation", 
   ctrl.abort();
   finish("wrong");
   await assert.rejects(result, { name: "AbortError" });
+});
+
+test("the Portal history reader can wait for the writer without replaying other errors", async () => {
+  const ctrl = new AbortController();
+  const notices = [];
+  let calls = 0;
+  const data = await readHistoryWhileSaving(async () => {
+    if (++calls < 3) throw {status:409};
+    return 123;
+  }, ctrl.signal, text => notices.push(text), 2);
+  assert.equal(data, 123);
+  assert.equal(calls, 3);
+  assert.match(notices[0], /đang được lưu/);
+  for (const status of [401, 403, 404, 410, 429, 500, 503]) {
+    let attempts = 0;
+    await assert.rejects(readHistoryWhileSaving(async () => {
+      attempts++;
+      throw {status};
+    }, ctrl.signal, () => {}, 2), {status});
+    assert.equal(attempts, 1);
+  }
+});
+
+test("leaving a history view cancels its next read and a busy writer cannot loop forever", async () => {
+  const ctrl = new AbortController();
+  let calls = 0;
+  async function busy() {calls++; throw {status:409};}
+  await assert.rejects(readHistoryWhileSaving(busy, ctrl.signal, () => ctrl.abort()), {name:"AbortError"});
+  assert.equal(calls, 1);
+  await assert.rejects(readHistoryWhileSaving(busy, new AbortController().signal, () => {}, 126000), /Chưa mở được/);
+  assert.equal(calls, 2);
 });

@@ -2,22 +2,27 @@ import { useEffect, useState } from "react";
 import { describeError } from "@/api/client";
 
 // Ignore late replies when the reader changes chapter, filter or page.
-export function useResource<T>(load: () => Promise<T>, key = "") {
+export function useResource<T>(
+  load: (signal: AbortSignal, report: (message: string) => void) => Promise<T>,
+  key = "",
+) {
   const [state, set] = useState<{ key: string; data?: T; error?: string }>();
   const [rev, retry] = useState(0);
+  const [message, report] = useState("");
   useEffect(() => {
-    let current = true;
+    const ctrl = new AbortController();
+    report("");
     set(undefined);
-    load()
+    load(ctrl.signal, (notice) => {
+      if (!ctrl.signal.aborted) report(notice);
+    })
       .then((data) => {
-        if (current) set({ key, data });
+        if (!ctrl.signal.aborted) set({ key, data });
       })
       .catch((e) => {
-        if (current) set({ key, error: describeError(e) });
+        if (!ctrl.signal.aborted) set({ key, error: describeError(e) });
       });
-    return () => {
-      current = false;
-    };
+    return () => ctrl.abort();
   }, [key, rev]);
   const ready = state?.key === key ? state : undefined;
   const refresh = () => retry((v) => v + 1);
@@ -30,7 +35,7 @@ export function useResource<T>(load: () => Promise<T>, key = "") {
     </div>
   ) : !ready ? (
     <p className="sub" role="status">
-      Đang tải…
+      {message || "Đang tải"}…
     </p>
   ) : null;
   return { data: ready?.data, status, refresh, error:ready?.error };

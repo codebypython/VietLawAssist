@@ -19,7 +19,7 @@ import {
   type Turn,
 } from "./history";
 
-import { gatewayError, readWithReconnect, waitForStatus, withSavedReply } from "./reconnect";
+import { gatewayError, readHistoryWhileSaving, readWithReconnect, waitForStatus, withSavedReply } from "./reconnect";
 
 async function readSavedReply(
   previous: Session,
@@ -49,19 +49,8 @@ async function readSavedReply(
     if (!status || status.pending || status.state !== "complete" || !status.last_turn_id) return;
     expected = status.last_turn_id;
   }
-  // The student portal holds a per-user write lock during a chat. Only
-  // conversation GETs use 409 to mean "still saving". Never replay the POST.
-  async function historyRead<T>(get: () => Promise<T>) {
-    for (let delay = background ? initialDelay : 750; ; delay = Math.min(maxDelay, delay * 2)) {
-      try {
-        return await read(get);
-      } catch (error) {
-        if ((error as ApiError)?.status !== 409) throw error;
-        notify("Đang chờ lưu bài để đọc lại lời giải");
-        await waitForStatus(delay,signal);
-      }
-    }
-  }
+  const historyRead = <T,>(get: () => Promise<T>) =>
+    readHistoryWhileSaving(() => read(get), signal, notify, background ? initialDelay : 750, maxDelay);
   const recordId = previous.recordId ??
     (await historyRead(() => accounts.recent(signal))).find((row) => row.session_id === sid)?.id;
   if (!recordId) return;
@@ -224,10 +213,10 @@ function useNotebook() {
     ]);
     select(next.id);
   }
-  async function openSaved(id: number, current: () => boolean) {
-    const data = await accounts.detail(id);
+  async function openSaved(id: number, signal: AbortSignal, report: (message: string) => void) {
+    const data = await readHistoryWhileSaving(() => accounts.detail(id, signal), signal, report);
+    signal.throwIfAborted();
     const incoming = fromServer(data);
-    if (!current()) return;
     const existing = sessions.find((s) => s.serverId === data.session_id);
     if (existing && (requests.current.has(existing.id) || deleting.current.has(existing.id)))
       throw Error("Bài này đang được cập nhật. Hãy chờ giây lát.");
@@ -291,7 +280,13 @@ function useNotebook() {
     features.session_status === true &&
     active.serverId &&
     hasProof(active.serverId);
+  // The Portal serializes chat writes per account, even in different conversations.
+  const pendingSession =
+    portal && features.account_history
+      ? sessions.find((s) => s.turns[s.turns.length - 1]?.state === "waiting")
+      : undefined;
   const cannotSend = Boolean(
+    pendingSession ||
     connection !== "online" ||
     conflict ||
     last?.expired ||
@@ -506,6 +501,7 @@ function useNotebook() {
     rate,
     download,
     cannotSend,
+    pendingSession,
     blockTurn,
     recoverTurn,
     warning:
