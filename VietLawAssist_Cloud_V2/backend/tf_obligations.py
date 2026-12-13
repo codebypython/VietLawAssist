@@ -40,14 +40,17 @@ class CivilTest:
     def citations(self) -> tuple[str, ...]:
         return tuple(self._citation(*source) for source in self.required_sources)
 
-    def render(self) -> str:
+    def render(self, *, counterexample: bool = False) -> str:
         verdict = "ĐÚNG" if self.conclusion else "SAI"
+        illustration = "Phản ví dụ" if counterexample and not self.conclusion else "Ví dụ"
         citations = " và ".join(self.citations)
+        if len(self.citations) > 2:
+            citations = ", ".join(self.citations[:-1]) + " và " + self.citations[-1]
         return (
             f"**{verdict}.**\n\n"
             f"**Căn cứ pháp lý** — {citations}.\n\n"
             f"**Giải thích** — {self.explanation}\n\n"
-            f"**Ví dụ** — {self.counterexample}"
+            f"**{illustration}** — {self.counterexample}"
         )
 
 

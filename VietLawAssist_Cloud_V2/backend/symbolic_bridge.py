@@ -25,7 +25,10 @@ from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
 )
 from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode
 from VietLawAssist_Cloud_V2.backend.qppl_rules import repeats_penalty_as_qppl_disposition
-from VietLawAssist_Cloud_V2.backend.tf_verifier import tf_verdict_issue, verified_civil_test
+from VietLawAssist_Cloud_V2.backend.tf_civil_basics import basic_source, indexed_passages_match
+from VietLawAssist_Cloud_V2.backend.tf_verifier import (
+    civil_test_source_requirements, tf_verdict_issue, verified_civil_test,
+)
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     ArchetypeMode,
     CrimeSeverity,
@@ -3271,12 +3274,28 @@ def resolve_symbolic_reply(
         elif mode == ArchetypeMode.TRUE_FALSE:
             result = assess_age_tf(query)
             if result is None:
-                civil = verified_civil_test(parse_legal_query(query, mode=mode), evidence)
+                parsed = parse_legal_query(query, mode=mode)
+                civil = verified_civil_test(parsed, evidence)
+                required = civil.required_sources if civil else civil_test_source_requirements(parsed)
+                if required and basic_source(*required[0]):
+                    consistent = False
+                    if civil and db_path is not None:
+                        with CorpusStore(db_path) as store:
+                            consistent = indexed_passages_match(store, civil)
+                    if not consistent:
+                        articles = " và ".join(dict.fromkeys(f"Điều {n}" for n, _ in required))
+                        return SymbolicReply(
+                            source="clarification",
+                            answer=(
+                                f"CHƯA ĐỦ CĂN CỨ. Chưa đối chiếu đủ các trích dẫn với toàn văn "
+                                f"{articles} BLDS 2015 để kết luận. Hãy kiểm tra văn bản chính thức."
+                            ),
+                        )
                 if civil is None:
                     return None
                 return SymbolicReply(
                     source="symbolic",
-                    answer=civil.render(),
+                    answer=civil.render(counterexample=basic_source(civil.article, civil.clause)),
                     anchor={
                         "mode": mode.value,
                         "status": "VERIFIED",

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Sequence
 
+from VietLawAssist_Cloud_V2.backend.tf_civil_basics import basic_proposition, basic_source, passage_matches
 from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as _ExamFact, scenario_decisions
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
@@ -57,10 +58,6 @@ def tf_verdict_issue(answer: str) -> tuple[str | None, bool]:
 # If the controlling part of a cited clause is absent, leave the candidate to retrieval
 # and generation. The bridge passes the actual retrieved documents rather than article IDs alone.
 _BASIS = {
-    (119, 1): ("giao dich dan su duoc the hien bang loi noi bang van ban hoac bang hanh vi cu the",
-               "thong diep du lieu", "duoc coi la giao dich bang van ban"),
-    (119, 2): ("truong hop luat quy dinh", "van ban co cong chung chung thuc dang ky",
-               "phai tuan theo quy dinh do"),
     (16, 3): ("co tu khi nguoi do sinh ra", "cham dut khi nguoi do chet"),
     (17, 2): ("quyen so huu quyen thua ke va quyen khac doi voi tai san",),
     (21, 1): ("nguoi chua thanh nien la nguoi chua du muoi tam tuoi",),
@@ -144,6 +141,8 @@ def _supports(doc: RetrievedDoc, article: int, clause: int | None) -> bool:
         or doc.effective_date != "2017-01-01"
     ):
         return False
+    if basic_source(article, clause):
+        return passage_matches(doc, article, clause)
     content = normalize_for_search(doc.content) if clause is None else _numbered_clause(doc.content, clause)
     return all(fragment in content for fragment in _BASIS[(article, clause)])
 
@@ -574,27 +573,6 @@ def _family_property(assertion: str, facts: tuple[_ExamFact, ...]) -> CivilTest 
     )
 
 
-def _mandatory_written_form(text: str) -> CivilTest | None:
-    """Only a universal requirement, never a particular transaction or a validity question."""
-    if not re.fullmatch(
-        r"(?:(?:moi|tat ca(?: cac)?) giao dich dan su (?:deu )?(?:luon )?|"
-        r"giao dich dan su luon )(?:bat buoc )?phai (?:duoc )?"
-        r"(?:lap thanh|(?:lap|the hien|xac lap|giao ket) bang) van ban",
-        text,
-    ):
-        return None
-    return CivilTest(
-        119, False,
-        "Giao dịch dân sự có thể được thể hiện bằng lời nói, bằng văn bản hoặc bằng hành vi cụ thể. "
-        "Thông điệp dữ liệu theo quy định của pháp luật về giao dịch điện tử được coi là văn bản. "
-        "Khi luật quy định hình thức văn bản có công chứng, chứng thực, đăng ký thì các bên phải "
-        "tuân theo quy định đó.",
-        "Ở hiệu sách, người mua và người bán thỏa thuận miệng về giá một quyển vở, "
-        "giao vở và trả tiền ngay. Hai bên có thể xác lập giao dịch này mà không cần lập hợp đồng viết.",
-        clause=1, additional_sources=((119, 2),),
-    )
-
-
 def _deceit_and_invalidity(assertion: str, facts: tuple[str, ...]) -> CivilTest | None:
     text = " ".join((*facts, assertion))
     if not all(part in text for part in ("giao dich dan su", "bi lua doi", "vo hieu")):
@@ -660,6 +638,8 @@ def _split_exam_statement(raw_query: str) -> tuple[tuple[_ExamFact, ...], tuple[
             _ExamFact(section, normalized) for section in sections
             if (normalized := normalize_for_search(section)) and not _FOLLOWING_INSTRUCTION.fullmatch(normalized)
         )
+    if parts and re.fullmatch(r"(?:(?:hay|vui long) )?(?:neu|cho|lay) (?:mot )?phan vi du", parts[-1].normalized):
+        parts.pop()
     intros = [index for index, part in enumerate(parts) if _QUESTION_INTRODUCTION.fullmatch(part.normalized)]
     if len(intros) > 1:
         return None
@@ -685,9 +665,16 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if split is None:
         return None
     facts, statements = split
-    # A trailing verdict question can refer to a single preceding proposition.
-    if not statements and len(facts) == 1 and _mandatory_written_form(facts[0].normalized):
-        statements, facts = facts, ()
+    # Keep a single preceding claim when the verdict question comes last.
+    if len(facts) + len(statements) == 1 and not re.search(r"[¬≠=<>!∧∨⇒]", parsed.raw_query):
+        single = (facts or statements)[0]
+        explicit = bool(re.search(r"\b(?:dung hay sai|dung sai|sai hay dung)\b", parsed.normalized_ascii))
+        direct = basic_proposition(single.normalized, explicit=explicit)
+        if direct and all(
+            ref.law_code in (None, "BLDS2015") and ref.article_number == direct.article
+            and ref.clause_number in (None, direct.clause) for ref in parsed.citations
+        ):
+            return direct
     parts = tuple(part.normalized for part in statements)
     context = re.sub(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b", "blds", parsed.normalized_ascii)
     if not parts or re.search(
@@ -705,7 +692,7 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
         return None
     if not facts:
         for matcher in (
-            _limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs, _mandatory_written_form,
+            _limitation, _force_majeure, _silence, _standard_contract, _reasonable_costs,
         ):
             if decision := matcher(" ".join(parts)):
                 continuation = _CONTINUATIONS.get(decision.article)

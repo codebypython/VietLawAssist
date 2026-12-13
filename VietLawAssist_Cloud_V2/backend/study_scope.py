@@ -59,10 +59,10 @@ _STUDY_DOMAIN = re.compile(
     r"quan chu|cong hoa dai nghi|nha nuoc lien bang|nha nuoc don nhat|"
     r"quan he phap luat|quan he dan su|giao dich dan su|phap nhan|ca nhan|"
     r"cam co|the chap|bao lanh|dat coc|dai dien theo (?:phap luat|uy quyen)|"
-    r"ve dai dien|dai dien la gi|quyen dai dien|pham vi dai dien|"
+    r"ve dai dien|dai dien la gi|quyen dai dien|pham vi dai dien|giao dich (?:dan su )?voi chinh minh|"
     r"phap che|loi co y|loi vo y|phap ly|che tai|hinh phat|toi pham|chiu tnhs|"
     r"khung hinh phat|hieu luc|mat tich|di san|cap duong|vo chong|"
-    r"thoi hieu|quan ly tai san|tai san (?:chung|rieng)|xam pham|so huu|"
+    r"thoi hieu|quan ly tai san|tai san (?:chung|rieng|(?:chi )?(?:bao )?gom vat)|xam pham|so huu|"
     r"thua ke|di chuc|phap dinh|nguoi co nghia vu|phap luat dai cuong)\b"
 )
 _VIOLATION_ELEMENTS = re.compile(

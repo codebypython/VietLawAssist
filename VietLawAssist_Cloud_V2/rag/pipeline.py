@@ -22,6 +22,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
     classify as public_proposition,
     explain as public_explanation,
 )
+from VietLawAssist_Cloud_V2.backend.tf_civil_basics import basic_source
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import qhpl_article_ids
 from VietLawAssist_Cloud_V2.rag.implied_sources import implied_course_sources
@@ -173,7 +174,9 @@ def _scenario_sources(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     return ()
 
 
-def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
+def _course_topic_documents(
+    parsed: ParsedQuery, civil_requirements: tuple[tuple[int, int | None], ...] | None = None,
+) -> tuple[tuple[str, str], ...]:
     """Select sources for recognized doctrinal issues without deciding the answer."""
     if articles := injury_articles(parsed):
         return tuple((f"BLHS2015_D{number}", "article") for number in articles)
@@ -186,10 +189,12 @@ def _course_topic_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
         match_public = public_proposition if parsed.mode == ArchetypeMode.TRUE_FALSE else public_explanation
         if finding := match_public(parsed.normalized_nfc):
             return tuple((key, "article") for key in finding.references)
-    if requirements := civil_test_source_requirements(parsed):
+    if civil_requirements is None:
+        civil_requirements = civil_test_source_requirements(parsed)
+    if civil_requirements:
         # Multiple clauses of one article share a context slot. Only the solver
         # verifies content and applicability after retrieval.
-        return tuple(dict.fromkeys((f"BLDS2015_D{n}", "article") for n, _ in requirements))
+        return tuple(dict.fromkeys((f"BLDS2015_D{n}", "article") for n, _ in civil_requirements))
     if (parsed.mode == ArchetypeMode.QHPL_STRUCTURE and not parsed.citations
             and not parsed.historical_laws and not parsed.out_of_corpus_law_mentioned
             and set(parsed.mentioned_laws) <= {"BLDS2015"}):
@@ -636,7 +641,8 @@ class RAGPipelineV2:
             candidates[doc_id].rrf_score += 1.0 / (self.rrf_k + rank)
 
         rubric_ids: set[str] = set()
-        course_docs = _course_topic_documents(parsed)
+        civil_requirements = civil_test_source_requirements(parsed)
+        course_docs = _course_topic_documents(parsed, civil_requirements)
         negligent_damage = third_party_negligence(parsed)
         damage_scope = None if negligent_damage else property_damage_scope(parsed)
         if negligent_damage:
@@ -773,6 +779,11 @@ class RAGPipelineV2:
         if {"BLDS2015_D16", "BLDS2015_D21"}.issubset(scenario_ids):
             candidates = {k: v for k, v in candidates.items()
                           if v.doc_type != "article" or v.law_code == "BLDS2015" or v.exact_match}
+        if civil_requirements and basic_source(*civil_requirements[0]):
+            # A directly established rule has a closed list of authorities. An FTS
+            # neighbour about a remedy for a defect is not a source for the rule.
+            authorities = {f"BLDS2015_D{number}" for number, _ in civil_requirements}
+            candidates = {key: doc for key, doc in candidates.items() if key in authorities or key in exact_docs}
         pool = self._reserve_rerank_pool(list(candidates.values()), mode, rubric_ids)
         reranker_available = self.reranker is not None and len(pool) > 0
         if reranker_available:
