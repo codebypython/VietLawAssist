@@ -10,6 +10,10 @@ export default defineConfig(({ mode, command }) => {
   return {
     define: { __MOCK__: JSON.stringify(mock) },
     plugins: [react()],
+    build: {
+      // The authenticated gateway serves JS and fonts. Keep the reader in its own lazy chunk.
+      assetsInlineLimit: (name) => name.endsWith("/VietLaw-on-tap.pdf") ? true : undefined,
+    },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

@@ -1497,3 +1497,36 @@ body #account-strip :is(a, button) {
     margin: 0;
   }
 }
+
+.open-reader article > section {
+  margin-bottom: 16px;
+}
+.open-reader h3 {
+  font-size: 16px;
+  font-weight: 620;
+  margin: 0 0 6px;
+}
+.open-reader article :is(p, summary) {
+  line-height: 1.65;
+}
+.open-reader .callout {
+  margin-top: 22px;
+}
+.open-reader .callout summary {
+  color: var(--blue);
+  cursor: pointer;
+  margin: 10px 0 4px;
+}
+.open-reader .actions {
+  margin: 18px 0;
+}
+.open-reader footer {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.open-reader footer p {
+  margin-top: 6px;
+}
+.open-reader .units button {
+  overflow-wrap: anywhere;
+}

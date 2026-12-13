@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import { courseUrl } from "@/context/evidence";
 import type { Unit } from "@/api/types";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { useResource } from "./useResource";
+const OpenReader = lazy(() => import("./OpenReader"));
 export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
   const [q, search] = useState("");
   const [text, set] = useState("");
@@ -28,10 +29,9 @@ export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
       <h1>Giáo trình</h1>
       <p className="lead">Đọc theo chương hoặc ôn lại một khái niệm.</p>
       {data?.chapters.length === 0 ? (
-        <div className="callout" role="status">
-          Bản dùng thử chưa có giáo trình đã đối chiếu. Bạn có thể tra cứu văn bản trong mục Tra cứu
-          luật.
-        </div>
+        <Suspense fallback={<p role="status">Đang mở tập ôn…</p>}>
+          <OpenReader ask={ask} />
+        </Suspense>
       ) : (
         <form
           className="filters"

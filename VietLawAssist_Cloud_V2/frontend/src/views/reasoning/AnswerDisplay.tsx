@@ -180,13 +180,17 @@ export function AnswerDisplay({
       ...(t.provenance?.extraction_missing_fields ?? []),
     ]),
   ];
-  const caution =
-    outcomes[outcome] ||
-    (t.provenance?.abstain?.should_abstain
-      ? "Chưa đủ căn cứ"
-      : missing.length
-        ? "Cần kiểm tra dữ kiện"
-        : null);
+  const scopeOnly = ["scope_abstain", "model_identity", "scope_greeting"].includes(
+    t.telemetry?.answer_source || t.provenance?.answer_source || "",
+  );
+  const caution = scopeOnly
+    ? null
+    : outcomes[outcome] ||
+      (t.provenance?.abstain?.should_abstain
+        ? "Chưa đủ căn cứ"
+        : missing.length
+          ? "Cần kiểm tra dữ kiện"
+          : null);
   const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
   return (
     <article className="turn">
@@ -280,7 +284,7 @@ export function AnswerDisplay({
             />
           </div>
         )}
-        {t.state !== "waiting" && t.answer && (
+        {t.state !== "waiting" && t.answer && !scopeOnly && (
           <>
             {(law || math || reasons.length > 0) && (
               <div className="scope-line">

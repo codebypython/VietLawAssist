@@ -154,6 +154,15 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
                   ? "Một phần"
                   : "Không có thông tin"}
             </dd>
+            {m.model_queue_ms != null && (
+              <>
+                <dt>Chờ tại VietLaw</dt>
+                <dd>
+                  {(m.model_queue_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}{" "}
+                  giây
+                </dd>
+              </>
+            )}
             {m.total_ms != null && (
               <>
                 <dt>Thời gian</dt>

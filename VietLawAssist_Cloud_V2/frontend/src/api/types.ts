@@ -120,6 +120,7 @@ export interface Provenance {
   answer_source?: string;
 }
 export interface Telemetry {
+  model_queue_ms?: number;
   warnings?: string[];
   as_of?: string;
   symbolic_proof?: SymbolicAnchor;

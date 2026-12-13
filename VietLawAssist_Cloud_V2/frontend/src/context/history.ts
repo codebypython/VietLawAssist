@@ -176,6 +176,7 @@ export function publicTurn(t: Turn): Turn {
     anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
       warnings: list(m.warnings),
+      model_queue_ms: number(m.model_queue_ms),
       as_of: string(m.as_of),
       guardrail:
         m.outcome === "answer" &&

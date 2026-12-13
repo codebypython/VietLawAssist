@@ -139,6 +139,12 @@ export type Evidence = ReturnType<typeof annotate>;
 export function assess(t: Turn, evidence = annotate(t)) {
   const p = t.provenance,
     m = t.telemetry;
+  if (
+    ["scope_abstain", "model_identity", "scope_greeting"].includes(
+      m?.answer_source || p?.answer_source || "",
+    )
+  )
+    return { law: false, math: false, reasons: [] as string[] };
   const guard =
     m?.guardrail?.audit_target && m.guardrail.audit_target !== "final_answer"
       ? undefined
