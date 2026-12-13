@@ -1,4 +1,4 @@
-"""Opt-in follow-up for a missing direct-child relationship in an inheritance exercise."""
+"""Opt-in clarification of a child relationship or debt in an inheritance exercise."""
 from __future__ import annotations
 
 import json
@@ -6,15 +6,23 @@ import re
 from dataclasses import dataclass
 
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore
+from VietLawAssist_Cloud_V2.backend.study_scope import classify_strict_scope, debt_scope_reply
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     IncompleteLegalFacts,
     SymbolicReply,
+    _DEBT_SCOPE_FIELD,
+    _ESTATE_CASH_CLAUSE,
+    _ESTATE_CASH_SEPARATOR,
+    _ESTATE_LABEL_FIRST_ITEM,
     _INHERITANCE_AMOUNT_LABELS,
+    _NET_MONEY,
     _PARENT_CHILDREN,
     _PERSON,
     _STATUS_TERMS,
     _expand_legal_text,
+    _normalize_estate_amount_order,
     _parse_vnd_amount,
+    _stated_cash_amount,
 )
 from VietLawAssist_Cloud_V2.contracts.solver_models import HeirStatus, InheritanceCaseState
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_nfc
@@ -45,7 +53,7 @@ class PendingCase:
     case_user_turn_id: int
     assistant_turn_id: int
     original_query: str
-    missing_name: str
+    missing_name: str | None
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,7 @@ class FollowUpPlan:
     case: PendingCase | None = None
     name: str | None = None
     rejection: SymbolicReply | None = None
+    debt_kind: str | None = None
 
 
 def normalize_explicit_assets(query: str) -> str:
@@ -122,10 +131,77 @@ def _pending_case(store: SessionStore, session_id: str) -> PendingCase | None:
     )
 
 
+_UNCLASSIFIED_DEBT = re.compile(
+    rf"(?:^|[,.;]|\bvà)\s*(?P<label>(?:khoản\s+)?nợ)\s+{_NET_MONEY}(?=\s*(?:[,.;!?]|\bvà\b|$))",
+    re.IGNORECASE,
+)
+
+
+def _debt_plan(store: SessionStore, session_id: str, query: str, supplied: re.Match) -> FollowUpPlan:
+    # The original release stored the clarification in telemetry without a child marker.
+    # Never reconstruct the case from client messages or search older conversations.
+    reject = FollowUpPlan(query, rejection=_clarification(
+        "đề bài đầy đủ trong phiên này, gồm số tiền, người có nghĩa vụ và loại nợ"
+    ))
+    recent = store.get_recent_turns(session_id, limit=2)
+    if len(recent) != 2:
+        return reject
+    assistant, user = recent
+    if (assistant["role"], user["role"]) != ("assistant", "user") or any(
+        row["mode"] != "CIVIL_INHERIT" for row in recent
+    ):
+        return reject
+    try:
+        trace = json.loads(assistant["telemetry_json"] or "{}")
+        provenance = json.loads(assistant["provenance_json"] or "{}")
+    except (ValueError, TypeError):
+        return reject
+    if (
+        not isinstance(trace, dict) or not isinstance(provenance, dict)
+        or provenance.get("user_turn_id") != user["id"]
+        or trace.get("outcome") != "clarification"
+        or trace.get("extraction_missing_fields") != [_DEBT_SCOPE_FIELD]
+        or classify_strict_scope(user["content"]).kind != "default"
+    ):
+        return reject
+
+    base = _normalize_estate_amount_order(_expand_legal_text(user["content"]))
+    owners = list(_DECEASED.finditer(base))
+    debt = _UNCLASSIFIED_DEBT.search(base)
+    if len(owners) != 1 or debt is None or len(re.findall(r"\bnợ\b", base, re.I)) != 1:
+        return reject
+    owner = owners[0]
+    # A list headed by a different person is not a debt of the deceased.
+    # Accept only a self-contained list, never an arbitrary prose suffix.
+    sentence = re.split(r"[.!?](?=\s|$)|[;\n]", base[:debt.end()])[-1]
+    clause = _ESTATE_CASH_CLAUSE.fullmatch(sentence)
+    if not clause or (clause["owner"] and clause["owner"].casefold() != owner["name"].casefold()):
+        return reject
+    if not all(_ESTATE_LABEL_FIRST_ITEM.fullmatch(item.strip())
+               for item in _ESTATE_CASH_SEPARATOR.split(clause["items"])):
+        return reject
+    if supplied["owner"] and supplied["owner"].casefold() != owner["name"].casefold():
+        return reject
+    if supplied["title"] and supplied["title"].casefold() != owner[0].split()[0].casefold():
+        return reject
+    try:
+        if supplied["number"] and _stated_cash_amount(supplied) != _stated_cash_amount(debt):
+            return reject
+    except IncompleteLegalFacts:
+        return reject
+    kind = supplied["kind"].casefold()
+    start, end = debt.span("label")
+    amended = base[:start] + "nợ " + kind + base[end:]
+    case = PendingCase(user["id"], assistant["id"], user["content"], None)
+    return FollowUpPlan(amended, case, debt_kind=kind)
+
+
 def plan_follow_up(store: SessionStore, session_id: str, query: str, action: str) -> FollowUpPlan:
     clean = normalize_nfc(query).strip()
     if action == "new":
         return FollowUpPlan(query)
+    if supplied_debt := debt_scope_reply(clean):
+        return _debt_plan(store, session_id, query, supplied_debt)
     if action != "continue" and not (
         _ROLE_STATEMENT.match(clean) or re.match(r"\bbổ sung\s*:", clean, re.IGNORECASE)
     ):
@@ -195,9 +271,11 @@ def pending_marker(
 def continuation_sources(
     state: InheritanceCaseState, plan: FollowUpPlan, user_turn_id: int,
 ) -> dict:
-    assert plan.case is not None and plan.name is not None
+    assert plan.case is not None and (plan.name or plan.debt_kind)
     case_id = plan.case.case_user_turn_id
     original = _expand_legal_text(normalize_explicit_assets(plan.case.original_query))
+    if plan.debt_kind:
+        original = plan.query
     amount_keys = {
         "tai_san_chung_vnd": "tai_san_chung",
         "tai_san_rieng_vnd": "tai_san_rieng",
@@ -211,6 +289,9 @@ def continuation_sources(
         else {"turn_id": None, "kind": "solver_default_zero"}
         for field, key in amount_keys.items()
     }
+    if plan.debt_kind:
+        debt_slot = "no_rieng_vnd" if plan.debt_kind == "riêng" else "no_chung_vo_chong_vnd"
+        slots[debt_slot]["scope_turn_id"] = user_turn_id
     if state.stated_net_estate_vnd is not None:
         slots = {field: {"turn_id": None, "kind": "not_used_stated_net"} for field in amount_keys}
         slots["stated_net_estate_vnd"] = {"turn_id": case_id, "kind": "user_fact"}
@@ -233,7 +314,7 @@ def continuation_sources(
         "heir_sources": [
             {
                 "heir_id": heir.id, "name_turn_id": case_id,
-                "relation_turn_id": user_turn_id if heir.name.casefold() == plan.name.casefold() else case_id,
+                "relation_turn_id": user_turn_id if plan.name and heir.name.casefold() == plan.name.casefold() else case_id,
                 "age_turn_id": case_id if heir.age is not None else None,
                 "status_turn_id": case_id if heir.status != HeirStatus.ALIVE else None,
                 "default_status": "ALIVE" if heir.status == HeirStatus.ALIVE else None,

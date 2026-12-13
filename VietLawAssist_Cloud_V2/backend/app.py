@@ -801,7 +801,7 @@ def create_app(
             pending = pending_marker(
                 reply=symbolic, plan=follow_up, user_turn_id=user_turn_id, original_query=req.query,
             )
-            if follow_up.name and symbolic is not None and symbolic.inheritance_state is not None:
+            if follow_up.case is not None and symbolic is not None and symbolic.inheritance_state is not None:
                 provenance_payload["inheritance_continuation"] = continuation_sources(
                     symbolic.inheritance_state, follow_up, user_turn_id,
                 )

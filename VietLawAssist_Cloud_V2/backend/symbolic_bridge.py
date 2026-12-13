@@ -973,6 +973,7 @@ _NO_FUNERAL_COST = re.compile(
 )
 
 
+_DEBT_SCOPE_FIELD = "khoản nợ là nợ chung hay nghĩa vụ riêng"
 _INHERITANCE_AMOUNT_LABELS = {
     "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?|ts chung",
     "tai_san_rieng": r"tài sản riêng|ts riêng",
@@ -1556,7 +1557,7 @@ def _explicit_financial_gaps(query: str, assets: dict[str, int | None]) -> dict[
         if re.search(rf"\b(?:{label})\b", mentions):
             gaps[key] = f"số tiền {label.split('|')[0]}"
     if re.search(r"\bnợ\s+\d+\b", low):
-        gaps["debt_scope"] = "khoản nợ là nợ chung hay nghĩa vụ riêng"
+        gaps["debt_scope"] = _DEBT_SCOPE_FIELD
     return gaps
 
 

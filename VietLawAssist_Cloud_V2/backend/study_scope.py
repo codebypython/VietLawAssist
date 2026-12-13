@@ -252,6 +252,21 @@ def _outside_domain(text: str) -> bool:
     return bool(_OUT_OF_DOMAIN.search(norm) or _OTHER_TASK.search(norm) or _SYSTEM_CONTROL.search(norm))
 
 
+# A complete short answer may be considered only with a server-side clarification.
+# Keep accents and punctuation intact. Search normalization can hide extra tokens.
+_DEBT_REPLY = re.compile(
+    r"(?:(?:khoản\s+nợ\s+này|(?P<number>\d{1,15}(?:[.,]\d{1,6}){0,4})\s*"
+    r"(?P<unit>tỷ|triệu|nghìn|ngàn|đồng|đ)(?:\s+đồng)?\s+này)\s+là\s+)?"
+    r"nợ\s+(?P<kind>riêng|chung)(?:\s+của\s+(?:(?P<title>ông|bà|anh|chị)\s+)?"
+    r"(?P<owner>[^\W\d_][\w-]{0,39}))?\s*[.!]?",
+    re.IGNORECASE,
+)
+
+
+def debt_scope_reply(text: str) -> re.Match | None:
+    return _DEBT_REPLY.fullmatch(normalize_nfc(text).strip())
+
+
 def classify_strict_scope(query: str) -> StudyScope:
     """Decide before retrieval and solver, independent of the requested mode."""
     query = normalize_nfc(query)
@@ -277,6 +292,8 @@ def classify_strict_scope(query: str) -> StudyScope:
         route = "\n".join(legal)
         hint = None if _has_direct_reference(route) else _source_hint(normalize_for_search(route))
         return StudyScope("mixed", hint, route)
+    if debt_scope_reply(query):
+        return StudyScope("inheritance_delta")
     if scope.kind != "default":
         return scope
     if (
