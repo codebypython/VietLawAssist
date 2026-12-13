@@ -60,7 +60,10 @@ const labels: Record<string, string> = {
   truncated: "Bị gián đoạn",
   empty: "Chưa có nội dung",
 };
-function cell(v: unknown) {
+function cell(v: unknown, key: string) {
+  // Keep the solver's thousands separator in both displayed tables.
+  if (key.endsWith("_vnd") && typeof v === "number" && Number.isSafeInteger(v))
+    return v.toLocaleString("en-US");
   if (v === true) return "Có";
   if (v === false) return "Không";
   const value = String(v ?? "—");
@@ -68,7 +71,11 @@ function cell(v: unknown) {
 }
 function Table({ rows }: { rows?: Record<string, unknown>[] }) {
   if (!rows?.length) return null;
-  const keys = [...new Set(rows.flatMap(Object.keys))];
+  // An internal ID is useful only when it is the sole way to identify a row.
+  const named = rows.every((row) =>
+    [row.heir_name, row.heir, row.name].some((name) => typeof name === "string" && name.trim()),
+  );
+  const keys = [...new Set(rows.flatMap(Object.keys))].filter((key) => key !== "heir_id" || !named);
   return (
     <div className="table-scroll" role="region" aria-label="Bảng kiểm chứng" tabIndex={0}>
       <table>
@@ -85,7 +92,7 @@ function Table({ rows }: { rows?: Record<string, unknown>[] }) {
           {rows.map((r, i) => (
             <tr key={i}>
               {keys.map((k) => (
-                <td key={k}>{cell(r[k])}</td>
+                <td key={k}>{cell(r[k], k)}</td>
               ))}
             </tr>
           ))}

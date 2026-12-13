@@ -375,6 +375,12 @@ def check_loan_followup(browser, root):
         expect(
             answer.last.locator("td").get_by_text("225,000,000", exact=True)
         ).to_have_count(2)
+        proof = page.locator(".turn").last.locator(".proof")
+        expect(proof).to_contain_text("Người con 1")
+        expect(proof).not_to_contain_text("unnamed_child", timeout=1000)
+        expect(
+            proof.locator("td").get_by_text("225,000,000", exact=True)
+        ).to_have_count(2)
         stored = answer.all_inner_texts()
         check_width(page)
         page.context.close()
@@ -384,6 +390,27 @@ def check_loan_followup(browser, root):
         answer = page.locator(".answer-body .legal")
         expect(answer).to_have_count(2)
         assert answer.all_inner_texts() == stored
+        proof = page.locator(".turn").last.locator(".proof")
+        expect(proof).not_to_contain_text("unnamed_child")
+        expect(proof).to_contain_text("Người con 2")
+        with page.expect_download() as docx:
+            page.get_by_role("button", name="Tải Word").last.click()
+        with ZipFile(docx.value.path()) as doc:
+            word = doc.read("word/document.xml").decode("utf-8")
+        page.evaluate("window.print=()=>window.sentToPrinter=true")
+        page.get_by_role("button", name="In hoặc lưu PDF").last.click()
+        page.wait_for_function("window.sentToPrinter")
+        pdf = PdfReader(BytesIO(page.pdf(prefer_css_page_size=True)))
+        paper = " ".join(" ".join(pg.extract_text() for pg in pdf.pages).split())
+        for text in [word, paper]:
+            assert "unnamed_child" not in text
+            assert (
+                "225,000,000" in text
+                and "Người con 1" in text
+                and "Người con 2" in text
+            )
+            assert "Câu trả lời có thể chưa chính xác" in text
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
         assert not calls
         check_width(page)
         print(
