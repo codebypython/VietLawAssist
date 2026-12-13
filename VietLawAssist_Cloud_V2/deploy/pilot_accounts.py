@@ -342,6 +342,11 @@ class AccountStore:
             return None
         return f"pilot{row[0]}" if row[0] else ADMIN_ID
 
+    def revoke_admin_sessions(self) -> bool:
+        """Invalidate every administrator cookie without altering student access."""
+        with closing(self._connect()) as connection, connection:
+            return connection.execute("DELETE FROM admin_sessions").rowcount > 0
+
     def logout(self, token: str) -> None:
         digest = _token_digest(token)
         if digest is None:

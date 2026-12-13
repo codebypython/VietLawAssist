@@ -130,7 +130,7 @@ class Portal:
             raise ValueError("Portal can only use academic metadata")
         self.textbook298 = textbook298
         self.campus = campus
-        self.admin = admin
+        self.admin = admin if campus and admin else None
         self.root=root
         self.origin=origin.rstrip("/")
         self.host=origin.split("://",1)[1].strip("/")
@@ -159,10 +159,6 @@ class Portal:
             self.store=AccountStore(self.path("accounts"))
             if self.campus:
                 from .campus_data import ConversationRepository, AdminService
-                if self.admin:
-                    self.store.ensure_admin(*self.admin)
-                    if not await self.save("accounts"):
-                        raise RuntimeError("Cannot confirm admin storage")
                 self.repos = {uid: ConversationRepository(self.path(uid)) for uid in USERS}
                 self.admin_service = AdminService(self.root/"civil.db")
             # Account and history snapshots can expire independently. Never let
@@ -173,6 +169,15 @@ class Portal:
                         self.store.username(user)
                     except KeyError:
                         raise RuntimeError("Cannot restore unassigned history") from None
+            if self.admin:
+                self.store.ensure_admin(*self.admin)
+            # Restored snapshots can predate a switch to student-only mode.
+            # Require fresh admin login on every boot, including after rollback.
+            if self._revoke_admin_sessions(self.store):
+                if not await self.save("accounts"):
+                    raise RuntimeError("Cannot confirm admin session revocation")
+            elif self.admin and not await self.save("accounts"):
+                raise RuntimeError("Cannot confirm admin storage")
             self.shell=workspace(self.root)
             for user in USERS:
                 settings=CloudV2Settings(corpus_db_path=self.root/"civil.db",
@@ -236,6 +241,16 @@ class Portal:
                 return True
         return False
 
+    @staticmethod
+    def _revoke_admin_sessions(store):
+        # The pinned schema-1 student package has neither administrator table.
+        # A schema-2 store without the matching revocation method must fail startup.
+        return hasattr(store, "ensure_admin") and store.revoke_admin_sessions()
+
+    def _resolve_user(self, token):
+        user = self.store.resolve(token, int(time.time()))
+        return None if user == "admin" and not self.admin else user
+
     async def reconcile_accounts(self):
         if not self.auth_uncertain:
             return True
@@ -247,7 +262,11 @@ class Portal:
                 target = self.path("accounts")
                 staged = target.with_suffix(".restore")
                 staged.write_bytes(zlib.decompress(value))
-                AccountStore(staged)
+                restored = AccountStore(staged)
+                # A lost acknowledgement can lead back to an older snapshot.
+                # Keep the authentication gate closed until the purge is durable.
+                if self._revoke_admin_sessions(restored) and not await self.save("accounts", staged):
+                    return False
                 staged.replace(target)
             elif self.store.count():
                 return False
@@ -355,7 +374,7 @@ class Portal:
                         return self.auth_failure(action)
                 self.unsynced.discard("accounts")
                 return back_to_login()
-            if self.store.resolve(token,int(time.time())):
+            if self._resolve_user(token):
                 return RedirectResponse("/dashboard",303)
             now=time.monotonic()
             while self.attempts and now-self.attempts[0]>60:
@@ -394,7 +413,7 @@ class Portal:
             # Hashing a password or waiting on another login can cross the deadline.
             if not self.session_seconds_left():
                 return self.expired_response()
-            if not uid:
+            if not uid or (uid == "admin" and not self.admin):
                 return self.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
             session_end = self.expires
             if session_end is None:
@@ -431,7 +450,7 @@ class Portal:
         async with self.lock:
             if not await self.reconcile_accounts():
                 return unavailable()
-            if self.store.resolve(token, int(time.time())) != "admin":
+            if self._resolve_user(token) != "admin":
                 return JSONResponse({"detail":"Phiên quản trị đã hết hạn."},401)
             target = self.path("accounts")
             staged = target.with_suffix(".candidate")
@@ -488,7 +507,7 @@ class Portal:
                 for acc in accounts:
                     if not await self.purge_history(acc["id"]):
                         return fail(409)
-                if self.store.resolve(token, int(time.time())) != "admin":
+                if self._resolve_user(token) != "admin":
                     return fail(401)
                 result = self.admin_service.overview(accounts, self.repos)
                 if self.textbook298 is not None:
@@ -531,7 +550,7 @@ class Portal:
             if repo.purge(time.time()) or user in self.unsynced:
                 if not await self.sync_history(user):
                     return unavailable()
-            if self.store.resolve(token, int(time.time())) != user:
+            if self._resolve_user(token) != user:
                 return fail(401)
             if path == "/api/v1/feedback":
                 if method != "POST":
@@ -630,7 +649,7 @@ class Portal:
             async with self.lock:
                 if not await self.reconcile_accounts():
                     return await fail(503)
-        user=self.store.resolve(token,int(time.time()))
+        user=self._resolve_user(token)
         if self.reader_sync and user in USERS and method == "POST" and path == "/api/v1/chat":
             # Reserve a single submission, only behind a reader snapshot already in flight.
             # Never queue behind a previous chat or retry a model call.
@@ -650,7 +669,7 @@ class Portal:
                     return await finish(self.expired_response())
                 if self.auth_uncertain or "accounts" in self.unsynced:
                     return await finish(unavailable())
-                if self.store.resolve(token, int(time.time())) != user:
+                if self._resolve_user(token) != user:
                     return await fail(401)
                 if user in self.unsynced:
                     return await finish(unavailable())
@@ -667,7 +686,7 @@ class Portal:
             async with lock:
                 if user in self.unsynced and not await self.sync_history(user):
                     return await finish(unavailable())
-            if self.store.resolve(token, int(time.time())) != user:
+            if self._resolve_user(token) != user:
                 return await fail(401)
         if path in ("/","/pilot","/login","/register","/dashboard",*WORK) or path.startswith("/review/"):
             if method not in ("GET","HEAD"):
@@ -733,7 +752,7 @@ class Portal:
                     target=self.root/"VietLawAssist_Cloud_V2/frontend/dist"/path[1:]
                     return await finish(FileResponse(target)) if target.is_file() else await fail(404)
                 return await fail(403)
-            if self.store.resolve(token,int(time.time()))!=user:
+            if self._resolve_user(token)!=user:
                 return await fail(401)
             if path == "/health" and method == "GET":
                 app = self.apps[user]
@@ -759,7 +778,7 @@ class Portal:
 
         async def guarded(event):
             if event["type"]=="http.response.body" and path=="/api/v1/chat":
-                if self.store.resolve(token,int(time.time()))!=user:
+                if self._resolve_user(token)!=user:
                     event=dict(event,body=b"")
             await output(event)
 
