@@ -332,7 +332,19 @@ def register(app, modal, expires_at: int | Literal["on_demand"]):
     elif type(expires_at) is not str or expires_at != ON_DEMAND:
         raise ValueError("Expected an absolute pilot expiry or on_demand.")
 
-    image = (
+    image = inference_image(modal)
+    raw_worker = VietLawInferenceWorker if modal is _sdk else _modal_worker(modal)
+    worker = modal.concurrent(max_inputs=4)(raw_worker)
+    return app.cls(
+        image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
+        min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=10, retries=0,
+        timeout=150, startup_timeout=240,
+        env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires_at)},
+    )(worker)
+
+
+def inference_image(modal):
+    return (
         modal.Image.from_registry(VLLM_IMAGE)
         .entrypoint([])
         .run_commands(download_command())
@@ -355,11 +367,3 @@ def register(app, modal, expires_at: int | Literal["on_demand"]):
             "/root/VietLawAssist_Cloud_V2/deploy/modal_inference.py",
         )
     )
-    raw_worker = VietLawInferenceWorker if modal is _sdk else _modal_worker(modal)
-    worker = modal.concurrent(max_inputs=4)(raw_worker)
-    return app.cls(
-        image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
-        min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=10, retries=0,
-        timeout=150, startup_timeout=240,
-        env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires_at)},
-    )(worker)

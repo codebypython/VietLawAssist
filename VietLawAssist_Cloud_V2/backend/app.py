@@ -339,6 +339,11 @@ def create_app(
         from .textbook298 import OfflineQwen
         if type(llm_client) is not OfflineQwen or not cfg.strict_study_scope:
             raise ValueError("Local research requires a dedicated loopback client and strict scope")
+    academic = textbook298 is not None and textbook298.mode in {"offline","private_modal"}
+    if academic and textbook298.mode == "private_modal":
+        from ..deploy.research_client import SealedCampus
+        if type(llm_client) is not SealedCampus or not cfg.strict_study_scope or not cfg.model_first:
+            raise ValueError("A private study requires the authenticated research client")
     owns_corpus = corpus_store is None
     owns_sessions = session_store is None
 
@@ -787,6 +792,27 @@ def create_app(
                 missing_fields = []
                 explicit_missing = True
 
+        retrieval_decision = bundle.abstain.model_dump(mode="json")
+        academic_only = []
+        if (academic and scope_kind == "default" and not explicit_missing and not local_reply
+                and symbolic is None and not trusted_context and not bundle.missing_citations
+                and resolved_mode in {ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}
+                and bundle.abstain.should_abstain and not bundle.abstain.has_exact_hit
+                and bundle.abstain.reason in {AbstainReason.ABSTAIN_EMPTY_RESULTS, AbstainReason.ABSTAIN_LOW_CONFIDENCE}):
+            from .textbook298 import Unavailable
+            try:
+                academic_only = await _run_blocking(textbook298.theory, route_query)
+            except Unavailable:
+                pass
+            if academic_only:
+                bundle = bundle.model_copy(update={
+                    "abstain":bundle.abstain.model_copy(update={
+                        "reason": AbstainReason.PASS_EVIDENCE, "should_abstain":False,
+                        "message_vi":"Có học liệu khớp khái niệm. Chỉ giải thích lý thuyết.",
+                    }),
+                    "evidence":[], "formatted_context":"",
+                    "telemetry":{**bundle.telemetry, "theory_only":True},
+                })
         abstained = symbolic is None and (explicit_missing or bundle.abstain.should_abstain)
         if local_reply:
             source = local_reply.source
@@ -819,13 +845,12 @@ def create_app(
             for idx, d in enumerate(evidence, start=1)
             if d.doc_type == "textbook"
         ]
-        retrieval_decision = bundle.abstain.model_dump(mode="json")
         provenance_payload = {
             "session_id": session_id,
             "mode": resolved_mode.value,
             "temperature": temperature,
             "corpus_sha256": bundle.corpus_sha256,
-            "abstain": {**retrieval_decision, "should_abstain": abstained},
+            "abstain": {**bundle.abstain.model_dump(mode="json"), "should_abstain": abstained},
             "retrieval_decision": retrieval_decision,
             "missing_citations": bundle.missing_citations,
             "preprocessing": prep_report,
@@ -912,6 +937,8 @@ def create_app(
                     and states_validity_conditions_as_prohibition(text)
                 ):
                     result["guardrail"]["grounding_issue"] = VALIDITY_REPAIR_GUIDANCE
+                if academic_only and result["guardrail"]["total_citations"]:
+                    result["guardrail"]["grounding_issue"] = "Chỉ có căn cứ học thuật, không dẫn điều luật."
                 if expand:
                     # Draft and repair see the same supplied context. Search expansion
                     # alone cannot establish what the model quoted from that context.
@@ -1038,10 +1065,10 @@ def create_app(
                         "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
                         "Nêu ngắn giới hạn đối với phần ngoài môn."
                     )
-                if textbook298 is not None and textbook298.mode == "offline" and scope_kind in {"default","natural_evidence","linked_followup"}:
+                if academic and scope_kind in {"default","natural_evidence","linked_followup"}:
                     from .textbook298 import GUIDE, Unavailable
                     try:
-                        book_material = await _run_blocking(textbook298.select, route_query)
+                        book_material = academic_only or await _run_blocking(textbook298.select, solving_query)
                     except Unavailable:
                         book_material = []
                     if book_material:
@@ -1049,6 +1076,8 @@ def create_app(
                         data["hoc_lieu_298"] = [{"doc_id":m["doc_id"], "text":t} for m,t in book_material]
                         llm_messages[-1]["content"] = encode_prompt_data(data)
                         llm_messages[0]["content"] += GUIDE
+                        if academic_only:
+                            llm_messages[0]["content"] += " Chỉ giải thích khái niệm. Không viện dẫn điều luật hoặc kết luận hiệu lực."
                 candidate, error = await _collect_stream(llm_messages)
 
                 if error is not None:

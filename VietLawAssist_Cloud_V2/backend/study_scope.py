@@ -49,6 +49,13 @@ _MESSAGE_CONTROL = re.compile(
     r"<\|(?:im_start|im_end|system|assistant|user|tool|begin_of_text|end_of_text)(?:\|>|\b)"
     r"|\[/?INST\]|<<\s*/?SYS\s*>>", re.I,
 )
+_FAULT_TERM = r"(?:co y (?:truc|gian) tiep|vo y (?:do |vi )?(?:cau tha|qua tu tin))"
+_ACADEMIC_TERM = re.compile(
+    r"(?:hay |vui long )?(?:(?:giai thich|trinh bay|phan biet|so sanh|neu|phan tich) )?"
+    r"(?:(?:khai niem|dinh nghia|ban chat|dac diem|bieu hien) (?:cua |ve )?)?"
+    rf"(?:tham nhung|{_FAULT_TERM}(?: (?:va|voi) {_FAULT_TERM})?)"
+    r"(?: la gi| khac nhau (?:nhu the nao|o dau))?(?: (?:va )?cho vi du)?"
+)
 _STUDY_DOMAIN = re.compile(
     r"\b(?:dieu luat|quy tac xu su|vi pham|trach nhiem|chu the|khach the|"
     r"mat chu quan|mat khach quan|quyen |nghia vu|nhan dinh|"
@@ -298,6 +305,7 @@ def classify_strict_scope(query: str) -> StudyScope:
         return scope
     if (
         _has_direct_reference(unquoted) or _study_issue(unquoted, norm)
+        or _ACADEMIC_TERM.fullmatch(norm)
         or (_NORM_SEGMENTS.search(norm) and _NORM_SCENARIO.search(normalize_for_search(query)))
     ):
         return scope

@@ -141,7 +141,13 @@ def _score(row, query, articles):
 
 def _phrase(query, content):
     # Select one short contiguous sentence around a matched search phrase.
-    tokens = normalize_for_search(query[:512]).split()[:48]
+    subject = re.sub(
+        r"\b(?:phan tich|giai thich|so sanh|phan biet|trinh bay|khai niem|"
+        r"hay neu|dinh nghia|dac diem|vi du|minh hoa|the nao|la gi)\b",
+        " ",
+        normalize_for_search(query[:512]),
+    )
+    tokens = subject.split()[:48]
     terms = set(tokens) - set(
         "cho va trong mot co la gi cua nay khi nhu nao viec hay de ve theo duoc the".split()
     )
@@ -157,7 +163,8 @@ def _phrase(query, content):
         )
 
     piece = max(pieces, key=score, default="")
-    if score(piece)[0] < min(2, len(terms)):
+    overlap, contiguous = score(piece)
+    if overlap < 2 or contiguous < 2:
         return ""
     if len(piece) > 320:
         words = piece.split()
@@ -196,7 +203,9 @@ class Textbook298:
 
             self._headers = {
                 r["chapter"]: dict(r)
-                for r in db.execute("SELECT chapter,title,pdf_start,pdf_end FROM chapters")
+                for r in db.execute(
+                    "SELECT chapter,title,pdf_start,pdf_end FROM chapters"
+                )
             }
             self._sections = {}
             # end_line is the last line of the heading, not the end of the section.
@@ -214,21 +223,24 @@ class Textbook298:
                 if r["parent"] is None:
                     end = self._headers[r["chapter"]]["pdf_end"]
                 self._sections[r["id"]] = {
-                    "chapter": r["chapter"], "id": r["id"],
-                    "title": r["title"], "parent": r["parent"],
+                    "chapter": r["chapter"],
+                    "id": r["id"],
+                    "title": r["title"],
+                    "parent": r["parent"],
                     "toc_number": r["toc_number"] or "",
-                    "start_pdf": r["start_pdf"], "end_pdf": end,
+                    "start_pdf": r["start_pdf"],
+                    "end_pdf": end,
                 }
             for node in reversed(list(self._sections.values())):
                 if node["parent"] is not None:
                     parent = self._sections[node["parent"]]
-                    parent["end_pdf"] = max(parent["end_pdf"],node["end_pdf"])
+                    parent["end_pdf"] = max(parent["end_pdf"], node["end_pdf"])
 
     @classmethod
     def open(cls, path, *, enabled=False, mode="catalog"):
         if enabled is not True:
             return None
-        if mode not in ("catalog", "offline"):
+        if mode not in ("catalog", "offline", "private_modal"):
             raise ValueError("Unknown reader mode")
         return cls(Path(path).resolve(strict=True), mode)
 
@@ -277,8 +289,13 @@ class Textbook298:
 
     def chapters(self):
         chapters = [
-            dict(chapter_number=i, chapter_title=self._headers.get(i,{}).get("title",t),
-                 sections=[], barem_sections=[], theory_units=[])
+            dict(
+                chapter_number=i,
+                chapter_title=self._headers.get(i, {}).get("title", t),
+                sections=[],
+                barem_sections=[],
+                theory_units=[],
+            )
             for i, t in enumerate(LABELS, 1)
         ]
         for section in self._sections.values():
@@ -286,8 +303,15 @@ class Textbook298:
                 {k: v for k, v in section.items() if k != "chapter"}
             )
         with self.connection() as db:
-            dimensions = {str(p): [w,h] for p,w,h in db.execute("SELECT pdf,width,height FROM pages")}
-            edition = dict(db.execute("SELECT title,authors,year,isbn,publisher FROM edition").fetchone())
+            dimensions = {
+                str(p): [w, h]
+                for p, w, h in db.execute("SELECT pdf,width,height FROM pages")
+            }
+            edition = dict(
+                db.execute(
+                    "SELECT title,authors,year,isbn,publisher FROM edition"
+                ).fetchone()
+            )
             spans = {}
             for r in db.execute("SELECT * FROM spans ORDER BY pdf,first_line"):
                 spans.setdefault(r["chunk_id"], []).append(_span(r))
@@ -301,7 +325,7 @@ class Textbook298:
             total_chapters=7,
             total_barem_sections=0,
             chapters=chapters,
-            textbook298={**self.info,'dimensions':dimensions,'edition':edition},
+            textbook298={**self.info, "dimensions": dimensions, "edition": edition},
         )
 
     def unit(self, code):
@@ -330,10 +354,10 @@ class Textbook298:
             return []
         norm = " " + " ".join(tokens) + " "
         articles = set(re.findall(r"\bdieu (\d+[a-z]?)\b", norm))
-        expr = "content_norm : (" + _expr(tokens, (1,2,3)) + ")"
+        expr = "content_norm : (" + _expr(tokens, (1, 2, 3)) + ")"
         accented = re.findall(r"[^\W_]+", query.lower())[:64]
         if len(accented) >= 2 and accented != tokens:
-            expr += " OR content : (" + _expr(accented, (2,3)) + ")"
+            expr += " OR content : (" + _expr(accented, (2, 3)) + ")"
         out = []
         with self.connection() as db:
             rows = db.execute(
@@ -342,8 +366,10 @@ class Textbook298:
                 FROM textbook_fts WHERE textbook_fts MATCH ? ORDER BY fts_score,chunk_id LIMIT 100""",
                 (expr,),
             )
-            ranked = sorted((-_score(r,norm,articles),r["chunk_id"],r) for r in rows)
-            for score,code,row in ranked[:limit]:
+            ranked = sorted(
+                (-_score(r, norm, articles), r["chunk_id"], r) for r in rows
+            )
+            for score, code, row in ranked[:limit]:
                 meta = db.execute(
                     "SELECT p.*,c.chapter_number FROM provenance p JOIN textbook_chunks c USING(chunk_id) WHERE chunk_id=?",
                     (code,),
@@ -358,7 +384,11 @@ class Textbook298:
                 ]
                 out.append(
                     (
-                        {**self._meta(meta, spans), "fts_score": row["fts_score"], "rank_score": -score},
+                        {
+                            **self._meta(meta, spans),
+                            "fts_score": row["fts_score"],
+                            "rank_score": -score,
+                        },
                         row["content"],
                     )
                 )
@@ -368,16 +398,45 @@ class Textbook298:
         return [m for m, _ in self._rank(query, limit)]
 
     def select(self, query):
-        if self.mode != "offline":
+        if self.mode not in ("offline", "private_modal"):
             return []
         selected = []
         for m, body in self._rank(query, 5):
             phrase = _phrase(query, body)
-            if phrase and phrase in body:
+            if (
+                phrase
+                and phrase in body
+                and not any(phrase == text for _, text in selected)
+            ):
                 selected.append(({**m, "prompt_sha256": digest(phrase)}, phrase))
                 if len(selected) == 2:
                     break
         return selected
+
+    def theory(self, query):
+        """Only rescue single-topic definitions with an exact contiguous subject."""
+        norm = normalize_for_search(query)
+        if re.search(
+            r"\b(?:dieu|khoan|luat nam|hien hanh|xu phat|muc phat|phai|duoc phep|giao trinh trang|theo luat|blds|blhs|bo luat|nghi dinh|thong tu|\d+)\b",
+            norm,
+        ):
+            return []
+        request = re.fullmatch(
+            r"(?:hay )?(?:(?:neu|giai thich|trinh bay) )?"
+            r"(?:(?:khai niem|dinh nghia|ban chat|dac diem)(?: cua| ve)? (.+)|"
+            r"(?:the nao la )(.+)|(.+) la gi)",
+            norm,
+        )
+        if not request:
+            return []
+        subject = next(x for x in request.groups() if x)
+        if not 2 <= len(subject.split()) <= 12:
+            return []
+        return [
+            (m, t)
+            for m, t in self.select(subject)
+            if " " + subject + " " in " " + normalize_for_search(t) + " "
+        ][:1]
 
     @staticmethod
     def _literal_spans(db, code, phrase):
@@ -457,8 +516,9 @@ class Textbook298:
                     continue
                 src = piece.index(trimmed)
                 if any(
-                    (pos and buf[pos-1].isalnum()) or buf[pos+len(trimmed):pos+len(trimmed)+1].isalnum()
-                    for buf,pos in ((answer,start),(piece,src))
+                    (pos and buf[pos - 1].isalnum())
+                    or buf[pos + len(trimmed) : pos + len(trimmed) + 1].isalnum()
+                    for buf, pos in ((answer, start), (piece, src))
                 ):
                     continue
                 if meta["prompt_sha256"] != digest(piece):
