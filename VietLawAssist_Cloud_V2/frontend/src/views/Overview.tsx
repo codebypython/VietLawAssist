@@ -4,6 +4,7 @@ import { accounts, localDate } from "@/api/account";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { routes, type Go } from "@/components/AppSidebar";
+import { PracticeDownload } from "@/components/PracticeDownload";
 import Court from "@/components/Court";
 import { examples, focusEditor } from "./reasoning/constants";
 import { useResource } from "./useResource";
@@ -123,7 +124,7 @@ export function Overview({ go }: { go: Go }) {
       </section>
       <div className="section-head">
         <h2>Ôn theo dạng bài</h2>
-        <span className="sub">Chọn để điền đề mẫu</span>
+        <PracticeDownload />
       </div>
       <div className="examples">
         {examples.map(({ title, hint, theme, icon: Icon, query, mode }) => (

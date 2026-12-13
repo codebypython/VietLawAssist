@@ -6,6 +6,7 @@ import { Recovery } from "./Recovery";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Turn } from "@/context/history";
+import { PracticeDownload } from "@/components/PracticeDownload";
 import { AnswerActions } from "@/components/AnswerActions";
 import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
@@ -173,6 +174,7 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
           </p>
         )}
         <QuestionSources turn={turn} open={open} />
+        {seconds >= 30 && <PracticeDownload />}
       </div>
     </div>
   );
@@ -245,6 +247,7 @@ export function AnswerDisplay({
         <div className="callout" role="alert">
           <p>{t.notice}</p>
           {latest && <QuestionSources turn={t} open={open} />}
+          {latest && !t.expired && <PracticeDownload />}
           {latest && features.session_status === true && active.serverId && (
             <Recovery
               block={(value) => blockTurn(t.id, value)}

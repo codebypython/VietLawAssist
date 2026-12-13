@@ -479,6 +479,15 @@ kbd {
   background: #3964ac;
   opacity: 1;
 }
+.practice-download {
+  flex: none;
+  font-size: 14px;
+  color: var(--blue);
+}
+.section-head:has(.practice-download) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .section-head {
   justify-content: space-between;
   margin: 34px 0 16px;

@@ -10,6 +10,8 @@ import tempfile
 import threading
 from urllib.parse import urlsplit, parse_qs
 
+import uvicorn
+
 from portal_e2e import (
     FRONT,
     Backing,
@@ -23,7 +25,13 @@ from portal_e2e import (
 )
 
 
-def run(browser, root):
+def run(browser, root, *, handout=False):
+    # Avoid Proactor's TLS shutdown errors in this disposable Windows server.
+    loop = (
+        "asyncio:SelectorEventLoop"
+        if sys.platform == "win32" and hasattr(uvicorn.Config, "get_loop_factory")
+        else "auto"
+    )
     release = threading.Event()
     started = threading.Event()
 
@@ -36,7 +44,11 @@ def run(browser, root):
         yield "Phản hồi thử, không dùng làm căn cứ."
 
     with local_server(
-        root, Backing(), ("AdminTest", secrets.token_urlsafe(20)), generate=hold
+        root,
+        Backing(),
+        ("AdminTest", secrets.token_urlsafe(20)),
+        generate=hold,
+        loop=loop,
     ) as site:
         p = client(
             browser, site, ("StudentQA", secrets.token_urlsafe(20)), register=True
@@ -106,9 +118,23 @@ def run(browser, root):
             p.locator(".waiting button").first.click()
             expect(d).to_contain_text("Điều 466")
             p.keyboard.press("Escape")
+            if handout:
+                btn = p.get_by_role("button", name="Tải 8 bài tự học")
+                sheet = (FRONT / "src/VietLaw-8-bai.html").read_text(encoding="utf-8")
+                expect(btn).to_be_visible(timeout=37000)
+                expect(p.locator(".waiting")).to_contain_text("30 giây")
+                with p.expect_download() as current:
+                    btn.click()
+                assert current.value.path().read_text(encoding="utf-8") == sheet
+                expect(p.locator(".waiting")).to_be_visible()
             p.locator(".stop").click()
             expect(p.locator(".turn")).to_contain_text("Đã ngắt")
             release.set()
+            if handout:
+                with p.expect_download() as stopped:
+                    btn.click()
+                assert stopped.value.path().read_text(encoding="utf-8") == sheet
+                print("PASS identical handouts while pending at 30 s and after stop")
             p.locator(".query-sources button").first.click()
             expect(d.locator("mark").first).to_contain_text("1.")
             assert (
@@ -133,6 +159,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine-root", required=True, type=Path)
     parser.add_argument("--corpus", required=True, type=Path)
+    parser.add_argument(
+        "--handout",
+        action="store_true",
+        help="Exercise the offline sheet at 30 seconds and after stop",
+    )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
     sys.path.insert(0, str(engine))
@@ -145,6 +176,6 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(pw)
         try:
-            run(browser, root)
+            run(browser, root, handout=args.handout)
         finally:
             browser.close()

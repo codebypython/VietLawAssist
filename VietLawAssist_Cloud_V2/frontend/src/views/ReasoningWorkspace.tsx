@@ -6,6 +6,7 @@ import { examples, focusEditor } from "./reasoning/constants";
 import { AnswerDisplay } from "./reasoning/AnswerDisplay";
 import { QueryComposer } from "./reasoning/QueryComposer";
 import type { OpenSource } from "./reasoning/CitationPanel";
+import { PracticeDownload } from "@/components/PracticeDownload";
 import Court from "@/components/Court";
 
 export default function ReasoningWorkspace({ open }: { open: OpenSource }) {
@@ -37,7 +38,7 @@ export default function ReasoningWorkspace({ open }: { open: OpenSource }) {
             <QueryComposer />
             <div className="section-head">
               <h2>Đề mẫu theo dạng bài</h2>
-              <span className="sub">Chọn để điền đề</span>
+              <PracticeDownload />
             </div>
             <div className="examples">
               {examples.map(({ title, hint, theme, icon: Icon, mode, query }) => (

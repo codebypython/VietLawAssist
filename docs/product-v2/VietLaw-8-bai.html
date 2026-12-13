@@ -25,17 +25,29 @@ table{table-layout:fixed;width:100%;border-collapse:collapse;margin-top:17px;fon
 th,td{padding:10px 11px;border:1px solid var(--line);vertical-align:top;text-align:left;overflow-wrap:anywhere}thead th{background:var(--pale)}th:first-child{width:24%}
 footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}footer p{margin-top:7px}
 @media screen and (max-width:810px){body>header{display:block;padding:18px 0 14px}header button{margin-top:10px}main{display:block}nav{position:static;grid-template-columns:1fr 1fr;margin-bottom:15px}nav a{padding:8px 7px;font-size:14px}nav b{width:24px}article{padding:20px 15px}.question,aside{padding:14px 13px}th,td{padding:6px 5px;font-size:14px}h2{font-size:24px}}
+fieldset{min-width:0;border:0;padding:0;margin:22px 0 0}
+legend{padding:0;font-size:17px;font-weight:600;line-height:1.4;margin-bottom:9px}
+legend span{display:block;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:5px}
+fieldset label{display:flex;align-items:center;gap:11px;padding:10px 13px;margin:5px 0;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px}
+fieldset label:hover,fieldset label:has(:checked){border-color:var(--accent);background:var(--pale)}
+fieldset input{width:17px;height:17px;flex:none;accent-color:var(--accent);margin:0}
+.feedback:not(:empty){padding:12px 16px;margin-top:12px;border-radius:10px;color:var(--gold);background:var(--warm);font-size:15px}
+.feedback.passed:not(:empty){color:var(--accent);background:var(--pale)}
+.progress{display:grid;gap:6px;grid-column:1/-1;margin:12px 12px 0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+progress{width:100%;height:6px;accent-color:var(--accent)}
+nav a[data-result]::after{content:" ↺";color:inherit}nav a[data-result="đúng"]::after{content:" ✓"}
+.next{display:inline-block;margin:16px 0 0 15px;padding:10px 0;font-size:15px;font-weight:600}
 @page{size:A4;margin:0}
 @media print{
 :root{color-scheme:light;--bg:#fff;--paper:#fff;--ink:#152e2b;--muted:#395753;--accent:#085344;--pale:#edf6f2;--line:#ceded8;--warm:#fbf5e6;--gold:#64400b}
 body{font-size:15px;line-height:1.42;print-color-adjust:exact}
-body>header,nav,.interactive .toggle,.interactive .actions{display:none}
+fieldset,.next,body>header,nav,.interactive .toggle,.interactive .actions{display:none}
 main{display:block;width:100%;margin:0}article,article[hidden]{display:flex!important;flex-direction:column;height:296mm;border:0;border-radius:0;padding:15mm 17mm 13mm;break-after:page;margin:0}
 article:last-child{break-after:auto}.solution{display:flex!important;flex:1;flex-direction:column}
 .meta{padding-bottom:11px}h2{margin:16px 0 13px;font-size:27px}h3{font-size:16px}.lead{font-size:17px;margin-top:16px}section{margin-top:12px}.question,aside{padding:12px 16px}aside{margin:16px 0}
 footer{margin-top:auto;padding-top:11px;font-size:13px}table{font-size:14px}th,td{padding:8px}}
 </style></head>
-<body><header><div><h1>Tám bài tự kiểm tra</h1><p>Đọc đề, tự trả lời rồi mở gợi ý. Dùng phiếu ngoại tuyến. Cần mạng để tra văn bản và mở VietLaw.</p></div><button id="print">In cả 8 bài</button></header>
+<body><header><div><h1>Tám bài tự kiểm tra</h1><p>Chọn đáp án rồi mở gợi ý để đối chiếu. Kết quả chỉ ở tab này và mất khi tải lại. Cần mạng để mở nguồn luật hoặc VietLaw.</p></div><button id="print">In cả 8 bài</button></header>
 <main><nav aria-label="Dạng bài"><a href="#bai-1"><b>01</b>Đúng / Sai</a><a href="#bai-2"><b>02</b>So sánh</a><a href="#bai-3"><b>03</b>Lý thuyết</a><a href="#bai-4"><b>04</b>Quan hệ pháp luật</a><a href="#bai-5"><b>05</b>Vi phạm pháp luật</a><a href="#bai-6"><b>06</b>Quy phạm pháp luật</a><a href="#bai-7"><b>07</b>Chia thừa kế</a><a href="#bai-8"><b>08</b>Tuổi chịu TNHS</a></nav><div><article id="bai-1"><div class="meta"><strong>VietLaw</strong> / Pháp luật đại cương <span>01 &nbsp; / &nbsp; 08</span></div><h2 tabindex="-1">Có bắt buộc phải lập văn bản?</h2><div class="question"><h3>Đúng / Sai</h3><p>Đúng hay sai? Mọi giao dịch dân sự đều phải được lập thành văn bản. Hãy giải thích và nêu một phản ví dụ.</p><div class="actions"><button class="copy">Sao chép đề</button><a href="https://kien1152005--vietlaw-cloud-v2-pilot.us-east.modal.run/" target="_blank" rel="noopener noreferrer">Mở VietLaw ↗</a><span role="status"></span></div></div><button class="toggle" aria-expanded="false" aria-controls="g0">Xem gợi ý đối chiếu</button><div class="solution" id="g0"><p class="lead">Sai. Nhận định dùng từ “mọi”, trong khi pháp luật thừa nhận nhiều cách thể hiện giao dịch.</p><section><h3>Căn cứ</h3><p>Khoản 1 Điều 119 Bộ luật Dân sự (BLDS) quy định giao dịch có thể được thể hiện bằng lời nói, bằng văn bản hoặc bằng hành vi cụ thể. Thông điệp dữ liệu theo pháp luật về giao dịch điện tử được coi là giao dịch bằng văn bản.</p></section><section><h3>Giới hạn</h3><p>Theo khoản 2 Điều 119, khi luật quy định giao dịch phải lập văn bản có công chứng, chứng thực hoặc đăng ký thì phải tuân theo yêu cầu đó. Khoản 2 Điều 117 điều chỉnh trường hợp hình thức là điều kiện có hiệu lực.</p></section><section><h3>Phản ví dụ</h3><p>Một sinh viên mua một cây bút tại cửa hàng, hai bên thống nhất giá bằng lời, giao tiền và nhận bút. Giả định không có quy định riêng buộc giao dịch này phải lập văn bản. Thế là đủ để bác bỏ từ “mọi”.</p></section><aside><strong>Tự kiểm tra</strong> Đổi “mọi” thành “một số” thì kết luận có còn như cũ? Phân biệt hình thức giao dịch và chứng cứ chứng minh giao dịch.</aside><footer><strong>Văn bản để đối chiếu</strong><div><a href="https://vanban.chinhphu.vn/?pageid=27160&amp;docid=183188" target="_blank" rel="noopener noreferrer">Bộ luật Dân sự 91/2015/QH13</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91.signed.pdf#page=34" target="_blank" rel="noopener noreferrer">Điều 119, khoản 1 và 2</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91.signed.pdf#page=33" target="_blank" rel="noopener noreferrer">Điều 117, khoản 2</a></div><p>Gợi ý do VietLaw biên soạn, đối chiếu ngày 13/12/2026. Kiểm tra sửa đổi và hiệu lực trước khi áp dụng. Đây là tài liệu tự học.</p></footer></div></article>
 <article id="bai-2"><div class="meta"><strong>VietLaw</strong> / Pháp luật đại cương <span>02 &nbsp; / &nbsp; 08</span></div><h2 tabindex="-1">Vay và mượn tài sản</h2><div class="question"><h3>So sánh</h3><p>So sánh hợp đồng vay tài sản và hợp đồng mượn tài sản về đối tượng, việc hoàn trả, lãi hoặc tiền sử dụng. Cho ví dụ.</p><div class="actions"><button class="copy">Sao chép đề</button><a href="https://kien1152005--vietlaw-cloud-v2-pilot.us-east.modal.run/" target="_blank" rel="noopener noreferrer">Mở VietLaw ↗</a><span role="status"></span></div></div><button class="toggle" aria-expanded="false" aria-controls="g1">Xem gợi ý đối chiếu</button><div class="solution" id="g1"><p class="lead">Cả hai đều dựa trên thỏa thuận giao tài sản và có nghĩa vụ hoàn trả. Điểm dễ nhầm là phải trả lại chính vật đã nhận hay tài sản cùng loại.</p><table><thead><tr><th scope="col">Tiêu chí</th><th scope="col">Vay tài sản</th><th scope="col">Mượn tài sản</th></tr></thead><tbody><tr><th scope="row">Đối tượng</th><td>Có thể vay tiền hoặc vật. Với vật, thông thường phải trả vật cùng loại.</td><td>Tài sản không tiêu hao.</td></tr><tr><th scope="row">Hoàn trả</th><td>Tiền phải trả đủ. Vật phải cùng loại, đúng số lượng, chất lượng, trừ thỏa thuận khác.</td><td>Trả lại chính tài sản đã mượn khi hết hạn hoặc khi đạt mục đích nếu không thỏa thuận thời hạn.</td></tr><tr><th scope="row">Chi phí</th><td>Lãi vay theo thỏa thuận hoặc khi pháp luật quy định. Chậm trả cần xét riêng.</td><td>Bên mượn sử dụng mà không phải trả tiền. Vẫn có thể phải bồi thường nếu làm hỏng tài sản.</td></tr></tbody></table><section><h3>Áp dụng</h3><p>Vay 500.000 đồng rồi trả đủ số tiền đã vay khác với mượn máy tính và phải trả lại chính chiếc máy đó. Việc vay không lãi vẫn có thể là vay.</p></section><aside><strong>Tự kiểm tra</strong> Nếu phải trả tiền để sử dụng máy tính rồi trả đúng máy, hãy xem thêm hợp đồng thuê theo Điều 472.</aside><footer><strong>Văn bản để đối chiếu</strong><div><a href="https://vanban.chinhphu.vn/?pageid=27160&amp;docid=183188" target="_blank" rel="noopener noreferrer">Bộ luật Dân sự 91/2015/QH13</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf#page=23" target="_blank" rel="noopener noreferrer">Điều 463–466</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf#page=25" target="_blank" rel="noopener noreferrer">Điều 472</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf#page=30" target="_blank" rel="noopener noreferrer">Điều 494–496</a></div><p>Gợi ý do VietLaw biên soạn, đối chiếu ngày 13/12/2026. Kiểm tra sửa đổi và hiệu lực trước khi áp dụng. Đây là tài liệu tự học.</p></footer></div></article>
 <article id="bai-3"><div class="meta"><strong>VietLaw</strong> / Pháp luật đại cương <span>03 &nbsp; / &nbsp; 08</span></div><h2 tabindex="-1">Nhận diện giao dịch dân sự</h2><div class="question"><h3>Lý thuyết</h3><p>Giao dịch dân sự là gì? Phân biệt hợp đồng với hành vi pháp lý đơn phương và nêu ví dụ cho mỗi loại.</p><div class="actions"><button class="copy">Sao chép đề</button><a href="https://kien1152005--vietlaw-cloud-v2-pilot.us-east.modal.run/" target="_blank" rel="noopener noreferrer">Mở VietLaw ↗</a><span role="status"></span></div></div><button class="toggle" aria-expanded="false" aria-controls="g2">Xem gợi ý đối chiếu</button><div class="solution" id="g2"><p class="lead">Điều 116 BLDS xác định giao dịch dân sự gồm hợp đồng hoặc hành vi pháp lý đơn phương làm phát sinh, thay đổi hoặc chấm dứt quyền, nghĩa vụ dân sự.</p><section><h3>Hợp đồng</h3><p>Điều 385 đặt trọng tâm vào sự thỏa thuận giữa các bên. Ví dụ, A và B thống nhất mua bán một quyển sách, tạo ra nghĩa vụ giao sách và trả tiền.</p></section><section><h3>Hành vi pháp lý đơn phương</h3><p>Một chủ thể thể hiện ý chí nhằm tạo ra hệ quả pháp lý. Chẳng hạn, một người lập di chúc để chuyển tài sản của mình cho người khác sau khi chết theo Điều 624. Khi xét hiệu lực phải kiểm tra thêm các điều kiện riêng.</p></section><section><h3>Phân biệt hai câu hỏi</h3><p>Nhận diện loại giao dịch là một bước. Muốn xác định giao dịch có hiệu lực, cần xét năng lực phù hợp, sự tự nguyện, mục đích và nội dung, cùng hình thức khi luật quy định theo Điều 117.</p></section><aside><strong>Tự kiểm tra</strong> Một hợp đồng chỉ làm phát sinh nghĩa vụ của một bên có tự động trở thành hành vi pháp lý đơn phương không? Hãy nhìn vào cách giao dịch được xác lập.</aside><footer><strong>Văn bản để đối chiếu</strong><div><a href="https://vanban.chinhphu.vn/?pageid=27160&amp;docid=183188" target="_blank" rel="noopener noreferrer">Bộ luật Dân sự 91/2015/QH13</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91.signed.pdf#page=33" target="_blank" rel="noopener noreferrer">Điều 116–117</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf#page=4" target="_blank" rel="noopener noreferrer">Điều 385</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf#page=61" target="_blank" rel="noopener noreferrer">Điều 624</a></div><p>Gợi ý do VietLaw biên soạn, đối chiếu ngày 13/12/2026. Kiểm tra sửa đổi và hiệu lực trước khi áp dụng. Đây là tài liệu tự học.</p></footer></div></article>
@@ -54,7 +66,88 @@ function select(move) {
     if(i===index)nav[i].setAttribute("aria-current","page");
     else nav[i].removeAttribute("aria-current");
   });
-  if(move){cards[index].querySelector("h2").focus({preventScroll:true});window.scrollTo(0,0)}
+  if(move){cards[index].querySelector("h2").focus({preventScroll:true});window.scrollTo(0,innerWidth<=810?cards[index].offsetTop-8:0)}
+}
+const checks = [
+  ["Nhận định trong đề đúng hay sai?",
+   ["Đúng trong mọi trường hợp", "Sai vì có giao dịch được thể hiện bằng lời nói", "Đúng khi các bên đã đủ 18 tuổi"],
+   1,"Khoản 1 Điều 119 BLDS cho phép nhiều hình thức. Hãy kiểm tra thêm yêu cầu riêng của từng giao dịch."],
+  ["Đến hạn, người mượn sách phải trả gì nếu sách vẫn còn nguyên?",
+   ["Một cuốn bất kỳ cùng giá", "Tiền bằng giá mua sách", "Chính cuốn sách đã mượn"],
+   2,"Điều 494 BLDS quy định việc trả lại chính tài sản đã mượn. Đối chiếu với nghĩa vụ trả tài sản cùng loại khi vay theo Điều 463."],
+  ["Việc một người lập di chúc thuộc loại giao dịch nào?",
+   ["Hành vi pháp lý đơn phương", "Hợp đồng tặng cho", "Hợp đồng ủy quyền"],
+   0,"Đọc Điều 116 và Điều 624 BLDS. Di chúc thể hiện ý chí của cá nhân nhằm chuyển tài sản sau khi chết."],
+  ["Sau khi nhận sách, Bình còn chưa trả tiền. Quyền nào của An gắn trực tiếp với nghĩa vụ này?",
+   ["Yêu cầu Bình cho mượn sách", "Tự quyết định tăng giá", "Yêu cầu Bình thanh toán theo thỏa thuận"],
+   2,"Theo Điều 430 và khoản 1 Điều 440 BLDS, bên mua có nghĩa vụ trả tiền theo thỏa thuận."],
+  ["Chi tiết nào thể hiện ý chí của A khi gây thiệt hại?",
+   ["A biết cốc sẽ vỡ", "A mong muốn chiếc cốc vỡ", "A đã đủ 22 tuổi"],
+   1,"Điều 364 BLDS phân biệt việc thấy trước và mong muốn thiệt hại. Ở đây mong muốn hậu quả là dấu hiệu về ý chí."],
+  ["Riêng khoản 1 Điều 466 BLDS nêu điều gì đối với khoản vay tiền?",
+   ["Bên vay phải trả đủ tiền khi đến hạn", "Bên vay được tự gia hạn trả nợ", "Khoản vay không lãi luôn được miễn trả nợ"],
+   0,"Khoản 1 quy định nghĩa vụ trả nợ. Hệ quả khi chậm trả khoản vay không có lãi được xét riêng theo khoản 4."],
+  ["Nếu không còn nghĩa vụ hay chi phí khác, mỗi con được hưởng bao nhiêu?",
+   ["300 triệu đồng", "540 triệu đồng", "270 triệu đồng"],
+   2,"Theo Điều 615, 650, 651 và 658 BLDS, trừ nợ rồi chia đều cho hai con. (600 − 60) ÷ 2 = 270 triệu đồng."],
+  ["Vì sao A chưa đáp ứng điều kiện tuổi trong tình huống đã cho?",
+   ["Người dưới 16 tuổi luôn được miễn trách nhiệm hình sự", "Khung tối đa 3 năm thuộc loại ít nghiêm trọng", "Điều 173 không có trong danh mục của Điều 12"],
+   1,"A mới 15 tuổi 1 tháng. Theo Điều 9 và khoản 2 Điều 12 BLHS, ngoài danh mục tội danh còn phải xét mức độ nghiêm trọng của tội phạm."],
+];
+const results = new Map();
+const score = document.createElement("p");
+score.id="score";
+score.setAttribute("role","status");
+const summary=document.createElement("div");
+summary.className="progress";
+const meter=document.createElement("progress");
+meter.max=8;
+meter.setAttribute("aria-label","Số bài đã thử");
+summary.append(score,meter);
+document.querySelector("nav").append(summary);
+function updateProgress(){
+  const correct = [...results.values()].filter(Boolean).length;
+  score.textContent="Đã thử "+results.size+"/8 · Đúng "+correct+"/8";
+  meter.value=results.size;
+}
+updateProgress();
+for (const [i,[prompt,answers,right,reason]] of checks.entries()) {
+  const card=cards[i];
+  const quiz=document.createElement("fieldset");
+  const title=document.createElement("legend");
+  title.textContent=prompt;
+  const badge=document.createElement("span");
+  badge.textContent="Kiểm tra nhanh";
+  title.prepend(badge);
+  const message=document.createElement("p");
+  message.setAttribute("role","status");
+  message.className="feedback";
+  quiz.append(title);
+  answers.forEach((answer,j)=>{
+    const row=document.createElement("label");
+    const option=document.createElement("input");
+    option.type="radio";
+    option.autocomplete="off";
+    option.name="choice-"+i;
+    option.addEventListener("change",()=>{
+      const passed=j===right;
+      results.set(i,passed);
+      message.textContent=(passed?"Chính xác. ":"Xem lại. ")+reason;
+      message.classList.toggle("passed",passed);
+      nav[i].dataset.result=passed?"đúng":"xem lại";
+      nav[i].setAttribute("aria-label",nav[i].textContent+" · "+nav[i].dataset.result);
+      updateProgress();
+    });
+    row.append(option,answer);
+    quiz.append(row);
+  });
+  quiz.append(message);
+  card.querySelector(".toggle").before(quiz);
+  const next=document.createElement("a");
+  next.className="next";
+  next.href=nav[(i+1)%cards.length].hash;
+  next.textContent=i===cards.length-1?"Về bài đầu":"Bài tiếp theo →";
+  card.append(next);
 }
 const tips = [
   ["Đúng / Sai", "Kiểm tra kết luận, ngoại lệ và phản ví dụ."],
