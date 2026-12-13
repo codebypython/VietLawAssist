@@ -41,6 +41,19 @@ test("link every occurrence to one source, preserve the original and distinguish
   assert.equal(v.links[1].clause, undefined);
   assert.equal(base.answer.includes("#"), false);
 });
+test("the slow-network view uses the same public answer before citation markup", () => {
+  const annotated = annotate(base);
+  assert.equal(annotated.preview, base.answer);
+  assert.ok(!annotated.preview.includes("#cite-"));
+  const blocked = annotate({
+    ...base,
+    answer: "- **Lý do (ABSTAIN_TEST):** BLDS2015",
+    telemetry: { answer_source: "retrieval_abstain" },
+  });
+  assert.equal(blocked.preview, "- **Lý do** Bộ luật Dân sự 2015");
+  assert.equal(blocked.preview, blocked.markdown);
+});
+
 test("do not attribute another law, code, existing hyperlink or ambiguous article", () => {
   const ambiguous = {
     ...provenance,

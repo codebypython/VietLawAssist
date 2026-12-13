@@ -7,11 +7,13 @@ import {
   printAnswer,
   suggestedWordName,
 } from "./answer-document";
+import { useMarkdownReady } from "./LegalMarkdownRenderer";
 import "./answer-document.css";
 
 type Action = "text" | "html" | "print" | "word";
 
 export function AnswerActions({ rootId, title }: { rootId: string; title: string }) {
+  const ready = useMarkdownReady();
   const [working, setWorking] = useState<Action>();
   const [notice, setNotice] = useState("");
 
@@ -57,21 +59,23 @@ export function AnswerActions({ rootId, title }: { rootId: string; title: string
   return (
     <div className="answer-actions" data-no-export>
       <div className="answer-action-buttons" aria-label="Sao chép và xuất lời giải">
-        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("text")}>
+        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("text")}>
           <Copy aria-hidden="true" /> Sao chép văn bản
         </button>
-        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("html")}>
+        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("html")}>
           <Clipboard aria-hidden="true" /> Sao chép có định dạng
         </button>
-        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("print")}>
+        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("print")}>
           <Printer aria-hidden="true" /> In hoặc lưu PDF
         </button>
-        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("word")}>
+        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("word")}>
           <Download aria-hidden="true" /> Tải Word
         </button>
       </div>
       <div className="sub" role="status">
-        {working === "word" ? "Đang tạo tài liệu Word…" : notice}
+        {!ready
+          ? "Có thể sao chép và xuất tài liệu sau khi định dạng xong."
+          : working === "word" ? "Đang tạo tài liệu Word…" : notice}
       </div>
     </div>
   );

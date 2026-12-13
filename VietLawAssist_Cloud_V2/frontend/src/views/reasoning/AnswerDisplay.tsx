@@ -361,6 +361,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           <div className="answer-body">
             <LegalMarkdownRenderer
               content={evidence.markdown}
+              preview={evidence.preview}
               onCitationClick={showReference}
             />
           </div>

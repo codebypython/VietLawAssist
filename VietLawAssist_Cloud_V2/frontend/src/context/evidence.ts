@@ -275,7 +275,7 @@ export function annotate(turn: Turn) {
     })
     .join("");
   const conflicts = sources.map((h) => conflictingVersions(h, p));
-  return { markdown, sources, links, unresolved, conflicts };
+  return { markdown, preview: answer, sources, links, unresolved, conflicts };
 }
 export type Evidence = ReturnType<typeof annotate>;
 

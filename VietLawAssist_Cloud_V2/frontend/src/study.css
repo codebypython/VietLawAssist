@@ -342,6 +342,7 @@ kbd {
 .reading {
   overflow: auto;
   position: relative;
+  container-type: size;
 }
 .welcome,
 .conversation,
@@ -638,6 +639,20 @@ kbd {
 .turn + .turn {
   margin-top: 34px;
 }
+/* Reserve a page before the reply arrives. A short waiting indicator would
+   clamp the scroll offset to the bottom of the preceding answer. */
+.turn:last-child {
+  min-height: calc(100cqh - 56px);
+}
+.answer-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.answer-preview-toggle summary {
+  cursor: pointer;
+  color: var(--blue);
+}
 .question {
   align-self: flex-end;
   max-width: 90%;
@@ -662,6 +677,10 @@ kbd {
 }
 .waiting {
   color: var(--blue);
+  /* A long, scrollable question can fill a third of the viewport.
+     Leave room for the response below its heading even before delivery. */
+  min-height: calc(100cqh - 180px);
+  align-items: flex-start;
 }
 .query-sources {
   margin-top: 12px;

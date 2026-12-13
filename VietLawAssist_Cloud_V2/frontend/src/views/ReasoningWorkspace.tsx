@@ -25,8 +25,13 @@ export default function ReasoningWorkspace({
     const el = box.current;
     if (!el) return;
     const turn = el.querySelector<HTMLElement>(".turn:last-child");
-    el.scrollTop = turn ? Math.max(0, turn.offsetTop - 22) : 0;
-  }, [active.id, active.turns.length]);
+    const heading = turn?.querySelector<HTMLElement>(".reply-head");
+    // Position once per turn. Do not steal the reader's place on completion.
+    const context = Math.min(112, Math.round(el.clientHeight / 4));
+    el.scrollTop = turn
+      ? Math.max(0, turn.offsetTop - 22, (heading?.offsetTop ?? 0) - context)
+      : 0;
+  }, [active.id, active.turns[active.turns.length - 1]?.id]);
   return (
     <div className="workspace">
       <div className="reading" ref={box}>

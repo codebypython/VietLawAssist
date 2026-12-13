@@ -27,6 +27,7 @@ def check(browser, site, scenario):
     page.get_by_role("button", name="Giải đề mới").click()
     pending = []
     failures = []
+    stalled = []
     errors = []
     requests = []
     page.on("pageerror", lambda e: errors.append(e.name))
@@ -40,7 +41,10 @@ def check(browser, site, scenario):
     blocked = True
 
     def assets(route):
-        if blocked and (scenario == "manual" or len(failures) < 2):
+        if scenario == "slow":
+            stalled.append(route)
+            return
+        if blocked and (scenario in ("manual", "online") or len(failures) < 2):
             failures.append(1)
             route.abort("connectionreset")
         else:
@@ -61,18 +65,37 @@ def check(browser, site, scenario):
     assert response.status == 200 and response.body().rstrip().endswith(b"data: [DONE]")
     pending[0].fulfill(response=response)
     page.wait_for_url("**/solve?review=*")
-    if scenario == "manual":
+    controls = page.locator(".answer-action-buttons button")
+    if scenario == "slow":
+        assert len(stalled) == 1
+        try:
+            expect(page.locator(".answer-body")).to_contain_text("Qwen", timeout=4500)
+            expect(page.locator(".answer-body")).not_to_contain_text("#cite-")
+            assert controls.count() == 4 and not controls.evaluate_all(
+                "els=>els.some(el=>!el.disabled)"
+            ), "export active before ready"
+        finally:
+            stalled[0].continue_()
+    if scenario in ("manual", "online"):
         retry = page.get_by_role("button", name="Tải lại phần trình bày")
         expect(retry).to_be_visible(timeout=9000)
         expect(editor).to_have_value(draft)
         expect(page.locator(".document-body [data-document-pending]")).to_have_count(1)
         assert len(failures) <= 5
         blocked = False
-        retry.click()
+        if scenario == "online":
+            page.context.set_offline(True)
+            page.wait_for_function("!navigator.onLine")
+            page.context.set_offline(False)
+        else:
+            retry.click()
     body = page.locator(".answer-body .legal")
     expect(body).to_contain_text("Qwen", timeout=8000)
     expect(editor).to_have_value(draft)
     expect(page.locator(".answer-actions")).to_have_count(1)
+    assert controls.count() == 4 and controls.evaluate_all(
+        "els=>els.every(el=>!el.disabled)"
+    )
     assert not errors, errors
     assert requests == [1] and not page.locator("[data-document-pending]").count()
     if scenario == "style":
@@ -84,7 +107,7 @@ def check(browser, site, scenario):
             table.remove();
             return overflow==='auto';
         }"""), "Missing table style after recovery"
-    else:
+    elif scenario != "slow":
         assert len(failures) >= 2
     print(
         "PASS",
@@ -117,7 +140,7 @@ if __name__ == "__main__":
         ) as site:
             browser = launch(driver)
             try:
-                for scenario in ("style", "repeat", "manual"):
+                for scenario in ("slow", "online", "style", "repeat", "manual"):
                     try:
                         check(browser, site, scenario)
                     except AssertionError as err:
