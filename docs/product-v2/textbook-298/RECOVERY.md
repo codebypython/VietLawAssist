@@ -22,7 +22,7 @@ Máy chủ ghim `f5e9bf15da6fe021a0efec391c30dad34323f340`, giao diện `09cef82
 | portal_retry | 3/3. Chờ ghi xong, tải lại thành phần hiển thị và hủy lúc đang kiểm tra. |
 | portal_entry, portal_delivery, portal_source_only | Trang chủ, 8 ví dụ, tài khoản, Tổng quan, 250 đoạn, phản hồi chỉ có nguồn, bản nháp, xuất Word và PDF. |
 | portal_stall, ca old | Mạng đứng và lịch sử ban đầu cũ. Mở lại đúng lời giải sau 15,536 giây, 2 lần đọc chi tiết và 1 lần gửi. |
-| portal_cohort | 10/10 tài khoản, mỗi tài khoản nhận đúng bảng chia di sản và mở lại được sau khởi động lại. Trung vị 877,5 ms, 5 cửa sổ laptop và 5 điện thoại, có danh mục, mô phỏng mất mô hình. VolumeSnapshots cục bộ với lệnh xác nhận Modal mô phỏng. |
+| portal_cohort | 10/10 tài khoản, mỗi tài khoản nhận đúng bảng chia di sản và mở lại được sau khởi động lại. Trung vị 877,5 ms đến ô dữ liệu đầu tiên. Xem [phép đo tới cuối bài](DELIVERY.md). Có 5 cửa sổ laptop và 5 điện thoại, có danh mục, mô phỏng mất mô hình. VolumeSnapshots cục bộ với lệnh xác nhận Modal mô phỏng. |
 
 **Phạm vi** · Kiểm tra truyền nhận và lưu trữ bằng Chromium, HTTPS cục bộ, dữ liệu thử dùng một lần. Câu hỏi thử “Mô hình mà VietLaw đang sử dụng là gì?” nhận câu từ chối ngoài phạm vi từ máy chủ. So sánh nội dung hiển thị với đúng dữ liệu máy chủ đã gửi. Đã ghi nhận vấn đề phân loại, giữ nguyên cơ chế sinh và bộ giải. Chưa kiểm chứng Qwen thật với 10 người đồng thời.
 
