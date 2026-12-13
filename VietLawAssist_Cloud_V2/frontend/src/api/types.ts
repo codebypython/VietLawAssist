@@ -9,6 +9,7 @@ export interface Features {
   inheritance_follow_up?: boolean;
   feedback?: boolean;
   account_history?: boolean;
+  reader_sync?: boolean;
   admin_portal?: boolean;
 }
 
