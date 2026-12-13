@@ -20,6 +20,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request, ClientDisconnect
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from . import account_pages as pages
+from . import reader_sync as reader
 from .modal_web import CAMPUS_REQUEST_SECONDS, Restricted, PrivateLLM, CampusLLM, MODEL
 from .pilot_accounts import AccountStore, AccountError, MAX_ACCOUNTS
 from .pilot_gateway import HEADERS, MAX_BODY, CLEAR
@@ -117,7 +118,10 @@ def workspace(root):
 
 class Portal:
     def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
-                 public_guide=False):
+                 public_guide=False,reader_sync=False):
+        if reader_sync and not public_guide:
+            raise ValueError("Reading progress requires the study catalog")
+        self.reader_sync = reader_sync
         if public_guide and (not campus or textbook298 is not None):
             raise ValueError("Public reader requires a separate campus with no academic backend")
         self.public_guide = public_guide
@@ -501,6 +505,10 @@ class Portal:
             if get and (path.startswith("/assets/") or path == "/health"):
                 return None
             return fail(403)
+        if path == reader.PATH:
+            if not self.reader_sync:
+                return fail(404)
+            return await reader.handle(self, req, user, token, body, fail)
         if self.public_guide and get and path.startswith("/api/v1/curriculum/"):
             from .public_guide import reader_response, SOURCE
             if path.startswith("/api/v1/curriculum/units/"):
@@ -575,16 +583,19 @@ class Portal:
 
         if req.headers.getlist("host")!=[self.host]:
             return await fail(403)
-        if method not in ("GET","HEAD","POST","DELETE"):
+        put_reader = method == "PUT" and path == reader.PATH and self.reader_sync
+        if method not in ("GET","HEAD","POST","DELETE") and not put_reader:
             return await fail(405)
-        if method in ("POST","DELETE") and req.headers.getlist("origin")!=[self.origin]:
+        if (method in ("POST","DELETE") or put_reader) and req.headers.getlist("origin")!=[self.origin]:
             return await fail(403)
         if self.unavailable_now():
             return await finish(self.expired_response())
         token=req.cookies.get(COOKIE,"")
         body=bytearray()
-        if method in ("POST","DELETE"):
+        if method in ("POST","DELETE") or put_reader:
             cap=4096 if path.startswith("/auth/") else MAX_BODY
+            if put_reader:
+                cap=reader.MAX_BYTES
             try:
                 async for chunk in req.stream():
                     if len(body)+len(chunk)>cap:
@@ -674,7 +685,11 @@ class Portal:
                     return await fail(404)
                 return await finish(pages.review(name,turns))
             epoch=hashlib.sha256(token.encode()).hexdigest()[:24]
-            return await finish(HTMLResponse(self.shell.replace("__ACCOUNT_EPOCH__",epoch)))
+            shell=self.shell.replace("__ACCOUNT_EPOCH__",epoch)
+            if self.reader_sync and user != "admin":
+                shell=shell.replace('<div id="account-strip">',
+                                    f'<div id="account-strip" data-reader-session="{epoch}">',1)
+            return await finish(HTMLResponse(shell))
         if not user:
             return await fail(401)
         if self.campus:
@@ -700,7 +715,8 @@ class Portal:
                     "service":"VietLawAssist Cloud V2","docs":"/docs",
                     "corpus_sha256":app.state.corpus_store.corpus_sha256,
                     "features":{"inheritance_follow_up":True,"session_status":True,
-                                "account_history":True,"admin_portal":bool(self.admin),"feedback":True}}))
+                                "account_history":True,"admin_portal":bool(self.admin),"feedback":True,
+                                "reader_sync":self.reader_sync}}))
         if path=="/api/v1/feedback":
             return await fail(403)
         blocked={b"cookie",b"authorization",b"x-vietlaw-pilot-login"}
