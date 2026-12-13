@@ -1,0 +1,131 @@
+.legal-markdown {
+  color: var(--ink);
+  font-size: 17px;
+  min-width: 0;
+}
+
+.legal-markdown > * + * {
+  margin-block-start: 0.875rem;
+}
+
+.legal-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit;
+  font-size: 0.96em;
+  font-weight: 700;
+  line-height: 1.4;
+  padding-top: 0.25rem;
+}
+
+.legal-markdown :is(h1, h2, h3) {
+  font-size: 1.08em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.35rem;
+}
+
+.legal-markdown p {
+  white-space: pre-line;
+}
+
+.legal-markdown :is(ol, ul) {
+  padding-inline-start: 1.5rem;
+}
+
+.legal-markdown ol {
+  list-style: decimal;
+}
+
+.legal-markdown ul {
+  list-style: disc;
+}
+
+.legal-markdown li {
+  padding-inline-start: 0.2rem;
+}
+
+.legal-markdown li + li {
+  margin-block-start: 0.25rem;
+}
+
+.legal-markdown li::marker {
+  color: var(--blue, currentColor);
+}
+
+.legal-markdown li.task-list-item {
+  list-style: none;
+}
+
+.legal-markdown blockquote {
+  border-inline-start: 3px solid var(--blue, currentColor);
+  background: var(--rail);
+  color: var(--sub);
+  padding: 0.35rem 0.85rem;
+}
+
+.legal-markdown a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+
+.legal-markdown hr {
+  border-top: 1px solid var(--line);
+}
+
+.legal-markdown .legal-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+.legal-markdown table {
+  width: 100%;
+  font: 0.79em/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+
+.legal-markdown table :is(th, td) {
+  padding: 0.6rem 0.75rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.legal-markdown th {
+  font-weight: 650;
+  background: var(--rail);
+}
+
+.legal-markdown tr:last-child td {
+  border-bottom: 0;
+}
+
+.legal-markdown .legal-code {
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.45rem 0.7rem;
+}
+
+.legal-markdown .legal-code button {
+  margin-inline-start: auto;
+}
+
+.legal-markdown pre {
+  white-space: pre;
+  overflow: auto;
+}
+
+.legal-markdown :not(pre) > code {
+  border-radius: 0.25em;
+  font-size: 0.85em;
+  padding-inline: 0.2em;
+  background: var(--rail);
+}
+
+.legal-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.15em;
+}

@@ -1,0 +1,78 @@
+import { useState } from "react";
+import { Clipboard, Copy, Download, Printer } from "lucide-react";
+import {
+  answerClipboardHtml,
+  answerPlainText,
+  answerSnapshot,
+  printAnswer,
+  suggestedWordName,
+} from "./answer-document";
+import "./answer-document.css";
+
+type Action = "text" | "html" | "print" | "word";
+
+export function AnswerActions({ rootId, title }: { rootId: string; title: string }) {
+  const [working, setWorking] = useState<Action>();
+  const [notice, setNotice] = useState("");
+
+  async function run(action: Action) {
+    setNotice("");
+    setWorking(action);
+    try {
+      const snapshot = answerSnapshot(rootId);
+      if (action === "text") {
+        await navigator.clipboard.writeText(answerPlainText(snapshot));
+        setNotice("Đã sao chép văn bản.");
+      } else if (action === "html") {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([answerPlainText(snapshot)], { type: "text/plain" }),
+          "text/html": new Blob([answerClipboardHtml(snapshot)], { type: "text/html" }),
+        })]);
+        setNotice("Đã sao chép có định dạng.");
+      } else if (action === "print") {
+        await printAnswer(snapshot, title);
+        setNotice("Chọn Lưu dưới dạng PDF trong hộp thoại in.");
+      } else {
+        const { answerWordFile } = await import("./answer-word");
+        const file = await answerWordFile(snapshot, title);
+        const url = URL.createObjectURL(file);
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = suggestedWordName(title);
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        setNotice("Đã tạo tài liệu Word.");
+      }
+    } catch {
+      if (action === "html" || action === "text") {
+        setNotice("Trình duyệt không cho phép sao chép. Bạn có thể chọn văn bản và dùng Ctrl+C.");
+      } else {
+        setNotice("Chưa xuất được lời giải. Hãy thử lại.");
+      }
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  return (
+    <div className="answer-actions" data-no-export>
+      <div className="answer-action-buttons" aria-label="Sao chép và xuất lời giải">
+        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("text")}>
+          <Copy aria-hidden="true" /> Sao chép văn bản
+        </button>
+        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("html")}>
+          <Clipboard aria-hidden="true" /> Sao chép có định dạng
+        </button>
+        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("print")}>
+          <Printer aria-hidden="true" /> In hoặc lưu PDF
+        </button>
+        <button type="button" className="quiet" disabled={!!working} onClick={() => void run("word")}>
+          <Download aria-hidden="true" /> Tải Word
+        </button>
+      </div>
+      <div className="sub" role="status">
+        {working === "word" ? "Đang tạo tài liệu Word…" : notice}
+      </div>
+    </div>
+  );
+}
