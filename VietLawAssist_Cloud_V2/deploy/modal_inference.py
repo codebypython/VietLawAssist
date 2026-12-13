@@ -275,6 +275,14 @@ def register(app, modal, expires_at: int):
             "HF_HUB_DISABLE_TELEMETRY": "1",
             "PYTHONPATH": "/root",
         })
+        # vLLM's Ubuntu image can expose only python3. Modal probes python on PATH.
+        .run_commands(
+            'set -e; if ! command -v python >/dev/null; then '
+            'ln -s "$(command -v python3)" /usr/local/bin/python; fi; '
+            'if ! command -v pip >/dev/null; then '
+            'ln -s "$(command -v pip3)" /usr/local/bin/pip; fi; '
+            'python --version; pip --version; python -c "import sys, httpx; print(sys.executable)"'
+        )
         .add_local_file(
             Path(__file__),
             "/root/VietLawAssist_Cloud_V2/deploy/modal_inference.py",

@@ -27,7 +27,7 @@ class FakeImage:
         return self._step("env", value)
 
     def run_commands(self, command):
-        return self._step("download", command)
+        return self._step("download", self.settings.get("download", "") + " " + command)
 
     def add_local_file(self, source, target, *, copy=False):
         return self._step("source", (source, target, copy))
@@ -72,6 +72,8 @@ def test_private_modal_class_has_bounded_gpu_and_no_web_method():
     assert settings["image"].settings["env"]["HF_HUB_OFFLINE"] == "1"
     assert settings["image"].settings["env"]["PYTHONPATH"] == "/root"
     assert settings["image"].settings["source"][1] == "/root/VietLawAssist_Cloud_V2/deploy/modal_inference.py"
+    assert "python --version" in settings["image"].settings["download"]
+    assert "pip --version" in settings["image"].settings["download"]
     assert inference.MODEL_REVISION in settings["image"].settings["download"]
     assert re.fullmatch("[0-9a-f]{40}", inference.MODEL_REVISION)
 
