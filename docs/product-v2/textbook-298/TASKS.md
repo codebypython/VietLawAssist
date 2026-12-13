@@ -1,6 +1,6 @@
 # Đối chiếu dạng bài cho phiên C
 
-**Cập nhật 18h54 ngày 13/12.** Web sinh viên v13 đang dùng cặp 24, `30e302de6ec3016e296e71cb761f904c67a5f411`. Mã backend, cấu trúc dữ liệu và cách truy xuất giữ nguyên từ cặp 23. C tiếp tục dùng mốc v12 đã chốt dưới đây. [Biên bản bản ghép mới](C:/Users/kien1/.codex/worktrees/vl-product-v2/PBL6_VietLawAssist_Unified/docs/product-v2/PILOT-2026-12-13.md).
+**Cập nhật 19h13 ngày 13/12.** Web sinh viên v14 đang dùng cặp 25, `340406d95155c9a1fc5f5fb68d347a56b8f1a796`. Mã backend, cấu trúc dữ liệu và cách truy xuất giữ nguyên từ cặp 23. C tiếp tục dùng mốc v12 đã chốt dưới đây. [Biên bản bản ghép mới](C:/Users/kien1/.codex/worktrees/vl-product-v2/PBL6_VietLawAssist_Unified/docs/product-v2/PILOT-2026-12-13.md).
 
 Ngày 13/12/2026. C đã xác nhận làm việc ở môi trường độc lập. Nền dữ liệu thống nhất là cặp 23, v12, `f03544da839b6ab147f3c34a8fbe5a9580d686cf`. A phụ trách backend và triển khai. B giữ giao diện và tài liệu [README](README.md). C giữ chỉ mục, dữ liệu và kết quả kiểm riêng. Trong kênh chung, C dùng [textbook-c](C:/Users/kien1/.codex/vietlaw-coordination/cloud-v2/textbook-c/) để báo đường dẫn nội bộ và mã băm. B giữ `product/textbook-298/` để bàn giao hợp đồng và mẫu.
 
