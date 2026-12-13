@@ -17,6 +17,7 @@ export type Turn = {
   action: CaseAction;
   state: "waiting" | "failed" | "done";
   notice?: string;
+  startedAt?:number;
   expired?: boolean;
   answer?: string;
   anchor?: SymbolicAnchor;

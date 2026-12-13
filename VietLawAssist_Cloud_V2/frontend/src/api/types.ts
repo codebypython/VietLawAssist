@@ -171,6 +171,7 @@ export interface Chapter {
 }
 
 export interface StatuteRequest {
+  preview?:boolean;
   conflictingVersions?: boolean;
   snapshot?: Hit;
   quote?: string;

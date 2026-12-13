@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup";
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import type { OpenSource } from "./reasoning/CitationPanel";
@@ -18,11 +19,28 @@ export default function CorpusExplorer({
   const [related, toggle] = useState(false);
   const codes = useResource(apiClient.getCorpusCodes);
   const limit = 12;
+  const exact = !related ? parseLookup(q) : undefined;
+  const mismatch = exact?.lawCode && lawCode && exact.lawCode !== lawCode;
   const result = useResource(
     async () => {
       if (related && q) {
         const { results } = await apiClient.searchHybrid({ query: q, topK: 12 });
         return { items: results, total: results.length };
+      }
+      if (exact) {
+        const empty = { items: [], total: 0 };
+        if (mismatch) return empty;
+        try {
+          const data = await apiClient.lookupStatute({
+            articleNumber: exact.articleNumber,
+            lawCode: exact.lawCode || lawCode,
+          });
+          const items = lookupRows(data, exact, lawCode);
+          return { items, total: items.length };
+        } catch (e) {
+          if ((e as { status?: number }).status === 404) return empty;
+          throw e;
+        }
       }
       return apiClient.getCorpusArticles({
         lawCode,
@@ -49,7 +67,7 @@ export default function CorpusExplorer({
         <input
           className="field"
           aria-label="Tìm điều luật"
-          placeholder="Ví dụ, Điều 644 hoặc thừa kế"
+          placeholder="Ví dụ, khoản 1 Điều 466 BLDS hoặc thừa kế"
           value={text}
           onChange={(e) => set(e.target.value)}
         />
@@ -109,12 +127,36 @@ export default function CorpusExplorer({
               </button>
             )}
           </div>
-          {!data.items.length && <p>Thử từ khóa ngắn hơn hoặc chọn bộ luật khác.</p>}
+          {!data.items.length && (
+            <p>
+              {mismatch
+                ? "Văn bản trong ô tìm kiếm khác với bộ luật đang chọn. Chọn Tất cả văn bản để tìm theo đề."
+                : exact
+                  ? "Chưa tìm thấy điều này trong phạm vi tra cứu. Hãy kiểm tra bộ luật và số điều."
+                  : "Thử từ khóa ngắn hơn hoặc chọn bộ luật khác."}
+            </p>
+          )}
+          {exact && data.items.length > 1 && (
+            <p className="sub">Nhiều văn bản có cùng số điều. Chọn văn bản cần xem.</p>
+          )}
           {data.items.map((h, i) => {
             const id = h.article_id;
             const article = id && (!related || !q || h.doc_type === "article");
             return article ? (
-              <button key={id} className="source-row" onClick={() => open({ articleId: id })}>
+              <button
+                key={id}
+                className="source-row"
+                onClick={() =>
+                  open({
+                    articleId: id,
+                    clauses: exact?.clause ? [exact.clause] : [],
+                    point: exact?.point,
+                    context: exact && locationLabel(exact),
+                    articleNumber: exact?.articleNumber,
+                    lawCode: exact ? h.law_code : undefined,
+                  })
+                }
+              >
                 <span className="source-main">
                   <span className="sub">
                     {h.law_name || h.law_code} · Điều {h.article_number}

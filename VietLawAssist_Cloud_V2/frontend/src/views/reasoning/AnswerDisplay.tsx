@@ -10,6 +10,7 @@ import { AnswerActions } from "@/components/AnswerActions";
 import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
+import { readAhead, locationLabel } from "@/context/article-lookup";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -113,11 +114,48 @@ function Actions({ turn: t }: { turn: Turn }) {
     </div>
   );
 }
-function Waiting({ notice }: { notice?: string }) {
-  const [seconds, tick] = useState(0);
+function QuestionSources({ turn, open }: { turn: Turn; open: OpenSource }) {
+  const refs = useMemo(() => readAhead(turn.query), [turn.query]);
+  if (!refs.length || turn.expired) return null;
+  return (
+    <div className="query-sources">
+      <p className="sub">Tra cứu điều luật trong đề</p>
+      <div className="actions">
+        {refs.map((ref) => {
+          const label = locationLabel(ref);
+          return (
+            <button
+              key={label}
+              className="soft"
+              type="button"
+              onClick={() =>
+                open({
+                  preview: true,
+                  articleNumber: ref.articleNumber,
+                  lawCode: ref.lawCode,
+                  clauses: ref.clause ? [ref.clause] : [],
+                  point: ref.point,
+                  context: label,
+                })
+              }
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
+  const { notice } = turn;
+  const [start] = useState(() => turn.startedAt ?? Date.now());
+  const [seconds, tick] = useState(() => Math.max(0, Math.floor((Date.now() - start) / 1000)));
   useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(() => tick(Math.floor((Date.now() - start) / 1000)), 1000);
+    const timer = setInterval(
+      () => tick(Math.max(0, Math.floor((Date.now() - start) / 1000))),
+      1000,
+    );
     return () => clearInterval(timer);
   }, []);
   return (
@@ -129,9 +167,12 @@ function Waiting({ notice }: { notice?: string }) {
           <p className="sub">
             {seconds >= 90
               ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
-              : "Mô hình có thể đang khởi động hoặc chờ đến lượt. Bạn có thể tra cứu trong lúc chờ."}
+              : seconds >= 30
+                ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
+                : "Mô hình có thể đang khởi động hoặc chờ đến lượt. Bạn có thể tra cứu trong lúc chờ."}
           </p>
         )}
+        <QuestionSources turn={turn} open={open} />
       </div>
     </div>
   );
@@ -199,10 +240,11 @@ export function AnswerDisplay({
         <span className="mini-logo">V</span> VietLaw{" "}
         <span className="sub">{modes[mode] || "Pháp luật đại cương"}</span>
       </div>
-      {t.state === "waiting" && <Waiting notice={t.notice} />}
+      {t.state === "waiting" && <Waiting turn={t} open={open} />}
       {t.state === "failed" && (
         <div className="callout" role="alert">
           <p>{t.notice}</p>
+          {latest && <QuestionSources turn={t} open={open} />}
           {latest && features.session_status === true && active.serverId && (
             <Recovery
               block={(value) => blockTurn(t.id, value)}

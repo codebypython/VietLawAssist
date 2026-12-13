@@ -253,6 +253,7 @@ function useNotebook() {
       mode: retry?.mode ?? mode,
       action: retry?.action ?? action,
       notice: "Đang gửi đề",
+      startedAt:Date.now(),
     };
     update(id, (s) => ({
       ...s,

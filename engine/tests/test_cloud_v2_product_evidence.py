@@ -16,6 +16,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2" / "fro
         "source-snapshot.test.mjs",
         "legal-cautions.test.mjs",
         "stream.test.mjs",
+        "article-lookup.test.mjs",
     ],
 )
 def test_saved_legal_evidence(spec):

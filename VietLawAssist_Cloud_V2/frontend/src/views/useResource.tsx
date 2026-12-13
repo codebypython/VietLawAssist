@@ -33,5 +33,5 @@ export function useResource<T>(load: () => Promise<T>, key = "") {
       Đang tải…
     </p>
   ) : null;
-  return { data: ready?.data, status, refresh };
+  return { data: ready?.data, status, refresh, error:ready?.error };
 }

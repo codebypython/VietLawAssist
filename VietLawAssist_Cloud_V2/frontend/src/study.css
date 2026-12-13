@@ -618,6 +618,21 @@ kbd {
 .waiting {
   color: var(--blue);
 }
+.query-sources {
+  margin-top: 12px;
+  color: var(--ink);
+}
+.query-sources .actions {
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.query-sources .soft {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+  height: auto;
+  padding: 8px 12px;
+}
 .dock {
   padding: 10px 0 18px;
 }
