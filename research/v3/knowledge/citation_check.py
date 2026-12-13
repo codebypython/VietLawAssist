@@ -74,6 +74,8 @@ def check(home,tmp):
                 assert z==a
         for stream in (True,False):
             a,p=send(GOOD,stream=stream,wanted=(CODE,),why="LOOKUP")
+            assert p["statutory_hits"][0]["content"].startswith("1. Những người")
+            assert "\n> 1. Những người" in a
             assert "Con chưa thành niên" in a and "Con thành niên mà" not in a
             assert "hai phần ba" in a and "Con thành niên mà" not in p["statutory_hits"][0]["content"]
             a,p=send(OTHER,stream=stream,wanted=("BLDS2015_D174",),why="LOOKUP")
@@ -131,6 +133,7 @@ def check(home,tmp):
                         counter["points" if pt else "clauses"]+=1
                         assert d.doc_id==raw.doc_id and not reason
                         if pt:
+                            assert d.content.startswith(k+".")
                             assert ("\n"+pt+")") in d.content
                         else:
                             assert d.content.startswith(k+".")

@@ -239,7 +239,11 @@ def excerpt(ref,store,index):
         if p:
             if len(proof)!=2 or proof[0]["kind"]!="clause_lead" or proof[1]["kind"]!="point":
                 return None,"SOURCE_CHANGED"
-            text=raw[proof[0]["start"]:proof[0]["end"]]+"\n"+text
+            # The UI re-parses the numbered parent before resolving a point.
+            # Keep its original marker and verify it inside the pinned source block.
+            if not parent or not re.fullmatch(re.escape(k)+r"\.\s+",raw[parent.start:proof[0]["start"]]):
+                return None,"SOURCE_CHANGED"
+            text=raw[parent.start:proof[0]["end"]]+"\n"+text
     return d.model_copy(update={"content":text,"exact_match":True}),None
 
 def single(ref,store,backend,make_hit,index,selected):
