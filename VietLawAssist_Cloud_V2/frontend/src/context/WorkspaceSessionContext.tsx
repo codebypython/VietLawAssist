@@ -19,36 +19,34 @@ import {
   type Turn,
 } from "./history";
 
-function waitForStatus(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    signal.throwIfAborted();
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", stop);
-      resolve();
-    }, ms);
-    function stop() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    signal.addEventListener("abort", stop, { once: true });
-  });
-}
+import { gatewayError, readWithReconnect, waitForStatus } from "./reconnect";
 
-async function readSavedReply(previous: Session, query: string, signal: AbortSignal) {
+async function readSavedReply(
+  previous: Session,
+  query: string,
+  signal: AbortSignal,
+  notify: (notice: string) => void,
+  confirmedId?: number,
+) {
   const sid = previous.serverId!;
-  const canCheck = hasProof(sid);
-  let status = canCheck ? await checkSession(sid, signal) : undefined;
-  // Only poll a confirmed pending request. A dropped stream is never replayed.
-  for (let delay = 1000; status?.pending && status.state === "pending"; delay = Math.min(delay * 2, 6000)) {
-    await waitForStatus(delay, signal);
-    status = await checkSession(sid, signal);
+  const read = <T,>(get: () => Promise<T>) => readWithReconnect(get, signal, notify);
+  let expected = confirmedId;
+  if (expected === undefined && hasProof(sid)) {
+    const inspect = () => read(() => checkSession(sid, signal));
+    let status = await inspect();
+    for (let delay = 1000; status?.pending && status.state === "pending"; delay = Math.min(delay * 2, 6000)) {
+      await waitForStatus(delay, signal);
+      status = await inspect();
+    }
+    if (!status || status.pending || status.state !== "complete" || !status.last_turn_id) return;
+    expected = status.last_turn_id;
   }
-  if (canCheck && (!status || status.pending || status.state !== "complete" || !status.last_turn_id)) return;
   const recordId =
-    previous.recordId ?? (await accounts.recent(signal)).find((row) => row.session_id === sid)?.id;
+    previous.recordId ?? (await read(() => accounts.recent(signal))).find((row) => row.session_id === sid)?.id;
   if (!recordId) return;
-  const data = await accounts.detail(recordId, signal);
-  if (status && status.last_turn_id !== data.last_turn_id) return;
+  const data = await read(() => accounts.detail(recordId, signal));
+  signal.throwIfAborted();
+  if (expected !== undefined && expected !== data.last_turn_id) return;
   const stored = fromServer(data);
   const reply = savedReply(stored, previous, query, data.last_turn_id);
   if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
@@ -88,6 +86,7 @@ function useNotebook() {
     let current = true;
     const expired = () => {
       current = false;
+      requests.current.forEach((ctrl) => ctrl.abort());
       connect("expired");
     };
     window.addEventListener("vietlaw:expired", expired);
@@ -268,6 +267,49 @@ function useNotebook() {
   function blockTurn(tid: string, value: boolean) {
     setBlocked((prev) => ({ ...prev, [tid]: value }));
   }
+  function applyReply(
+    id: string,
+    turn: Turn,
+    recovered: NonNullable<Awaited<ReturnType<typeof readSavedReply>>>,
+  ) {
+    update(id, (s) => {
+      const latest = s.turns[s.turns.length - 1];
+      if (latest?.id !== turn.id || latest.state === "done" || s.serverId !== recovered.reply.sessionId)
+        return s;
+      return {
+        ...s,
+        draft: latest.state === "failed" && s.draft === turn.query ? "" : s.draft,
+        recordId: recovered.recordId,
+        expiresAt: recovered.expiresAt,
+        turns: [
+          ...s.turns.slice(0, -1),
+          { ...recovered.reply, id: turn.id, action: turn.action },
+        ],
+      };
+    });
+  }
+  async function recoverTurn(turn: Turn, confirmedId: number) {
+    const { id, serverId } = active;
+    if (!portal || !features.account_history || !serverId || !hasProof(serverId) ||
+        last !== turn || turn.state !== "failed" || requests.current.has(id) || deleting.current.has(id))
+      return false;
+    const ctrl = new AbortController();
+    requests.current.set(id, ctrl);
+    try {
+      const recovered = await readSavedReply(
+        { ...active, turns: active.turns.slice(0, -1) },
+        turn.query,
+        AbortSignal.any([ctrl.signal, AbortSignal.timeout(15000)]),
+        () => {},
+        confirmedId,
+      );
+      if (!recovered || ctrl.signal.aborted) return false;
+      applyReply(id, turn, recovered);
+      return true;
+    } finally {
+      requests.current.delete(id);
+    }
+  }
   async function submit(retry?: Turn) {
     const { id, serverId, mode, action, draft } = active;
     const query = (retry?.query ?? draft).trim();
@@ -332,7 +374,7 @@ function useNotebook() {
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
       const expired = [401, 404, 410].includes((e as ApiError)?.status ?? 0);
-      if (submitted && !ctrl.signal.aborted && !(e as ApiError)?.status && navigator.onLine) {
+      if (submitted && !ctrl.signal.aborted && (!(e as ApiError)?.status || gatewayError(e))) {
         changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
         try {
           // Allow the server's queue and model to finish within the original
@@ -342,16 +384,10 @@ function useNotebook() {
             submitted,
             query,
             AbortSignal.any([ctrl.signal, AbortSignal.timeout(remaining)]),
+            (notice) => changeTurn(id, turn.id, { notice }),
           );
           if (recovered && !ctrl.signal.aborted) {
-            update(id, (s) => ({
-              ...s,
-              recordId: recovered.recordId,
-              expiresAt: recovered.expiresAt,
-              turns: s.turns.map((t) =>
-                t.id === turn.id ? { ...recovered.reply, id: turn.id, action: turn.action } : t,
-              ),
-            }));
+            applyReply(id, turn, recovered);
             return;
           }
         } catch {
@@ -426,6 +462,7 @@ function useNotebook() {
     download,
     cannotSend,
     blockTurn,
+    recoverTurn,
     warning:
       deleteWarning ||
       (conflict

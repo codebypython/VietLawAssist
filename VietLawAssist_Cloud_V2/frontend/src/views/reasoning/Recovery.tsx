@@ -4,10 +4,12 @@ import { hasProof, checkSession } from "@/api/session";
 export function Recovery({
   id,
   known,
+  recover,
   block,
 }: {
   id: string;
   known?: number;
+  recover: (turnId: number) => Promise<boolean>;
   block: (v: boolean) => void;
 }) {
   const [text, set] = useState("");
@@ -33,6 +35,7 @@ export function Recovery({
         set("Máy chủ đã lưu câu hỏi nhưng lượt trả lời bị gián đoạn.");
       else if (r?.state === "missing") set("Máy chủ không còn phiên này. Bạn có thể mở bài mới.");
       else if (r?.state === "complete" && Number.isInteger(r.last_turn_id)) {
+        if (r.last_turn_id && r.last_turn_id > (known ?? 0) && await recover(r.last_turn_id)) return;
         set(
           (r.last_turn_id ?? 0) > (known ?? 0)
             ? "Máy chủ đã lưu phản hồi mới. Gửi lại có thể tạo lượt trùng."

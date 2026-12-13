@@ -174,7 +174,7 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
       <LoaderCircle className="animate-spin" />
       <div>
         <span role="status">{notice}…</span> <span className="sub">{seconds} giây</span>
-        {seconds >= 8 && (
+        {seconds >= 8 && !notice?.startsWith("Mất kết nối") && (
           <p className="sub">
             {seconds >= 90
               ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
@@ -222,7 +222,7 @@ export function AnswerDisplay({
   open: OpenSource;
   latest: boolean;
 }) {
-  const { submit, create, patch, active, features, cannotSend, blockTurn } = useWorkspaceSessions();
+  const { submit, create, patch, active, features, cannotSend, blockTurn, recoverTurn } = useWorkspaceSessions();
   const evidence = useMemo(() => annotate(t), [t]);
   const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
     () => assess(t, evidence),
@@ -273,6 +273,7 @@ export function AnswerDisplay({
             <Recovery
               block={(value) => blockTurn(t.id, value)}
               id={active.serverId}
+              recover={(turnId) => recoverTurn(t, turnId)}
               known={
                 t.telemetry?.turn_id ??
                 active.turns
