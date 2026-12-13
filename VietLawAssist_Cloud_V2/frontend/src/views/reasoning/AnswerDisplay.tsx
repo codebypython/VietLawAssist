@@ -115,11 +115,19 @@ function Actions({ turn: t }: { turn: Turn }) {
     </div>
   );
 }
-function QuestionSources({ turn, open }: { turn: Turn; open: OpenSource }) {
-  const refs = useMemo(() => readAhead(turn.query), [turn.query]);
+function QuestionSources({
+  turn,
+  open,
+  missing,
+}: {
+  turn: Turn;
+  open: OpenSource;
+  missing?: ReturnType<typeof readAhead>;
+}) {
+  const refs = useMemo(() => missing ?? readAhead(turn.query), [turn.query, missing]);
   if (!refs.length || turn.expired) return null;
   return (
-    <div className="query-sources">
+    <div className="query-sources" data-no-export>
       <p className="sub">Tra cứu điều luật trong đề</p>
       <div className="actions">
         {refs.map((ref) => {
@@ -214,7 +222,10 @@ export function AnswerDisplay({
 }) {
   const { submit, create, patch, active, features, cannotSend, blockTurn } = useWorkspaceSessions();
   const evidence = useMemo(() => annotate(t), [t]);
-  const { math, law, articleOnly, reasons } = useMemo(() => assess(t, evidence), [t, evidence]);
+  const { math, law, articleOnly, reasons, gaps } = useMemo(
+    () => assess(t, evidence),
+    [t, evidence],
+  );
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
   const missing = [
@@ -290,7 +301,11 @@ export function AnswerDisplay({
             {[...new Set(reasons)].map((reason) => (
               <p key={reason}>{reason}</p>
             ))}
-            <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
+            {gaps.length ? (
+              <QuestionSources turn={t} open={open} missing={gaps} />
+            ) : (
+              <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
+            )}
           </aside>
         )}
         {caution && (

@@ -1,5 +1,13 @@
 import type { CourseSource, Hit } from "../api/types";
 import type { Turn } from "./history";
+import {
+  articleNumbers,
+  listedArticles,
+  readAhead,
+  sharedClauses,
+  locationLabel,
+  type Location,
+} from "./article-lookup.ts";
 
 function https(value?: string) {
   if (!value) return;
@@ -52,7 +60,8 @@ const family: Record<string, string> = {
   "bộ luật dân sự": "BLDS",
   "bộ luật hình sự": "BLHS",
   "bộ luật lao động": "BLLĐ",
-  "luật ban hành văn bản quy phạm pháp luật": "LBHVBQPPL",
+  "luật ban hành văn bản quy phạm pháp luật": "VBQPPL",
+  lbhvbqppl: "VBQPPL",
 };
 function compact(value: string) {
   return value
@@ -80,11 +89,14 @@ export interface Reference {
   clause?: number;
   quote?: string;
   grouped?: boolean;
+  groupedArticle?: number;
 }
 // Keep the original answer immutable for follow-up. Only annotate unambiguous references,
 // and never infer a source from its rank or from a matching number in another code.
-const cite =
-  /(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(\d+)[ \t]+)?điều[ \t]+(\d+)(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(\d+)(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?/giu;
+const cite = new RegExp(
+  String.raw`(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(\d+)[ \t]+)?điều[ \t]+(${articleNumbers})(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(\d+)(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|VBQPPL|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?`,
+  "giu",
+);
 function presentedAnswer(turn: Turn) {
   const text = turn.answer || "";
   if ((turn.telemetry?.answer_source || turn.provenance?.answer_source) !== "retrieval_abstain")
@@ -103,18 +115,6 @@ function presentedAnswer(turn: Turn) {
     .replace(/\bBLTTHS2015\b/g, "Bộ luật Tố tụng hình sự 2015")
     .replace(/\bHNGD2014\b/g, "Luật Hôn nhân và gia đình 2014")
     .replace(/\bHP2013\b/g, "Hiến pháp 2013");
-}
-
-// A sentence may share the article number across several clauses.
-// Match only explicit enumerations. Never invent members of a range.
-function sharedClauses(part: string, articleOffset: number) {
-  const prefix = part.slice(Math.max(0, articleOffset - 256), articleOffset).trimEnd();
-  const match = prefix.match(
-    /khoản[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:khoản[ \t]+)?\d+)+$/iu,
-  );
-  if (!match) return;
-  if (/đến|tới|[-–]/iu.test(match[0])) return [];
-  return [...new Set(Array.from(match[0].matchAll(/\d+/g), (m) => Number(m[0])))];
 }
 
 export function annotate(turn: Turn) {
@@ -141,7 +141,11 @@ export function annotate(turn: Turn) {
   function marker(reference: Omit<Reference, "href">) {
     const href = prefix + (links.length + 1);
     links.push({ ...reference, href });
-    const label = reference.grouped ? " · khoản " + reference.clause : "";
+    const label = reference.groupedArticle
+      ? " · Điều " + reference.groupedArticle
+      : reference.grouped
+        ? " · khoản " + reference.clause
+        : "";
     return " [⁽" + (reference.index + 1) + label + "⁾](" + href + ")";
   }
   const markdown = answer
@@ -182,43 +186,53 @@ export function annotate(turn: Turn) {
             /^[ \t]+(?:của[ \t]+)?(?:L?HNGĐ|BHXH|VBQPPL|XLVPHC|HP|LĐĐ|LĐT|PCTN|TCTAND)(?!\p{L})/iu.test(
               rest,
             ));
-        const candidates = sources.filter(
-          (h) =>
-            lawHit(h) &&
-            sourceId(h) &&
-            h.article_number === Number(no) &&
-            matchesLaw(h, name, year),
-        );
+        const numbers = listedArticles(no);
         const local = spans.filter((s) => s.start <= offset && s.end >= end);
-        if (unknownLaw || candidates.length !== 1 || (firstClause && lastClause)) {
-          unresolved++;
-          for (const s of local) covered.add(s.key);
-          continue;
-        }
-        const index = sources.indexOf(candidates[0]);
         const group =
           !point && !lastClause ? sharedClauses(part, offset + text.search(/điều/i)) : undefined;
-        if (group?.length === 0) {
+        if (
+          unknownLaw ||
+          !numbers.length ||
+          (firstClause && lastClause) ||
+          group?.length === 0 ||
+          (numbers.length > 1 && (point || rawClause || group || (!name && !/điều/iu.test(no))))
+        ) {
           unresolved++;
           for (const s of local) covered.add(s.key);
           continue;
         }
-        for (const member of group ?? [clause]) {
-          const exact = local.find(
-            (s) =>
-              s.index === index &&
-              (s.item.clause_number ?? undefined) === member &&
-              s.item.point?.toLowerCase() === point,
+        for (const number of numbers) {
+          const candidates = sources.filter(
+            (h) =>
+              lawHit(h) &&
+              sourceId(h) &&
+              h.article_number === Number(number) &&
+              matchesLaw(h, name, year),
           );
-          if (exact) covered.add(exact.key);
-          add(end, {
-            text: group ? "Khoản " + member + " " + text.slice(text.search(/điều/i)) : text,
-            index,
-            point,
-            clause: member,
-            quote: exact?.item.quote,
-            grouped: !!group,
-          });
+          if (candidates.length !== 1) {
+            unresolved++;
+            for (const s of local) covered.add(s.key);
+            continue;
+          }
+          const index = sources.indexOf(candidates[0]);
+          for (const member of group ?? [clause]) {
+            const exact = local.find(
+              (s) =>
+                s.index === index &&
+                (s.item.clause_number ?? undefined) === member &&
+                s.item.point?.toLowerCase() === point,
+            );
+            if (exact) covered.add(exact.key);
+            add(end, {
+              text: group ? "Khoản " + member + " " + text.slice(text.search(/điều/i)) : text,
+              index,
+              point,
+              clause: member,
+              quote: exact?.item.quote,
+              grouped: !!group,
+              groupedArticle: numbers.length > 1 ? Number(number) : undefined,
+            });
+          }
         }
       }
       for (const { item, key, index, start, end } of spans) {
@@ -387,7 +401,13 @@ export function assess(t: Turn, evidence = annotate(t)) {
       m?.answer_source || p?.answer_source || "",
     )
   )
-    return { law: false, math: false, articleOnly: false, reasons: [] as string[] };
+    return {
+      law: false,
+      math: false,
+      articleOnly: false,
+      reasons: [] as string[],
+      gaps: [] as Location[],
+    };
   const guard =
     m?.guardrail?.audit_target && m.guardrail.audit_target !== "final_answer"
       ? undefined
@@ -436,6 +456,32 @@ export function assess(t: Turn, evidence = annotate(t)) {
   if (articleOnly && detailed.some((l) => l.grouped))
     reasons.push("Chưa đối chiếu đủ từng khoản được dẫn cùng một điều luật.");
   if (missingSegment) reasons.push("Không tìm thấy khoản hoặc điểm đã dẫn trong bản lưu.");
+  // Retrieval alone does not evidence a claim. Check the locations the learner
+  // named against links bound to this answer, independently of retrieval rank.
+  const gaps =
+    !interrupted && t.state === "done" && (!m?.outcome || m.outcome === "answer")
+      ? readAhead(t.query || "", 32).filter(
+          (ref) =>
+            !evidence.links.some((link) => {
+              const hit = evidence.sources[link.index];
+              return (
+                hit.article_number === ref.articleNumber &&
+                hit.law_code === ref.lawCode &&
+                (!ref.clause || link.clause === ref.clause) &&
+                (!ref.point || link.point?.toLowerCase() === ref.point)
+              );
+            }),
+        )
+      : [];
+  if (gaps.length)
+    reasons.push(
+      "Chưa thấy liên kết trong lời giải đến căn cứ nêu trong đề (" +
+        gaps.map(locationLabel).join(", ") +
+        "). Hãy kiểm tra lại văn bản và phạm vi áp dụng.",
+    );
+  const unlinked = ids.length > 0 && !evidence.links.length;
+  if (unlinked && !gaps.length && !interrupted)
+    reasons.push("Chưa có nhận định nào trong lời giải được liên kết với điều luật đã tìm thấy.");
   const incomplete = Boolean(
     missingSegment ||
     p?.claim_links?.some((c) => !ids.includes(c.source_id)) ||
@@ -445,7 +491,8 @@ export function assess(t: Turn, evidence = annotate(t)) {
     used.some((h) => !ids.includes(sourceId(h)!) || !checkedArticle(h, p)) ||
     ids.some((id) => !used.some((h) => sourceId(h) === id)),
   );
-  const law = ids.length > 0 && !incomplete && !conflict && !interrupted;
+  const law =
+    ids.length > 0 && !unlinked && !gaps.length && !incomplete && !conflict && !interrupted;
   if (incomplete) reasons.push("Có trích dẫn chưa đối chiếu được đầy đủ với văn bản chính thức.");
   if (math && !law)
     reasons.push("Chỉ kiểm chứng được phép tính. Căn cứ pháp lý và kết luận cần xem xét.");
@@ -471,5 +518,5 @@ export function assess(t: Turn, evidence = annotate(t)) {
     )
   )
     reasons.push("Chưa có căn cứ đã đối chiếu cho lời giải này.");
-  return { law, math, articleOnly, reasons };
+  return { law, math, articleOnly, reasons, gaps };
 }

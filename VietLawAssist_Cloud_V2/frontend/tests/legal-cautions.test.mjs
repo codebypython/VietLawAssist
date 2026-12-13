@@ -95,6 +95,143 @@ function turn(fields = {}, evidence = {}, sentence = "Theo khoản 1 Điều 119
   });
 }
 
+test("an official source for another article must not certify the requested provision", () => {
+  const wrong = { ...article, article_id: "BLDS2015_D129", article_number: 129 };
+  const t = turn(
+    {},
+    {
+      statutory_hits: [article, wrong],
+      verified_parts: { source_ids: [id, wrong.article_id] },
+    },
+    "Theo Điều 129 BLDS 2015.",
+  );
+  t.query = "Minh hỏi về khoản 1 Điều 119 BLDS 2015. Đúng hay sai?";
+  for (const current of [t, publicTurn(t), publicTurn(publicTurn(t))]) {
+    const result = assess(current);
+    assert.equal(result.law, false);
+    assert.ok(result.reasons.some((s) => s.includes("Khoản 1 điều 119 BLDS 2015")));
+    assert.ok(result.reasons.every((s) => !s.includes("Minh")));
+    assert.deepEqual(
+      result.gaps.map((x) => x.articleNumber),
+      [119],
+    );
+  }
+  const otherLaw = { ...t, query: "Điều 129 BLHS 2015 quy định gì?" };
+  assert.equal(assess(otherLaw).law, false);
+  assert.equal(assess({ ...t, query: "Điều 129 BLDS 2015 quy định gì?" }).law, true);
+});
+
+test("cover each explicitly requested clause, point and article, without filling in ranges", () => {
+  const t = turn(
+    {},
+    {
+      statutory_hits: [
+        { ...article, content: "1. Điều kiện A.\na) Một.\nb) Hai.\n2. Điều kiện B." },
+      ],
+    },
+    "Điểm a khoản 1 Điều 119 BLDS 2015.",
+  );
+  for (const [query, expected] of [
+    ["Khoản 1 Điều 119 BLDS?", []],
+    ["Điểm a khoản 1 Điều 119 BLDS?", []],
+    ["Điểm b khoản 1 Điều 119 BLDS?", [[119, 1, "b"]]],
+    ["Khoản 2 và khoản 1 Điều 119 Bộ luật Dân sự 2015?", [[119, 2, undefined]]],
+    ["Điều 117 và Điều 119 BLDS 2015?", [[117, undefined, undefined]]],
+    [
+      "Các Điều 117, 118 và 119 BLDS?",
+      [
+        [117, undefined, undefined],
+        [118, undefined, undefined],
+      ],
+    ],
+    ["Điều 119 BLHS 2015?", [[119, undefined, undefined]]],
+    ["Điều 119 BLDS 2005?", []],
+    ["Điều 119?", []],
+  ]) {
+    const result = assess({ ...t, query });
+    assert.deepEqual(
+      result.gaps.map((x) => [x.articleNumber, x.clause, x.point]),
+      expected,
+      query,
+    );
+  }
+  const specific = { ...t, query: "Theo khoản 1 Điều 119 BLDS?", answer: "Đọc Điều 119 BLDS." };
+  assert.equal(assess(specific).law, false);
+  const broader = publicTurn({
+    ...t,
+    query: "Theo khoản 1 Điều 119 BLDS?",
+    answer: "Có điều kiện.",
+    provenance: {
+      ...t.provenance,
+      claim_links: [
+        { claim: "Có điều kiện.", source_id: id, quote: "Điều kiện A.", clause_number: 1 },
+      ],
+    },
+  });
+  assert.deepEqual(assess(broader).gaps, []);
+  assert.equal(assess(broader).law, true);
+});
+
+test("guarded messages, requests to clarify and incomplete streams do not infer missing authorities", () => {
+  for (const token of [
+    "scope_abstain",
+    "model_identity",
+    "scope_greeting",
+    "clarification",
+    "error",
+  ]) {
+    const t = turn(
+      {
+        answer_source: token,
+        outcome: ["clarification", "error"].includes(token) ? token : "answer",
+      },
+      {},
+      "Cần bổ sung thông tin.",
+    );
+    assert.deepEqual(assess({ ...t, query: "Điều 129 BLDS?" }).gaps, []);
+  }
+});
+
+test("only a citation linked to the final answer can substantiate a source confirmation", () => {
+  for (const answer of [
+    "Theo quy định chung.",
+    "Xem [Điều 119 BLDS](https://example.org)",
+    "Nội dung: `Điều 119 BLDS`",
+  ]) {
+    const t = turn({}, {}, answer);
+    assert.equal(assess(t).law, false);
+    assert.ok(assess(t).reasons.length);
+  }
+});
+
+test("a shared law qualifier applies to all articles and ranges never get a blanket badge", () => {
+  const h = { ...article, article_id: "BLDS2015_D117", article_number: 117 };
+  const multiple = (s) =>
+    turn(
+      {},
+      { statutory_hits: [article, h], verified_parts: { source_ids: [id, h.article_id] } },
+      s,
+    );
+  for (const s of ["Điều 117 và Điều 119 BLDS 2015.", "Các Điều 117, 119 BLDS."]) {
+    const t = multiple(s);
+    assert.deepEqual(
+      annotate(t).links.map((l) => l.index),
+      [1, 0],
+    );
+    assert.equal(assess(t).law, true);
+  }
+  for (const s of [
+    "Điều 117 và Điều 119 BLHS 2015.",
+    "Điều 117, 119 BLDS 2005.",
+    "Điều 117, 119 Luật khác.",
+  ]) {
+    assert.equal(annotate(multiple(s)).links.length, 0, s);
+    assert.equal(assess(multiple(s)).law, false);
+  }
+  assert.equal(assess(multiple("Điều 117 đến Điều 119 BLDS.")).law, false);
+  assert.equal(assess(multiple("Điều 117–119 BLDS.")).law, false);
+});
+
 test("an interrupted or invalid calculation cannot confirm arithmetic", () => {
   const parts = { verified_parts: { symbolic_calculation: "complete" } };
   const t = turn({}, parts);

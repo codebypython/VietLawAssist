@@ -71,17 +71,19 @@ def review(page, *, changed=False, offline=False):
     check_width(page)
 
 
-def exports(page):
+def exports(page, checks=None):
     with page.expect_download() as result:
         page.get_by_role("button", name="Tải Word").click()
     with ZipFile(result.value.path()) as doc:
         body = doc.read("word/document.xml").decode("utf-8")
-    page.evaluate("window.print=()=>window.sentToPrinter=true")
+    page.evaluate(
+        "window.sentToPrinter=false;window.print=()=>window.sentToPrinter=true"
+    )
     page.get_by_role("button", name="In hoặc lưu PDF").click()
     page.wait_for_function("window.sentToPrinter")
     pdf = PdfReader(BytesIO(page.pdf(prefer_css_page_size=True)))
     printable = " ".join(" ".join(p.extract_text() for p in pdf.pages).split())
-    for expected in [
+    for expected in checks or [
         "Hàng thừa kế thứ nhất",
         "được hưởng phần di sản bằng nhau",
         "Câu trả lời có thể chưa chính xác",
@@ -89,6 +91,109 @@ def exports(page):
         assert expected in body, ("Word", expected)
         assert expected in printable, ("PDF", expected)
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+
+def archived_requested_articles(page):
+    """Compare an explicitly requested location with a different retrieved article."""
+    path = "**/api/v1/conversations/*"
+    mismatch = True
+    calls = []
+
+    def fixture(route):
+        response = route.fetch()
+        data = response.json()
+        row = data["turns"][-1]
+        row["query"] = (
+            "Minh hỏi về khoản 1 Điều 119 BLDS 2015."
+            if mismatch
+            else "Đối chiếu các Điều 119 và 129 BLDS 2015."
+        )
+        row["answer"] = (
+            "Theo Điều 129 BLDS 2015."
+            if mismatch
+            else "Theo các Điều 119, 129 BLDS 2015."
+        )
+        hits = [
+            {
+                "article_id": f"BLDS2015_D{n}",
+                "law_code": "BLDS2015",
+                "article_number": n,
+                "doc_type": "article",
+                "law_name": "Bộ luật Dân sự 2015",
+                "verification_status": "verified_official",
+                "verification_source": "https://vbpl.vn/",
+                "effective_date": "2017-01-01",
+                "as_of_status": "active_in_snapshot",
+                "is_active": True,
+                "content": f"1. Đoạn lưu mô phỏng của Điều {n}.",
+            }
+            for n in (129, 119)
+        ]
+        row["warnings"] = []
+        row["telemetry"] = {
+            "outcome": "answer",
+            "mode": "TRUE_FALSE",
+            "answer_source": "llm",
+            "final_provenance": {
+                "as_of": "2026-12-13",
+                "statutory_hits": hits,
+                "verified_parts": {"source_ids": [h["article_id"] for h in hits]},
+            },
+        }
+        route.fulfill(response=response, json=data)
+
+    def observe(r):
+        if r.method == "POST" or "/corpus/lookup" in r.url:
+            calls.append(r)
+
+    page.on("request", observe)
+    page.route(path, fixture)
+    try:
+        page.reload()
+        note = page.locator(".review-note")
+        expect(note).to_contain_text("Chưa thấy liên kết")
+        expect(note).to_contain_text("Khoản 1 điều 119 BLDS 2015")
+        expect(page.locator(".scope-line")).not_to_contain_text("Nguồn đã đối chiếu")
+        expect(page.locator(".answer-body")).to_contain_text("Điều 129")
+        assert not calls
+        note.get_by_role("button", name="Khoản 1 điều 119 BLDS 2015").click()
+        drawer = page.get_by_role("dialog")
+        expect(drawer.locator("mark").first).to_contain_text("Giao dịch dân sự")
+        assert len(calls) == 1 and calls[0].method == "GET"
+        assert "Minh" not in calls[0].url
+        page.keyboard.press("Escape")
+        expect(note).to_be_visible()
+        check_width(page)
+        exports(
+            page,
+            [
+                "Câu trả lời có thể chưa chính xác",
+                "Khoản 1 điều 119 BLDS 2015",
+                "Điều 129",
+            ],
+        )
+        mismatch = False
+        page.reload()
+        anchors = page.locator(".answer-body a[href^='#cite-']")
+        expect(anchors).to_have_count(2)
+        expect(note).to_have_count(0)
+        for i, n in enumerate((119, 129)):
+            link = anchors.nth(i)
+            expect(link).to_contain_text(f"Điều {n}")
+            link.click()
+            expect(drawer).to_contain_text(f"Đoạn lưu mô phỏng của Điều {n}")
+            page.keyboard.press("Escape")
+            page.locator(".reference").filter(has_text=f"Điều {n}").get_by_role(
+                "button", name="Về nhận định 1"
+            ).click()
+            expect(link).to_be_focused()
+        assert len(calls) == 1
+        print(
+            "PASS mismatched law, minimal GET, warning in PDF and DOCX, grouped forward and return links"
+        )
+    finally:
+        page.unroute(path, fixture)
+        page.remove_listener("request", observe)
 
 
 def archived_clauses(page):
@@ -335,6 +440,11 @@ def run_solvers(browser, root, *, official=False):
             p.set_viewport_size({"width": 1366, "height": 768})
             p.emulate_media(color_scheme="light")
             print("PASS non-generative development case", i + 6, "saved and reopened")
+        if official:
+            # The older development database has no Article 119. Require the
+            # real lookup and highlighted paragraph on the complete test corpus.
+            p.set_viewport_size({"width": 390, "height": 844})
+            archived_requested_articles(p)
         assert not calls
         p.context.close()
 
@@ -397,7 +507,9 @@ def check_loan_followup(browser, root):
             page.get_by_role("button", name="Tải Word").last.click()
         with ZipFile(docx.value.path()) as doc:
             word = doc.read("word/document.xml").decode("utf-8")
-        page.evaluate("window.print=()=>window.sentToPrinter=true")
+        page.evaluate(
+            "window.sentToPrinter=false;window.print=()=>window.sentToPrinter=true"
+        )
         page.get_by_role("button", name="In hoặc lưu PDF").last.click()
         page.wait_for_function("window.sentToPrinter")
         pdf = PdfReader(BytesIO(page.pdf(prefer_css_page_size=True)))

@@ -13,14 +13,27 @@ for (const [name, pair] of Object.entries(editions)) {
 }
 codes.set("bllđ", editions["bộ luật lao động"]!);
 codes.set("lbhvbqppl", editions["luật ban hành văn bản quy phạm pháp luật"]!);
-type Location = { articleNumber: number; lawCode?: string; clause?: number; point?: string };
+export type Location = { articleNumber: number; lawCode?: string; clause?: number; point?: string };
 const law = Array.from(codes.keys()).join("|");
 const suffix = "(?: (?:của )?(" + law + ")(?: *(?:năm )?(\\d{4}))?)?";
 const article =
   "(?:(?:điểm ([a-zđ])\\)? )?khoản ([1-9]\\d{0,2}) )?điều ([1-9]\\d{0,3})(?: khoản ([1-9]\\d{0,2}))?";
 const exact = new RegExp("^" + article + suffix + "[.]?$", "iu");
+// A trailing code may qualify several listed articles. Ranges are intentionally
+// excluded from lookup, since intermediate members were not explicitly named.
+export const articleNumbers = String.raw`\d+(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:điều[ \t]+)?\d+)*`;
+export function listedArticles(raw: string) {
+  if (/đến|tới|[-–]/iu.test(raw)) return [];
+  const numbers = raw.match(/\d+/g) ?? [];
+  return numbers.some((n) => !/^[1-9]\d{0,3}$/.test(n) || Number(n) > 2500)
+    ? []
+    : [...new Set(numbers)];
+}
 const within = new RegExp(
-  "(?<![\\p{L}\\d])" + article + suffix + "(?![\\p{L}\\d]| (?:năm |sửa đổi|\\d{4}))",
+  "(?<![\\p{L}\\d])" +
+    article.replace("([1-9]\\d{0,3})", "(" + articleNumbers + ")") +
+    suffix +
+    "(?![\\p{L}\\d]| (?:năm |sửa đổi|\\d{4}))",
   "giu",
 );
 const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/gu, " ");
@@ -42,13 +55,36 @@ export function parseLookup(text: string) {
   return m ? position(m) : undefined;
 }
 // Do not forward a private question or infer a law from a bare article number.
-export function readAhead(text: string) {
+// Only the final clause may carry the word “Điều”. Resolve explicit lists,
+// not an implied range such as “khoản 1 đến khoản 5”.
+export function sharedClauses(part: string, articleOffset: number) {
+  const prefix = part.slice(Math.max(0, articleOffset - 256), articleOffset).trimEnd();
+  const match = prefix.match(
+    /khoản[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:khoản[ \t]+)?\d+)+$/iu,
+  );
+  if (!match) return;
+  if (/đến|tới|[-–]/iu.test(match[0])) return [];
+  return [...new Set(Array.from(match[0].matchAll(/\d+/g), (m) => Number(m[0])))];
+}
+
+export function readAhead(text: string, limit = 4) {
   const refs = new Map<string, Location>();
-  for (const m of normalize(text).matchAll(within)) {
-    const ref = position(m);
+  const input = normalize(text);
+  for (const m of input.matchAll(within)) {
+    const numbers = listedArticles(m[3]);
+    if (!numbers.length || (numbers.length > 1 && (m[1] || m[2] || m[4]))) continue;
+    const ref = position([m[0], m[1], m[2], numbers[0], m[4], m[5], m[6]]);
     if (!ref?.lawCode) continue;
-    refs.set(locationLabel(ref), ref);
-    if (refs.size === 4) break;
+    const clauses =
+      !ref.point && !m[4] ? sharedClauses(input, m.index! + m[0].search(/điều/iu)) : undefined;
+    for (const number of numbers) {
+      for (const clause of clauses ?? [ref.clause]) {
+        if (clause != null && (!Number.isInteger(clause) || clause < 1 || clause > 999)) continue;
+        const item = { ...ref, articleNumber: Number(number), clause };
+        refs.set(locationLabel(item), item);
+        if (refs.size >= limit) return [...refs.values()];
+      }
+    }
   }
   return [...refs.values()];
 }
