@@ -520,3 +520,19 @@ def test_crypto_preflight_runs_before_adding_private_worker_source():
     assert "cffi==" in steps[0] and "cryptography==" in steps[0]
     assert "X25519PrivateKey.generate()" in steps[1] and "AESGCM" in steps[1]
     assert steps[-1] == {"PYTHONPATH": "/root:/opt/vl-crypto"}
+
+
+def test_rank_uses_verified_normalized_body_and_falls_back_on_legacy_data():
+    from VietLawAssist_Cloud_V2.backend.textbook298 import _rank_body
+
+    chapters = {2: "ly luan "}
+    sections = {"2.3": ("2 3 khai niem ", "khai niem")}
+    row = dict(
+        chapter_number=2,
+        section_title="2.3",
+        content="Nội dung dự phòng",
+        content_norm="ly luan 2 3 khai niem noi dung",
+    )
+    assert _rank_body(row, chapters, sections) == ("noi dung", "khai niem")
+    row["content_norm"] = "ly luan noi dung"
+    assert _rank_body(row, chapters, sections) == ("noi dung du phong", "khai niem")

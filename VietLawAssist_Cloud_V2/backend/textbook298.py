@@ -87,9 +87,23 @@ def _expr(tokens, sizes):
     return " OR ".join(dict.fromkeys(words))
 
 
-def _score(row, query, articles):
-    body = normalize_for_search(row["content"])
-    head = re.sub(r"^[0-9 ]+", "", normalize_for_search(row["section_title"]))
+def _rank_body(row, chapters, sections):
+    # The pinned FTS value contains chapter + section + body. Keep only small
+    # heading prefixes in memory and strip them before scoring the body.
+    prefix, head = sections[row["section_title"]]
+    heading = chapters[row["chapter_number"]] + prefix
+    indexed = row["content_norm"]
+    if indexed and indexed.startswith(heading):
+        return indexed[len(heading) :], head
+    return normalize_for_search(row["content"]), head
+
+
+def _score(row, query, articles, prepared=None):
+    if prepared is None:
+        body = normalize_for_search(row["content"])
+        head = re.sub(r"^[0-9 ]+", "", normalize_for_search(row["section_title"]))
+    else:
+        body, head = prepared
     subject = body.partition(" la ")[0]
     value = -row["fts_score"]
     # A defined term at the beginning of a passage is more useful than a passing mention.
@@ -207,6 +221,19 @@ class Textbook298:
                     "SELECT chapter,title,pdf_start,pdf_end FROM chapters"
                 )
             }
+            self._chapter_prefixes = {
+                n: normalize_for_search(row["title"]) + " "
+                for n, row in self._headers.items()
+            }
+            self._heading_parts = {}
+            for (title,) in db.execute(
+                "SELECT DISTINCT section_title FROM textbook_fts"
+            ):
+                folded = normalize_for_search(title)
+                self._heading_parts[title] = (
+                    folded + " ",
+                    re.sub(r"^[0-9 ]+", "", folded),
+                )
             self._sections = {}
             # end_line is the last line of the heading, not the end of the section.
             # Start with mapped body pages. Propagate bounds up the actual parent
@@ -361,13 +388,23 @@ class Textbook298:
         out = []
         with self.connection() as db:
             rows = db.execute(
-                """SELECT chunk_id,chapter_number,section_title,content,
+                """SELECT chunk_id,chapter_number,section_title,content,content_norm,
                    bm25(textbook_fts,0,0,0.06,1,0) AS fts_score
                 FROM textbook_fts WHERE textbook_fts MATCH ? ORDER BY fts_score,chunk_id LIMIT 100""",
                 (expr,),
             )
             ranked = sorted(
-                (-_score(r, norm, articles), r["chunk_id"], r) for r in rows
+                (
+                    -_score(
+                        r,
+                        norm,
+                        articles,
+                        _rank_body(r, self._chapter_prefixes, self._heading_parts),
+                    ),
+                    r["chunk_id"],
+                    r,
+                )
+                for r in rows
             )
             for score, code, row in ranked[:limit]:
                 meta = db.execute(
