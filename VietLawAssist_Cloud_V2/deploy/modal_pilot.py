@@ -2,7 +2,7 @@
 
 Set VIETLAW_RELEASE_DIR to the reviewed private staging directory. Set
 VIETLAW_EXPIRES_AT to the approved absolute Unix deadline. Only webroot
-and the three named, reviewed modules may be added to service images.
+and the named, reviewed modules may be added to service images.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def build_modal(base: Path, end: int):
     import modal
     from VietLawAssist_Cloud_V2.deploy.modal_inference import register
     root, db_hash = verify_release(base)
-    guests = modal.Secret.from_dict({"VIETLAW_GUEST_HASHES": load_guests(base)})
+
     app = modal.App(APP_NAME, include_source=False)
     register(app, modal, end)
     image = (
@@ -68,28 +68,31 @@ def build_modal(base: Path, end: int):
         .env({"PYTHONPATH":"/root","PYTHONDONTWRITEBYTECODE":"1"})
         .add_local_dir(root, remote_path="/root")
     )
-    for name in ("pilot_gateway.py", "modal_web.py"):
+    for name in ("pilot_gateway.py", "modal_web.py", "dashboard.py", "account_pages.py", "pilot_accounts.py"):
         image = image.add_local_file(Path(__file__).with_name(name),
                                     "/root/VietLawAssist_Cloud_V2/deploy/"+name)
 
     @app.function(name="web", image=image, serialized=True, include_source=False,
                   cpu=(.5,2.0), memory=(768,2048), min_containers=0, max_containers=1,
-                  scaledown_window=900, timeout=150, secrets=[guests])
+                  scaledown_window=900, timeout=150)
     @modal.concurrent(max_inputs=48)
     @modal.asgi_app(label="vietlaw-cloud-v2-pilot")
     def web():
-        import os
+        import hashlib
         from pathlib import Path
         import modal
-        from VietLawAssist_Cloud_V2.deploy.modal_web import create_web
+        from VietLawAssist_Cloud_V2.deploy.dashboard import Portal, Snapshots
 
         name = "vietlaw-pilot-1213"
         url = modal.Function.from_name(name, "web").get_web_url()
         if not url or not url.rstrip("/").endswith(".modal.run"):
             raise RuntimeError("Unexpected service origin")
         worker = modal.Cls.from_name(name, "VietLawInferenceWorker")()
-        return create_web(Path("/root"), url.rstrip("/"), worker,
-                          os.environ["VIETLAW_GUEST_HASHES"], end, db_hash)
+        root=Path("/root")
+        if hashlib.sha256((root/"civil.db").read_bytes()).hexdigest()!=db_hash:
+            raise RuntimeError("Unverified legal corpus")
+        storage=modal.Dict.from_name("vietlaw-accounts-dec13-noon",create_if_missing=True)
+        return Portal(root, url.rstrip("/"), worker, end, Snapshots(storage))
 
     return app
 
