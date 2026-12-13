@@ -116,7 +116,11 @@ def workspace(root):
 
 
 class Portal:
-    def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None):
+    def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
+                 public_guide=False):
+        if public_guide and (not campus or textbook298 is not None):
+            raise ValueError("Public reader requires a separate campus with no academic backend")
+        self.public_guide = public_guide
         if textbook298 is not None and (not campus or textbook298.mode != "catalog"):
             raise ValueError("Portal can only use academic metadata")
         self.textbook298 = textbook298
@@ -482,6 +486,9 @@ class Portal:
                 result = self.admin_service.overview(accounts, self.repos)
                 if self.textbook298 is not None:
                     result["textbook298"] = self.textbook298.info
+                if self.public_guide:
+                    from .public_guide import INFO
+                    result["textbook298"] = INFO
                 return JSONResponse(result)
             match = re.fullmatch(r"/api/v1/admin/accounts/(pilot[1-9][0-9]?)/(lock|unlock|revoke)",path)
             if not match:
@@ -494,6 +501,13 @@ class Portal:
             if get and (path.startswith("/assets/") or path == "/health"):
                 return None
             return fail(403)
+        if self.public_guide and get and path.startswith("/api/v1/curriculum/"):
+            from .public_guide import reader_response, SOURCE
+            if path.startswith("/api/v1/curriculum/units/"):
+                return fail(404)
+            # Keep the legacy search for existing tabs unless the reader selects the new edition.
+            default = SOURCE if path == "/api/v1/curriculum/chapters" else "legacy"
+            return reader_response(path, req.query_params.get("source", default))
         if path.startswith("/api/v1/chat") and not path.endswith("/status"):
             if not self.history_locks[user].locked() and not await self.purge_history(user):
                 return unavailable()
@@ -686,7 +700,7 @@ class Portal:
                     "service":"VietLawAssist Cloud V2","docs":"/docs",
                     "corpus_sha256":app.state.corpus_store.corpus_sha256,
                     "features":{"inheritance_follow_up":True,"session_status":True,
-                                "account_history":True,"admin_portal":True,"feedback":True}}))
+                                "account_history":True,"admin_portal":bool(self.admin),"feedback":True}}))
         if path=="/api/v1/feedback":
             return await fail(403)
         blocked={b"cookie",b"authorization",b"x-vietlaw-pilot-login"}
