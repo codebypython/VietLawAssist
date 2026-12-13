@@ -83,14 +83,18 @@ class CampusLLM(PrivateLLM):
         started = time.monotonic()
         left = min(self.budget, request_deadline.get() - started)
         sample = model_wait.get()
+        admitted = False
         try:
             async with asyncio.timeout(left):
                 async with self.capacity:
+                    admitted = True
                     if sample is not None:
                         sample[0] += (time.monotonic() - started) * 1000
                     async for chunk in super().stream_chat(**kwargs):
                         yield chunk
         except TimeoutError:
+            if not admitted and sample is not None:
+                sample[0] += (time.monotonic() - started) * 1000
             self.last_success = 0.0
             raise CloudLLMError("LLM_TIMEOUT", "Đã hết thời gian chờ mô hình.") from None
 

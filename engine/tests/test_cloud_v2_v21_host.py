@@ -97,3 +97,23 @@ def test_asgi_registration_uses_sdk_default_retry_policy(monkeypatch):
     mock = SimpleNamespace(Image=Image(), concurrent=lambda **kw: lambda f: f, asgi_app=lambda **kw: lambda f: f)
     assert callable(modal_campus.register_trial(App(),mock,None,{"civil.db":"dummy"},object(),object(),{},
                                                 "vl-campus-feda123123",time.time()+60))
+
+
+def test_time_waiting_for_capacity_is_counted_when_request_times_out():
+    from VietLawAssist_Cloud_V2.deploy.modal_web import CampusLLM, model_wait
+    from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
+    async def exercise():
+        client = CampusLLM(None, budget=.04)
+        for _ in range(4):
+            await client.capacity.acquire()
+        token = model_wait.set([0.0])
+        try:
+            with pytest.raises(CloudLLMError) as fail:
+                async for _ in client.stream_chat(messages=[], temperature=0):
+                    pytest.fail("Full model queue must not produce response chunks")
+            assert fail.value.code == "LLM_TIMEOUT"
+            assert client.queue_ms() >= 25.0
+            assert client.capacity.locked()
+        finally:
+            model_wait.reset(token)
+    asyncio.run(exercise())
