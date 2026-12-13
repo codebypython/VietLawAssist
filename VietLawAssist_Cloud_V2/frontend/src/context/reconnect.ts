@@ -20,6 +20,40 @@ export function waitForStatus(ms: number, signal: AbortSignal, untilOnline = fal
   });
 }
 
+// A proxy may hold an otherwise healthy response open after the Portal has
+// already committed the entire turn. Keep the live reader until an independently
+// verified successor is available. Neither an empty nor a failed GET wins.
+export async function withSavedReply<T, U>(
+  signal: AbortSignal,
+  send: (reader: AbortSignal) => Promise<T>,
+  read?: (probe: AbortSignal) => Promise<U | undefined>,
+  delay = 15000,
+): Promise<{ live: T } | { saved: U }> {
+  signal.throwIfAborted();
+  if (!read || !AbortSignal.any) return { live: await send(signal) };
+
+  const finished = new AbortController();
+  const raceSignal = AbortSignal.any([signal, finished.signal]);
+  try {
+    const live = send(raceSignal).then((value) => ({ live: value }));
+    async function checkSaved(get: NonNullable<typeof read>) {
+      try {
+        await waitForStatus(delay, raceSignal);
+        const saved = await get(raceSignal);
+        if (saved !== undefined) return { saved };
+      } catch {
+        // Offline, rejected or old reads must not interrupt normal delivery.
+      }
+      return live;
+    }
+    const result = await Promise.race([live, checkSaved(read)]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    finished.abort();
+  }
+}
+
 // Only for idempotent reads of a submitted turn. The caller owns a single
 // deadline across waiting for connectivity, polling status and reading history.
 export async function readWithReconnect<T>(

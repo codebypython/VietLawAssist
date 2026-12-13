@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readWithReconnect, waitForStatus, gatewayError } from "../src/context/reconnect.ts";
+import { readWithReconnect, waitForStatus, gatewayError, withSavedReply } from "../src/context/reconnect.ts";
 
 test("only transient read failures receive another attempt", async () => {
   const signal = AbortSignal.timeout(2500);
@@ -48,4 +48,87 @@ test("an offline wait is cancellable, removes listeners and issues no reads", as
     if (previous) Object.defineProperty(globalThis, "window", previous);
     else delete globalThis.window;
   }
+});
+
+test("a saved, verified result releases a stuck stream and cancels only that reader", async () => {
+  const ctrl = new AbortController();
+  const probes = [];
+  let stream;
+  const result = await withSavedReply(
+    ctrl.signal,
+    signal => {
+      stream = signal;
+      return waitForStatus(1000, signal);
+    },
+    async (signal) => {
+      probes.push(signal.aborted);
+      return "confirmed";
+    },
+    5,
+  );
+  assert.deepEqual(result, { saved: "confirmed" });
+  assert.equal(ctrl.signal.aborted, false);
+  assert.equal(stream.aborted, true);
+  assert.deepEqual(probes, [false]);
+});
+
+test("normal streams do not poll, delayed streams survive failed or unmatched history", async () => {
+  const signal = new AbortController().signal;
+  let checks = 0;
+  const fast = await withSavedReply(signal, async () => "ok", async () => ++checks, 10);
+  await waitForStatus(30, signal);
+  assert.deepEqual(fast, { live: "ok" });
+  assert.equal(checks, 0);
+  for (const read of [async () => undefined, async () => {throw Error("unavailable");}]) {
+    const settled = await withSavedReply(
+      signal,
+      async () => { await waitForStatus(40, signal); return "complete"; },
+      async () => {checks++; return read();},
+      5,
+    );
+    assert.deepEqual(settled, { live: "complete" });
+  }
+  assert.equal(checks, 2);
+});
+
+test("finishing, aborting or failing the stream cancels a concurrent history check", async () => {
+  for (const mode of ["done", "abort", "fail"]) {
+    const ctrl = new AbortController();
+    let started;
+    const ready = new Promise(resolve => (started = resolve));
+    let pending;
+    const result = withSavedReply(
+      ctrl.signal,
+      async signal => {
+        await ready;
+        if (mode === "abort") ctrl.abort();
+        signal.throwIfAborted();
+        if (mode === "fail") throw Error("lost");
+        return "live";
+      },
+      async signal => {
+        pending = signal;
+        started();
+        await waitForStatus(1000, signal);
+        return "outdated";
+      },
+      1,
+    );
+    if (mode === "done") assert.deepEqual(await result, { live: "live" });
+    else await assert.rejects(result, mode === "abort" ? { name: "AbortError" } : /lost/);
+    assert.equal(pending.aborted, true);
+  }
+});
+
+test("the main stream stays authoritative if a late read ignores cancellation", async () => {
+  const ctrl = new AbortController();
+  let finish, enter;
+  const started = new Promise(resolve => (enter = resolve));
+  const result = withSavedReply(ctrl.signal,
+    async signal => { await started; await waitForStatus(1000, signal); },
+    async () => { enter(); return new Promise(resolve => (finish = resolve)); }, 1);
+  await started;
+  ctrl.abort();
+  finish("wrong");
+  await assert.rejects(result, { name: "AbortError" });
 });

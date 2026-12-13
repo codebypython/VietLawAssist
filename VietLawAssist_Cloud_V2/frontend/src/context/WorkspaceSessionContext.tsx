@@ -19,7 +19,7 @@ import {
   type Turn,
 } from "./history";
 
-import { gatewayError, readWithReconnect, waitForStatus } from "./reconnect";
+import { gatewayError, readWithReconnect, waitForStatus, withSavedReply } from "./reconnect";
 
 async function readSavedReply(
   previous: Session,
@@ -27,14 +27,22 @@ async function readSavedReply(
   signal: AbortSignal,
   notify: (notice: string) => void,
   confirmedId?: number,
+  background = false,
 ) {
   const sid = previous.serverId!;
   const read = <T,>(get: () => Promise<T>) => readWithReconnect(get, signal, notify);
+  // Keep the extra reads sparse while the original stream is still active.
+  const initialDelay = background ? 5000 : 1000;
+  const maxDelay = background ? 10000 : 6000;
   let expected = confirmedId;
   if (expected === undefined && hasProof(sid)) {
     const inspect = () => read(() => checkSession(sid, signal));
     let status = await inspect();
-    for (let delay = 1000; status?.pending && status.state === "pending"; delay = Math.min(delay * 2, 6000)) {
+    for (
+      let delay = initialDelay;
+      status?.pending && status.state === "pending";
+      delay = Math.min(delay * 2, maxDelay)
+    ) {
       await waitForStatus(delay, signal);
       status = await inspect();
     }
@@ -44,7 +52,7 @@ async function readSavedReply(
   // The student portal holds a per-user write lock during a chat. Only
   // conversation GETs use 409 to mean "still saving". Never replay the POST.
   async function historyRead<T>(get: () => Promise<T>) {
-    for (let delay = 750; ; delay = Math.min(5000, delay * 2)) {
+    for (let delay = background ? initialDelay : 750; ; delay = Math.min(maxDelay, delay * 2)) {
       try {
         return await read(get);
       } catch (error) {
@@ -372,23 +380,35 @@ function useNotebook() {
       if (issued) patch({ serverId: issued.id }, id);
       const sid = serverId ?? issued?.id;
       if (sid && portal && features.account_history) submitted = { ...active, serverId: sid };
-      const result = await apiClient.streamChat({
-        query,
-        sessionId: serverId ?? issued?.id ?? null,
-        messages: priorHistory(active),
-        archetypeMode: turn.mode,
-        inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
-        signal: ctrl.signal,
-        onSession: (serverId) => patch({ serverId }, id),
-        onStage: (notice) => changeTurn(id, turn.id, { notice }),
-      });
+      const previous = submitted;
+      const result = await withSavedReply(
+        ctrl.signal,
+        (signal) =>
+          apiClient.streamChat({
+            query,
+            sessionId: sid ?? null,
+            messages: priorHistory(active),
+            archetypeMode: turn.mode,
+            inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
+            signal,
+            onSession: (serverId) => patch({ serverId }, id),
+            onStage: (notice) => changeTurn(id, turn.id, { notice }),
+          }),
+        previous && (previous.recordId || hasProof(previous.serverId!))
+          ? (signal) => readSavedReply(previous, query, signal, () => {}, undefined, true)
+          : undefined,
+      );
       ctrl.signal.throwIfAborted();
-      const done = finishTurn(turn, result);
+      if ("saved" in result) {
+        applyReply(id, turn, result.saved);
+        return;
+      }
+      const done = finishTurn(turn, result.live);
       if (features.account_history && done.state === "done") {
         void accounts
           .recent()
           .then((items) => {
-            const row = items.find((v) => v.session_id === result.sessionId);
+            const row = items.find((v) => v.session_id === result.live.sessionId);
             if (row) patch({ recordId: row.id, expiresAt: row.expires_at }, id);
           })
           .catch(() => {
