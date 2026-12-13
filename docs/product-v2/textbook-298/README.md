@@ -1,5 +1,7 @@
 # Bàn giao cho phiên C · Giáo trình Pháp luật đại cương 298 trang
 
+**Bản thử giao diện 4088cb0** · [Điều hướng, PDF cá nhân, Admin và thử tải](READING.md) · [Mở trên máy Kiên, Qwen tắt](C:/Users/kien1/.codex/vietlaw-coordination/cloud-v2/product/textbook-298/review-4088cb0/Xem-Giao-Trinh.cmd). Giữ nguyên web v14.
+
 **Kết quả sau bàn giao** · [Xem bản thử](REVIEW.html) · [Biên bản chính thức của đợt thử](TRIAL.md) · [Hợp đồng và quay lui](INTEGRATION.md). Mốc ghép 12d7f5a được giữ riêng. Nội dung bên dưới ghi lại nhiệm vụ ban đầu.
 
 **Bản đối chiếu ngày 13/12/2026** · VietLaw sinh viên v14 đang phục vụ, bản ghép 25 `340406d95155c9a1fc5f5fb68d347a56b8f1a796`, A `5b20e8e9b9eb789d085424b38fa877947d414fae`, B `1029875c6987768d0c2d80a0c4aec98473daf2c1`. [Biên bản](../PILOT-2026-12-13.md). Backend và hợp đồng đọc giáo trình giữ nguyên từ v12. C có thể làm việc độc lập. Chỉ tiếp nhận gói kiểm thử riêng. Chưa đưa giáo trình, OCR, chỉ mục hoặc dữ liệu học thuật mới lên production. Giữ nguyên Qwen và cách tạo lời giải.
