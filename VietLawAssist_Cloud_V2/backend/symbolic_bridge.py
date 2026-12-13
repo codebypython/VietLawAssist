@@ -318,7 +318,14 @@ def _add_will_bequest(
         rf"(?:(?:người bạn|hàng xóm|bạn)\s+là\s+|con\s+(?:trai|gái)\s+(?:là\s+)?)?"
         rf"(?:(?:ông|bà|anh|chị|cháu)\s+)?(?P<name>{_PERSON})"
     )
+    # Require the entire clause for recipient-first forms so conditions,
+    # alternatives and additional beneficiaries cannot look like a sole award.
+    full_will = r"\A(?:có|lập|để lại)\s+(?:một\s+)?di chúc\s+hợp pháp(?:\s*,\s*|\s+)"
+    full_estate = r"\s+toàn bộ\s+di sản\s*\Z"
     patterns = (
+        (rf"{full_will}(?:chỉ định|theo đó)\s+{recipient}\s+"
+         rf"(?:hưởng|được\s+(?:nhận|hưởng)){full_estate}", "1"),
+        (rf"{full_will}cho\s+{recipient}{full_estate}", "1"),
         (rf"(?:toàn bộ (?:di sản|tài sản)\s+cho)\s+{recipient}\b", "1"),
         (rf"\bcho\s+{recipient}(?:\s*\([^)]*\))?\s+hưởng\s+toàn bộ\b", "1"),
         (rf"\bcho\s+{recipient}(?:\s*\([^)]*\))?\s+hưởng\s+(?P<share>\d+/\d+)\s+(?:di sản|tài sản)\b", None),
@@ -445,6 +452,30 @@ _REVERSE_CHILD_OF = re.compile(
     r"(?i:là\s+(?:người\s+)?con(?:\s+(?:đẻ|ruột|nuôi|trai|gái))*\s+của)\s+"
     rf"{_PERSON_TITLE}(?P<parent>{_PERSON})(?=\s*(?:[.;!?]|$))"
 )
+_COORDINATED_NAME_SEPARATOR = r"(?:\s*,\s*(?:(?i:và)\s+)?|\s+(?i:và)\s+)"
+_COORDINATED_NAMES = rf"{_PERSON_TITLE}{_PERSON}(?:{_COORDINATED_NAME_SEPARATOR}{_PERSON_TITLE}{_PERSON})+"
+# Recognize annotated subjects as claims, even when the roster reader must
+# ask for clarification to avoid dropping an age or other qualification.
+_COORDINATED_CHILD_NAME = rf"{_PERSON_TITLE}{_PERSON}(?:[ \t]*\([^.;!?\n()]+\))?"
+_COORDINATED_CHILD_CLAIM = re.compile(
+    r"(?P<prefix>^|[.,;!?\n]\s*)"
+    r"(?P<hypothesis>(?i:(?:nếu|giả sử|giả định|chưa rõ|không rõ|nghe nói|có thể)\s+))?"
+    rf"(?P<roster>{_COORDINATED_CHILD_NAME}(?:{_COORDINATED_NAME_SEPARATOR}{_COORDINATED_CHILD_NAME})+)\s+"
+    r"(?P<assertion>(?i:(?:(?:đều|cùng)\s+)?"
+    r"(?:(?:không(?:\s+phải)?(?:\s+đều)?|có thể|có phải|được cho)\s+)?là))\s+"
+    r"(?i:(?:(?:các|những)\s+)?(?:người\s+)?con)\b(?!\s+(?i:dâu|rể)\b)"
+    r"(?P<detail>[^.;!?\n]*)"
+)
+_COORDINATED_CHILD_RELATION = re.compile(
+    r"(?P<qualifiers>(?:\s+(?i:đẻ|ruột|nuôi|trai|gái|riêng))*)"
+    r"(?P<alive>(?i:\s+(?:vẫn\s+)?còn sống(?:\s+(?:khi|lúc|tại thời điểm)\s+mở thừa kế)?))?"
+    rf"\s+(?i:của)\s+{_PERSON_TITLE}(?P<parent>{_PERSON})\s*"
+)
+_NAMED_PERSON_WITHOUT_CHILDREN = re.compile(
+    rf"(?:^|[.;!?\n]\s*){_PERSON_TITLE}(?P<parent>{_PERSON})"
+    r"(?i:\s+không\s+có\s+(?:bất kỳ\s+)?(?:người\s+)?con(?:\s+nào)?)"
+    r"(?=\s*(?:[.;!\n]|$))"
+)
 _UNRESOLVED_BRANCH_OWNER = re.compile(
     r"\b(?:người (?:con\s+)?(?:này|đó)|(?:anh|chị|ông|bà|cô|chú) ấy)\s+có\s+"
     rf"(?:(?:{_CHILD_LIST_COUNT})\s+)?(?:người\s+)?con\b", re.IGNORECASE,
@@ -479,8 +510,7 @@ _ROSTER_BY_OWNER = re.compile(
     r"(?i:là)\s+(?P<descendants>[^.;!?()]+)"
 )
 _NAMES_THEN_OWNER = re.compile(
-    rf"(?P<prefix>^|[.;!?]\s*)(?P<roster>{_PERSON_TITLE}{_PERSON}"
-    rf"(?:(?:\s*,\s*(?:(?i:và)\s+)?|\s+(?i:và)\s+){_PERSON_TITLE}{_PERSON})+)"
+    rf"(?P<prefix>^|[.;!?]\s*)(?P<roster>{_COORDINATED_NAMES})"
     rf"\s+(?i:là\s+(?:cả\s+)?(?P<count>{_CHILD_LIST_COUNT})\s+"
     r"(?:người\s+)?con(?:\s+duy nhất)?\s+của)\s+"
     rf"{_PERSON_TITLE}(?P<parent>{_PERSON})(?=\s*(?:[.;!?]|$))"
@@ -679,6 +709,58 @@ def _branch_text(m) -> str:
     return f"({m['parent']} có {m['count']} con là {m['descendants'].strip()})"
 
 
+def _normalize_coordinated_child_claims(query: str) -> str:
+    """Expand named co-subjects without treating their list as an exhaustive roster."""
+    if not _COORDINATED_CHILD_CLAIM.search(query):
+        return query
+    other_facts = _COORDINATED_CHILD_CLAIM.sub(lambda match: match["prefix"], query)
+    direct_text = _PARENT_CHILDREN.sub(" ", other_facts)
+    declared = {match["name"].casefold() for match in _DECLARED_CHILD.finditer(direct_text)}
+    opening_owner = _opening_roster_owner(other_facts, declared)
+    direct_names = {child.name.casefold() for child in _children_from_text(direct_text)}
+    childless_people = {
+        match["parent"].casefold() for match in _NAMED_PERSON_WITHOUT_CHILDREN.finditer(other_facts)
+    }
+    assertions: dict[tuple[str, str], bool] = {}
+    field = "quan hệ con của từng người được nêu với người để lại di sản hoặc với nhánh thế vị"
+
+    def expand(match: re.Match[str]) -> str:
+        relation = _COORDINATED_CHILD_RELATION.fullmatch(match["detail"])
+        assertion = " ".join(match["assertion"].casefold().split())
+        affirmed = assertion in {"là", "đều là", "cùng là"}
+        denied = assertion in {"không phải là", "đều không là", "đều không phải là"}
+        if (
+            match["hypothesis"] or query.startswith("?", match.end())
+            or not relation or opening_owner is None or not (affirmed or denied)
+        ):
+            raise IncompleteLegalFacts(field)
+        parent = relation["parent"]
+        parent_key = parent.casefold()
+        if affirmed and parent_key in childless_people:
+            raise IncompleteLegalFacts(field)
+        facts = []
+        for child in _roster_names(match["roster"]):
+            child_key = child.casefold()
+            previous = assertions.setdefault((parent_key, child_key), affirmed)
+            if child_key == parent_key or previous != affirmed:
+                raise IncompleteLegalFacts(field)
+            if denied:
+                if parent_key == opening_owner and child_key in direct_names:
+                    raise IncompleteLegalFacts(field)
+                continue
+            if parent_key == opening_owner and child_key not in direct_names:
+                facts.append(f"Con{relation['qualifiers']} {child}")
+                direct_names.add(child_key)
+            if relation["alive"]:
+                facts.append(f"{child}{relation['alive']}")
+            # Keep the explicit parent to let the existing branch parser check
+            # scope, conflicting claims and any separately enumerated roster.
+            facts.append(f"{child} là con của {parent}")
+        return match["prefix"] + ". ".join(facts)
+
+    return _COORDINATED_CHILD_CLAIM.sub(expand, query)
+
+
 def _bind_reverse_child_claims(query: str) -> str:
     claims = list(_REVERSE_CHILD_OF.finditer(query))
     if not claims:
@@ -777,7 +859,7 @@ def _normalize_named_child_branches(query: str) -> str:
 
     query = _UNNUMBERED_OWNER_CHILDREN.sub(unnumbered_branch, query)
     query = _SEPARATE_CHILD_BRANCH.sub(branch, query)
-    return _bind_reverse_child_claims(query)
+    return _bind_reverse_child_claims(_normalize_coordinated_child_claims(query))
 
 
 def _stated_alive_at_opening(query: str, name: str, deceased: str | None) -> bool:
