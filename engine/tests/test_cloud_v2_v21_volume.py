@@ -183,3 +183,13 @@ async def test_rejects_bad_keys_and_invalid_backups_without_touching_data(tmp_pa
         await snapshots.restore_backup(bad)
     assert volume.calls == 1
     assert await snapshots.get("pilot10") == b"valid"
+
+
+def test_unmodified_backup_bytes_survive_later_zip_rebuild(monkeypatch):
+    """A delayed restore must match the immutable, separately mounted archive."""
+    import time
+    from VietLawAssist_Cloud_V2.deploy.volume_snapshots import VolumeSnapshots
+    records = {"accounts": b"private", "pilot1": b"example"}
+    before = VolumeSnapshots._encode(records)
+    monkeypatch.setattr(time, "time", lambda: 1760001234.0)
+    assert VolumeSnapshots._encode(records) == before

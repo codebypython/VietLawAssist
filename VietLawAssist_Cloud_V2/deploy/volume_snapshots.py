@@ -10,7 +10,7 @@ import re
 import sqlite3
 import tempfile
 from typing import Iterable, Protocol
-from zipfile import BadZipFile, ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 import zlib
 
 from .pilot_accounts import MAX_ACCOUNTS
@@ -85,7 +85,7 @@ class VolumeSnapshots:
         out = BytesIO()
         with ZipFile(out, "w", compression=ZIP_STORED) as archive:
             for key, blob in sorted(records.items()):
-                archive.writestr(key, blob)
+                archive.writestr(ZipInfo(key, date_time=(1980, 1, 1, 0, 0, 0)), blob)
         return out.getvalue()
 
     def _replace(self, raw: bytes | None) -> None:
