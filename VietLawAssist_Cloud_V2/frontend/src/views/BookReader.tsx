@@ -676,7 +676,7 @@ function Reader({catalog, chapters, ask, user, active, source, returnToAnswer, r
                     ? reader.queue.issue
                       ? "Chưa lưu thay đổi. Xem thông báo phía trên mục lục."
                       : reader.queue.dirty
-                        ? "Đang lưu…"
+                        ? reader.deferred ? "Sẽ tự lưu sau khi nhận xong bài. Hãy giữ tab này mở." : "Đang lưu…"
                         : "Ghi chú riêng theo tài khoản. Dữ liệu có thể mất sau 7 ngày không hoạt động."
                     : unavailable
                       ? "Không thể lưu trên thiết bị này."

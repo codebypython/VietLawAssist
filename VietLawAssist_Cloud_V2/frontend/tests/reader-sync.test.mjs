@@ -135,3 +135,65 @@ test("reject a body over 128 KiB before sending a single byte",async t=>{
   await assert.rejects(readerApi(edition,session,new Set(Object.keys(notes))).write(1,{...entry,notes}),{status:413});
   assert.equal(mock.mock.callCount(),0);
 });
+import { StudyWrites, loadReader } from "../src/context/studyWrites.ts";
+
+test("chat waits for a started save, then lets pending notes flush in one pass",async()=>{
+  const writes=new StudyWrites();
+  let finish;
+  let calls=0;
+  const save=()=>{calls++;return new Promise(ok=>finish=ok)};
+  const initial=writes.save(save);
+  let sent=false;
+  const waiting=writes.beginChat(new AbortController().signal).then(()=>{sent=true});
+  assert.equal(writes.inChat,true);
+  await Promise.resolve();
+  assert.equal(sent,false);
+  assert.equal(await writes.save(save),false);
+  assert.equal(calls,1);
+  finish(true);
+  await waiting;
+  assert.equal(sent,true);
+  assert.equal(await initial,true);
+  assert.equal(await writes.save(save),false);
+  writes.endChat();
+  assert.equal(await writes.save(async()=>true),true);
+});
+test("stop while waiting cancels the chat but never the existing reader save",async()=>{
+  const writes=new StudyWrites();
+  let done;
+  const saving=writes.save(()=>new Promise(ok=>done=ok));
+  const c=new AbortController();
+  const wait=writes.beginChat(c.signal);
+  c.abort();
+  await assert.rejects(wait,{name:"AbortError"});
+  writes.endChat();
+  done(true);
+  assert.equal(await saving,true);
+  await writes.beginChat(new AbortController().signal);
+  writes.endChat();
+});
+test("a failed save stops an already queued send, a new submit is possible",async()=>{
+  const writes=new StudyWrites();
+  const failed=writes.save(async()=>false);
+  await assert.rejects(writes.beginChat(new AbortController().signal),/chưa gửi/i);
+  writes.endChat();
+  assert.equal(await failed,false);
+  await writes.beginChat(new AbortController().signal);
+  writes.endChat();
+});
+test("reader busy on another tab retries only GET and stops on cancellation or expired session",async()=>{
+  let reads=0;
+  const signal=new AbortController().signal;
+  const result=await loadReader(async()=>{
+    if (++reads < 3) throw conflict();
+    return "ok";
+  },signal,()=>{},1);
+  assert.equal(reads,3);
+  assert.equal(result,"ok");
+  reads=0;
+  await assert.rejects(loadReader(async()=>{reads++;throw Object.assign(Error(),{status:403})},signal,()=>{},1));
+  assert.equal(reads,1);
+  const ctrl=new AbortController();
+  const reading=loadReader(async()=>{throw conflict()},ctrl.signal,()=>ctrl.abort(),1);
+  await assert.rejects(reading,{name:"AbortError"});
+});
