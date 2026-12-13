@@ -67,7 +67,22 @@ export interface SymbolicAnchor {
   citations?: string[];
   scenarios?: { condition: string; structured_table: Record<string, unknown>[] }[];
 }
-export interface Hit {
+export interface CourseSource {
+  source_url?: string;
+  license?: string;
+  page?: number;
+  page_verified?: boolean;
+  author?: string;
+  edition?: string;
+}
+export interface Hit extends CourseSource {
+  effective_date?: string;
+  document_number?: string;
+  as_of_status?: string;
+  is_active?: number | boolean;
+  verification_source?: string;
+  verification_status?: string;
+  source_doc?: string;
   doc_id?: string;
   doc_type?: string;
   article_id?: string;
@@ -82,7 +97,20 @@ export interface Hit {
 export interface Provenance {
   session_id?: string;
   mode?: string;
-  verified_parts?: { source_ids?: string[]; symbolic_calculation?: string };
+  claim_links?: {
+    source_id: string;
+    quote: string;
+    claim: string;
+    clause_number?: number;
+    point?: string;
+  }[];
+  missing_citations?: string[];
+  as_of?: string;
+  verified_parts?: {
+    textbook_ids?: string[];
+    source_ids?: string[];
+    symbolic_calculation?: string;
+  };
   statutory_hits?: Hit[];
   textbook_hits?: Hit[];
   expanded_evidence?: Hit[];
@@ -92,13 +120,22 @@ export interface Provenance {
   answer_source?: string;
 }
 export interface Telemetry {
+  warnings?: string[];
+  as_of?: string;
+  symbolic_proof?: SymbolicAnchor;
   turn_id?: number;
   mode?: string;
   outcome?: string;
   total_ms?: number;
   answer_source?: string;
   extraction_missing_fields?: string[];
-  guardrail?: { audit_target?: string; citations: Citation[] };
+  guardrail?: {
+    audit_target?: string;
+    claim_entailment?: string;
+    grounding_issue?: boolean | string;
+    unverified?: boolean;
+    citations: Citation[];
+  };
   final_provenance?: Provenance;
 }
 export interface StreamErrorPayload {
@@ -117,7 +154,7 @@ export interface ArticleList {
   items: StatuteArticle[];
   total: number;
 }
-export interface Unit {
+export interface Unit extends CourseSource {
   chunk_id: string;
   chapter_number?: number;
   chapter_title?: string;
@@ -137,6 +174,8 @@ export interface StatuteRequest {
   articleNumber?: number;
   lawCode?: string;
   context?: string;
+  point?: string;
+  asOf?: string;
   label?: string;
 }
 
@@ -164,19 +203,10 @@ export interface StatuteArticle {
 }
 
 export type HeirRelation =
-  | "SPOUSE"
-  | "CHILD"
-  | "FATHER"
-  | "MOTHER"
-  | "GRANDCHILD_REPRESENTATION"
-  | "OTHER_WILL_BENEFICIARY";
+  "SPOUSE" | "CHILD" | "FATHER" | "MOTHER" | "GRANDCHILD_REPRESENTATION" | "OTHER_WILL_BENEFICIARY";
 
 export type HeirStatus =
-  | "ALIVE"
-  | "PREDECEASED"
-  | "DISINHERITED"
-  | "UNWORTHY_621"
-  | "DISCLAIMED_620";
+  "ALIVE" | "PREDECEASED" | "DISINHERITED" | "UNWORTHY_621" | "DISCLAIMED_620";
 
 export interface HeirNode {
   id: string;

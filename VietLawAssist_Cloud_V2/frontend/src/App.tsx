@@ -12,22 +12,41 @@ import ReasoningWorkspace from "@/views/ReasoningWorkspace";
 import CurriculumHub from "@/views/CurriculumHub";
 import CorpusExplorer from "@/views/CorpusExplorer";
 import SystemTelemetryOps from "@/views/SystemTelemetryOps";
+import { Overview, ReviewLoader } from "@/views/Overview";
 import { focusEditor } from "@/views/reasoning/constants";
+const Admin = lazy(() => import("@/views/Admin"));
 const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
 function locationPath() {
+  if (location.pathname === "/solve" && document.getElementById("account-strip")) {
+    const search = new URLSearchParams(location.search);
+    if (search.has("overview") || search.has("admin")) return "/overview";
+    const id = search.get("review");
+    if (id && /^[1-9][0-9]{0,12}$/.test(id)) return "/review/" + id;
+  }
   if (location.hash === "#system" || location.pathname === "/demo") return "/telemetry";
   return routes.find((r) => r.path === location.pathname)?.path ?? "/";
 }
 function Shell() {
-  const { active, patch, create, download, warning, retrySave } = useWorkspaceSessions();
+  const {
+    active,
+    patch,
+    create,
+    download,
+    warning,
+    retrySave,
+    profile,
+    portal,
+    connection,
+    retryConnection,
+  } = useWorkspaceSessions();
   const [path, setPath] = useState(locationPath);
   const [visited, visit] = useState(new Set([path]));
   const [menu, showMenu] = useState(false);
   const [folded, fold] = useState(false);
   const [search, showSearch] = useState(false);
   const [statute, open] = useState<StatuteRequest | null>(null);
-  const [ready, setReady] = useState<boolean|"demand">();
-  const [appearance, setAppearance] = useState<"dark"|"light"|"system">("system");
+  const [ready, setReady] = useState<boolean | "demand">();
+  const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
   const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const dark = appearance === "system" ? night : appearance === "dark";
   useEffect(() => {
@@ -48,6 +67,7 @@ function Shell() {
     return () => cancelAnimationFrame(id);
   }, [dark]);
   useEffect(() => {
+    if (portal && (connection !== "online" || profile?.role === "admin")) return;
     let live = true;
     const refresh = () =>
       apiClient
@@ -64,7 +84,7 @@ function Shell() {
       live = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [connection, portal, profile]);
   const navigate = useCallback((target: string) => {
     showMenu(false);
     showSearch(false);
@@ -75,15 +95,28 @@ function Shell() {
   }, []);
   const go = useCallback(
     (target: string) => {
-      if (target !== locationPath())
-        history.pushState(null, "", target === "/telemetry"
-          ? (document.getElementById("account-strip") ? "/solve#system" : "/#system")
-          : target === "/" && document.getElementById("account-strip") ? "/solve" : target);
+      if (target !== locationPath() && !(target === "/" && path === "/"))
+        history.pushState(
+          null,
+          "",
+          target === "/overview"
+            ? "/solve?overview=1"
+            : target.startsWith("/review/")
+              ? "/solve?review=" + target.slice(8)
+              : target === "/telemetry"
+                ? document.getElementById("account-strip")
+                  ? "/solve#system"
+                  : "/#system"
+                : target === "/" && document.getElementById("account-strip")
+                  ? "/solve"
+                  : target,
+        );
       navigate(target);
     },
-    [navigate],
+    [navigate, path],
   );
   useEffect(() => {
+    if (profile?.role === "admin") return;
     const pop = () => navigate(locationPath());
     function key(e: KeyboardEvent) {
       if (document.querySelector('[role="dialog"]')) return;
@@ -114,7 +147,45 @@ function Shell() {
       removeEventListener("popstate", pop);
       removeEventListener("keydown", key);
     };
-  }, [go, navigate]);
+  }, [go, navigate, profile]);
+  useEffect(() => {
+    if (profile?.role !== "student" || path !== "/" || !portal) return;
+    const desired = active.recordId ? "/solve?review=" + active.recordId : "/solve";
+    if (location.pathname + location.search !== desired) history.replaceState(null, "", desired);
+  }, [profile, path, portal, active.recordId, active.id]);
+  if (portal && connection !== "online") {
+    return (
+      <main className="library" id="content">
+        {connection === "loading" ? (
+          <p role="status">Đang mở tài khoản…</p>
+        ) : connection === "expired" ? (
+          <p role="alert">
+            Phiên đã hết hạn.{" "}
+            <a className="inline-source" href="/login">
+              Đăng nhập lại
+            </a>
+          </p>
+        ) : (
+          <p role="alert">
+            Chưa kết nối được.{" "}
+            <button className="soft" onClick={retryConnection}>
+              Kết nối lại
+            </button>
+          </p>
+        )}
+      </main>
+    );
+  }
+  if (profile?.role === "admin")
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Đang mở trang quản trị…</p>}>
+          <Admin />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  const overview = path === "/overview" && profile;
+  const review = path.startsWith("/review/") && profile;
   function ask(text: string) {
     if (active.draft.trim()) create(text);
     else patch({ draft: text, mode: "AUTO", action: "auto" });
@@ -155,7 +226,7 @@ function Shell() {
           >
             <PanelLeft />
           </button>
-          {path !== "/" && (
+          {path !== "/" && !overview && (
             <button
               className="icon"
               aria-label="Về bài đang giải"
@@ -168,7 +239,11 @@ function Shell() {
           <strong className="bar-title">
             {path === "/" && active.turns.length
               ? active.title
-              : routes.find((r) => r.path === path)?.name}
+              : overview
+                ? "Tổng quan"
+                : review
+                  ? "Bài đã lưu"
+                  : routes.find((r) => r.path === path)?.name}
           </strong>
           {__MOCK__ && <span className="mock">Mô phỏng</span>}
           <button
@@ -210,7 +285,30 @@ function Shell() {
           </div>
         )}
         <main id="content" tabIndex={-1}>
-          <div className="page" hidden={path !== "/"}>
+          {overview && (
+            <div className="page">
+              <ErrorBoundary>
+                <Overview go={go} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {review && (
+            <div className="page">
+              <ErrorBoundary>
+                <ReviewLoader
+                  id={Number(path.slice(8))}
+                  back={() => go("/overview")}
+                  done={() => navigate("/")}
+                />
+              </ErrorBoundary>
+            </div>
+          )}
+          <div
+            className="page"
+            hidden={
+              path !== "/" && !(!profile && (path === "/overview" || path.startsWith("/review/")))
+            }
+          >
             <ErrorBoundary>
               <ReasoningWorkspace open={open} />
             </ErrorBoundary>

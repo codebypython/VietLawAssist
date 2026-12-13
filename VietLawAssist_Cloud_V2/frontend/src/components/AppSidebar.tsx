@@ -12,6 +12,7 @@ import {
   SquarePen,
   Trash2,
   Activity,
+  LayoutDashboard,
 } from "lucide-react";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Session } from "@/context/history";
@@ -28,7 +29,7 @@ export const routes = [
 ];
 export type Go = (path: string) => void;
 function SessionDialog({ s, close }: { s: Session; close: () => void }) {
-  const { patch, remove } = useWorkspaceSessions();
+  const { patch, remove, portal } = useWorkspaceSessions();
   const [title, set] = useState(s.title);
   const [confirm, ask] = useState(false);
   const [error, fail] = useState("");
@@ -54,14 +55,16 @@ function SessionDialog({ s, close }: { s: Session; close: () => void }) {
       <DialogContent>
         <DialogTitle>{confirm ? "Xóa bài học?" : "Quản lý bài học"}</DialogTitle>
         <DialogDescription className="mt-2">
-          {s.serverId
-            ? "Lịch sử trên máy này có liên kết phiên máy chủ."
-            : "Bài chỉ lưu trong trình duyệt này."}
+          {portal
+            ? "Đổi tên và ghim áp dụng trong tab này."
+            : s.serverId
+              ? "Lịch sử trên máy này có liên kết phiên máy chủ."
+              : "Bài chỉ lưu trong trình duyệt này."}
         </DialogDescription>
         {confirm ? (
           <div className="stack">
             <p className="line-title">{s.title}</p>
-            {s.serverId && (
+            {s.serverId && !portal && (
               <label>
                 <input
                   type="checkbox"
@@ -138,8 +141,16 @@ function SessionDialog({ s, close }: { s: Session; close: () => void }) {
     </Dialog>
   );
 }
-export default function AppSidebar({ path, go, ready }: { path: string; go: Go; ready?: boolean | "demand" }) {
-  const { active, sessions, select, create } = useWorkspaceSessions();
+export default function AppSidebar({
+  path,
+  go,
+  ready,
+}: {
+  path: string;
+  go: Go;
+  ready?: boolean | "demand";
+}) {
+  const { active, sessions, select, create, profile, portal } = useWorkspaceSessions();
   const [edit, manage] = useState<Session | null>(null);
   const list = sessions
     .filter((s) => s.custom || s.pinned || s.draft || s.turns.length)
@@ -164,6 +175,15 @@ export default function AppSidebar({ path, go, ready }: { path: string; go: Go; 
         Bài mới
       </button>
       <nav aria-label="Học tập">
+        {profile && (
+          <button
+            aria-current={path === "/overview" ? "page" : undefined}
+            onClick={() => go("/overview")}
+          >
+            <LayoutDashboard />
+            Tổng quan
+          </button>
+        )}
         {routes.slice(0, 4).map(({ path: href, name, icon: Icon }, i) => (
           <button
             key={href}
@@ -178,7 +198,7 @@ export default function AppSidebar({ path, go, ready }: { path: string; go: Go; 
       </nav>
       <div className="history-head">
         <History size={15} />
-        Lịch sử trên máy
+        {portal ? "Bài trong tab" : "Lịch sử trên máy"}
       </div>
       <div className="history">
         {!list.length && <p>Bài học của bạn sẽ hiện ở đây.</p>}
@@ -209,7 +229,13 @@ export default function AppSidebar({ path, go, ready }: { path: string; go: Go; 
         <Activity />
         <span>Hệ thống</span>
         <small className={ready === true ? "good" : ready === false ? "caution" : "sub"}>
-          {ready === "demand" ? "Theo yêu cầu" : ready === true ? "Sẵn sàng" : ready === false ? "Cần kiểm tra" : "Đang kiểm tra"}
+          {ready === "demand"
+            ? "Theo yêu cầu"
+            : ready === true
+              ? "Sẵn sàng"
+              : ready === false
+                ? "Cần kiểm tra"
+                : "Đang kiểm tra"}
         </small>
       </button>
       {edit && <SessionDialog s={edit} close={() => manage(null)} />}

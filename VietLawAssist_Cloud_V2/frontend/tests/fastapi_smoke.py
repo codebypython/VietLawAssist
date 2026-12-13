@@ -106,7 +106,7 @@ def browse(origin):
             published=page.evaluate("JSON.parse(localStorage.vietlaw_cloud_v2_sessions_v3).sessions[0].turns[0]")
             assert published["answer"]==answer and published["sessionId"]==metrics["final_provenance"]["session_id"]
             if metrics["outcome"] in ("clarification","abstain"):
-                expect(page.locator(".turn .callout")).to_be_visible()
+                expect(page.locator(".turn .callout").first).to_be_visible()
             print("Verified FastAPI response",mode,metrics["outcome"],metrics["answer_source"])
             page.locator(".session.active .icon").click()
             page.get_by_role("button",name="Xóa bài",exact=True).click()

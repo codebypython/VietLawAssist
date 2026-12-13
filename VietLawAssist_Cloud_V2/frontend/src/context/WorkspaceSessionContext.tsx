@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { accounts, type Profile } from "@/api/account";
+import { fromServer } from "./remote";
 import { apiClient, describeError } from "@/api/client";
 import { issueSession, forgetSession, hasProof } from "@/api/session";
 import type { ApiError, Features } from "@/api/types";
@@ -16,7 +18,11 @@ import {
 } from "./history";
 
 function useNotebook() {
+  const portal = Boolean(document.getElementById("account-strip"));
+  const [profile, setProfile] = useState<Profile>();
   const [initial] = useState(() => {
+    // Account history is authoritative. Do not copy it to permanent browser storage.
+    if (portal) return { ...restore(() => null), snapshot: null };
     let snapshot: string | null = null;
     const data = restore((key) => {
       const raw = localStorage.getItem(key);
@@ -39,7 +45,7 @@ function useNotebook() {
   );
   const [retrySave, save] = useState(0);
   const [features, setFeatures] = useState<Features>({});
-  const [connection, connect] = useState<"loading"|"online"|"failed"|"expired">("loading");
+  const [connection, connect] = useState<"loading" | "online" | "failed" | "expired">("loading");
   const [attempt, reload] = useState(0);
   useEffect(() => {
     let current = true;
@@ -49,16 +55,25 @@ function useNotebook() {
     };
     window.addEventListener("vietlaw:expired", expired);
     connect("loading");
-    apiClient.getHealth().then((r) => {
-      if (!current) return;
-      setFeatures({
-        ...r.features,
-        feedback: r.features?.feedback ?? !document.getElementById("account-strip"),
+    apiClient
+      .getHealth()
+      .then(async (r) => {
+        if (!current) return;
+        const user =
+          r.features?.account_history || r.features?.admin_portal
+            ? await accounts.profile()
+            : undefined;
+        if (!current) return;
+        setProfile(user);
+        setFeatures({
+          ...r.features,
+          feedback: r.features?.feedback ?? !document.getElementById("account-strip"),
+        });
+        connect("online");
+      })
+      .catch((e) => {
+        if (current) connect(e?.status === 401 ? "expired" : "failed");
       });
-      connect("online");
-    }).catch((e) => {
-      if (current) connect(e?.status === 401 ? "expired" : "failed");
-    });
     return () => {
       current = false;
       window.removeEventListener("vietlaw:expired", expired);
@@ -68,6 +83,7 @@ function useNotebook() {
   const deleting = useRef(new Set<string>());
   const feedback = useRef(new Set<string>());
   useEffect(() => {
+    if (portal) return;
     function changed(event: StorageEvent) {
       if ((event.key === currentKey || event.key === null) && event.newValue !== saved.current)
         flagConflict(true);
@@ -76,7 +92,7 @@ function useNotebook() {
     return () => window.removeEventListener("storage", changed);
   }, []);
   useEffect(() => {
-    if (initial.locked || conflict) return;
+    if (portal || initial.locked || conflict) return;
     // Reading history in a second tab must never rewrite the first tab's state.
     if (sessions === initial.sessions && activeId === initial.activeId && !retrySave) return;
     try {
@@ -108,13 +124,32 @@ function useNotebook() {
         : {}),
     }));
   }
-  function create(draft = "") {
-    const next = fresh(draft);
+  function create(draft = "", mode = "AUTO") {
+    const next = { ...fresh(draft), mode };
     setSessions((list) => [
       next,
       ...list.filter((s) => s.turns.length || s.draft || s.pinned || s.custom),
     ]);
     select(next.id);
+  }
+  async function openSaved(id: number, current: () => boolean) {
+    const data = await accounts.detail(id);
+    const incoming = fromServer(data);
+    if (!current()) return;
+    const existing = sessions.find((s) => s.serverId === data.session_id);
+    if (existing && (requests.current.has(existing.id) || deleting.current.has(existing.id)))
+      throw Error("Bài này đang được cập nhật. Hãy chờ giây lát.");
+    if (existing) {
+      incoming.id = existing.id;
+      incoming.draft = existing.draft;
+      incoming.pinned = existing.pinned;
+      if (existing.custom) {
+        incoming.custom = true;
+        incoming.title = existing.title;
+      }
+    }
+    setSessions((list) => [incoming, ...list.filter((s) => s.serverId !== data.session_id)]);
+    select(incoming.id);
   }
   async function remove(s: Session, localOnly: boolean) {
     if (conflict) throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.");
@@ -122,7 +157,9 @@ function useNotebook() {
       throw Error("Hãy đợi hoặc ngắt lượt đang nhận.");
     deleting.current.add(s.id);
     try {
-      if (s.serverId && !localOnly) {
+      if (s.recordId && !localOnly) {
+        await accounts.remove(s.recordId);
+      } else if (s.serverId && !localOnly) {
         const result = await apiClient.clearSession(s.serverId);
         if (result.session_id !== s.serverId || result.deleted !== true)
           throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.");
@@ -130,7 +167,7 @@ function useNotebook() {
       if (s.serverId) forgetSession(s.serverId);
       // DELETE may have yielded to another tab. Remove only the confirmed
       // session from the latest snapshot and leave other drafts untouched.
-      if (!initial.locked) {
+      if (!portal && !initial.locked) {
         try {
           const latest = localStorage.getItem(currentKey);
           if (latest !== saved.current) {
@@ -167,7 +204,10 @@ function useNotebook() {
     active.serverId &&
     hasProof(active.serverId);
   const cannotSend = Boolean(
-    connection !== "online" || conflict || last?.expired || (needsCheck && blocked[last.id] !== false),
+    connection !== "online" ||
+    conflict ||
+    last?.expired ||
+    (needsCheck && blocked[last.id] !== false),
   );
   function blockTurn(tid: string, value: boolean) {
     setBlocked((prev) => ({ ...prev, [tid]: value }));
@@ -217,6 +257,17 @@ function useNotebook() {
       });
       ctrl.signal.throwIfAborted();
       const done = finishTurn(turn, result);
+      if (features.account_history && done.state === "done") {
+        void accounts
+          .recent()
+          .then((items) => {
+            const row = items.find((v) => v.session_id === result.sessionId);
+            if (row) patch({ recordId: row.id, expiresAt: row.expires_at }, id);
+          })
+          .catch(() => {
+            /* The saved list remains available on Overview. */
+          });
+      }
       changeTurn(id, turn.id, done);
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
@@ -230,10 +281,24 @@ function useNotebook() {
       requests.current.delete(id);
     }
   }
-  async function rate(t: Turn, rating: 1 | -1, note?: string) {
+  async function rate(t: Turn, rating: 1 | -1, note?: string, share = false) {
     if (features.feedback !== true || t.rating || feedback.current.has(t.id)) return;
     feedback.current.add(t.id);
     try {
+      if (features.account_history) {
+        if (!t.sessionId || !t.telemetry?.turn_id || !t.answer)
+          throw Error("Chưa có mã lượt đã lưu.");
+        await accounts.report(
+          t.sessionId,
+          t.telemetry.turn_id,
+          t.query,
+          t.answer,
+          note || (rating === 1 ? "Hữu ích" : "Cần xem lại"),
+          share,
+        );
+        changeTurn(active.id, t.id, { rating });
+        return;
+      }
       const result = await apiClient.submitFeedback({
         query: t.query,
         rating,
@@ -260,8 +325,11 @@ function useNotebook() {
   return {
     active,
     features,
+    profile,
+    portal,
+    openSaved,
     connection,
-    retryConnection: () => reload(n => n+1),
+    retryConnection: () => reload((n) => n + 1),
     sessions,
     select,
     create,

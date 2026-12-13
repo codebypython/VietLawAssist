@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { officialUrl } from "@/context/evidence";
 import type { StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
 import { useResource } from "@/views/useResource";
@@ -22,7 +23,18 @@ export default function StatuteDrawer({
   }, request.articleId);
   const verified = a?.verification_status === "verified_official";
   const active = a?.is_active;
-  const raw = a?.content ?? "";
+  const raw = a?.content || a?.full_text || "";
+  const href =
+    officialUrl(a?.verification_source) ||
+    officialUrl(a?.source_url as string) ||
+    officialUrl(a?.source_doc);
+  const section = useRef<HTMLParagraphElement>(null);
+  const segments = raw.split(/\n(?=\s*(?:\d+[.)]|[a-zđ]\))\s)/i);
+  let clause: number | undefined;
+  useEffect(() => {
+    if (a && !keyword.trim())
+      section.current?.querySelector("mark")?.scrollIntoView({ block: "nearest" });
+  }, [a, keyword]);
   const pieces = keyword.trim()
     ? raw.split(new RegExp("(" + keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"))
     : [raw];
@@ -37,6 +49,8 @@ export default function StatuteDrawer({
         {a && (
           <>
             <div className="stack">
+              {request.context && <p className="sub">Vị trí trong bài · {request.context}</p>}
+              {a.law_code && <p>{a.law_code}</p>}
               {!!request.clauses?.length && (
                 <strong>Khoản được trích dẫn · {request.clauses.join(", ")}</strong>
               )}
@@ -55,7 +69,13 @@ export default function StatuteDrawer({
               </p>
               {a.deprecation_warning && <p className="caution">{String(a.deprecation_warning)}</p>}
               {a.source_doc && <p className="sub">{a.source_doc}</p>}
-              {a.verification_source && <p className="sub">{a.verification_source}</p>}
+              {href ? (
+                <a className="inline-source" target="_blank" rel="noopener noreferrer" href={href}>
+                  Mở văn bản chính thức ↗
+                </a>
+              ) : (
+                a.verification_source && <p className="sub">{a.verification_source}</p>
+              )}
               <input
                 aria-label="Tìm trong điều luật"
                 placeholder="Đánh dấu từ trong điều luật"
@@ -68,8 +88,24 @@ export default function StatuteDrawer({
                   {(pieces.length - 1) / 2} vị trí
                 </span>
               )}
-              <p className="prose-text">
-                {pieces.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+              <p className="prose-text" ref={section}>
+                {!keyword.trim()
+                  ? segments.map((part, i) => {
+                      const no = /^\s*(\d+)[.)]\s/.exec(part);
+                      if (no) clause = Number(no[1]);
+                      const point = /^\s*([a-zđ])\)\s/i.exec(part)?.[1];
+                      const match =
+                        !!clause &&
+                        request.clauses?.includes(clause) &&
+                        (!request.point || point === request.point);
+                      return (
+                        <span key={i}>
+                          {i ? "\n" : ""}
+                          {match ? <mark>{part}</mark> : part}
+                        </span>
+                      );
+                    })
+                  : pieces.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
               </p>
               <button
                 className="primary"

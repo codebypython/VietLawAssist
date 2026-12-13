@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import { apiClient, serviceState } from "@/api/client";
 import { useResource } from "./useResource";
 
-export default function SystemTelemetryOps({ setReady }: { setReady: (v: boolean | "demand") => void }) {
+export default function SystemTelemetryOps({
+  setReady,
+}: {
+  setReady: (v: boolean | "demand") => void;
+}) {
   const { data, status, refresh } = useResource(apiClient.getHealthReady);
   const model = useResource(apiClient.getModelStatus);
   useEffect(() => {
@@ -29,7 +33,9 @@ export default function SystemTelemetryOps({ setReady }: { setReady: (v: boolean
       {data && (
         <>
           {serviceState(data) === "demand" && (
-            <p role="status" className="lead">Mô hình tự khởi động khi có câu hỏi. Lượt đầu có thể cần thêm thời gian.</p>
+            <p role="status" className="lead">
+              Mô hình tự khởi động khi có câu hỏi. Lượt đầu có thể cần thêm thời gian.
+            </p>
           )}
           {serviceState(data) === false && (
             <div role="status" className="callout">
@@ -45,7 +51,13 @@ export default function SystemTelemetryOps({ setReady }: { setReady: (v: boolean
               <div key={name}>
                 <dt>{name}</dt>
                 <dd className={ok ? "good" : "caution"}>
-                  {name === "Mô hình" && serviceState(data) === "demand" ? "Theo yêu cầu" : ok === true ? "Sẵn sàng" : ok === false ? "Chưa sẵn sàng" : "Chưa rõ"}
+                  {name === "Mô hình" && serviceState(data) === "demand"
+                    ? "Theo yêu cầu"
+                    : ok === true
+                      ? "Sẵn sàng"
+                      : ok === false
+                        ? "Chưa sẵn sàng"
+                        : "Chưa rõ"}
                 </dd>
               </div>
             ))}

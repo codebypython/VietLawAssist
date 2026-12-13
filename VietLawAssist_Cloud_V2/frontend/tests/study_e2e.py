@@ -115,9 +115,10 @@ def run(browser):
         expect(page.locator(".answer-body")).to_contain_text(markers[i])
         frames=[json.loads(line[6:]) for line in bodies[-1].splitlines() if line.startswith("data: {")]
         raw=next(f["content"] for f in frames if f["type"]=="answer")
-        button("Sao chép").click()
-        expect(page.get_by_text("Đã sao chép",exact=True)).to_be_visible()
-        assert page.evaluate("navigator.clipboard.readText()").replace("\r\n","\n")==raw
+        button("Sao chép văn bản").click()
+        expect(page.get_by_text("Đã sao chép văn bản.",exact=True)).to_be_visible()
+        copied=page.evaluate("navigator.clipboard.readText()")
+        assert markers[i] in copied and "**" not in copied
         assert requests[-1]["query"]==original and not requests[-1]["messages"]
         assert requests[-1]["session_id"] is None and requests[-1]["stream"]
         if i==1:

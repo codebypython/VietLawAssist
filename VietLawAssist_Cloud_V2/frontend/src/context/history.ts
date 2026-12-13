@@ -28,6 +28,8 @@ export type Turn = {
 export type Session = {
   id: string;
   serverId?: string;
+  recordId?: number;
+  expiresAt?: string;
   title: string;
   pinned: boolean;
   custom: boolean;
@@ -66,6 +68,19 @@ const action = (v: unknown): CaseAction => (v === "continue" || v === "new" ? v 
 function hits(raw?: Hit[]) {
   return Array.isArray(raw)
     ? raw.filter(Boolean).map((h) => ({
+        effective_date: string(h.effective_date),
+        document_number: string(h.document_number),
+        as_of_status: string(h.as_of_status),
+        is_active: typeof h.is_active === "boolean" ? h.is_active : number(h.is_active),
+        verification_source: string(h.verification_source),
+        verification_status: string(h.verification_status),
+        source_doc: string(h.source_doc),
+        source_url: string(h.source_url),
+        license: string(h.license),
+        page: number(h.page),
+        page_verified: h.page_verified === true,
+        edition: string(h.edition),
+        author: string(h.author),
         doc_id: string(h.doc_id),
         doc_type: string(h.doc_type),
         article_id: string(h.article_id),
@@ -158,14 +173,24 @@ export function publicTurn(t: Turn): Turn {
       /(?:<\{?think\b[^>]*>|\{think>)[\s\S]*?(?:<\/\{?think\s*>|$)/gi,
       "",
     ),
-    anchor: proof(p?.symbolic_proof ?? t.anchor),
+    anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
+      warnings: list(m.warnings),
+      as_of: string(m.as_of),
       guardrail:
         m.outcome === "answer" &&
         (m.guardrail?.audit_target === undefined || m.guardrail.audit_target === "final_answer") &&
-        Array.isArray(m.guardrail?.citations)
+        m.guardrail &&
+        typeof m.guardrail === "object"
           ? {
-              citations: m.guardrail.citations
+              claim_entailment:
+                m.guardrail.claim_entailment === "CONTRADICTED" ? "CONTRADICTED" : undefined,
+              grounding_issue: Boolean(m.guardrail.grounding_issue),
+              unverified:
+                m.guardrail.unverified === true ||
+                (Array.isArray(m.guardrail.citations) &&
+                  m.guardrail.citations.some((c) => c?.verified === false)),
+              citations: (Array.isArray(m.guardrail.citations) ? m.guardrail.citations : [])
                 .filter(
                   (c) => c?.verified === true && c.article_id && number(c.clause_number) != null,
                 )
@@ -187,12 +212,26 @@ export function publicTurn(t: Turn): Turn {
       session_id: string(p.session_id),
       mode: string(p.mode),
       answer_source: string(p.answer_source),
+      as_of: string(p.as_of ?? m?.as_of),
+      claim_links: Array.isArray(p.claim_links)
+        ? p.claim_links
+            .filter((l) => l && string(l.source_id) && string(l.quote) && string(l.claim))
+            .map(({ source_id, quote, claim, clause_number, point }) => ({
+              source_id,
+              quote,
+              claim,
+              clause_number: number(clause_number),
+              point: string(point),
+            }))
+        : [],
+      missing_citations: list(p.missing_citations),
       statutory_hits: hits(p.statutory_hits),
       textbook_hits: hits(p.textbook_hits),
       expanded_evidence: hits(p.expanded_evidence),
       extraction_missing_fields: list(p.extraction_missing_fields),
       abstain: { should_abstain: p.abstain?.should_abstain === true },
       verified_parts: {
+        textbook_ids: list(p.verified_parts?.textbook_ids),
         source_ids: list(p.verified_parts?.source_ids),
         symbolic_calculation: string(p.verified_parts?.symbolic_calculation),
       },
@@ -208,9 +247,12 @@ export function finishTurn(t: Turn, result: ChatResult): Turn {
     ...t,
     ...result,
     state: failed ? "failed" : "done",
-    notice: result.error?.code === "HISTORY_UNCONFIRMED"
-      ? "Máy chủ chưa xác nhận đã lưu bài. Kiểm tra lịch sử trước khi gửi lại."
-      : failed ? "Máy chủ chưa trả được lời giải hoàn chỉnh." : undefined,
+    notice:
+      result.error?.code === "HISTORY_UNCONFIRMED"
+        ? "Máy chủ chưa xác nhận đã lưu bài. Kiểm tra lịch sử trước khi gửi lại."
+        : failed
+          ? "Máy chủ chưa trả được lời giải hoàn chỉnh."
+          : undefined,
   });
 }
 export function priorHistory(session: Session) {

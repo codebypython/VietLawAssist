@@ -1,85 +1,174 @@
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
+import {
+  courseUrl,
+  lawHit,
+  officialUrl,
+  sourceId,
+  type Evidence,
+  type Reference,
+} from "@/context/evidence";
 
 export type OpenSource = (req: StatuteRequest) => void;
+
+export function showCitation(e: Evidence, link: Reference, open: OpenSource, asOf?: string) {
+  const hit = e.sources[link.index];
+  open({
+    articleId: sourceId(hit),
+    clauses: link.clause ? [link.clause] : [],
+    point: link.point,
+    context: link.text,
+    asOf,
+  });
+}
+function returnTo(link: Reference) {
+  const el = document.querySelector<HTMLElement>('.answer-body a[href="' + link.href + '"]');
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: "center" });
+}
+
 export function CitationPanel({
   p,
   open,
   clauses = [],
+  evidence,
 }: {
   p?: Provenance;
   open: OpenSource;
   clauses?: Citation[];
+  evidence: Evidence;
 }) {
-  const hits = [
-    ...(p?.statutory_hits ?? []),
-    ...(p?.expanded_evidence ?? []),
-    ...(p?.textbook_hits ?? []),
-  ];
+  const { sources, links } = evidence;
   const verified = p?.verified_parts?.source_ids ?? [];
-  const forSource = (id?: string) => [
-    ...new Set(
-      clauses
-        .filter((c) => c.article_id === id && c.clause_number != null)
-        .map((c) => c.clause_number!),
-    ),
-  ];
-  if (!hits.length && !verified.length)
+  if (!sources.length && !verified.length)
     return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
   return (
     <section className="sources">
       <h3>Nguồn và căn cứ</h3>
-      {hits.map((h, i) => {
-        const id = h.article_id || h.doc_id;
-        const article = h.doc_type === "article" && id;
-        const checked = article && verified.includes(id!);
+      {sources.map((h, i) => {
+        const id = sourceId(h);
+        const article = lawHit(h) && id;
+        const checked = article
+          ? verified.includes(article)
+          : !!id && p?.verified_parts?.textbook_ids?.includes(id);
+        const mentions = links.filter((l) => l.index === i);
+        const numbers = [
+          ...new Set(
+            clauses
+              .filter((c) => c.article_id === id && c.clause_number != null)
+              .map((c) => c.clause_number!),
+          ),
+        ];
+        const name = [
+          h.law_name || h.law_code,
+          h.article_number && "Điều " + h.article_number,
+          checked && numbers.length ? "Khoản " + numbers.join(", ") : "",
+          h.title || h.chapter || (!article ? "Học liệu" : "Văn bản"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const note = checked
+          ? article
+            ? "Trích dẫn đã đối soát ở cấp điều luật"
+            : "Đã đối chiếu học liệu"
+          : "Tài liệu tham khảo";
+        const href = article
+          ? officialUrl(h.verification_source) || officialUrl(h.source_url)
+          : courseUrl(h);
         const content = (
           <>
             <span className="source-icon">{article ? <Landmark /> : <BookOpen />}</span>
             <span className="source-main">
               <strong>
-                {[
-                  h.law_name || h.law_code,
-                  h.article_number && "Điều " + h.article_number,
-                  checked && forSource(id).length ? "Khoản " + forSource(id).join(", ") : "",
-                  h.title || h.chapter || id,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {i + 1}. {name}
               </strong>
-              <span className={checked ? "good" : "sub"}>
-                {checked ? "Trích dẫn đã đối soát" : "Tài liệu tham khảo"}
-              </span>
+              <span className={checked ? "good" : "sub"}>{note}</span>
               {h.deprecation_warning && <span className="caution">{h.deprecation_warning}</span>}
             </span>
           </>
         );
-        return article ? (
-          <button
-            className="source-row"
-            key={i}
-            onClick={() => open({ articleId: id, clauses: checked ? forSource(id) : [] })}
-          >
-            {content}
-            <ChevronRight />
-          </button>
-        ) : (
-          <details key={i}>
-            <summary>{content}</summary>
-            <p className="prose-text">{h.content || "Chưa có trích đoạn."}</p>
-          </details>
+        return (
+          <div className="reference" key={i}>
+            {mentions.map((link) => (
+              <span
+                key={link.href}
+                className="sr-only"
+                data-export-anchor
+                id={link.href.slice(1)}
+              />
+            ))}
+            {article ? (
+              <button
+                className="source-row"
+                data-export-citation={i + 1 + ". " + name + " · " + note}
+                data-export-href={href}
+                onClick={() =>
+                  open({ articleId: article, clauses: checked ? numbers : [], asOf: p?.as_of })
+                }
+              >
+                {content}
+                <ChevronRight />
+              </button>
+            ) : (
+              <details>
+                <summary>{content}</summary>
+                <p className="prose-text">{h.content || "Chưa có trích đoạn."}</p>
+                <p className="sub">
+                  {[h.author, h.edition, h.license].filter(Boolean).join(" · ")}
+                </p>
+              </details>
+            )}
+            {p?.claim_links
+              ?.filter((l) => l.source_id === id)
+              .map((l, j) => (
+                <blockquote className="quote" key={j}>
+                  <strong>{l.claim}</strong>
+                  <p>{l.quote}</p>
+                </blockquote>
+              ))}
+            {article && (h.source_doc || h.document_number || h.effective_date) && (
+              <p className="sub">
+                {[
+                  h.document_number || h.source_doc,
+                  h.effective_date && "Hiệu lực từ " + h.effective_date,
+                  h.as_of_status === "active_in_snapshot"
+                    ? "Còn hiệu lực theo kho tại ngày đối chiếu"
+                    : h.as_of_status
+                      ? "Cần kiểm tra hiệu lực"
+                      : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {href && (
+              <a href={href} className="inline-source" rel="noopener noreferrer" target="_blank">
+                {article ? "Mở văn bản chính thức" : "Xem trang " + h.page}
+              </a>
+            )}
+            {mentions.length > 0 && (
+              <div data-no-export className="backrefs">
+                {mentions.map((link, j) => (
+                  <button
+                    type="button"
+                    key={link.href}
+                    onClick={() => returnTo(link)}
+                    title={link.text}
+                  >
+                    ↩ Về nhận định {j + 1}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         );
       })}
       {verified
-        .filter((id) => !hits.some((h) => (h.article_id || h.doc_id) === id))
+        .filter((id) => !sources.some((h) => sourceId(h) === id))
         .map((id) => (
-          <div key={id} className="source-row">
-            <Landmark />
-            <span className="source-main">
-              Trích dẫn đã đối soát · {id}
-              <span className="sub">Chưa có thông tin văn bản để mở.</span>
-            </span>
-          </div>
+          <p className="sub" key={id}>
+            Thiếu thông tin để mở văn bản. <span title="Mã nguồn">{id}</span>
+          </p>
         ))}
     </section>
   );

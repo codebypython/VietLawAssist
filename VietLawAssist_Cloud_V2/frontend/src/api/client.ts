@@ -216,14 +216,16 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
 
 export function serviceState(health: HealthReadyResponse): boolean | "demand" {
   if (health.ready) return true;
-  return health.sessions_db?.ok && health.corpus_db?.ok &&
-    health.cloud_llm?.ready === false && health.cloud_llm.detail?.includes("chạy theo yêu cầu")
-    ? "demand" : false;
+  return health.sessions_db?.ok &&
+    health.corpus_db?.ok &&
+    health.cloud_llm?.ready === false &&
+    health.cloud_llm.detail?.includes("chạy theo yêu cầu")
+    ? "demand"
+    : false;
 }
 
 export const apiClient = {
-  getHealth: () =>
-    requestJson<{ features?: Features }>("/health", { cache: "no-store" }),
+  getHealth: () => requestJson<{ features?: Features }>("/health", { cache: "no-store" }),
   getHealthLive: () => requestJson("/health/live"),
   getHealthReady: () =>
     requestJson<HealthReadyResponse>("/health/ready").catch((error: ApiError) => {

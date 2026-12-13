@@ -53,7 +53,11 @@ export function Recovery({
         {busy ? "Đang kiểm tra…" : "Kiểm tra lượt trên máy chủ"}
       </button>
       <p role="status">{text}</p>
-      {document.getElementById("account-strip") && <a href="/dashboard" className="underline">Xem bài đã lưu trong Tổng quan</a>}
+      {document.getElementById("account-strip") && (
+        <a href="/dashboard" className="underline">
+          Xem bài đã lưu trong Tổng quan
+        </a>
+      )}
     </>
   );
 }

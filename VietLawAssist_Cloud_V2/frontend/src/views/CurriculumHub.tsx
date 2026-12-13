@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { apiClient } from "@/api/client";
+import { courseUrl } from "@/context/evidence";
 import type { Unit } from "@/api/types";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { useResource } from "./useResource";
@@ -26,63 +27,71 @@ export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
     <div className="library">
       <h1>Giáo trình</h1>
       <p className="lead">Đọc theo chương hoặc ôn lại một khái niệm.</p>
-      <form
-        className="filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search(text.trim());
-          pick(undefined);
-        }}
-      >
-        <input
-          className="field"
-          aria-label="Tìm giáo trình"
-          placeholder="Tìm trong giáo trình…"
-          value={text}
-          onChange={(e) => set(e.target.value)}
-        />
-        <button className="primary">
-          <Search />
-          Tìm
-        </button>
-        <select
-          value={q ? "" : index}
-          className="field"
-          aria-label="Chọn chương"
-          onChange={(e) => {
-            select(+e.target.value);
+      {data?.chapters.length === 0 ? (
+        <div className="callout" role="status">
+          Bản dùng thử chưa có giáo trình đã đối chiếu. Bạn có thể tra cứu văn bản trong mục Tra cứu
+          luật.
+        </div>
+      ) : (
+        <form
+          className="filters"
+          onSubmit={(e) => {
+            e.preventDefault();
+            search(text.trim());
             pick(undefined);
-            search("");
-            set("");
           }}
         >
-          {q && (
-            <option value="" disabled>
-              Kết quả tìm kiếm
-            </option>
-          )}
-          {data?.chapters.map((ch, i) => (
-            <option key={ch.chapter_number} value={i}>
-              Chương {ch.chapter_number} · {ch.chapter_title}
-            </option>
-          ))}
-        </select>
-        {q && (
-          <button
-            className="quiet"
-            type="button"
-            onClick={() => {
+          <input
+            className="field"
+            aria-label="Tìm giáo trình"
+            placeholder="Tìm trong giáo trình…"
+            value={text}
+            onChange={(e) => set(e.target.value)}
+          />
+          <button className="primary">
+            <Search />
+            Tìm
+          </button>
+          <select
+            value={q ? "" : index}
+            className="field"
+            aria-label="Chọn chương"
+            onChange={(e) => {
+              select(+e.target.value);
               pick(undefined);
               search("");
               set("");
             }}
           >
-            Xem theo chương
-          </button>
-        )}
-      </form>
+            {q && (
+              <option value="" disabled>
+                Kết quả tìm kiếm
+              </option>
+            )}
+            {data?.chapters.map((ch, i) => (
+              <option key={ch.chapter_number} value={i}>
+                Chương {ch.chapter_number} · {ch.chapter_title}
+              </option>
+            ))}
+          </select>
+          {q && (
+            <button
+              className="quiet"
+              type="button"
+              onClick={() => {
+                pick(undefined);
+                search("");
+                set("");
+              }}
+            >
+              Xem theo chương
+            </button>
+          )}
+        </form>
+      )}
       {q ? matched.status : status}
-      {!(q ? matched.status : status) &&
+      {data?.chapters.length !== 0 &&
+        !(q ? matched.status : status) &&
         (!selected ? (
           <p>Không có nội dung phù hợp. Thử từ khóa khác.</p>
         ) : (
@@ -101,6 +110,23 @@ export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
             <article key={selected.chunk_id}>
               <div className="eyebrow">{heading}</div>
               <h2>{selected.section_title}</h2>
+              {courseUrl(selected) ? (
+                <p className="sub">
+                  {[selected.author, selected.edition, selected.license]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
+                  <a
+                    className="inline-source"
+                    href={courseUrl(selected)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Trang {selected.page} ↗
+                  </a>
+                </p>
+              ) : (
+                <p className="sub">Chưa đối chiếu số trang của học liệu này.</p>
+              )}
               <LegalMarkdownRenderer content={selected.content} />
               <button
                 className="soft mt-5"

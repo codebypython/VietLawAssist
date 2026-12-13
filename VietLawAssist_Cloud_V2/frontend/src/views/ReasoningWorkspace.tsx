@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { ArrowUpRight, BookOpenText } from "lucide-react";
+import { localDate } from "@/api/account";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { examples, focusEditor } from "./reasoning/constants";
 import { AnswerDisplay } from "./reasoning/AnswerDisplay";
@@ -67,6 +68,7 @@ export default function ReasoningWorkspace({ open }: { open: OpenSource }) {
           </div>
         ) : (
           <div className="conversation">
+            {active.expiresAt && <p className="sub">Lưu riêng đến {localDate(active.expiresAt)}</p>}
             {active.turns.map((t, i) => (
               <AnswerDisplay
                 key={t.id}

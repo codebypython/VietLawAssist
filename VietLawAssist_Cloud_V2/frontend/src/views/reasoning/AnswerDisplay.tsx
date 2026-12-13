@@ -1,12 +1,14 @@
-import { useState } from "react";
-import { Check, Copy, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Turn } from "@/context/history";
-import { CitationPanel, type OpenSource } from "./CitationPanel";
+import { AnswerActions } from "@/components/AnswerActions";
+import { annotate, assess } from "@/context/evidence";
+import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
 
 const outcomes: Record<string, string> = {
@@ -22,10 +24,11 @@ function Actions({ turn: t }: { turn: Turn }) {
   const [notice, set] = useState("");
   const [note, edit] = useState<string | null>(null);
   const [busy, wait] = useState(false);
+  const [share, consent] = useState(false);
   async function vote(r: 1 | -1) {
     wait(true);
     try {
-      await rate(t, r, note?.trim());
+      await rate(t, r, note?.trim(), r === -1 && share);
       edit(null);
       set("");
     } catch (e) {
@@ -34,26 +37,15 @@ function Actions({ turn: t }: { turn: Turn }) {
       wait(false);
     }
   }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(t.answer!);
-      set("Đã sao chép");
-    } catch {
-      set("Không thể sao chép. Hãy chọn văn bản và dùng Ctrl+C.");
-    }
-  }
   return (
     <div className="actions">
-      <button className="quiet" onClick={copy}>
-        <Copy />
-        Sao chép
-      </button>
       {t.rating ? (
         <span className="good">
           <Check /> Đã phản hồi
         </span>
       ) : (
-        features.feedback === true && t.telemetry?.turn_id != null &&
+        features.feedback === true &&
+        t.telemetry?.turn_id != null &&
         t.query && (
           <>
             <button
@@ -90,21 +82,82 @@ function Actions({ turn: t }: { turn: Turn }) {
         >
           <textarea
             autoFocus
+            maxLength={1500}
             className="field"
             aria-label="Ghi chú phản hồi"
             placeholder="Điểm cần xem lại (không bắt buộc)"
             value={note}
             onChange={(e) => edit(e.target.value)}
           />
+          {features.account_history && (
+            <label>
+              <input type="checkbox" checked={share} onChange={(e) => consent(e.target.checked)} />{" "}
+              Chia sẻ riêng câu hỏi và lời giải của lượt này với quản trị viên
+            </label>
+          )}
           <button className="primary" disabled={busy}>
             Gửi phản hồi
           </button>
-          <button type="button" className="quiet" onClick={() => edit(null)}>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              consent(false);
+              edit(null);
+            }}
+          >
             Đóng
           </button>
         </form>
       )}
     </div>
+  );
+}
+function Waiting({ notice }: { notice?: string }) {
+  const [seconds, tick] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => tick(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="waiting">
+      <LoaderCircle className="animate-spin" />
+      <div>
+        <span role="status">{notice}…</span> <span className="sub">{seconds} giây</span>
+        {seconds >= 8 && (
+          <p className="sub">
+            {seconds >= 90
+              ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
+              : "Mô hình có thể đang khởi động hoặc chờ đến lượt. Bạn có thể tra cứu trong lúc chờ."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const fields: Record<string, string> = {
+  heirs: "Người thừa kế",
+  age: "Độ tuổi",
+  age_years: "Tuổi khi thực hiện hành vi",
+  offense: "Tội danh",
+  offense_name: "Tội danh",
+  offense_article_blhs: "Điều luật về tội danh",
+  max_penalty_years: "Mức cao nhất của khung hình phạt",
+  severity: "Loại tội phạm",
+  date_of_birth: "Ngày sinh",
+  offense_date: "Ngày thực hiện hành vi",
+  net_estate_vnd: "Giá trị di sản ròng",
+  tai_san_chung_vnd: "Tài sản chung",
+  tai_san_rieng_vnd: "Tài sản riêng",
+  deceased_name: "Người để lại di sản",
+  is_intentional: "Hình thức lỗi",
+  has_valid_will: "Tình trạng di chúc",
+};
+function displayField(value: string) {
+  return (
+    fields[value] || (/^[a-z_0-9.]+$/i.test(value) ? "Cần làm rõ thêm dữ kiện trong đề" : value)
   );
 }
 export function AnswerDisplay({
@@ -117,6 +170,9 @@ export function AnswerDisplay({
   latest: boolean;
 }) {
   const { submit, create, patch, active, features, cannotSend, blockTurn } = useWorkspaceSessions();
+  const evidence = useMemo(() => annotate(t), [t]);
+  const { math, law, reasons } = useMemo(() => assess(t, evidence), [t, evidence]);
+  const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
   const missing = [
     ...new Set([
@@ -137,14 +193,9 @@ export function AnswerDisplay({
       {t.query && <div className="question">{t.query}</div>}
       <div className="reply-head">
         <span className="mini-logo">V</span> VietLaw{" "}
-        <span className="sub">{modes[mode] || mode}</span>
+        <span className="sub">{modes[mode] || "Pháp luật đại cương"}</span>
       </div>
-      {t.state === "waiting" && (
-        <div className="waiting" role="status">
-          <LoaderCircle className="animate-spin" />
-          {t.notice}…
-        </div>
-      )}
+      {t.state === "waiting" && <Waiting notice={t.notice} />}
       {t.state === "failed" && (
         <div className="callout" role="alert">
           <p>{t.notice}</p>
@@ -182,38 +233,84 @@ export function AnswerDisplay({
           )}
         </div>
       )}
-      {caution && (
-        <div className="callout" role="status">
-          <strong>{caution}</strong>
-          {!!missing.length && <p>{missing.join(" · ")}</p>}
-          {outcome === "clarification" && latest && (
-            <button
-              className="quiet"
-              onClick={() => {
-                if (mode === "CIVIL_INHERIT" && features.inheritance_follow_up !== false)
-                  patch({ action: "continue" });
-                focusEditor();
+      <div id={rootId} className="document-body">
+        {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
+        {t.answer && reasons.length > 0 && (
+          <aside className="callout review-note" role="status">
+            <strong>Câu trả lời có thể chưa chính xác</strong>
+            {[...new Set(reasons)].map((reason) => (
+              <p key={reason}>{reason}</p>
+            ))}
+            <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
+          </aside>
+        )}
+        {caution && (
+          <div className="callout" role="status">
+            <strong>{caution}</strong>
+            {!!missing.length && <p>{[...new Set(missing.map(displayField))].join(" · ")}</p>}
+            {outcome === "clarification" && latest && (
+              <button
+                className="quiet"
+                onClick={() => {
+                  if (mode === "CIVIL_INHERIT" && features.inheritance_follow_up !== false)
+                    patch({ action: "continue" });
+                  focusEditor();
+                }}
+              >
+                Bổ sung dữ kiện
+              </button>
+            )}
+          </div>
+        )}
+        {t.state === "done" && (
+          <span role="status" className="sr-only">
+            Đã nhận lời giải.
+          </span>
+        )}
+        {t.answer && (
+          <div className="answer-body">
+            <LegalMarkdownRenderer
+              content={evidence.markdown}
+              onCitationClick={(href) => {
+                const link = evidence.links.find((l) => l.href === href);
+                if (!link) return false;
+                showCitation(evidence, link, open, t.provenance?.as_of);
+                return true;
               }}
-            >
-              Bổ sung dữ kiện
-            </button>
-          )}
-        </div>
-      )}
-      {t.state === "done" && (
-        <span role="status" className="sr-only">
-          Đã nhận lời giải.
-        </span>
-      )}
-      {t.answer && (
-        <div className="answer-body">
-          <LegalMarkdownRenderer content={t.answer} />
-        </div>
-      )}
+            />
+          </div>
+        )}
+        {t.state !== "waiting" && t.answer && (
+          <>
+            {(law || math || reasons.length > 0) && (
+              <div className="scope-line">
+                {law && <span>Nguồn đã đối chiếu ở cấp trích dẫn</span>}
+                {math && (
+                  <span>
+                    {mode === "CRIMINAL_AGE"
+                      ? "Đã kiểm tra điều kiện tuổi"
+                      : "Phép tính đã kiểm chứng"}
+                  </span>
+                )}
+                <span>Kết luận cần xem xét</span>
+                {t.provenance?.as_of && (
+                  <span>Ngày đối chiếu {t.provenance.as_of.slice(0, 10)}</span>
+                )}
+              </div>
+            )}
+            <ProvenanceInspector turn={t} />
+            <CitationPanel
+              evidence={evidence}
+              clauses={t.telemetry?.guardrail?.citations}
+              p={t.provenance}
+              open={open}
+            />
+          </>
+        )}
+      </div>
       {t.state !== "waiting" && t.answer && (
         <>
-          <CitationPanel clauses={t.telemetry?.guardrail?.citations} p={t.provenance} open={open} />
-          <ProvenanceInspector turn={t} />
+          <AnswerActions rootId={rootId} title={t.query.slice(0, 100) || "Lời giải VietLaw"} />
           <Actions turn={t} />
         </>
       )}

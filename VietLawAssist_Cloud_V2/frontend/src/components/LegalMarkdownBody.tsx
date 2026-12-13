@@ -42,8 +42,8 @@ function normalizeMarkdown(content: string): string {
     const examLine = examHeading.test(trimmed)
       ? "## " + trimmed
       : line.replace(/^(\s*)•\s+/, "$1- ").replace(/^(\s*)>(?=\s*(?:[+\-]?\s*\d|=))/, "$1\\>");
-    return examLine.split(/(\x60+[^ \x60]?.*?\x60+)/).map((part, index) =>
-      index % 2 ? part : part.replace(/\\\((.+?)\\\)/g, "$$$1$$"),
+    return examLine.split(/(\x60+[^ \x60]?.*?\x60+|\$[^$]+\$|\\\(.+?\\\))/).map((part, index) =>
+      index % 2 ? part.replace(/^\\\((.+?)\\\)$/, "$$$1$$") : part.replace(/(\d)\*(?=\d)/g, "$1\\*"),
     ).join("");
   }).join("\n");
 }

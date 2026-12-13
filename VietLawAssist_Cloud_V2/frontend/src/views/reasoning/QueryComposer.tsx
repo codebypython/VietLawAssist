@@ -5,7 +5,8 @@ import type { CaseAction } from "@/api/types";
 import { modes } from "./constants";
 
 export function QueryComposer() {
-  const { active, features, cannotSend, patch, submit, stop, connection, retryConnection } = useWorkspaceSessions();
+  const { active, features, cannotSend, patch, submit, stop, connection, retryConnection } =
+    useWorkspaceSessions();
   const ref = useRef<HTMLTextAreaElement>(null);
   const last = active.turns[active.turns.length - 1];
   const busy = last?.state === "waiting";
@@ -23,14 +24,27 @@ export function QueryComposer() {
         if (!busy) void submit();
       }}
     >
-      {connection === "loading" && <p role="status" className="sub">Đang kết nối, bạn có thể soạn đề trước.</p>}
+      {connection === "loading" && (
+        <p role="status" className="sub">
+          Đang kết nối, bạn có thể soạn đề trước.
+        </p>
+      )}
       {connection === "failed" && (
-        <p role="alert">Chưa tải được cấu hình. Bản nháp vẫn ở đây.{" "}
-          <button type="button" className="quiet" onClick={retryConnection}>Kết nối lại</button>
+        <p role="alert">
+          Chưa tải được cấu hình. Bản nháp vẫn ở đây.{" "}
+          <button type="button" className="quiet" onClick={retryConnection}>
+            Kết nối lại
+          </button>
         </p>
       )}
       {connection === "expired" && (
-        <p role="alert">Phiên đăng nhập đã hết hạn. Hãy sao chép bản nháp trước khi <a className="underline" href="/login">đăng nhập lại</a>.</p>
+        <p role="alert">
+          Phiên đăng nhập đã hết hạn. Hãy sao chép bản nháp trước khi{" "}
+          <a className="underline" href="/login">
+            đăng nhập lại
+          </a>
+          .
+        </p>
       )}
       <textarea
         aria-label="Đề bài hoặc câu hỏi"

@@ -1,6 +1,7 @@
+import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
-  VERIFIED: "Đã kiểm chứng kết quả",
+  VERIFIED: "Đã kiểm tra theo dữ kiện",
   CONDITIONAL: "Kết quả có điều kiện",
   PARTIAL_EXTRACTION: "Chỉ xác định được một phần",
 };
@@ -31,6 +32,39 @@ const columns: Record<string, string> = {
   source_clause_path: "Vị trí căn cứ",
   maximum_label: "Mức tối đa",
 };
+const labels: Record<string, string> = {
+  age_requirement_only: "Chỉ xét điều kiện tuổi",
+  LESS_SERIOUS: "Ít nghiêm trọng",
+  SERIOUS: "Nghiêm trọng",
+  VERY_SERIOUS: "Rất nghiêm trọng",
+  EXTREMELY_SERIOUS: "Đặc biệt nghiêm trọng",
+  SPOUSE: "Vợ hoặc chồng",
+  CHILD: "Con",
+  FATHER: "Cha",
+  MOTHER: "Mẹ",
+  GRANDCHILD_REPRESENTATION: "Cháu thừa kế thế vị",
+  OTHER_WILL_BENEFICIARY: "Người hưởng theo di chúc",
+  llm: "Mô hình ngôn ngữ",
+  llm_repaired: "Mô hình đã hiệu chỉnh lời giải",
+  evidence_rule: "Quy tắc có căn cứ",
+  symbolic: "Bộ tính theo quy tắc",
+  evidence_only: "Trích nguồn",
+  retrieval_abstain: "Chưa đủ căn cứ",
+  unavailable: "Chưa có lời đáp",
+  answer: "Đã nhận lời giải",
+  error: "Lỗi xử lý",
+  fallback: "Cần đối chiếu",
+  clarification: "Cần thêm dữ kiện",
+  abstain: "Chưa thể kết luận",
+  truncated: "Bị gián đoạn",
+  empty: "Chưa có nội dung",
+};
+function cell(v: unknown) {
+  if (v === true) return "Có";
+  if (v === false) return "Không";
+  const value = String(v ?? "—");
+  return labels[value] || (/^[a-z_]+_[a-z_]+$/i.test(value) ? "Chưa có diễn giải" : value);
+}
 function Table({ rows }: { rows?: Record<string, unknown>[] }) {
   if (!rows?.length) return null;
   const keys = [...new Set(rows.flatMap(Object.keys))];
@@ -50,9 +84,7 @@ function Table({ rows }: { rows?: Record<string, unknown>[] }) {
           {rows.map((r, i) => (
             <tr key={i}>
               {keys.map((k) => (
-                <td key={k}>
-                  {r[k] === true ? "Có" : r[k] === false ? "Không" : String(r[k] ?? "—")}
-                </td>
+                <td key={k}>{cell(r[k])}</td>
               ))}
             </tr>
           ))}
@@ -105,15 +137,15 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
         </section>
       )}
       {m && (
-        <details className="technical">
+        <details className="technical" data-no-export>
           <summary>Chi tiết xử lý</summary>
           <dl>
             <dt>Dạng bài</dt>
-            <dd>{m.mode || p?.mode || t.mode}</dd>
+            <dd>{modes[m.mode || p?.mode || t.mode] || "Pháp luật đại cương"}</dd>
             <dt>Nguồn lời đáp</dt>
-            <dd>{m.answer_source || p?.answer_source || "Chưa rõ"}</dd>
+            <dd>{labels[m.answer_source || p?.answer_source || ""] || "VietLaw"}</dd>
             <dt>Trạng thái</dt>
-            <dd>{m.outcome || "Chưa rõ"}</dd>
+            <dd>{labels[m.outcome || ""] || "Chưa rõ"}</dd>
             <dt>Phép tính</dt>
             <dd>
               {calculation === "complete"
@@ -125,7 +157,9 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
             {m.total_ms != null && (
               <>
                 <dt>Thời gian</dt>
-                <dd>{m.total_ms} ms</dd>
+                <dd>
+                  {(m.total_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} giây
+                </dd>
               </>
             )}
           </dl>

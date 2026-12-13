@@ -61,11 +61,11 @@ def exercise(browser):
             expect(field).to_have_value(q)
             expect(page.locator(".turn")).to_have_count(0)
     print("PASS HTTP 409/422/429/500/503/410 and SSE broken/invalid/error")
-    for prefix,expected in [("missing","Cần bổ sung"),("outside","ngoài phạm vi"),("split","Di sản ròng"),("crlf","Di sản ròng"),("xss","HTML mô phỏng")]:
+    for prefix,expected in [("missing","Cần bổ sung"),("outside","ngoài phạm vi"),("split","Di sản ròng"),("crlf","Di sản ròng"),("xss","Di sản ròng")]:
         new()
         send(f"[{prefix}] Chia di sản")
         expect(page.locator(".turn")).to_contain_text(expected)
-        assert not page.locator(".answer-body :is(script,iframe,img,a),#mock-html-marker").count()
+        assert not page.locator(".answer-body :is(script,iframe,img),.answer-body a:not([href^='#cite-']),#mock-html-marker").count()
         if prefix=="missing":
             capture(page,"clarification")
             button("Bổ sung dữ kiện").click()
@@ -76,7 +76,7 @@ def exercise(browser):
     new()
     send("Xác định tuổi")
     expect(page.locator(".proof")).to_contain_text("có điều kiện")
-    page.locator(".sources button").last.click()
+    page.locator(".sources button.source-row").filter(has_text="Điều 12").click()
     expect(page.get_by_role("dialog")).to_contain_text("Chưa xác minh")
     page.keyboard.press("Escape")
     print("PASS clarification, abstention, Unicode, XSS, conditional and unverified source")
@@ -198,6 +198,7 @@ def integrity(browser):
     page.locator(".composer textarea").fill("Công thức")
     page.locator(".send").click()
     expect(page.locator(".answer-body")).to_be_visible()
+    expect(page.locator(".answer-body .legal")).to_be_visible()
     body=page.locator(".answer-body").inner_text()
     assert "2*3*4 = 24" in body and "> 18 và < 20" in body, body
     expect(page.locator(".answer-body em")).to_have_text("Giả định")
