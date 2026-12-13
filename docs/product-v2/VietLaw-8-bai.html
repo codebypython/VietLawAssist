@@ -16,6 +16,8 @@ button:hover{border-color:var(--accent)}:focus-visible{outline:3px solid #b45b1d
 article{background:var(--paper);border:1px solid var(--line);border-radius:21px;padding:32px 38px;margin-bottom:18px}.meta{color:var(--muted);font-size:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}.meta span{float:right}.meta strong{color:var(--accent)}
 h2{font:700 30px/1.23 "Segoe UI",Arial,sans-serif;margin:22px 0 18px}h2:focus{outline:0}h3{font-size:17px;margin-bottom:4px}
 .question,aside{background:var(--pale);padding:17px 20px;border-radius:12px}.question h3{color:var(--accent);font-size:14px;letter-spacing:.6px;text-transform:uppercase}.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:15px;font-size:14px}
+.suggestion{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px}.suggestion b{color:var(--accent)}.copy-cited{background:var(--accent);color:var(--paper);border-color:transparent}.actions textarea{margin-top:6px;border:1px solid var(--line);border-radius:8px;width:100%;height:9rem;font:inherit;color:var(--ink);background:var(--paper)}
+.mode-tip{flex-basis:100%;font-size:14px;color:var(--muted);line-height:1.5}.mode-tip strong{color:var(--accent)}
 .toggle{background:var(--accent);color:var(--paper);margin:19px 0 0;border:0;padding:13px 18px}
 .toggle,.actions,header button{display:none}.interactive .toggle,.interactive header button{display:inline-block}.interactive .actions{display:flex}
 .interactive .toggle[aria-expanded=false]+.solution{display:none}.lead{font-size:18px;font-weight:600;margin-top:20px}section{margin-top:16px}aside{color:var(--gold);background:var(--warm);margin:19px 0 0}aside strong,footer strong{display:block;margin-bottom:3px}
@@ -54,19 +56,69 @@ function select(move) {
   });
   if(move){cards[index].querySelector("h2").focus({preventScroll:true});window.scrollTo(0,0)}
 }
-for (const card of cards) {
+const tips = [
+  ["Đúng / Sai", "Kiểm tra kết luận, ngoại lệ và phản ví dụ."],
+  ["Tự động (AUTO)", "Đối chiếu từng tiêu chí. Khi hỏi tiếp, ghi riêng từng điều luật cần tra."],
+  ["Lý thuyết", "Phân biệt khái niệm giao dịch với điều kiện có hiệu lực."],
+  ["Quan hệ pháp luật", "Kiểm tra vai trò bên bán, bên mua và nghĩa vụ của mỗi bên."],
+  ["Vi phạm pháp luật", "Chọn dạng này trước khi gửi vì v4 có thể nhận nhầm là hỏi đáp tự do. Đề chưa cho giá trị thiệt hại."],
+  ["Tự động (AUTO)", "Đọc riêng khoản 1 và khoản 4 Điều 466. Chú ý trường hợp vay không có lãi."],
+  ["Chia thừa kế", "Giữ đủ dữ kiện về tài sản, khoản nợ và người thừa kế. Kiểm tra tổng sau khi chia."],
+  ["Tuổi chịu TNHS", "Đối chiếu Điều 9 và Điều 12 trên bản gốc. Bản v4 thiếu Điều 9 nên có thể không kết luận được."],
+];
+const hints = [
+  "Đối chiếu khoản 1 và khoản 2 Điều 119 Bộ luật Dân sự 2015.",
+  "Đối chiếu Điều 463, Điều 466, Điều 494 và Điều 495 Bộ luật Dân sự 2015.",
+  "Đối chiếu Điều 116, Điều 385 và Điều 624 Bộ luật Dân sự 2015.",
+  "Đối chiếu Điều 430 và Điều 440 Bộ luật Dân sự 2015.",
+  "Phân tích cấu thành vi phạm pháp luật. Đối chiếu Điều 364, Điều 584, Điều 586 và Điều 589 Bộ luật Dân sự 2015.",
+  "Phân biệt nội dung của khoản 1 Điều 466 với hệ quả theo khoản 4 Điều 466 Bộ luật Dân sự 2015."
+];
+for (const [index,card] of cards.entries()) {
+  const tip=document.createElement("div"), name=document.createElement("strong");
+  tip.className="mode-tip";
+  name.textContent="Gợi ý thao tác · "+tips[index][0]+". ";
+  tip.append(name,tips[index][1]);
+  card.querySelector(".actions").append(tip);
   const toggle=card.querySelector(".toggle");
   toggle.onclick=()=>{
     const open=toggle.getAttribute("aria-expanded")==="true";
     toggle.setAttribute("aria-expanded",String(!open));
     toggle.textContent=open?"Xem gợi ý đối chiếu":"Ẩn gợi ý";
   };
-  card.querySelector(".copy").onclick=async()=>{
-    const status=card.querySelector('[role=status]');
-    const text=card.querySelector(".question p");
-    try{await navigator.clipboard.writeText(text.textContent);status.textContent="Đã sao chép đề."}
-    catch{const r=document.createRange();r.selectNodeContents(text); const s=window.getSelection();s.removeAllRanges();s.addRange(r);status.textContent="Đã chọn đề. Dùng Ctrl+C hoặc ⌘C để sao chép."}
-  };
+  const bar=card.querySelector(".actions"), status=bar.querySelector("[role=status]");
+  const question=card.querySelector(".question p").textContent;
+  async function copy(withHint){
+    bar.querySelector("textarea")?.remove();
+    const text=question+(withHint?" "+hints[index]:"");
+    try{
+      await navigator.clipboard.writeText(text);
+      status.textContent=withHint?"Đã sao chép đề và gợi ý.":"Đã sao chép đề.";
+    }catch{
+      const field=document.createElement("textarea");
+      field.readOnly=true;
+      field.value=text;
+      field.setAttribute("aria-label","Nội dung để sao chép");
+      bar.append(field);
+      field.focus();
+      field.select();
+      status.textContent="Nội dung đã được chọn. Dùng Ctrl+C hoặc ⌘C để sao chép.";
+    }
+  }
+  const plain=bar.querySelector(".copy");
+  plain.onclick=()=>copy(false);
+  if(hints[index]){
+    const note=document.createElement("div"),label=document.createElement("b");
+    note.className="suggestion";
+    label.textContent="Gợi ý có thể thêm vào đề · ";
+    note.append(label,hints[index]);
+    const extra=document.createElement("button");
+    extra.className="copy-cited";
+    extra.textContent="Sao chép đề kèm gợi ý";
+    extra.onclick=()=>copy(true);
+    bar.prepend(note);
+    plain.after(extra);
+  }
 }
 document.getElementById("print").onclick=()=>window.print();
 addEventListener("hashchange",()=>select(true));select(false);document.body.classList.add("interactive");
