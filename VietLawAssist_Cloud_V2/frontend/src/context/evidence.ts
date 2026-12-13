@@ -385,7 +385,12 @@ function interruptedTurn(t: Turn) {
     ["fallback", "error", "empty", "truncated"].includes(t.telemetry?.outcome ?? "")
   );
 }
-export function verifiedCalculation(t: Turn) {
+export function isStatement(t: Turn) {
+  return (t.telemetry?.mode || t.provenance?.mode || t.anchor?.mode || t.mode) === "TRUE_FALSE";
+}
+
+// The wire field covers both propositional rules and numerical solvers.
+export function verifiedRule(t: Turn) {
   return (
     !interruptedTurn(t) &&
     t.provenance?.verified_parts?.symbolic_calculation === "complete" &&
@@ -404,6 +409,7 @@ export function assess(t: Turn, evidence = annotate(t)) {
     return {
       law: false,
       math: false,
+      statement: false,
       articleOnly: false,
       reasons: [] as string[],
       gaps: [] as Location[],
@@ -413,7 +419,9 @@ export function assess(t: Turn, evidence = annotate(t)) {
       ? undefined
       : m?.guardrail;
   const ids = p?.verified_parts?.source_ids ?? [];
-  const math = verifiedCalculation(t);
+  const verified = verifiedRule(t);
+  const statement = verified && isStatement(t);
+  const math = verified && !statement;
   const warnings = [...new Set([...(m?.warnings ?? []), ...(p?.warnings ?? [])])];
   const reasons: string[] = warnings
     .map((v) => v.replace(/^Câu trả lời có thể chưa chính xác[.:\s]*/, ""))
@@ -518,5 +526,5 @@ export function assess(t: Turn, evidence = annotate(t)) {
     )
   )
     reasons.push("Chưa có căn cứ đã đối chiếu cho lời giải này.");
-  return { law, math, articleOnly, reasons, gaps };
+  return { law, math, statement, articleOnly, reasons, gaps };
 }

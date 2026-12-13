@@ -449,7 +449,7 @@ def run_solvers(browser, root, *, official=False):
         p.context.close()
 
 
-def check_loan_followup(browser, root):
+def check_loan_followup(browser, root, *, legacy=False):
     """Keep the estate and debt from the first turn, then add only the missing fact."""
     query = "Bà Hoa mất không có di chúc, để lại 500 triệu đồng tài sản riêng, khoản nợ 50 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên đủ điều kiện hưởng. Hãy chia thừa kế theo pháp luật."
     student = ("DebtCase", secrets.token_urlsafe(22))
@@ -491,7 +491,22 @@ def check_loan_followup(browser, root):
         expect(
             proof.locator("td").get_by_text("225,000,000", exact=True)
         ).to_have_count(2)
+        # Before the representation fix, even this two-child case cited 652
+        # without giving the source. Its export must retain that warning.
         stored = answer.all_inner_texts()
+        if legacy:
+            assert "Điều 652" in stored[-1]
+        else:
+            assert "Điều 652" not in stored[-1]
+            for n in [612, 615, 650, 651, 658, 660]:
+                assert f"Điều {n}" in stored[-1]
+        status = page.locator(".turn").last.locator(".scope-line")
+        expect(status).to_contain_text("Phép tính đã kiểm chứng")
+        if legacy:
+            expect(status).not_to_contain_text("Nguồn đã đối chiếu")
+        else:
+            expect(status).to_contain_text("Nguồn đã đối chiếu")
+        scope = status.locator("span").all_inner_texts()
         check_width(page)
         page.context.close()
     with local_server(root, backing, admin, generate=offline) as origin:
@@ -500,6 +515,9 @@ def check_loan_followup(browser, root):
         answer = page.locator(".answer-body .legal")
         expect(answer).to_have_count(2)
         assert answer.all_inner_texts() == stored
+        expect(page.locator(".turn").last.locator(".scope-line span")).to_have_text(
+            scope
+        )
         proof = page.locator(".turn").last.locator(".proof")
         expect(proof).not_to_contain_text("unnamed_child")
         expect(proof).to_contain_text("Người con 2")
@@ -521,7 +539,14 @@ def check_loan_followup(browser, root):
                 and "Người con 1" in text
                 and "Người con 2" in text
             )
-            assert "Câu trả lời có thể chưa chính xác" in text
+            assert "Phép tính đã kiểm chứng" in text
+            assert "Kết luận cần xem xét" in text
+            if legacy:
+                assert "Câu trả lời có thể chưa chính xác" in text
+            else:
+                assert "Nguồn đã đối chiếu" in text
+                assert "Điều 651" in text and "Điều 652" not in text
+                assert "Chỉ kiểm chứng được phép tính" not in text
         page.evaluate("window.dispatchEvent(new Event('afterprint'))")
         assert not calls
         check_width(page)
@@ -533,6 +558,11 @@ def check_loan_followup(browser, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--legacy-652",
+        action="store_true",
+        help="With --check-followup, require the warning for pre-fix answers citing Article 652.",
+    )
     parser.add_argument(
         "--check-followup",
         action="store_true",
@@ -563,7 +593,7 @@ if __name__ == "__main__":
         browser = launch(driver)
         try:
             if args.check_followup:
-                check_loan_followup(browser, root)
+                check_loan_followup(browser, root, legacy=args.legacy_652)
             elif args.official_cases:
                 run_solvers(browser, root, official=True)
             else:

@@ -222,7 +222,7 @@ export function AnswerDisplay({
 }) {
   const { submit, create, patch, active, features, cannotSend, blockTurn } = useWorkspaceSessions();
   const evidence = useMemo(() => annotate(t), [t]);
-  const { math, law, articleOnly, reasons, gaps } = useMemo(
+  const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
     () => assess(t, evidence),
     [t, evidence],
   );
@@ -346,7 +346,7 @@ export function AnswerDisplay({
         )}
         {t.state !== "waiting" && t.answer && !scopeOnly && (
           <>
-            {(law || math || reasons.length > 0) && (
+            {(law || math || statement || reasons.length > 0) && (
               <div className="scope-line">
                 {law && (
                   <span>
@@ -355,6 +355,7 @@ export function AnswerDisplay({
                       : "Nguồn đã đối chiếu ở cấp trích dẫn"}
                   </span>
                 )}
+                {statement && <span>Đã kiểm tra nhận định theo quy tắc</span>}
                 {math && (
                   <span>
                     {mode === "CRIMINAL_AGE"

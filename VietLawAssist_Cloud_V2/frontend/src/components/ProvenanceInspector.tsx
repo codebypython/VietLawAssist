@@ -1,4 +1,4 @@
-import { verifiedCalculation } from "@/context/evidence";
+import { isStatement, verifiedRule } from "@/context/evidence";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
@@ -48,7 +48,7 @@ const labels: Record<string, string> = {
   llm: "Mô hình ngôn ngữ",
   llm_repaired: "Mô hình đã hiệu chỉnh lời giải",
   evidence_rule: "Quy tắc có căn cứ",
-  symbolic: "Bộ tính theo quy tắc",
+  symbolic: "Bộ giải theo quy tắc",
   evidence_only: "Trích nguồn",
   retrieval_abstain: "Chưa đủ căn cứ",
   unavailable: "Chưa có lời đáp",
@@ -107,7 +107,7 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
     p = t.provenance;
   const calculation = p?.verified_parts?.symbolic_calculation;
   const uncertain =
-    (calculation === "complete" && !verifiedCalculation(t)) ||
+    (calculation === "complete" && !verifiedRule(t)) ||
     (a?.status === "VERIFIED" && (t.state !== "done" || (m?.outcome && m.outcome !== "answer")));
   return (
     <>
@@ -159,7 +159,7 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
             <dd>{labels[m.answer_source || p?.answer_source || ""] || "VietLaw"}</dd>
             <dt>Trạng thái</dt>
             <dd>{labels[m.outcome || ""] || "Chưa rõ"}</dd>
-            <dt>Phép tính</dt>
+            <dt>{isStatement(t) ? "Kiểm tra nhận định" : "Phép tính"}</dt>
             <dd>
               {uncertain
                 ? "Cần kiểm tra lại"

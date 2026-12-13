@@ -232,6 +232,24 @@ test("a shared law qualifier applies to all articles and ranges never get a blan
   assert.equal(assess(multiple("Điều 117–119 BLDS.")).law, false);
 });
 
+test("true/false evidence is a rule check, never an arithmetic guarantee", () => {
+  const complete = { symbolic_calculation: "complete", source_ids: [id] };
+  const t = turn({ mode: "TRUE_FALSE", answer_source: "symbolic" }, { verified_parts: complete });
+  for (const item of [t, publicTurn(t)]) {
+    const check = assess(item);
+    assert.equal(check.math, false);
+    assert.equal(check.statement, true);
+    assert.equal(check.law, true);
+  }
+  const noLaw = { ...t, provenance: { verified_parts: { symbolic_calculation: "complete" } } };
+  assert.equal(assess(noLaw).law, false);
+  assert.ok(assess(noLaw).reasons.length);
+  assert.doesNotMatch(assess(noLaw).reasons.join(" "), /phép tính/i);
+  for (const patch of [{ state: "failed" }, { anchor: { status: "CONDITIONAL" } }]) {
+    assert.equal(assess({ ...t, ...patch }).statement, false);
+  }
+});
+
 test("an interrupted or invalid calculation cannot confirm arithmetic", () => {
   const parts = { verified_parts: { symbolic_calculation: "complete" } };
   const t = turn({}, parts);
