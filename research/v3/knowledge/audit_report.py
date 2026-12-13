@@ -186,12 +186,42 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_015(root):
+    path=root/"evidence/admission-015/audit.json"
+    if not path.is_file():
+        return ""
+    row=load_json(path)
+    counts=row["counts"]
+    require(counts["admitted"]==0 and not row["release_eligible"],"unexpected grant")
+    body=f"""<h2>Đợt 015 · Kiểm căn cứ và quyền sử dụng</h2>
+<p>Kiểm {counts['legal_units']} vị trí trên {counts['legal_versions']} bản điều luật.
+Đối chiếu {counts['academic_nodes']} mục học liệu và {len(row['links'])} liên kết tới
+{counts['distinct_targets']} địa chỉ pháp lý. Chưa cho phép dùng vào pilot.</p>
+<p><a href="drafts/admission-015/REVIEW.html">{len(row['review_order'])} vị trí ưu tiên</a> ·
+<a href="evidence/admission-015/audit.json">Bảng liên kết hai chiều</a> ·
+<a href="evidence/admission-015/NOTES.md">Cách kiểm và giới hạn</a> ·
+<a href="evidence/admission-015/focused.log">Kiểm thử kỹ thuật</a> ·
+<a href="evidence/admission-015/live.json">Kiểm tra lại ứng dụng</a>.</p>"""
+    backup=root/"evidence/backup-015/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-015" and meta["head"]==load_json(root/"STATE.json")["head"]
+                and not meta["release_eligible"] and meta["full_readback"] and meta["acl_ok"]
+                and not meta["independent_media"] and
+                digest(root/"backups/local-015/checkpoint.dpapi")==meta["sha256"],"backup 015")
+        body+=f'<p><a href="evidence/backup-015/readback.json">Bản sao trên máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_014(root):
     path=root/"evidence/inheritance-014/live.json"
     if not path.is_file():
         return ""
     run=load_json(path)
-    require(run["head"]==load_json(root/"STATE.json")["head"] and not run["llm"]
+    state_file=root/"evidence/history/014/STATE.json"
+    if not state_file.exists():
+        state_file=root/"STATE.json"
+    require(run["head"]==load_json(state_file)["local_app"]["head"] and not run["llm"]
             and run["persisted"] and not run["release_eligible"],"local chat revision")
     total=len(run["checks"])
     answers=sum(i["outcome"]=="answer" for i in run["checks"])
@@ -501,7 +531,9 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
-{progress_014(root)}\n{progress_013(root)}
+{progress_015(root)}
+{progress_014(root)}
+{progress_013(root)}
 {progress_012(root)}
 {progress_011(root)}
 {progress_010(root)}

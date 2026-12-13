@@ -18,7 +18,10 @@ from research.v3.knowledge.academic import (
 def fixture():
     return {
         "source": [{"id": "F", "sha256": "a" * 64, "revision": "r1", "source_type": "academic",
-                    "review": "PENDING", "rights": {"read": "ALLOWED", "store": "ALLOWED"}}],
+                    "review": "PENDING", "rights": {
+                        action: {"status": "ALLOWED", "scope": ["inventory_metadata"],
+                                 "evidence_ids": ["synthetic-scope"], "valid_from": None,
+                                 "valid_until_exclusive": None} for action in ("read","store")}}],
         "edition": [{"id": "E", "source_id": "F", "page_count": 2, "pdf_sha256": "b" * 64}],
         "page": [{"edition_id": "E", "pdf": 1, "printed": None, "folio": "absent", "width": 100,
                   "height": 200}],

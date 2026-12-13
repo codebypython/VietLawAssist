@@ -699,6 +699,22 @@ def _populate(db, p18, seed, findings):
                    (law, number, day, trigger, _json(facts).decode("utf8"), locator, url, "PENDING_REVIEW"))
 
 
+def verify_projection(db):
+    """Require the full multiset, including labels, to match the source projection."""
+    expected = Counter(map(tuple, db.execute("""
+        SELECT a.id, a.law_code, a.article_number, d.title, a.title
+        FROM article_version AS a JOIN document AS d
+        ON d.source_id=a.source_id AND d.law_code=a.law_code
+    """)))
+    observed = Counter(map(tuple, db.execute("""
+        SELECT article_id,law_code,article_number,law_title,article_title FROM catalogue_fts
+    """)))
+    count = db.execute("SELECT count(*) FROM article_version").fetchone()[0]
+    require(len(expected)==count and sum(expected.values())==count and observed==expected,
+            "FTS law identity or label mismatch")
+    return count
+
+
 def _checks(db):
     quick = db.execute("pragma quick_check").fetchall()
     integrity = db.execute("pragma integrity_check").fetchall()
@@ -717,12 +733,7 @@ def _checks(db):
     """).fetchone()[0]
     require(quick == [("ok",)] and integrity == [("ok",)] and not fks
             and spans == 0 and bad_proof == 0, "failed database audit")
-    ft = db.execute("select count(*) from catalogue_fts").fetchone()[0]
-    versions = db.execute("select count(*) from article_version").fetchone()[0]
-    require(ft == versions and db.execute("""
-        select count(*) from catalogue_fts as f
-        join article_version as v on f.article_id=v.id
-    """).fetchone()[0] == versions, "incomplete FTS metadata catalogue")
+    ft = verify_projection(db)
     return dict(quick_check="ok", integrity_check="ok", foreign_key_violations=0,
                 invalid_spans=0, fts_metadata_rows=ft)
 

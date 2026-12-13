@@ -1,16 +1,16 @@
 """Reconcile versioned academic *metadata* with the local V2 index, without copying prose."""
 from collections import defaultdict
-from contextlib import closing
+from contextlib import ExitStack
 from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
 import re
-import sqlite3
 
 from .academic import SOURCE_FILES, _hash
 from .course_chat import DB_PIN
-from .recovery import checked_path, digest, load_json, no_links, require
+from .inventory import SourceChanged, authorize, static_db, verify_sha
+from .recovery import checked_path, finite, load_json, no_links, require, unique
 
 DB = "evidence/P0.3/default-2-temp/v2_runtime_data0/vietlaw_v2.db"
 CATALOG = "academic-snapshot/academic.sqlite"
@@ -74,21 +74,49 @@ def span(code,text):
                 start=left,end_exclusive=right,raw_sha256=_sha(text[left:right]))
 
 
-def _open(path):
-    return closing(sqlite3.connect(path.as_uri()+"?mode=ro&immutable=1",uri=True))
+def _pinned_json(path, expected):
+    no_links(path)
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != expected:
+        raise SourceChanged(f"source digest mismatch: {path.name}")
+    require(b"\r" not in raw, "non-LF JSON")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_float=finite,
+                      parse_constant=lambda _: require(False, "nonfinite number"))
+
+
+def _runtime_rows(db):
+    rows = {}
+    for code, chapter, title, body in db.execute(
+        "SELECT chunk_id, chapter_number, section_title, content FROM textbook_chunks"
+    ):
+        require(code not in rows and title and body, "invalid study entry")
+        rows[code] = chapter, title, body
+    require(len(rows) == 71 and PASSAGES.keys() <= rows.keys(), "course inventory")
+    return rows
+
+
+def _card(code, chapter, title, body):
+    return dict(chapter=chapter, title_sha256=_sha(title), raw_sha256=_sha(body),
+                source_id=code, version=DB_PIN, span=span(code, body))
+
+
+def _require_metadata(ac):
+    for source_id in ("F-CURRICULUM", "F-LEARNING", "F-STUDY-CONCEPTS"):
+        entry = ac.execute("SELECT rights_json FROM source WHERE id = ?", (source_id,)).fetchone()
+        require(entry is not None, "missing metadata permission")
+        policy = json.loads(entry[0], object_pairs_hook=unique)
+        require(isinstance(policy, dict) and authorize(policy, ("read", "store"), "inventory_metadata"),
+                "metadata permission changed")
 
 
 def cards(home):
-    path=checked_path(home,DB)
-    require(digest(path)==DB_PIN,"runtime DB changed")
-    results={}
-    with _open(path) as db:
-        for k,n,t,body in db.execute("SELECT chunk_id,chapter_number,section_title,content FROM textbook_chunks"):
-            require(k not in results and t and body,"invalid study entry")
-            results[k]=dict(chapter=n,title_sha256=_sha(t),raw_sha256=_sha(body),
-                            source_id=k,version=DB_PIN,span=span(k,body))
-    require(len(results)==71 and PASSAGES.keys()<=results.keys(),"course inventory")
-    return results
+    path = checked_path(home, DB)
+    with ExitStack() as inputs:
+        ac, _ = inputs.enter_context(static_db(checked_path(home, CATALOG), CAT_PIN))
+        _require_metadata(ac)
+        db, _ = inputs.enter_context(static_db(path, DB_PIN))
+        registry = {code: _card(code, *row) for code, row in _runtime_rows(db).items()}
+    return registry
 
 
 def identify(doc,registry):
@@ -105,20 +133,17 @@ def assemble(home,workspace):
     catalog=checked_path(home,CATALOG)
     seed=checked_path(workspace,SOURCE_FILES["F-CURRICULUM"])
     spec=checked_path(home,"academic-snapshot/MANIFEST.json")
-    require(digest(seed)==SEED_PIN and digest(catalog)==CAT_PIN and digest(spec)==SPEC_PIN,
-            "academic inputs changed")
-    require(load_json(spec)["files"]["academic.sqlite"]["sha256"]==CAT_PIN,"catalog pin")
-    registry=cards(home)
-    units=load_json(seed)["units"]
+    manifest = _pinned_json(spec, SPEC_PIN)
+    require(manifest["files"]["academic.sqlite"]["sha256"] == CAT_PIN, "catalog pin")
     rows=[]
     reverse={k:defaultdict(list) for k in ("section","concept","family")}
-    with _open(catalog) as ac, _open(dbfile) as db:
-        require(not ac.execute("PRAGMA foreign_key_check").fetchall(),"invalid links")
-        for src in ("F-CURRICULUM","F-LEARNING","F-STUDY-CONCEPTS"):
-            policy=json.loads(ac.execute("SELECT rights_json FROM source WHERE id=?",(src,)).fetchone()[0])
-            for action in ("read","store"):
-                require(policy[action]["status"]=="ALLOWED" and "inventory_metadata" in policy[action]["scope"],
-                        "metadata permission changed")
+    with ExitStack() as inputs:
+        ac, _ = inputs.enter_context(static_db(catalog, CAT_PIN))
+        _require_metadata(ac)
+        require(not ac.execute("PRAGMA foreign_key_check").fetchall(), "invalid links")
+        units = _pinned_json(seed, SEED_PIN)["units"]
+        db, _ = inputs.enter_context(static_db(dbfile, DB_PIN))
+        runtime_rows = _runtime_rows(db)
         nodes={x[0]:dict(kind=x[1],key=x[2],locator=x[3],sha256=x[4]) for x in ac.execute(
             "SELECT id,kind,key,locator,row_sha256 FROM node ORDER BY id")}
         edges=ac.execute("SELECT from_id,to_id,relation FROM semantic_edge ORDER BY from_id,to_id").fetchall()
@@ -128,8 +153,7 @@ def assemble(home,workspace):
             src="F-CURRICULUM:curriculum:"+k
             n=nodes[src]
             require(n["locator"]==f"/units/{i}" and n["sha256"]==_hash(u),"seed row drift")
-            title,chapter,body=db.execute("SELECT section_title,chapter_number,content FROM textbook_chunks "
-                                          "WHERE chunk_id=?",(k,)).fetchone()
+            chapter, title, body = runtime_rows[k]
             require(u["chapter_number"]==chapter,"chapter changed")
             body_diff=classify(u["content"],body)
             title_diff=classify(u["section_title"],title)
@@ -154,13 +178,13 @@ def assemble(home,workspace):
             for rel,targets in links.items():
                 for key in targets:
                     reverse[rel][key].append(k)
-            rows.append(dict(unit=k,**registry[k],locator=n["locator"],seed_record=n["sha256"],
+            rows.append(dict(unit=k,**_card(k, chapter, title, body),locator=n["locator"],seed_record=n["sha256"],
                       seed_body=_sha(u["content"]),seed_title=_sha(u["section_title"]),
                       content_comparison=body_diff,title_comparison=title_diff,changes=changes,
                       sections=sections,concepts=links["concept"],families=links["family"],
                       review="PENDING",legal_authority=False,release=False,
                       pdf_page=None,printed_page=None))
-    require(len(rows)==71 and {r["unit"] for r in rows}==registry.keys(),"nonunique inventory")
+    require(len(rows)==71 and {r["unit"] for r in rows}==runtime_rows.keys(),"nonunique inventory")
     counts=dict(units=len(rows),exact=sum(not r["changes"] for r in rows),
                 tone=sum(r["content_comparison"]=="TONE_POSITION" for r in rows),
                 title_differences=sum(r["title_comparison"]!="EXACT" for r in rows),
@@ -174,6 +198,8 @@ def assemble(home,workspace):
         by_law[law].append(node)
     require(len(hints)==85 and len(set(hints))==85,"law hint inventory")
     counts["teaching_hints"]=len(hints)
+    verify_sha(seed, SEED_PIN)
+    verify_sha(spec, SPEC_PIN)
     return dict(legal_links=dict(relation="teaching_reference",authority=False,
                                  by_source=dict(by_source),by_law=dict(by_law)),
                 schema="K07-version-map/1",inputs=dict(seed=SEED_PIN,catalog=CAT_PIN,runtime=DB_PIN),

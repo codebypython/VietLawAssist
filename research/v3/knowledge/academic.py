@@ -6,6 +6,7 @@ Academic edges are teaching references. The Legal Corpus decides applicability.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
@@ -147,6 +148,28 @@ def _build_db(path, populate):
             os.link(staged, path)
 
 
+def verify_projection(db):
+    expected = Counter(map(tuple, db.execute("SELECT id,title FROM node")))
+    observed = Counter(map(tuple, db.execute("SELECT id,title FROM catalog_fts")))
+    if expected != observed or any(n != 1 for n in expected.values()):
+        raise ValueError("FTS academic identity or title mismatch")
+    return len(expected)
+
+
+def metadata_permitted(row):
+    rights = row.get("rights")
+    if not isinstance(rights, dict):
+        return False
+    return authorize(rights, REQUIRED_ACTIONS, "inventory_metadata")
+
+
+DRAFT_FIELDS = frozenset((
+    "id", "title", "definition", "illustration", "counterexample", "study_guidance",
+    "metadata_refs", "legal_refs", "origin", "language", "drafted_by", "review",
+    "review_receipt", "training_permission", "rationale", "review_actions",
+))
+
+
 def build_catalog(path, payload):
     sources = _ids(payload["source"])
     editions = _ids(payload["edition"])
@@ -156,12 +179,17 @@ def build_catalog(path, payload):
     def populate(db):
         db.executescript(SCHEMA)
         for src in sorted(sources.values(), key=lambda item: item["id"]):
+            if not metadata_permitted(src):
+                raise ValueError("missing metadata permission")
             if not _is_sha(src["sha256"]):
                 raise ValueError("invalid source digest")
             db.execute("INSERT INTO source VALUES (?, ?, ?, ?, ?, ?)",
                        (src["id"], src["sha256"], src["revision"], src["source_type"],
                         src["review"], canonical_json(src["rights"]).decode()))
         for ed in sorted(editions.values(), key=lambda item: item["id"]):
+            if (type(ed["page_count"]) is not int
+                    or sources.get(ed["source_id"],{}).get("source_type")!="academic"):
+                raise ValueError("edition source")
             if not _is_sha(ed["pdf_sha256"]):
                 raise ValueError("invalid PDF digest")
             db.execute("INSERT INTO edition VALUES (?, ?, ?, ?)",
@@ -169,12 +197,16 @@ def build_catalog(path, payload):
         for page in sorted(payload["page"], key=lambda row: (row["edition_id"], row["pdf"])):
             if (page["edition_id"] not in editions or type(page["pdf"]) is not int
                     or not 1 <= page["pdf"] <= editions[page["edition_id"]]["page_count"]
-                    or page["printed"] == ""):
+                    or any(type(page[k]) is not int or page[k]<=0 for k in ("width","height"))
+                    or (page["printed"] is not None and
+                        (not isinstance(page["printed"],str) or not page["printed"].strip()))):
                 raise ValueError("invalid edition or page")
             db.execute("INSERT INTO page VALUES (?, ?, ?, ?, ?, ?)",
                        (page["edition_id"], page["pdf"], page["printed"], page["folio"],
                         page["width"], page["height"]))
         for node in sorted(nodes.values(), key=lambda item: item["id"]):
+            if sources.get(node["source_id"],{}).get("source_type") not in ("academic","original_study"):
+                raise ValueError("reference outside study namespace")
             if (not _is_sha(node["row_sha256"]) or not node["locator"].startswith("/")
                     or not 1 <= len(node["title"]) <= TITLE_LIMIT):
                 raise ValueError("invalid metadata locator")
@@ -192,7 +224,9 @@ def build_catalog(path, payload):
                        (edge["from_id"], edge["target"], edge["relation"], edge["status"],
                         edge["evidence_sha256"], edge["effective_from"], edge["effective_to"]))
         for note in sorted(note_ids.values(), key=lambda item: item["id"]):
-            if note["origin"] != "original_study":
+            if (set(note)-DRAFT_FIELDS or note.get("review_receipt") is not None
+                    or note.get("training_permission","UNKNOWN")!="UNKNOWN"
+                    or note["origin"] != "original_study"):
                 raise ValueError("draft origin")
             db.execute("INSERT INTO draft_note VALUES (?, ?, ?)",
                        (note["id"], canonical_json(note).decode(), note["review"]))
@@ -203,6 +237,8 @@ def build_catalog(path, payload):
                     raise ValueError("invalid law locator")
                 db.execute("INSERT INTO draft_law_reference VALUES (?, ?, 'PENDING')",
                            (note["id"], target))
+        db.execute("INSERT INTO catalog_fts(catalog_fts) VALUES ('integrity-check')")
+        verify_projection(db)
 
     _build_db(path, populate)
 
@@ -235,16 +271,26 @@ def check_citation(location, payload, *, confirmed=None):
     """Page output requires externally verified review, edition and scoped rights."""
     if location.get("source_type") not in {"academic", "original_study"}:
         return {"level": "none"}
-    editions = _ids(payload["edition"])
-    edition = editions.get(location.get("edition_id"))
-    if not edition or location.get("pdf_sha256") != edition["pdf_sha256"]:
+    try:
+        edition = _ids(payload["edition"]).get(location.get("edition_id"))
+        source = _ids(payload["source"]).get(edition["source_id"]) if edition else None
+    except (KeyError, TypeError, ValueError):
         return {"level": "none"}
-    if type(location.get("pdf")) is not int:
+    if (not source or source["source_type"]!=location["source_type"]
+            or location.get("source_id",source["id"])!=source["id"]
+            or not _is_sha(edition["pdf_sha256"]) or location.get("pdf_sha256")!=edition["pdf_sha256"]
+            or type(edition["page_count"]) is not int or type(location.get("pdf")) is not int
+            or not 1<=location["pdf"]<=edition["page_count"]):
         return {"level": "none"}
-    page = next((page for page in payload["page"] if
-                 (page["edition_id"], page["pdf"]) ==
-                 (edition["id"], location["pdf"])), None)
-    if not page or page["printed"] != location.get("printed"):
+    pages = [p for p in payload["page"]
+             if (p["edition_id"],p["pdf"])==(edition["id"],location["pdf"])]
+    if len(pages)!=1:
+        return {"level": "none"}
+    page=pages[0]
+    if (page["printed"]!=location.get("printed") or type(page["pdf"]) is not int
+            or any(type(page[k]) is not int or page[k]<=0 for k in ("width","height"))
+            or (page["printed"] is not None and
+                (type(page["printed"]) is not str or not page["printed"].strip()))):
         return {"level": "none"}
     bbox = location.get("bbox")
     if bbox is not None and (not isinstance(bbox, (list, tuple)) or len(bbox) != 4
@@ -252,7 +298,7 @@ def check_citation(location, payload, *, confirmed=None):
                              or not (0 <= bbox[0] < bbox[2] <= page["width"]
                                      and 0 <= bbox[1] < bbox[3] <= page["height"])):
         return {"level": "none"}
-    if location.get("review") != "APPROVED" or not confirmed or confirmed(location) is not True:
+    if location.get("review") != "APPROVED" or not _confirmed(confirmed,location):
         return {"level": "section"}
     result = {"level": "page", "pdf": page["pdf"]}
     if page["printed"] is not None and page["folio"] == "visual_match":
@@ -260,14 +306,26 @@ def check_citation(location, payload, *, confirmed=None):
     return result
 
 
-def link_as_of(link, when, *, verified=None):
-    if (link.get("relation") != "teaching_reference" or link.get("status") != "VERIFIED"
-            or not verified or verified(link) is not True):
+def _confirmed(verifier, record):
+    if not callable(verifier):
         return False
     try:
-        start = date.fromisoformat(link["effective_from"])
-        end = date.fromisoformat(link["effective_to"]) if link.get("effective_to") else None
-        return start <= when and (end is None or when < end)
+        candidate = deepcopy(record)
+        before = canonical_json(candidate)
+        return verifier(candidate) is True and canonical_json(candidate)==before==canonical_json(record)
+    except Exception:
+        return False
+
+
+def link_as_of(link, when, *, verified=None):
+    from .legal import civil_date
+    if (link.get("relation")!="teaching_reference" or link.get("status")!="VERIFIED"
+            or type(when) is not date or "effective_to" not in link):
+        return False
+    try:
+        start=civil_date(link["effective_from"])
+        end=None if link["effective_to"] is None else civil_date(link["effective_to"])
+        return start<=when and (end is None or when<end) and _confirmed(verified,link)
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -275,11 +333,12 @@ def link_as_of(link, when, *, verified=None):
 def build_release_index(path, notes, *, verified=None):
     """Prepare a candidate index only from externally approved original study notes."""
     fields = ("definition", "illustration", "counterexample", "study_guidance")
+    notes = tuple(deepcopy(item) for item in notes)
     if not notes:
         raise ValueError("empty approved set")
     for note in _ids(notes).values():
         if (note.get("origin") != "original_study" or note.get("review") != "APPROVED"
-                or not _is_sha(note.get("review_receipt")) or not verified or verified(note) is not True
+                or not _is_sha(note.get("review_receipt")) or not _confirmed(verified,note)
                 or not all(isinstance(note.get(field), str) and note[field].strip()
                            and _nfc(note[field]) == note[field] for field in fields)):
             raise ValueError("rights or review missing")
@@ -290,6 +349,11 @@ def build_release_index(path, notes, *, verified=None):
         for note in sorted(notes, key=lambda row: row["id"]):
             db.execute("INSERT INTO study VALUES (?, ?, ?, ?, ?)",
                        (note["id"], *(note[field] for field in fields)))
+
+        db.execute("INSERT INTO study(study) VALUES ('integrity-check')")
+        actual = db.execute("SELECT id,definition,illustration,counterexample,study_guidance FROM study ORDER BY id")
+        if list(actual)!=sorted((note["id"],*(note[field] for field in fields)) for note in notes):
+            raise ValueError("approved study content mismatch")
 
     _build_db(path, populate)
 
@@ -388,6 +452,28 @@ def metadata_authorizer(action, first, second, database, trigger):
     return sqlite3.SQLITE_DENY
 
 
+def span_errors(db):
+    """A nullable printed folio is valid. Required coordinates and both joins must exist."""
+    errors = {}
+    errors["invalid_span"] = db.execute("""
+        SELECT COUNT(*) FROM spans s LEFT JOIN pages p ON p.pdf=s.pdf
+        WHERE p.pdf IS NULL OR s.printed IS NOT p.printed
+           OR s.first_line IS NULL OR s.last_line IS NULL OR s.first_line<0 OR s.first_line>s.last_line
+           OR s.x0 IS NULL OR s.x1 IS NULL OR s.y0 IS NULL OR s.y1 IS NULL
+           OR p.width IS NULL OR p.height IS NULL
+           OR NOT(s.x0>=0 AND s.y0>=0 AND s.x0<s.x1 AND s.y0<s.y1 AND s.x1<=p.width AND s.y1<=p.height)
+    """).fetchone()[0]
+    errors["orphan_span"] = db.execute("""
+        SELECT COUNT(*) FROM spans s LEFT JOIN provenance v ON v.chunk_id=s.chunk_id
+        WHERE v.chunk_id IS NULL
+    """).fetchone()[0]
+    errors["orphan_provenance"] = db.execute("""
+        SELECT COUNT(*) FROM provenance v LEFT JOIN spans s ON v.chunk_id=s.chunk_id
+        WHERE s.chunk_id IS NULL
+    """).fetchone()[0]
+    return errors
+
+
 def _ocr_metadata(path, expected, pdf_sha):
     with static_db(path, expected) as (db, _):
         db.set_authorizer(metadata_authorizer)
@@ -407,16 +493,7 @@ def _ocr_metadata(path, expected, pdf_sha):
         counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in
                   ("pages", "chapters", "sections", "spans", "provenance", "concepts",
                    "articles", "article_clauses", "textbook_chunks")}
-        errors = {}
-        errors["invalid_span"] = db.execute("""
-            SELECT COUNT(*) FROM spans s LEFT JOIN pages p ON p.pdf=s.pdf
-            WHERE p.pdf IS NULL OR s.printed IS NOT p.printed OR s.first_line > s.last_line
-               OR NOT(s.x0>=0 AND s.y0>=0 AND s.x0<s.x1 AND s.y0<s.y1 AND s.x1<=p.width AND s.y1<=p.height)
-        """).fetchone()[0]
-        errors["orphan_span"] = db.execute("""
-            SELECT COUNT(*) FROM spans s LEFT JOIN provenance v ON v.chunk_id=s.chunk_id
-            WHERE v.chunk_id IS NULL
-        """).fetchone()[0]
+        errors = span_errors(db)
         errors["provenance_count"] = counts["provenance"] - len(set(quarantined_ids))
         ranges = [list(v) for v in db.execute("SELECT chapter,pdf_start,pdf_end FROM chapters ORDER BY chapter")]
         section_count_linked = db.execute("""
