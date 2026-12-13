@@ -70,3 +70,26 @@ def test_pinned_crosswalk_has_end_to_end_coverage():
                 assert matching[0]["span_ordinals"] == candidate["span_ordinals"]
     assert Counter(record["locator"]["code"] for record in audit["forward"]).keys() == {
         "BLDS2015", "BLHS2015", "HP2013"}
+
+
+def test_draft_snapshot_requires_a_verified_complete_predecessor(tmp_path):
+    from research.v3.knowledge.academic_crosswalk import snapshot_outputs
+    from research.v3.knowledge.recovery import publish, digest, PLAN
+    parent=tmp_path/"coordination/03/K07/003/receipt.json"
+    needed=("academic.sqlite","MANIFEST.json")
+    files=[dict(path=name,sha256="e"*64,bytes=1) for name in needed]
+    identity=dict(id="K07",owner="03",state="BLOCKED",plan_manifest_sha256=PLAN)
+    draft=dict(identity,attempt="003",inputs=[],outputs=files)
+    publish(parent,draft)
+    pin=dict(path=parent.relative_to(tmp_path).as_posix(),sha256=digest(parent),bytes=parent.stat().st_size)
+    overlay=dict(identity,attempt="004",inputs=[pin],outputs=[])
+    assert snapshot_outputs(tmp_path,overlay,"K07","004",needed)=={r["path"]:r for r in files}
+    for bad in (dict(overlay,inputs=[]),dict(overlay,inputs=[pin,pin]),
+                dict(overlay,outputs=files[:1]),dict(overlay,outputs=files+files),
+                dict(overlay,attempt="003"),dict(overlay,id="K06"),
+                dict(overlay,inputs=[dict(pin,sha256="f"*64)])):
+        with pytest.raises(ValueError):
+            snapshot_outputs(tmp_path,bad,"K07","004",needed)
+    publish(parent,dict(draft,owner="04"),mutable=True)
+    with pytest.raises(ValueError):
+        snapshot_outputs(tmp_path,overlay,"K07","004",needed)

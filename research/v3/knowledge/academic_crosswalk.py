@@ -99,12 +99,49 @@ def open_metadata(path):
     return database
 
 
+def snapshot_outputs(base, receipt, task, attempt, needed):
+    """Follow only digest-pinned same-task predecessor receipts for an unchanged draft.
+
+    A partial database/manifest set must never be completed from another version.
+    """
+    from .recovery import checked_path
+    require(task in ("K06", "K07") and needed, "unexpected snapshot task")
+    while True:
+        require(isinstance(attempt, str) and attempt.isascii() and attempt.isdigit()
+                and len(attempt) == 3 and int(attempt) >= 1, "invalid attempt")
+        require((receipt["owner"], receipt["id"], receipt["state"], receipt["attempt"],
+                 receipt["plan_manifest_sha256"]) == ("03", task, "BLOCKED", attempt, PLAN),
+                "unexpected snapshot receipt")
+        outputs = [item for item in receipt["outputs"] if item["path"] in needed]
+        if outputs:
+            pins = {item["path"]: item for item in outputs}
+            require(len(outputs) == len(pins) and set(pins) == set(needed), "incomplete snapshot")
+            return pins
+        require(int(attempt) > 1, "no snapshot in receipt chain")
+        attempt = f"{int(attempt)-1:03}"
+        prior = f"coordination/03/{task}/{attempt}/receipt.json"
+        links = [r for r in receipt["inputs"] if r["path"] == prior]
+        require(len(links) == 1, "missing or ambiguous predecessor")
+        check_files(base, links)
+        path = checked_path(base, prior)
+        receipt = load_json(path)
+        require(digest(path) == links[0]["sha256"], "predecessor changed")
+
+
 def check_prerequisites(base):
     state_loc = "03-knowledge/STATE.json"
     state = load_json(base / state_loc)
     require(state["owner"] == "03" and state["plan_manifest_sha256"] == PLAN, "Wrong owner or plan")
     readback = {}
     pins = {}
+    needed = [
+        "03-knowledge/academic-snapshot/academic.sqlite",
+        "03-knowledge/academic-snapshot/MANIFEST.json",
+        "03-knowledge/legal-snapshot/legal.sqlite",
+        "03-knowledge/legal-snapshot/MANIFEST.json",
+        "03-knowledge/drafts/review-legal-001/queue.json",
+    ]
+    required = {"K07": needed[:2], "K06": needed[2:]}
     for task in ("K06", "K07"):
         row = state["tasks"][task]
         require(row["state"] == "BLOCKED", "Use pinned draft snapshot")
@@ -117,14 +154,7 @@ def check_prerequisites(base):
         require((receipt["id"], receipt["owner"], receipt["state"], receipt["plan_manifest_sha256"])
                 == (task, "03", "BLOCKED", PLAN), "Unexpected receipt identity")
         readback[task] = {"path": rel, "sha256": sha}
-        pins.update({r["path"]: r for r in receipt["outputs"]})
-    needed = [
-        "03-knowledge/academic-snapshot/academic.sqlite",
-        "03-knowledge/academic-snapshot/MANIFEST.json",
-        "03-knowledge/legal-snapshot/legal.sqlite",
-        "03-knowledge/legal-snapshot/MANIFEST.json",
-        "03-knowledge/drafts/review-legal-001/queue.json",
-    ]
+        pins.update(snapshot_outputs(base, receipt, task, row["attempt"], required[task]))
     check_files(base, [pins[key] for key in needed])
     return readback, {key: pins[key]["sha256"] for key in needed}
 
