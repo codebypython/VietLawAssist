@@ -35,11 +35,22 @@ def history(base):
 SECOND = "4fe152bcd9bc02fccc23b1c8adf79e60152c898adca4de1614bf39be9bd9e7cc"
 
 
+THIRD = "eb4d5c865e3b7e0b241c9fb70b91a7dad915e82520e5bb350e3eb6883beb54f0"
+
+
 def previous_002(base):
-    older = base / "03-knowledge/evidence/history/002"
+    return _previous(base, "002", SECOND)
+
+
+def previous_003(base):
+    return _previous(base, "003", THIRD)
+
+
+def _previous(base, number, expected):
+    older = base / "03-knowledge/evidence/history" / number
     pin = checked_path(older, "checkpoint.json")
-    require(digest(pin) == SECOND == digest(checked_path(
-        base, "03-knowledge/evidence/checkpoint-002.json")), "checkpoint 002 changed")
+    require(digest(pin) == expected == digest(checked_path(
+        base, f"03-knowledge/evidence/checkpoint-{number}.json")), "history checkpoint changed")
     plan = load_json(checked_path(base, "02-planning/OWNERSHIP.json"))
     mutable = {"03-knowledge/" + f for f in [
         *plan["owners"]["03"]["progress"], "REPORT.html", "evidence/current-suite.json"]}
@@ -53,6 +64,9 @@ def previous_002(base):
 
 def check_receipts(base, state):
     files = list((base / "coordination/03").glob("*/*/receipt.json"))
+    required = {(key,item["attempt"]) for key,item in state["tasks"].items()
+                if item.get("receipt_sha256")}
+    require(required <= {(p.parent.parent.name,p.parent.name) for p in files}, "receipt inventory")
     entries = []
     for path in files:
         r = load_json(path)
@@ -62,7 +76,7 @@ def check_receipts(base, state):
         if r["attempt"] == item.get("attempt"):
             require(item["receipt_sha256"] == digest(path), "latest receipt changed")
         else:
-            require(r["attempt"] in {"001", "002"}, "unregistered historical attempt")
+            require(r["attempt"] in {"001", "002", "003"}, "unregistered historical attempt")
             old = load_json(checked_path(base,
                 f"03-knowledge/evidence/history/{r['attempt']}/STATE.json"))
             require(old["tasks"][r["id"]]["attempt"] == r["attempt"]
@@ -81,12 +95,18 @@ def audit(workspace, base, sha256):
     owner = base / "03-knowledge"
     state = load_json(owner / "STATE.json")
     current = state["current_checkpoint"]
-    require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json"),
+    require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json",
+                        "evidence/checkpoint-004.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
-    if current == "evidence/checkpoint-003.json":
+    if current != "evidence/checkpoint-002.json":
         previous += previous_002(base)
+    if current == "evidence/checkpoint-004.json":
+        from .semantic_queue import assemble, verify_bundle
+        previous += previous_003(base)
+        require(load_json(owner/current)["previous_sha256"] == THIRD, "wrong predecessor")
+        verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])
     suite = load_json(owner / "evidence/current-suite.json")
     require(suite["head"] == live["head"] and suite["exit"] == 0

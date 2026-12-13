@@ -110,6 +110,55 @@ Bản 002 dưới đây là mốc trước.</p>"""
     return body
 
 
+def progress_004(root):
+    directory = root / "drafts/leakage-004"
+    if not (directory/"BATCHES.json").exists():
+        return ""
+    from .semantic_queue import assemble, verify_bundle
+    book = assemble(root)
+    verify_bundle(directory,book)
+    from .exercise_review import report as exercises, render as exercise_note
+    facts = exercises()
+    require(load_json(root/"evidence/exercise-004/audit.json") == facts and
+            (root/"drafts/review-004/README.md").read_bytes() == exercise_note(facts).encode(),
+            "K02 correction drift")
+    body = """<h2>Đợt 004 · Lô thử dành cho RV01</h2>
+<p><a href="drafts/rv01-002/RV01.html">Mở biểu mẫu gốc</a> ·
+<a href="drafts/rv01-002/README.md">Sáu việc cần xác nhận</a> ·
+<a href="drafts/review-004/README.md">Đính chính kèm phiếu thừa kế</a></p>
+<p><strong>Ca 004 thiếu ngày sinh chính xác.</strong> Đề đã cho khả năng lao động khi thành niên.
+Ca 005 thiếu tỷ lệ quyền sở hữu. Đính chính này thay ghi chú dữ kiện thiếu trong mốc 003.
+Đã kiểm cấu trúc 5 ca và kiểm số học khi có đủ dữ kiện. Tư cách người hưởng và căn cứ vẫn chờ
+hai người thật giải độc lập. Giữ các phiếu gốc riêng.</p>
+<p><a href="evidence/branch-004/run.json">Thử nhánh trực tiếp và thế vị</a> ·
+<a href="evidence/lookup-004/run.json">Thử bằng chứng trích dẫn</a> ·
+<a href="evidence/calibration-004/run.json">Thử tính đồng thuận</a></p>
+<p>Hai bộ kiểm chứng cứ và hiệu chuẩn mới chạy trên dữ liệu giả. Chưa xác thực chữ ký,
+chưa hiệu chuẩn giám khảo thật. K14 vẫn chờ DEV và bộ kín.</p>
+<h2>Rà ngữ nghĩa giữa các tập</h2>
+<p><a href="drafts/leakage-004/REVIEW.html">Tra 218 cặp thiết kế mở</a> ·
+<a href="drafts/leakage-004/README.md">Hướng dẫn</a> ·
+<a href="drafts/leakage-004/BATCHES.json">Mã băm phiếu A và B</a></p>
+<p>272 họ mở. Mỗi lượt so 36.856 cặp, trong đó 20.480 cặp khác tập. Ba lượt dùng vấn đề,
+mô tả quan hệ và hai trường ghép. Không có cặp chạm ngưỡng Jaccard 0,70 trên cụm 5 từ.
+TF-IDF chọn láng giềng để đọc, có 0/436 lượt rà được nhận. Còn chờ câu hỏi và đáp án thật,
+đồ thị đã gán nhãn, kiểm chéo dữ liệu cũ và đối chiếu kín. Chưa có kết luận về rò rỉ.</p>
+<p><a href="evidence/leakage-004/open.json">Kết quả mở</a> ·
+<a href="evidence/graph-004/run.json">Kiểm đồ thị giả</a> ·
+<a href="evidence/rare-004/run.json">Kiểm cụm từ giả</a></p>"""
+    body += table(["Hai tập", "Cặp chờ rà"], sorted(book["counts"].items()))
+    file = root/"evidence/backup-004/readback.json"
+    if file.exists():
+        record = load_json(file)
+        require(record["archive"] == "local-004" and record["acl_ok"] and record["full_readback"]
+                and not record["release_eligible"] and not record["independent_media"]
+                and digest(root/"backups/local-004/checkpoint.dpapi")==record["sha256"], "archive 004")
+        body += f"""<p><a href="evidence/backup-004/readback.json">Bản kỹ thuật 004</a> ·
+Đã kiểm đọc lại {record['files']} tệp mã hóa. Cùng máy và tài khoản Windows. RV01 phụ trách giữ khóa.
+Mất máy, ổ đĩa hoặc hồ sơ DPAPI có thể gây mất cả hai bản. Chưa đạt 3-2-1.</p>"""
+    return body
+
+
 def render(root):
     def get(name):
         return load_json(root / name)
@@ -198,6 +247,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_004(root)}
 {progress_003(root)}
 {progress_002(root)}
 <h2>Kiểm tra pháp luật</h2>
