@@ -291,15 +291,24 @@ class Portal:
                 if not attempted:
                     await self.sync_history(user)
 
-    @staticmethod
-    def auth_failure(action):
+    @property
+    def uses_volume(self):
+        if not self.campus:
+            return False
+        from .volume_snapshots import VolumeSnapshots
+        return isinstance(self.backing, VolumeSnapshots)
+
+    def entry(self, *args, **kwargs):
+        return pages.entry(*args, volume=self.uses_volume, **kwargs)
+
+    def auth_failure(self, action):
         if action == "/auth/logout":
-            out = pages.entry(False, "Đã xóa phiên trên thiết bị. Máy chủ chưa xác nhận đăng xuất.", 503)
+            out = self.entry(False, "Đã xóa phiên trên thiết bị. Máy chủ chưa xác nhận đăng xuất.", 503)
             out.headers["clear-site-data"] = CLEAR
             out.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
             out.delete_cookie("__Host-vietlaw-pilot", secure=True, httponly=True, samesite="strict")
             return out
-        return pages.entry(action == "/auth/register", "Chưa xác nhận được tài khoản. Hãy thử đăng nhập lại sau.", 503)
+        return self.entry(action == "/auth/register", "Chưa xác nhận được tài khoản. Hãy thử đăng nhập lại sau.", 503)
 
     @staticmethod
     def expired_response():
@@ -339,16 +348,16 @@ class Portal:
                 self.attempts.popleft()
             reg=action=="/auth/register"
             if len(self.attempts)>=20:
-                return pages.entry(reg,"Vui lòng thử lại sau một phút.",429)
+                return self.entry(reg,"Vui lòng thử lại sau một phút.",429)
             self.attempts.append(now)
             try:
                 fields=parse_qs(body.decode("utf8"),max_num_fields=3,keep_blank_values=True)
                 if any(len(v)!=1 for v in fields.values()):
                     raise ValueError()
             except ValueError:
-                return pages.entry(reg,"Biểu mẫu không hợp lệ.",422)
+                return self.entry(reg,"Biểu mẫu không hợp lệ.",422)
             if self.campus and set(fields) - ({"username","password","confirm"} if reg else {"username","password"}):
-                return pages.entry(reg,"Biểu mẫu không hợp lệ.",422)
+                return self.entry(reg,"Biểu mẫu không hợp lệ.",422)
             name=fields.get("username",[""])[0]
             password=fields.get("password",[""])[0]
             # One auth lock, no shared connection. Do not consume a slot or
@@ -359,20 +368,20 @@ class Portal:
             candidate = AccountStore(staged)
             if reg:
                 if password!=fields.get("confirm",[None])[0]:
-                    return pages.entry(True,"Hai mật khẩu chưa khớp.",422,name)
+                    return self.entry(True,"Hai mật khẩu chưa khớp.",422,name)
                 try:
                     uid=await asyncio.to_thread(candidate.register,name,password)
                 except AccountError as e:
                     if not self.session_seconds_left():
                         return self.expired_response()
-                    return pages.entry(True,ERRORS[e.code],409 if e.code in ("taken","full") else 422,name)
+                    return self.entry(True,ERRORS[e.code],409 if e.code in ("taken","full") else 422,name)
             else:
                 uid=await asyncio.to_thread(candidate.authenticate,name,password)
             # Hashing a password or waiting on another login can cross the deadline.
             if not self.session_seconds_left():
                 return self.expired_response()
             if not uid:
-                return pages.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
+                return self.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
             session_end = self.expires
             if session_end is None:
                 session_end = int(time.time()) + SESSION_SECONDS
@@ -451,7 +460,9 @@ class Portal:
                 return fail(405)
             identity = dict(username=self.store.username(user),
                             role="admin" if admin else "student", retention_days=30)
-            if isinstance(self.backing, Snapshots):
+            if self.uses_volume:
+                identity["storage_backend"] = "volume"
+            elif isinstance(self.backing, Snapshots):
                 # An idle Dict key can expire before the application cleanup cutoff.
                 identity["idle_expiry_days"] = 7
             return JSONResponse(identity)
@@ -605,9 +616,9 @@ class Portal:
             if method not in ("GET","HEAD"):
                 return await fail(405)
             if path in ("/login","/register") and not user:
-                return await finish(pages.entry(path=="/register",full=self.store.count() >= MAX_ACCOUNTS))
+                return await finish(self.entry(path=="/register",full=self.store.count() >= MAX_ACCOUNTS))
             if self.campus and not user and path == "/":
-                return await finish(pages.landing())
+                return await finish(pages.landing(volume=self.uses_volume))
             if not user:
                 return await finish(back_to_login() if token else RedirectResponse("/login",303))
             if self.campus and path == "/":

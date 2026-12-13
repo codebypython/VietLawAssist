@@ -122,7 +122,13 @@ def page(title,body,status=200):
     status,headers={"Content-Security-Policy":"default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"})
 
 
-def entry(reg=False,error="",status=200,name="",full=False):
+def history_notice(volume):
+    if volume:
+        return "Lịch sử được giữ tối đa 30 ngày từ lần cập nhật cuối. Hãy tải bài cần giữ."
+    return "Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ."
+
+
+def entry(reg=False,error="",status=200,name="",full=False,*,volume=False):
     action = "register" if reg else "login"
     title = "Tạo tài khoản" if reg else "Đăng nhập"
     lead = "Lưu bài làm và xem lại lời giải của bạn." if reg else "Tiếp tục học Pháp luật đại cương trên VietLaw."
@@ -148,7 +154,7 @@ def entry(reg=False,error="",status=200,name="",full=False):
         {confirm}<button class="btn" type="submit">{'Đăng ký' if reg else 'Đăng nhập'} {icon('arrow')}</button>
         </form><p class="swap">{other}</p>
         <footer class="small">Bản dùng thử cho nhóm {MAX_ACCOUNTS} người · Chỉ dùng tình huống giả định.
-        <br>Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ.</footer>
+        <br>{history_notice(volume)}</footer>
         </section></div></main>""",status)
 
 
@@ -232,7 +238,7 @@ body,.entry{background:var(--paper);color:var(--ink);font-family:-apple-system,B
 """
 
 
-def landing():
+def landing(*,volume=False):
     labels = ("Đúng hay sai", "So sánh", "Giải thích", "Quan hệ pháp luật",
               "Vi phạm pháp luật", "Quy phạm pháp luật", "Tuổi chịu trách nhiệm hình sự", "Chia thừa kế")
     topics = "".join(f"<span><i>{i:02d}</i>{label}</span>" for i, label in enumerate(labels, 1))
@@ -247,5 +253,5 @@ def landing():
     <section id="dang-bai"><div class="topichead"><h2>Tám dạng bài luyện tập</h2>
     <p>Tự nhận diện dạng bài hoặc chọn khi nhập đề</p></div>
     <div class="topics">{topics}</div></section>
-    <footer>Bản dùng thử cho {MAX_ACCOUNTS} sinh viên. Chỉ nhập tình huống giả định. Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ.
+    <footer>Bản dùng thử cho {MAX_ACCOUNTS} sinh viên. Chỉ nhập tình huống giả định. {history_notice(volume)}
     VietLaw hỗ trợ học tập. Hãy kiểm tra nguồn và hiệu lực văn bản trước khi dùng kết quả.</footer></main>""")
