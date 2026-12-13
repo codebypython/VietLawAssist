@@ -8,6 +8,7 @@ import type {
 } from "../api/types";
 
 import { modelUse } from "./answer-origin.ts";
+import { bookTrace } from "./textbook.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
 export const currentKey =
@@ -237,6 +238,9 @@ export function publicTurn(t: Turn): Turn {
       missing_citations: list(p.missing_citations),
       statutory_hits: hits(p.statutory_hits),
       textbook_hits: hits(p.textbook_hits),
+      ...(p.textbook298 && {
+        textbook298: bookTrace(p.textbook298, t.state === "done" && !/<\{?think\b/i.test(t.answer || "") ? t.answer : undefined),
+      }),
       expanded_evidence: hits(p.expanded_evidence),
       extraction_missing_fields: list(p.extraction_missing_fields),
       abstain: { should_abstain: p.abstain?.should_abstain === true },

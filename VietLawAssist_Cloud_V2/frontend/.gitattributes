@@ -2,3 +2,5 @@
 index.html text eol=lf
 public/homepage.html text eol=lf
 src/VietLaw-8-bai.html text eol=lf
+# Preserve the verified SHA of the UTF-8 guide in Windows checkouts.
+src/views/learning.json text eol=lf

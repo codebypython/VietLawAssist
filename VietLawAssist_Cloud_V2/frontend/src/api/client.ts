@@ -1,3 +1,4 @@
+import { checkCitations } from "../context/textbook.ts";
 import type {
   ApiError,
   Features,
@@ -224,6 +225,7 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
           .join("\n");
         if (data.trim() === "[DONE]") {
           if (answer === undefined || !telemetry || !provenance || !sid) throw interrupted();
+          if (provenance.textbook298) await checkCitations(provenance,answer);
           completed = true;
           return { answer, anchor, provenance, telemetry, error, sessionId: sid };
         }
@@ -356,11 +358,12 @@ export const apiClient = {
     return requestJson(`/api/v1/corpus/lookup?${params.toString()}`);
   },
 
-  getCurriculumChapters: () => requestJson<{ chapters: Chapter[] }>("/api/v1/curriculum/chapters"),
+  getCurriculumChapters: () => requestJson<{ chapters: Chapter[]; textbook298?: import("../context/textbook").Catalog }>("/api/v1/curriculum/chapters"),
 
-  searchCurriculum: (q: string, topK = 5) =>
+  searchCurriculum: (q: string, topK = 5, book = false, signal?: AbortSignal) =>
     requestJson<{ results: Unit[] }>(
-      `/api/v1/curriculum/search?q=${encodeURIComponent(q)}&top_k=${topK}`,
+      `/api/v1/curriculum/search?q=${encodeURIComponent(q)}&top_k=${topK}${book ? "&source=textbook_2023" : ""}`,
+      {signal},
     ),
 
   verifyPreprocess: (query: string) =>

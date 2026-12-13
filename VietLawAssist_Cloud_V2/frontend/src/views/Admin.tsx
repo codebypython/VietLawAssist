@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { bookTrace, isBook, locator } from "@/context/textbook";
 import { accounts, localDate, type Operation } from "@/api/account";
 import { describeError } from "@/api/client";
 import { useResource } from "./useResource";
@@ -17,19 +18,40 @@ type Report = Awaited<ReturnType<typeof accounts.admin>>["reports"][number];
 
 function SharedReport({ item }: { item: Report }) {
   const [expanded, setExpanded] = useState(false);
+  const book =
+    expanded && item.query && item.answer ? bookTrace(item.textbook298, item.answer) : undefined;
   return (
     <details className="report" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>
         {localDate(item.created_at)} · {item.message}
       </summary>
-      {expanded && (item.query && item.answer ? (
-        <>
-          <p className="prose-text">{item.query}</p>
-          <LegalMarkdownRenderer content={item.answer} />
-        </>
-      ) : (
-        <p>Không chia sẻ nội dung bài.</p>
-      ))}
+      {expanded &&
+        (item.query && item.answer ? (
+          <>
+            <p className="prose-text">{item.query}</p>
+            <LegalMarkdownRenderer content={item.answer} />
+            {book && (
+              <div className="callout">
+                <strong>{book.mode === "fixture" ? "Mô phỏng" : "Giáo trình 2023"}</strong>
+                <p>
+                  {book.hits.length} mục tìm thấy ·{" "}
+                  {book.prompted ? "Đã cấp ngữ cảnh" : "Chưa cấp ngữ cảnh"} ·{" "}
+                  {book.citations.length} trích dẫn khớp
+                </p>
+                {book.citations.map((u) => (
+                  <p key={u.doc_id + ":" + u.answer_start}>
+                    {u.section_title} · {locator(u)} · {u.doc_id}
+                  </p>
+                ))}
+                <p className="sub">
+                  Phiên bản {book.corpus_sha256.slice(0, 12)} · Chưa xác minh trang
+                </p>
+              </div>
+            )}
+          </>
+        ) : (
+          <p>Không chia sẻ nội dung bài.</p>
+        ))}
     </details>
   );
 }
@@ -53,6 +75,7 @@ export default function Admin() {
     }
   }
   const s = data?.stats;
+  const book = data?.textbook298;
   return (
     <main className="admin-page page" id="content">
       <div className="library">
@@ -100,7 +123,35 @@ export default function Admin() {
               ))}
             </dl>
             {s.scope && <p className="sub mt-3">{s.scope}</p>}
-            <h2 id="accounts" tabIndex={-1}>Tài khoản sinh viên</h2>
+            {book && isBook(book) && (
+              <section className="callout" aria-label="Nguồn giáo trình">
+                <h2>
+                  {book.mode === "fixture"
+                    ? "Học liệu mô phỏng"
+                    : "Giáo trình Pháp luật đại cương 2023"}
+                </h2>
+                <p>
+                  {book.mode === "catalog"
+                    ? "Chỉ mục lục"
+                    : book.mode === "offline"
+                      ? "Truy xuất trên máy"
+                      : book.mode === "private_modal"
+                        ? "Thử nghiệm riêng trên Modal"
+                        : "Thử nghiệm"}{" "}
+                  · {book.chapters} chương · {book.pages} trang · {book.chunks} đoạn ·{" "}
+                  {book.pending} chờ rà
+                </p>
+                <p className="sub">Nguồn học thuật. Kiểm tra hiệu lực luật riêng.</p>
+                <details style={{ overflowWrap: "anywhere" }}>
+                  <summary>Đối chiếu phiên bản</summary>
+                  <p>SHA-256 bản gốc · {book.source_sha256}</p>
+                  <p>SHA-256 dữ liệu · {book.corpus_sha256}</p>
+                </details>
+              </section>
+            )}
+            <h2 id="accounts" tabIndex={-1}>
+              Tài khoản sinh viên
+            </h2>
             {!data.accounts.length && <p className="sub">Chưa có người đăng ký.</p>}
             {data.accounts.map((user) => (
               <div className="admin-row" key={user.id}>
@@ -122,7 +173,9 @@ export default function Admin() {
                 </div>
               </div>
             ))}
-            <h2 id="research" tabIndex={-1}>Nghiên cứu và công nghệ</h2>
+            <h2 id="research" tabIndex={-1}>
+              Nghiên cứu và công nghệ
+            </h2>
             <div className="study-list">
               {data.research.map((item, i) => (
                 <article key={i}>
@@ -132,7 +185,9 @@ export default function Admin() {
                 </article>
               ))}
             </div>
-            <h2 id="experiments" tabIndex={-1}>Kết quả thực nghiệm</h2>
+            <h2 id="experiments" tabIndex={-1}>
+              Kết quả thực nghiệm
+            </h2>
             {!data.experiments.length && (
               <p className="sub">Chưa có phép đo được công bố cho bản này.</p>
             )}
@@ -143,7 +198,9 @@ export default function Admin() {
                 <p>{item.description}</p>
               </article>
             ))}
-            <h2 id="reports" tabIndex={-1}>Phản hồi sinh viên</h2>
+            <h2 id="reports" tabIndex={-1}>
+              Phản hồi sinh viên
+            </h2>
             <p className="sub">Chỉ hiển thị nội dung bài khi sinh viên đồng ý chia sẻ lượt đó.</p>
             {!data.reports.length && <p className="sub">Chưa có bài được chia sẻ.</p>}
             {data.reports.map((item) => (

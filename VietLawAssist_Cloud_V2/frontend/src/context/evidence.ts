@@ -1,5 +1,6 @@
 import type { CourseSource, Hit } from "../api/types";
 import type { Turn } from "./history";
+import { bookTrace } from "./textbook.ts";
 import {
   articleNumbers,
   listedArticles,
@@ -149,9 +150,16 @@ export function annotate(turn: Turn) {
         : "";
     return " [⁽" + (reference.index + 1) + label + "⁾](" + href + ")";
   }
+  const books =
+    answer === turn.answer && !interruptedTurn(turn)
+      ? bookTrace(p?.textbook298, answer)?.citations
+      : undefined;
+  let offset = 0;
   const markdown = answer
     .split(/(\x60{3}[\s\S]*?\x60{3}|~~~[\s\S]*?~~~|\x60[^\x60\n]*\x60|\[[^\]\n]*\]\([^)\n]*\))/g)
     .map((part, i) => {
+      const base = offset;
+      offset += part.length;
       if (i % 2) return part;
       const inserts = new Map<number, string>();
       const covered = new Set<number>();
@@ -264,6 +272,24 @@ export function annotate(turn: Turn) {
           point: item.point,
           quote: item.quote,
         });
+      }
+      const math = books?.length ? [...part.matchAll(/\${2}[\s\S]*?\${2}|\$[^$\n]+\$/gu)] : [];
+      for (const book of books ?? []) {
+        const start = book.answer_start - base;
+        const end = book.answer_end - base;
+        if (start < 0 || end > part.length || /[|\r\n]/.test(part.slice(start, end))) continue;
+        if (math.some((m) => m.index < end && m.index + m[0].length > start)) continue;
+        const text = part.slice(start, end);
+        const index = sources.length;
+        sources.push({
+          doc_id: book.doc_id, doc_type: "textbook298", title: book.section_title,
+          book, fixture: p?.textbook298?.mode === "fixture",
+        });
+        // Do not split emphasis, a word or inline math to insert a reference.
+        const lineEnd = part.indexOf("\n",end);
+        const tail = part.slice(end, lineEnd < 0 ? undefined : lineEnd);
+        const extra = tail.match(/^[\p{L}\p{M}\d_*]*/u)?.[0].length ?? 0;
+        add(end + extra, { text, index });
       }
       let output = "",
         cursor = 0;
@@ -488,7 +514,8 @@ export function assess(t: Turn, evidence = annotate(t)) {
         gaps.map(locationLabel).join(", ") +
         "). Hãy kiểm tra lại văn bản và phạm vi áp dụng.",
     );
-  const unlinked = ids.length > 0 && !evidence.links.length;
+  const unlinked =
+    ids.length > 0 && !evidence.links.some((link) => lawHit(evidence.sources[link.index]));
   if (unlinked && !gaps.length && !interrupted)
     reasons.push("Chưa có nhận định nào trong lời giải được liên kết với điều luật đã tìm thấy.");
   const incomplete = Boolean(

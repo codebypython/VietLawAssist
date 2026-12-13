@@ -1,12 +1,166 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { needsDateReview, articleUrl, sourceChanged } from "@/context/evidence";
 import type { StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
+import { useBook } from "@/context/LocalBook";
+import {
+  byline,
+  locator,
+  reviewLabel,
+  sameBook,
+  pdfDigest,
+  cleanSection,
+  isBook,
+} from "@/context/textbook";
+import "@/views/book-reader.css";
 import { lookupRows } from "@/context/article-lookup";
 import { useResource } from "@/views/useResource";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 
-export default function StatuteDrawer({
+const OriginalBook = lazy(() => import("@/views/OriginalBook"));
+export default function StatuteDrawer(props: {
+  openLesson?: () => void;
+  request: StatuteRequest;
+  close: () => void;
+  ask: (s: string) => void;
+}) {
+  const { request, close } = props;
+  const u = request.book;
+  const { catalog, remember } = useBook();
+  const [missingMap, setMissingMap] = useState(false);
+  const linked = !!u && !request.fixture && u.source_sha256 === pdfDigest;
+  const available = !!u && !!catalog && sameBook(u, catalog) && !!catalog.dimensions;
+  const [original, read] = useState(false);
+  const [pdf, change] = useState(u?.spans[0].pdf ?? 1);
+  useEffect(() => {
+    if (!linked || available || !u) return;
+    setMissingMap(false);
+    let keep = true;
+    apiClient
+      .getCurriculumChapters()
+      .then((data) => {
+        if (!keep) return;
+        if (
+          data.textbook298 &&
+          isBook(data.textbook298) &&
+          sameBook(u, data.textbook298) &&
+          data.textbook298.dimensions
+        )
+          remember(data.textbook298);
+        else setMissingMap(true);
+      })
+      .catch(() => {
+        if (keep) setMissingMap(true);
+      });
+    return () => {
+      keep = false;
+    };
+  }, [linked, available, u, remember]);
+  useEffect(() => {
+    if (!u || !request.returnHref || !matchMedia("(min-width:960px)").matches) return;
+    const id = requestAnimationFrame(() => {
+      const claim = document.querySelector<HTMLElement>(
+        '.answer-body a[href="' + request.returnHref + '"]',
+      );
+      claim?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [u, request.returnHref, original]);
+  if (!u) return <LawDrawer {...props} />;
+  return (
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className={"statute book-side" + (original ? " with-pdf" : "")}>
+        <DialogTitle>
+          {request.fixture ? "Học liệu mô phỏng" : "Giáo trình Pháp luật đại cương 2023"}
+        </DialogTitle>
+        <DialogDescription>
+          Chương {u.chapter_number} · {u.chapter_title}
+        </DialogDescription>
+        <h3>{cleanSection(u)}</h3>
+        <p>{locator(u)}</p>
+        {!request.fixture && <p className="sub">{byline}</p>}
+        {linked && available && u.section && props.openLesson && (
+          <button className="quiet" onClick={props.openLesson}>
+            Mở mục {u.section} trong học liệu
+          </button>
+        )}
+        {linked && (
+          <button className="soft" onClick={() => read(!original)}>
+            {original ? "Ẩn PDF" : "Mở PDF cạnh lời giải"}
+          </button>
+        )}
+        {original && missingMap && (
+          <p role="status" className="sub">
+            Chưa có bản đồ trang phù hợp. Bạn vẫn có thể mở PDF để đối chiếu.
+          </p>
+        )}
+        {original && (
+          <Suspense fallback={<p role="status">Đang mở trình đọc…</p>}>
+            {u.spans.length > 1 && (
+              <nav aria-label="Trang trích dẫn">
+                {[...new Set(u.spans.map((s) => s.pdf))].map((page) => (
+                  <button
+                    className="quiet"
+                    key={page}
+                    aria-current={pdf === page}
+                    onClick={() => {
+                      change(page);
+                    }}
+                  >
+                    PDF {page}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <OriginalBook
+              page={pdf}
+              change={change}
+              spans={u.spans}
+              dimensions={catalog && sameBook(u, catalog) ? catalog.dimensions : undefined}
+            />
+          </Suspense>
+        )}
+        <p className="sub">{reviewLabel(u)}</p>
+        <aside className="callout">
+          Trang chưa xác minh. Nguồn dùng cho lý thuyết. Khi áp dụng luật, hãy kiểm tra văn bản còn
+          hiệu lực.
+        </aside>
+        <h3>Phần khớp trong lời giải</h3>
+        <blockquote className="quote">
+          <mark>{request.context}</mark>
+        </blockquote>
+        <p className="sub">
+          Đã tìm thấy đoạn tương ứng trong ngữ cảnh cấp cho mô hình. Đối chiếu thêm ở bản sách cá
+          nhân.
+        </p>
+        <details style={{ overflowWrap: "anywhere" }}>
+          <summary>Thông tin nguồn</summary>
+          <p className="sub">{u.doc_id}</p>
+          <p className="sub">SHA-256 đoạn · {u.sha256}</p>
+          <p className="sub">SHA-256 bản gốc · {u.source_sha256}</p>
+          <p className="sub">SHA-256 dữ liệu · {u.corpus_sha256}</p>
+        </details>
+        <button
+          className="soft"
+          onClick={() => {
+            close();
+            requestAnimationFrame(() => {
+              const target = document.querySelector<HTMLElement>(
+                '.answer-body a[href="' + request.returnHref + '"]',
+              );
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "center" });
+            });
+          }}
+        >
+          Về nhận định
+        </button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LawDrawer({
   request,
   close,
   ask,

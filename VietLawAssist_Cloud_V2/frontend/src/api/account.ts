@@ -1,3 +1,4 @@
+import { checkCitations, type Catalog, type BookTrace } from "../context/textbook";
 import { requestJson } from "./client";
 import type { SymbolicAnchor, Telemetry, Provenance } from "./types";
 
@@ -31,6 +32,7 @@ export interface Detail extends Recent {
 }
 type Observation = { title: string; status: string; description: string };
 interface AdminData {
+  textbook298?: Catalog;
   accounts: { id: string; username: string; locked: boolean }[];
   stats: {
     requests: number;
@@ -43,7 +45,14 @@ interface AdminData {
   };
   research: Observation[];
   experiments: Observation[];
-  reports: { id: number; created_at: string; message: string; query?: string; answer?: string }[];
+  reports: {
+    id: number;
+    created_at: string;
+    message: string;
+    query?: string;
+    answer?: string;
+    textbook298?: BookTrace;
+  }[];
 }
 export type Operation = "lock" | "unlock" | "revoke";
 const get = <T>(route: string, opts: RequestInit = {}) =>
@@ -81,10 +90,19 @@ export const accounts = {
     const data = await get<Detail>(conversationPath(id), { signal });
     if (data.id !== id || !data.session_id || !Array.isArray(data.turns) || !data.turns.length)
       throw invalid();
+    await Promise.all(
+      data.turns.map((t) =>
+        checkCitations(t.telemetry?.final_provenance ?? t.provenance, t.answer),
+      ),
+    );
     return data;
   },
   remove: (id: number) => write(conversationPath(id)),
-  admin: () => get<AdminData>("admin/overview"),
+  async admin() {
+    const data = await get<AdminData>("admin/overview");
+    await Promise.all((data.reports ?? []).map((r) => checkCitations(r, r.answer)));
+    return data;
+  },
   operate: (id: string, action: Operation) =>
     write("admin/accounts/" + encodeURIComponent(id) + "/" + action, {}),
   async report(

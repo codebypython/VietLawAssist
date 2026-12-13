@@ -75,7 +75,7 @@ def mixed_questions():
     ]
 
 
-def exercise(browser, root, *, mixed=False, outage=False, volume=False):
+def exercise(browser, root, *, mixed=False, outage=False, volume=False, book=None):
     questions = mixed_questions() if mixed else []
     if mixed:
         assert len(questions) == 10
@@ -100,7 +100,13 @@ def exercise(browser, root, *, mixed=False, outage=False, volume=False):
         # record map could hide a failed write or old data on disk.
         source = VolumeSnapshots(root / "volume", mount) if volume else store
         return local_server(
-            root, source, admin, generate=offline, loop=loop, student_web=outage
+            root,
+            source,
+            admin,
+            generate=offline,
+            loop=loop,
+            student_web=outage,
+            textbook298=book,
         )
 
     def check_accounts(site):
@@ -306,9 +312,19 @@ if __name__ == "__main__":
         action="store_true",
         help="Use a fresh disk-backed VolumeSnapshots instance for each server. Only Modal commits are simulated.",
     )
+    parser.add_argument(
+        "--book",
+        type=Path,
+        help="Enable the isolated metadata catalog, no generation from book content.",
+    )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
     sys.path.insert(0, str(engine))
+    book = None
+    if args.book:
+        from VietLawAssist_Cloud_V2.backend.textbook298 import Textbook298
+
+        book = Textbook298.open(args.book, enabled=True, mode="catalog")
     with (
         tempfile.TemporaryDirectory(dir=FRONT / "tests") as folder,
         sync_playwright() as driver,
@@ -319,7 +335,12 @@ if __name__ == "__main__":
         browser = launch(driver)
         try:
             exercise(
-                browser, root, mixed=args.mixed, outage=args.outage, volume=args.volume
+                browser,
+                root,
+                mixed=args.mixed,
+                outage=args.outage,
+                volume=args.volume,
+                book=book,
             )
         finally:
             browser.close()

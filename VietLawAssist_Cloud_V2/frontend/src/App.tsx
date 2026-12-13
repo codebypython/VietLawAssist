@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { LocalBook } from "@/context/LocalBook";
 import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { apiClient, serviceState } from "@/api/client";
 import { firstTurnHint, sessionHint } from "@/context/navigation";
@@ -52,6 +53,7 @@ function Shell() {
   const [menu, showMenu] = useState(false);
   const [folded, fold] = useState(false);
   const [search, showSearch] = useState(false);
+  const [lesson, setLesson] = useState<{ source: StatuteRequest; session: string }>();
   const [statute, open] = useState<StatuteRequest | null>(null);
   const [ready, setReady] = useState<boolean | "demand">();
   const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
@@ -97,6 +99,7 @@ function Shell() {
     showMenu(false);
     showSearch(false);
     open(null);
+    if (target !== "/curriculum") setLesson(undefined);
     setPath(target);
     visit((prev) => new Set([...prev, target]));
     requestAnimationFrame(() => document.getElementById("content")?.focus({ preventScroll: true }));
@@ -210,7 +213,7 @@ function Shell() {
   }
   const sidebar = <AppSidebar path={path} go={go} ready={ready} />;
   return (
-    <div className="shell">
+    <LocalBook key={profile?.username}><div className="shell">
       <a
         className="skip"
         href="#content"
@@ -339,7 +342,21 @@ function Shell() {
           {visited.has("/curriculum") && (
             <div className="page" hidden={path !== "/curriculum"}>
               <ErrorBoundary>
-                <CurriculumHub ask={ask} />
+                <CurriculumHub
+                  ask={ask}
+                  user={profile?.username}
+                  active={path === "/curriculum"}
+                  source={lesson?.session === active.id ? lesson.source.book : undefined}
+                  returnToAnswer={() => {
+                    const href = lesson?.source.returnHref;
+                    go("/");
+                    if (href) requestAnimationFrame(() => {
+                      const target = document.querySelector<HTMLElement>('.answer-body a[href="' + href + '"]');
+                      target?.focus({ preventScroll: true });
+                      target?.scrollIntoView({ block: "center" });
+                    });
+                  }}
+                />
               </ErrorBoundary>
             </div>
           )}
@@ -362,8 +379,18 @@ function Shell() {
         </main>
       </div>
       {search && <CommandPalette go={go} close={() => showSearch(false)} />}
-      {statute && <StatuteDrawer request={statute} close={() => open(null)} ask={ask} />}
-    </div>
+      {statute && (
+        <StatuteDrawer
+          openLesson={() => {
+            setLesson({ source: statute, session: active.id });
+            go("/curriculum");
+          }}
+          request={statute}
+          close={() => open(null)}
+          ask={ask}
+        />
+      )}
+    </div></LocalBook>
   );
 }
 export default function App() {
