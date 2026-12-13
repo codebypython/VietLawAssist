@@ -1,7 +1,7 @@
 """Build the private Qwen class and one gated Modal ASGI endpoint.
 
 Set VIETLAW_RELEASE_DIR to the reviewed private staging directory. Set
-VIETLAW_EXPIRES_AT to the approved absolute Unix deadline. Only webroot
+VIETLAW_EXPIRES_AT to on_demand or a bounded Unix deadline. Only webroot
 and the named, reviewed modules may be added to service images.
 """
 from __future__ import annotations
@@ -12,12 +12,17 @@ import os
 from pathlib import Path
 import re
 import time
+from typing import Literal
+
+from .modal_inference import ON_DEMAND
 
 APP_NAME = "vietlaw-pilot-1213"
 BUNDLE = "7bb66f1b939430db6a81dbdb662ba8e1204eb56d20e00a1052425a11b5059b32"
 
 
-def deadline(text: str) -> int:
+def deadline(text: str) -> int | Literal["on_demand"]:
+    if text == ON_DEMAND:
+        return ON_DEMAND
     end = int(text)
     if not 0 < end - time.time() <= 5 * 3600:
         raise ValueError("Expected a future deadline within five hours")
@@ -54,13 +59,14 @@ def load_guests(base: Path):
     return json.dumps(hashes)
 
 
-def build_modal(base: Path, end: int):
+def build_modal(base: Path, end: int | Literal["on_demand"]):
     import modal
     from VietLawAssist_Cloud_V2.deploy.modal_inference import register
     root, db_hash = verify_release(base)
 
     app = modal.App(APP_NAME, include_source=False)
     register(app, modal, end)
+    expires = None if end == ON_DEMAND else end
     image = (
         modal.Image.debian_slim(python_version="3.11")
         .pip_install("fastapi==0.115.6", "pydantic==2.10.4", "httpx==0.28.1",
@@ -74,7 +80,7 @@ def build_modal(base: Path, end: int):
 
     @app.function(name="web", image=image, serialized=True, include_source=False,
                   cpu=(.5,2.0), memory=(768,2048), min_containers=0, max_containers=1,
-                  scaledown_window=900, timeout=150)
+                  buffer_containers=0, scaledown_window=20, timeout=150)
     @modal.concurrent(max_inputs=48)
     @modal.asgi_app(label="vietlaw-cloud-v2-pilot")
     def web():
@@ -92,7 +98,7 @@ def build_modal(base: Path, end: int):
         if hashlib.sha256((root/"civil.db").read_bytes()).hexdigest()!=db_hash:
             raise RuntimeError("Unverified legal corpus")
         storage=modal.Dict.from_name("vietlaw-accounts-dec13-noon",create_if_missing=True)
-        return Portal(root, url.rstrip("/"), worker, end, Snapshots(storage))
+        return Portal(root, url.rstrip("/"), worker, expires, Snapshots(storage))
 
     return app
 

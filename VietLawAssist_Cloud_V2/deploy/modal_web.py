@@ -30,13 +30,16 @@ class PrivateLLM:
         self.last_success = 0.0
 
     async def check_ready(self, **kwargs):
-        ready = time.time() < self.expires_at and time.monotonic() - self.last_success < 55 and bool(self.last_success)
+        available = self.expires_at is None or time.time() < self.expires_at
+        ready = available and bool(self.last_success) and time.monotonic() - self.last_success < 10
         return dict(ready=ready, model=MODEL, served_models=[MODEL] if ready else [],
                     detail="Qwen vừa trả lời thành công." if ready else
                     "Qwen chạy theo yêu cầu. Lượt đầu sau khi nghỉ có thể cần chờ khởi động GPU.")
 
     async def stream_chat(self, *, messages, temperature, max_tokens=1600, frequency_penalty=.15):
-        remaining = min(self.expires_at-time.time(), request_deadline.get()-time.monotonic(), 130)
+        remaining = min(request_deadline.get() - time.monotonic(), 130)
+        if self.expires_at is not None:
+            remaining = min(remaining, self.expires_at - time.time())
         if remaining <= 0:
             raise CloudLLMError("LLM_TIMEOUT", "Đã hết thời gian chờ.")
         data = dict(messages=messages, temperature=temperature, max_tokens=max_tokens,

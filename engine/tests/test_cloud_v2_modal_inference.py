@@ -49,14 +49,18 @@ def make_fake_modal():
     )
 
 
-def test_private_modal_class_has_bounded_gpu_and_no_web_method():
-    until = int(time.time()) + 600
+@pytest.mark.parametrize("mode", ["bounded", "on_demand"])
+def test_private_modal_class_has_bounded_gpu_and_no_web_method(mode):
+    until = int(time.time()) + 600 if mode == "bounded" else mode
     app = SimpleNamespace(cls=lambda **kw: lambda obj: (kw, obj))
     settings, worker = inference.register(app, make_fake_modal(), until)
     assert settings["gpu"] == "L4"
     assert settings["min_containers"] == 0
     assert settings["max_containers"] == 1
-    assert settings["scaledown_window"] == 60
+    assert settings["buffer_containers"] == 0
+    assert settings["scaledown_window"] == 10
+    assert settings["timeout"] == 150
+    assert settings["startup_timeout"] == 240
     assert settings["retries"] == 0
     assert settings["env"] == {"VIETLAW_INFERENCE_EXPIRES_AT": str(until)}
     assert settings["include_source"] is False
@@ -76,6 +80,50 @@ def test_private_modal_class_has_bounded_gpu_and_no_web_method():
     assert "pip --version" in settings["image"].settings["download"]
     assert inference.MODEL_REVISION in settings["image"].settings["download"]
     assert re.fullmatch("[0-9a-f]{40}", inference.MODEL_REVISION)
+
+
+@pytest.mark.parametrize("value", [
+    "on-demand", "ON_DEMAND", "", "10001", True, None, 10001.0, 10000, 28001, 10**400,
+])
+def test_register_rejects_invalid_expiry(value, monkeypatch):
+    monkeypatch.setattr(inference, "time", SimpleNamespace(time=lambda: 10000.0))
+    with pytest.raises(ValueError, match="pilot expiry"):
+        inference.register(None, None, value)
+
+
+@pytest.mark.parametrize(("setting", "deadline"), [("on_demand", None), ("123456789", 123456789)])
+def test_worker_reads_expiry_setting(setting, deadline, monkeypatch):
+    started = []
+
+    async def start(model):
+        started.append(model.expires_at)
+
+    monkeypatch.setenv("VIETLAW_INFERENCE_EXPIRES_AT", setting)
+    monkeypatch.setattr(inference.LocalInference, "start", start)
+    worker = inference._InferenceMethods()
+    asyncio.run(worker.start())
+
+    assert started == [deadline]
+
+
+def test_worker_rejects_invalid_expiry_setting(monkeypatch):
+    monkeypatch.setenv("VIETLAW_INFERENCE_EXPIRES_AT", "forever")
+    with pytest.raises(ValueError):
+        asyncio.run(inference._InferenceMethods().start())
+
+
+def test_on_demand_worker_keeps_startup_and_generation_timeouts_after_five_hours(monkeypatch):
+    model = inference.LocalInference(None)
+    monkeypatch.setattr(inference, "time", SimpleNamespace(time=lambda: 6 * 60 * 60))
+    model.process = SimpleNamespace(poll=lambda: None)
+
+    async def ready(client):
+        return True
+
+    monkeypatch.setattr(model, "_ready", ready)
+    assert model.allowed_seconds(inference.STARTUP_SECONDS) == inference.STARTUP_SECONDS
+    assert model.allowed_seconds(inference.GENERATION_SECONDS) == inference.GENERATION_SECONDS
+    assert asyncio.run(model.probe()) is True
 
 
 def test_vllm_is_loopback_offline_and_has_no_request_logs():

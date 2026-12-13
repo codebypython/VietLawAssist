@@ -26,7 +26,14 @@ def test_four_distinct_high_entropy_access_codes_only(tmp_path):
         load_guests(tmp_path)
 
 
-def test_no_billable_launch_if_deadline_is_unbounded():
+def test_only_an_explicit_on_demand_setting_removes_the_cutoff():
+    assert deadline("on_demand") == "on_demand"
+    for invalid in ("", "0", "none", "forever", " on_demand"):
+        with pytest.raises(ValueError):
+            deadline(invalid)
+
+
+def test_numeric_deadline_is_still_bounded():
     import time
     now=int(time.time())
     assert deadline(str(now+300)) == now+300

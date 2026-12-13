@@ -27,6 +27,7 @@ from VietLawAssist_Cloud_V2.backend.app import create_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 
 COOKIE = "__Host-vietlaw-user"
+SESSION_SECONDS = 24 * 60 * 60
 USERS = tuple(f"pilot{i}" for i in range(1,5))
 WORK = {"/solve","/corpus","/curriculum","/verifiers"}
 ERRORS = {
@@ -267,9 +268,15 @@ class Portal:
     def expired_response():
         return HTMLResponse("Buổi dùng thử đã kết thúc.", 410)
 
-    def session_seconds_left(self):
-        # Max-Age has whole-second precision. Never round a session past cutoff.
-        return 0 if self.suspended else max(0, int(self.expires - time.time()))
+    def unavailable_now(self):
+        return self.suspended or (self.expires is not None and time.time() >= self.expires)
+
+    def session_seconds_left(self, session_end=None):
+        # Keep server and cookie lifetimes bounded even when the service is open.
+        if self.suspended:
+            return 0
+        end = self.expires if session_end is None else session_end
+        return SESSION_SECONDS if end is None else max(0, int(end - time.time()))
 
     async def auth(self,action,token,body):
         async with self.lock:
@@ -327,8 +334,11 @@ class Portal:
                 return self.expired_response()
             if not uid:
                 return pages.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
+            session_end = self.expires
+            if session_end is None:
+                session_end = int(time.time()) + SESSION_SECONDS
             try:
-                cookie = candidate.new_session(uid, self.expires)
+                cookie = candidate.new_session(uid, session_end)
             except ValueError:
                 if not self.session_seconds_left():
                     return self.expired_response()
@@ -345,7 +355,7 @@ class Portal:
                 # even when the acknowledgement arrives after the pilot ends.
                 staged.replace(target)
                 self.auth_uncertain = False
-            lifetime = self.session_seconds_left()
+            lifetime = self.session_seconds_left(session_end)
             if not lifetime:
                 return self.expired_response()
             out=RedirectResponse("/dashboard",303)
@@ -382,7 +392,7 @@ class Portal:
             return await fail(405)
         if method in ("POST","DELETE") and req.headers.getlist("origin")!=[self.origin]:
             return await fail(403)
-        if time.time()>=self.expires or self.suspended:
+        if self.unavailable_now():
             return await finish(self.expired_response())
         token=req.cookies.get(COOKIE,"")
         body=bytearray()
@@ -395,7 +405,7 @@ class Portal:
                     body.extend(chunk)
             except ClientDisconnect:
                 return
-        if time.time() >= self.expires or self.suspended:
+        if self.unavailable_now():
             return await finish(self.expired_response())
         if "accounts" in self.unsynced:
             async with self.lock:
@@ -405,7 +415,7 @@ class Portal:
                             return await finish(self.auth_failure(path))
                         return await fail(503)
                     self.unsynced.discard("accounts")
-            if time.time() >= self.expires or self.suspended:
+            if self.unavailable_now():
                 return await finish(self.expired_response())
         if path in ("/auth/login","/auth/register","/auth/logout"):
             if method!="POST":

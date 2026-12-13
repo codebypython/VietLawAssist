@@ -28,9 +28,10 @@ def mock_worker(mode="ok"):
 
 
 @pytest.mark.parametrize("mode", ["ok", "wait", "error", "empty"])
-def test_live_bridge(mode):
+@pytest.mark.parametrize("timed", [True, False])
+def test_live_bridge(mode, timed):
     async def check():
-        model = PrivateLLM(mock_worker(mode), time.time()+120)
+        model = PrivateLLM(mock_worker(mode), time.time()+120 if timed else None)
         assert not (await model.check_ready())["ready"]
         token = request_deadline.set(time.monotonic() + (.04 if mode=="wait" else 4))
         try:

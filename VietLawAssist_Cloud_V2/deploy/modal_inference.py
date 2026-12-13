@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import os
 from pathlib import Path
 import shlex
 import signal
 import subprocess
 import time
-from typing import TYPE_CHECKING, Any, AsyncIterator
+from typing import TYPE_CHECKING, Any, AsyncIterator, Literal
 
 if TYPE_CHECKING:
     import httpx
@@ -25,6 +24,7 @@ BASE_URL = "http://127.0.0.1:8041"
 STARTUP_SECONDS = 220
 GENERATION_SECONDS = 130
 MAX_TOKENS = 2048
+ON_DEMAND = "on_demand"
 
 
 def serve_command() -> list[str]:
@@ -94,11 +94,13 @@ def build_request(payload: dict[str, Any]) -> dict[str, Any]:
 class LocalInference:
     """Own the loopback-only server and forward content from its SSE stream."""
 
-    def __init__(self, expires_at: float):
+    def __init__(self, expires_at: float | None):
         self.expires_at = expires_at
         self.process: subprocess.Popen | None = None
 
     def allowed_seconds(self, limit: float) -> float:
+        if self.expires_at is None:
+            return limit
         remaining = self.expires_at - time.time()
         if remaining <= 0:
             raise RuntimeError("The pilot has ended.")
@@ -167,7 +169,7 @@ class LocalInference:
     async def probe(self) -> bool:
         import httpx
 
-        if time.time() >= self.expires_at:
+        if self.expires_at is not None and time.time() >= self.expires_at:
             return False
         if self.process is None or self.process.poll() is not None:
             return False
@@ -221,7 +223,8 @@ class LocalInference:
 
 class _InferenceMethods:
     async def start(self):
-        expires_at = int(os.environ["VIETLAW_INFERENCE_EXPIRES_AT"])
+        expiry = os.environ["VIETLAW_INFERENCE_EXPIRES_AT"]
+        expires_at = None if expiry == ON_DEMAND else int(expiry)
         self.inference = LocalInference(expires_at)
         await self.inference.start()
 
@@ -258,12 +261,14 @@ except ImportError:
 VietLawInferenceWorker = _modal_worker(_sdk) if _sdk is not None else None
 
 
-def register(app, modal, expires_at: int):
-    """Register a class accessible via authorized Modal RPC within this app."""
-    if type(expires_at) is not int or not math.isfinite(expires_at):
-        raise ValueError("Expected an absolute pilot expiry.")
-    if not 0 < expires_at - time.time() <= 5 * 60 * 60:
-        raise ValueError("Expected a pilot expiry within five hours.")
+def register(app, modal, expires_at: int | Literal["on_demand"]):
+    """Register a private Modal class with a pilot expiry or on-demand scaling."""
+    if type(expires_at) is int:
+        now = time.time()
+        if not now < expires_at <= now + 5 * 60 * 60:
+            raise ValueError("Expected a pilot expiry within five hours.")
+    elif type(expires_at) is not str or expires_at != ON_DEMAND:
+        raise ValueError("Expected an absolute pilot expiry or on_demand.")
 
     image = (
         modal.Image.from_registry(VLLM_IMAGE)
@@ -292,7 +297,7 @@ def register(app, modal, expires_at: int):
     worker = modal.concurrent(max_inputs=4)(raw_worker)
     return app.cls(
         image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
-        min_containers=0, max_containers=1, scaledown_window=60, retries=0,
+        min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=10, retries=0,
         timeout=150, startup_timeout=240,
         env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires_at)},
     )(worker)

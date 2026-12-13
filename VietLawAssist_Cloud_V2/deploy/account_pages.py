@@ -166,14 +166,17 @@ def dashboard(name, rows, expires):
         entries=f'<div class="empty">{icon("book")}<b>Chưa có bài làm</b><p class="small">Bài đã gửi sẽ xuất hiện ở đây để bạn xem lại.</p></div>'
     laws="".join(f'<div class="course"><span>{label}</span><b>{n} điều</b></div>' for label,n in (
         ("Dân sự 2015",689),("Hình sự 2015",16),("Lao động 2019",1),("Ban hành VBQPPL 2025",7)))
-    end=time.strftime("%H:%M ngày %d/%m",time.gmtime(expires+25200))
+    access = "AI chạy theo nhu cầu"
+    if expires is not None:
+        end = time.strftime("%H:%M ngày %d/%m", time.gmtime(expires + 25200))
+        access = f"Dùng thử đến {end} (GMT+7)"
     return page("Tổng quan",nav(name)+f"""<main class="area">
     <section class="welcome"><div><h1>Chào {esc(name)}!</h1><p class="muted">Hôm nay bạn muốn học gì?</p></div>
-    <span class="clock">{icon("clock")}Dùng thử đến {end} (GMT+7)</span></section>
+    <span class="clock">{icon("clock")}{access}</span></section>
     <div class="cards">{actions}</div>
     <div class="section"><section class="box"><h2>{icon('clock')}Bài làm gần đây</h2>{entries}</section>
     <section class="box"><h2>Kho luật<span class="num">713 điều</span></h2>{laws}</section></div>
-    <p class="bottom">Qwen2.5-7B khởi động theo nhu cầu. Câu đầu có thể mất khoảng một phút.
+    <p class="bottom">Sau thời gian nghỉ, Qwen2.5-7B có thể cần khoảng một phút để trả lời câu đầu.
     Hãy đối chiếu căn cứ trước khi dùng lời giải.</p></main>""")
 
 
