@@ -1,4 +1,4 @@
-"""Check explicit statutory quotations against the supplied RAG passages."""
+"""Check explicit statutory quotations and rule attributions against supplied passages."""
 
 import re
 import unicodedata
@@ -185,4 +185,134 @@ def quotation_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
             if clause is not None:
                 provision = f"khoản {clause} {provision}"
             return f"Phần tự nhận trích nguyên văn {provision} không khớp với văn bản được cung cấp."
+    return None
+
+_SENTENCE_BREAK = re.compile(r"\n+|(?<=[.!?])\s+")
+_RULE_LEAD = re.compile(r"^(?:theo|căn cứ(?: vào)?)\s+(?:khoản|điều)\b", re.IGNORECASE)
+_RULE_VERB = re.compile(
+    r"^((?:khoản|điều)\b[^:;,!?]*?)\s+(?:quy định|nêu rõ)(?:\s+rằng)?\b[\s:]+(.+)",
+    re.IGNORECASE,
+)
+_EXAMPLE_CONTEXT = re.compile(r"^(?:vi du|phan vi du|de bai|bai tap|gia su)\b")
+_REBUTTAL = re.compile(
+    r"^(?:tuy nhien |thuc ra )?(?:(?:nhan dinh|menh de|cach hieu|ket luan|lap luan|"
+    r"phat bieu|dieu) (?:nay|do|tren) (?:la )?)?(?:sai(?: lam)?|khong (?:dung|chinh xac))"
+    r"(?:$| (?:vi|boi vi|theo|voi)\b)"
+)
+_POLARITY = {
+    "phải": ("không phải", "không cần", "không bắt buộc"),
+    "có thể": ("không thể",),
+    "có quyền": ("không có quyền",),
+    "có nghĩa vụ": ("không có nghĩa vụ",),
+    "được phép": ("không được phép",),
+    "được quyền": ("không được quyền",),
+    "bao gồm": ("không bao gồm",),
+    "chịu": ("không chịu",),
+}
+_OPPOSITES = {
+    **_POLARITY,
+    **{negative: (positive,) for positive, negatives in _POLARITY.items() for negative in negatives},
+}
+_PREDICATE = re.compile(r"\b(?:" + "|".join(sorted(_OPPOSITES, key=len, reverse=True)) + r")\b")
+
+
+def _attributed_rules(text: str) -> Iterator[tuple[str, str, bool]]:
+    """Return direct attributions, excluding quoted and explicitly rejected statements."""
+    parts = []
+    follows_example_heading = False
+    for paragraph in re.split(r"\n[ \t]*\n", unicodedata.normalize("NFKC", text)):
+        sentences = [
+            _MARKDOWN_PREFIX.sub("", sentence).replace("**", "").strip(_MARKUP)
+            for sentence in _SENTENCE_BREAK.split(paragraph)
+            if sentence.strip()
+        ]
+        if not sentences:
+            continue
+        example = _EXAMPLE_CONTEXT.match(normalize_for_search(sentences[0]))
+        parts.extend((sentence, bool(example) or follows_example_heading) for sentence in sentences)
+        follows_example_heading = bool(example) and len(sentences) == 1 and sentences[0].endswith(":")
+
+    for index, (sentence, in_example) in enumerate(parts):
+        if (
+            in_example or sentence.endswith("?") or sentence.startswith(">")
+            or any(quote in sentence for quote in (*_QUOTES, *_QUOTES.values()))
+            or (index + 1 < len(parts) and _REBUTTAL.match(normalize_for_search(parts[index + 1][0])))
+        ):
+            continue
+        if (lead := _RULE_VERB.match(sentence)):
+            heading, rule = lead.groups()
+            yield heading, rule, True
+        elif _RULE_LEAD.match(sentence):
+            fields = re.split(r"[,:]", sentence, maxsplit=1)
+            if len(fields) == 2:
+                yield fields[0], fields[1], False
+
+
+def _complete_source_sentences(docs: Sequence[RetrievedDoc], clause: int | None) -> set[str]:
+    passages = [
+        (passage.removeprefix(f"{doc.title}\n"), complete)
+        for doc in docs for passage, complete in _passages(doc, clause)
+    ]
+    if not passages or not all(complete for _, complete in passages):
+        return set()
+    return {
+        words
+        for passage, _ in passages
+        for sentence in _SENTENCE_BREAK.split(passage)
+        if (words := _tokens(_CLAUSE_LABEL.sub("", sentence)))
+    }
+
+
+def _different_provision(
+    statement: str, reference: CitationRef, original: RetrievedDoc,
+    evidence: Sequence[RetrievedDoc], source_sentences: set[str],
+) -> str | None:
+    candidates = set()
+    for doc in evidence:
+        if doc.doc_type != "article" or doc.law_code != original.law_code or doc.is_active != original.is_active:
+            continue
+        if doc.article_number != reference.article_number:
+            alternatives = ((None, f"Điều {doc.article_number}"),)
+        elif reference.clause_number is not None:
+            alternatives = (
+                (number, f"khoản {number} Điều {doc.article_number}")
+                for mark in CLAUSE_LINE_RE.finditer(doc.content)
+                if (number := int(mark.group(1))) != reference.clause_number
+            )
+        else:
+            continue
+        for clause, label in alternatives:
+            cross_reference = _tokens(label if clause is None else f"khoản {clause}")
+            if (
+                statement in _complete_source_sentences([doc], clause)
+                and not any(f" {cross_reference} " in f" {source} " for source in source_sentences)
+            ):
+                candidates.add(label)
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+def source_context_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
+    """Detect a reversed predicate or misplaced statutory text in direct attributions."""
+    for heading, rule, direct_text_claim in _attributed_rules(text):
+        if re.search(r"\bdiem [a-z]\b", normalize_for_search(heading)) or not (scope := _scope(heading, evidence)):
+            continue
+        reference, docs = scope
+        statement = _tokens(rule)
+        if len(statement.split()) < 8:
+            continue
+        source = _complete_source_sentences(docs, reference.clause_number)
+        if not source or statement in source:
+            continue
+
+        provision = f"Điều {reference.article_number}"
+        if reference.clause_number is not None:
+            provision = f"khoản {reference.clause_number} {provision}"
+        for match in _PREDICATE.finditer(statement):
+            if any(
+                statement[:match.start()] + opposite + statement[match.end():] in source
+                for opposite in _OPPOSITES[match.group()]
+            ):
+                return f"Mệnh đề gán cho {provision} đảo nghĩa so với nội dung nguồn được cung cấp."
+        if direct_text_claim and (other := _different_provision(statement, reference, docs[0], evidence, source)):
+            return f"Mệnh đề gán cho {provision} trùng nội dung {other}. Hãy đối chiếu lại căn cứ trực tiếp."
     return None

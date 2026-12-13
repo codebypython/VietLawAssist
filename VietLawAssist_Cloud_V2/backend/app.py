@@ -22,7 +22,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
-from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue
+from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue, source_context_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
     FollowUpPlan,
@@ -805,8 +805,10 @@ def create_app(
                     # Draft and repair see the same supplied context. Search expansion
                     # alone cannot establish what the model quoted from that context.
                     report = result["guardrail"]
-                    issue = quotation_issue(text, evidence) or requested_clause_issue(
-                        route_query, evidence, report["citations"]
+                    issue = (
+                        quotation_issue(text, evidence)
+                        or source_context_issue(text, evidence)
+                        or requested_clause_issue(route_query, evidence, report["citations"])
                     )
                     if issue and not report.get("grounding_issue"):
                         report["grounding_issue"] = issue
