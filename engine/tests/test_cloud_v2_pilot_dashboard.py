@@ -72,27 +72,49 @@ def test_form_errors(tmp_path):
         assert "no-store" in c.get("/login").headers["cache-control"]
 
 
-def test_history_is_private_and_durable(tmp_path):
-    db=Backing()
-    sid="sess_"+"c"*64
-    with make(tmp_path,db) as c:
-        c.post("/auth/register",headers=H,data={**CREDS,"confirm":CREDS["password"]})
-        token=c.cookies.get("__Host-vietlaw-user")
-        got=c.post("/api/v1/chat",headers=H,json={
-            "session_id":sid,"query":"Ông Mã mất, không để lại di chúc. Di sản ròng 840 triệu. Vợ là Gấm. Oanh và Quyên đều là con gái còn sống của ông Mã. Chia di sản của ông Mã.",
-            "stream":True})
-        assert got.status_code==200
-        assert "Ông Mã" in c.get("/dashboard").text
-        assert "Ông Mã" in c.get("/review/1").text
-    with make(tmp_path,db) as c:
-        c.cookies.set("__Host-vietlaw-user",token)
-        assert "Ông Mã" in c.get("/review/1").text
+def test_history_is_private_and_durable_for_first_and_tenth_accounts(tmp_path):
+    db = Backing()
+    tenth_creds = {**CREDS, "username": "Guest10"}
+    tenth_question = QUESTION.replace("Ông Mã", "Ông Phúc").replace("ông Mã", "ông Phúc")
+    with make(tmp_path, db) as c:
+        first_token = sign_up(c)
+        reply = c.post("/api/v1/chat", headers=H, json={"query": QUESTION, "stream": True})
+        assert reply.status_code == 200 and reply.text.count("data: [DONE]") == 1
+        assert QUESTION in c.get("/review/1").text
+
+        for slot in range(2, 10):
+            c.cookies.clear()
+            creds = {**CREDS, "username": f"Guest{slot}", "confirm": CREDS["password"]}
+            response = c.post("/auth/register", headers=H, data=creds)
+            assert response.url.path == "/dashboard" and creds["username"] in response.text
+
         c.cookies.clear()
-        second={**CREDS,"username":"MinhB","confirm":CREDS["password"]}
-        assert "MinhB" in c.post("/auth/register",headers=H,data=second).text
-        assert "Ông Mã" not in c.get("/dashboard").text
-        assert c.get("/review/1").status_code==404
-        assert c.get("/dashboard",headers={"x-vietlaw-pilot-login":"pilot1"}).text.find("Ông Mã")==-1
+        response = c.post(
+            "/auth/register", headers=H, data={**tenth_creds, "confirm": CREDS["password"]}
+        )
+        assert response.url.path == "/dashboard" and "Guest10" in response.text
+        tenth_token = c.cookies.get("__Host-vietlaw-user")
+        assert tenth_token and tenth_token != first_token
+        assert c.get("/review/1").status_code == 404
+        assert QUESTION not in c.get("/dashboard", headers={"x-vietlaw-pilot-login": "pilot1"}).text
+
+        reply = c.post("/api/v1/chat", headers=H, json={"query": tenth_question, "stream": True})
+        assert reply.status_code == 200 and reply.text.count("data: [DONE]") == 1
+        assert tenth_question in c.get("/review/1").text
+
+    with make(tmp_path, db) as c:
+        c.cookies.set("__Host-vietlaw-user", tenth_token)
+        review = c.get("/review/1")
+        assert review.status_code == 200
+        assert tenth_question in review.text and QUESTION not in review.text
+        assert "Guest10" in c.get("/dashboard").text
+
+        c.cookies.clear()
+        c.cookies.set("__Host-vietlaw-user", first_token)
+        review = c.get("/review/1")
+        assert review.status_code == 200
+        assert QUESTION in review.text and tenth_question not in review.text
+        assert "TuanA" in c.get("/dashboard").text
 
 
 def test_deployment_registers_only_password_flows():

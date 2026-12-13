@@ -106,13 +106,18 @@ def test_on_demand_pilot_stays_available_and_keeps_history(portal_client, clock)
         assert restarted.get("/health").status_code == 200
         generate.assert_not_called()
 
-        for slot in range(2, 5):
+        for slot in range(2, 11):
             restarted.cookies.clear()
             assert_day_session(register(restarted, {**CREDS, "username": f"Guest{slot}"}))
         restarted.cookies.clear()
-        full = register(restarted, {**CREDS, "username": "Guest5"})
+        assert "đủ 10 tài khoản" in restarted.get("/register").text
+        full = register(restarted, {**CREDS, "username": "Guest11"})
         assert full.status_code == 409
-        assert "đủ 4 tài khoản" in full.text
+        assert "đủ 10 tài khoản" in full.text
+        login = restarted.post("/auth/login", headers=H, data=CREDS, follow_redirects=False)
+        assert_day_session(login)
+        assert QUESTION in restarted.get("/review/1").text
+        generate.assert_not_called()
 
 
 def test_existing_account_can_log_in_after_its_noon_session_expires(portal_client, clock):

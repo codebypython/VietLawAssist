@@ -84,3 +84,27 @@ def test_logout_returns_503_and_clears_browser_cookie_during_snapshot_outage(tmp
         assert COOKIE in response.headers.get("set-cookie", "")
         assert client.cookies.get(COOKIE) is None
         assert WRITE_ERROR not in response.text
+
+
+def test_no_history_reassigned_if_account_store_disappears(tmp_path):
+    import pytest
+    from engine.tests.test_cloud_v2_pilot_dashboard import sign_up, QUESTION
+
+    db = Backing()
+    with make(tmp_path, db) as c:
+        sign_up(c)
+        reply = c.post("/api/v1/chat", headers=H, json={"query": QUESTION, "stream": True})
+        assert reply.status_code == 200 and "pilot1" in db.data
+    del db.data["accounts"]
+    with pytest.raises(RuntimeError, match="unassigned history"):
+        with make(tmp_path, db):
+            pass
+    assert "pilot1" in db.data and "accounts" not in db.data
+
+
+def test_registration_pages_show_ten_seats():
+    from VietLawAssist_Cloud_V2.deploy.account_pages import entry
+
+    for register in (True, False):
+        assert "nhóm 10 người" in entry(register).body.decode()
+    assert "đủ 10 tài khoản" in entry(True, full=True).body.decode()

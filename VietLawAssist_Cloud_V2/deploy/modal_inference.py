@@ -1,4 +1,4 @@
-"""Private Modal inference for the four-person Cloud V2 pilot."""
+"""Private Modal inference for the Cloud V2 pilot."""
 
 from __future__ import annotations
 

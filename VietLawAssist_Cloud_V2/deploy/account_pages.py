@@ -6,6 +6,11 @@ import re
 
 from starlette.responses import HTMLResponse
 
+from .pilot_accounts import MAX_ACCOUNTS
+
+FULL_MESSAGE = f"Nhóm dùng thử đã đủ {MAX_ACCOUNTS} tài khoản."
+
+
 ICONS={
     "scale":'<path d="M12 3v17M6 21h12M3 7l9-2 9 2M5 7l-4 8q4 4 8 0L5 7m14 0-4 8q4 4 8 0l-4-8"/>',
     "book":'<path d="M12 6C9 4 6 3 2 4v15q5-1 10 2 5-3 10-2V4Q17 3 12 6v15"/>',
@@ -127,7 +132,7 @@ def entry(reg=False,error="",status=200,name="",full=False):
     minlength='minlength="8"' if reg else ""
     confirm = f"""<label class="field">Nhập lại mật khẩu<input required type="password" name="confirm"
         autocomplete="new-password" maxlength="128" {minlength}></label>""" if reg else ""
-    warning = error or ("Nhóm dùng thử đã đủ 4 tài khoản." if reg and full else "")
+    warning = error or (FULL_MESSAGE if reg and full else "")
     alert = f'<p class="error" role="alert">{esc(warning)}</p>' if warning else ""
     return page(title,f"""<main class="entry"><div class="pair"><section class="cover">{brand()}
         <div class="slogan">Hiểu luật.<br><em>Vững lập luận.</em></div>
@@ -142,7 +147,7 @@ def entry(reg=False,error="",status=200,name="",full=False):
         {'<small>Ít nhất 8 ký tự. Hãy dùng mật khẩu riêng cho bản thử.</small>' if reg else ''}</label>
         {confirm}<button class="btn" type="submit">{'Đăng ký' if reg else 'Đăng nhập'} {icon('arrow')}</button>
         </form><p class="swap">{other}</p>
-        <footer class="small">Bản dùng thử cho nhóm 4 người · Chỉ dùng tình huống giả định</footer>
+        <footer class="small">Bản dùng thử cho nhóm {MAX_ACCOUNTS} người · Chỉ dùng tình huống giả định</footer>
         </section></div></main>""",status)
 
 

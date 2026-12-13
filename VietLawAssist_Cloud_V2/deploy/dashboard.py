@@ -21,20 +21,20 @@ from starlette.requests import Request, ClientDisconnect
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from . import account_pages as pages
 from .modal_web import Restricted, PrivateLLM, MODEL
-from .pilot_accounts import AccountStore, AccountError
+from .pilot_accounts import AccountStore, AccountError, MAX_ACCOUNTS
 from .pilot_gateway import HEADERS, MAX_BODY, CLEAR
 from VietLawAssist_Cloud_V2.backend.app import create_app
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 
 COOKIE = "__Host-vietlaw-user"
 SESSION_SECONDS = 24 * 60 * 60
-USERS = tuple(f"pilot{i}" for i in range(1,5))
+USERS = tuple(f"pilot{i}" for i in range(1, MAX_ACCOUNTS + 1))
 WORK = {"/solve","/corpus","/curriculum","/verifiers"}
 ERRORS = {
     "invalid_username":"Tên đăng nhập phải có 3–32 ký tự, bắt đầu bằng chữ hoặc số. Có thể dùng dấu chấm, gạch ngang và gạch dưới.",
     "invalid_password":"Mật khẩu cần 8–128 ký tự, không chứa ký tự điều khiển.",
     "taken":"Tên này đã được dùng. Hãy đăng nhập hoặc chọn tên khác.",
-    "full":"Nhóm dùng thử đã đủ 4 tài khoản.",
+    "full": pages.FULL_MESSAGE,
 }
 
 
@@ -141,6 +141,14 @@ class Portal:
                     self.path(key).write_bytes(zlib.decompress(saved))
             await asyncio.gather(*(restore(k) for k in ("accounts",*USERS)))
             self.store=AccountStore(self.path("accounts"))
+            # Account and history snapshots can expire independently. Never let
+            # a new registration inherit a previous user's unassigned history.
+            for user in USERS:
+                if self.path(user).exists():
+                    try:
+                        self.store.username(user)
+                    except KeyError:
+                        raise RuntimeError("Cannot restore unassigned history") from None
             self.shell=workspace(self.root)
             for user in USERS:
                 settings=CloudV2Settings(corpus_db_path=self.root/"civil.db",
@@ -445,7 +453,7 @@ class Portal:
             if method not in ("GET","HEAD"):
                 return await fail(405)
             if path in ("/login","/register") and not user:
-                return await finish(pages.entry(path=="/register",full=self.store.count()>=4))
+                return await finish(pages.entry(path=="/register",full=self.store.count() >= MAX_ACCOUNTS))
             if not user:
                 return await finish(back_to_login() if token else RedirectResponse("/login",303))
             if path in ("/","/pilot","/login","/register"):

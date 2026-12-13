@@ -1,4 +1,4 @@
-"""Persistent credentials and login sessions for the four-person web pilot."""
+"""Persistent credentials and login sessions for the web pilot."""
 from __future__ import annotations
 
 from contextlib import closing
@@ -12,26 +12,26 @@ import time
 import unicodedata
 
 
-MAX_ACCOUNTS = 4
+MAX_ACCOUNTS = 10
+_SCHEMA_VERSION = 1
 _PASSWORD_ITERATIONS = 600_000
 _DUMMY_SALT = b"\x00" * 16
 _DUMMY_DIGEST = b"\x00" * 32
 _SESSION_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
-_USER_ID = re.compile(r"pilot([1-4])", re.ASCII)
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS accounts (
-    slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 4),
+_USER_ID = re.compile(r"pilot([1-9][0-9]?)", re.ASCII)
+_ACCOUNT_COLUMNS = """(
+    slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND {limit}),
     username TEXT NOT NULL,
     username_key TEXT NOT NULL UNIQUE,
     password_salt BLOB NOT NULL,
     password_digest BLOB NOT NULL
-);
+)"""
+_SESSION_SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     token_digest BLOB PRIMARY KEY NOT NULL,
     account_slot INTEGER NOT NULL REFERENCES accounts(slot),
     expires_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions (expires_at);
+)
 """
 
 
@@ -74,7 +74,7 @@ def _password_digest(password: bytes, salt: bytes) -> bytes:
 
 def _slot(user_id: str) -> int:
     match = _USER_ID.fullmatch(user_id)
-    if match is None:
+    if match is None or int(match[1]) > MAX_ACCOUNTS:
         raise KeyError(user_id)
     return int(match[1])
 
@@ -95,8 +95,50 @@ class AccountStore:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._connect()) as connection, connection:
-            connection.executescript(_SCHEMA)
+        with closing(self._connect()) as connection:
+            self._initialize_schema(connection)
+
+    @staticmethod
+    def _initialize_schema(connection: sqlite3.Connection) -> None:
+        if connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION:
+            return
+
+        # Rebuilding a parent table needs foreign keys disabled on this connection.
+        # The write transaction verifies those links before committing.
+        connection.execute("PRAGMA foreign_keys = OFF")
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version == _SCHEMA_VERSION:
+                return
+            if version != 0:
+                raise sqlite3.DatabaseError("Unsupported account schema version.")
+
+            accounts = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'accounts'"
+            ).fetchone()
+            columns = _ACCOUNT_COLUMNS.format(limit=MAX_ACCOUNTS)
+            if accounts is None:
+                connection.execute("CREATE TABLE accounts " + columns)
+            else:
+                legacy = "CREATE TABLE accounts " + _ACCOUNT_COLUMNS.format(limit=4)
+                if accounts[0].split() != legacy.split():
+                    raise sqlite3.DatabaseError("Unexpected legacy account schema.")
+                connection.execute("CREATE TABLE accounts_replacement " + columns)
+                connection.execute(
+                    "INSERT INTO accounts_replacement "
+                    "(slot, username, username_key, password_salt, password_digest) "
+                    "SELECT slot, username, username_key, password_salt, password_digest FROM accounts"
+                )
+                connection.execute("DROP TABLE accounts")
+                connection.execute("ALTER TABLE accounts_replacement RENAME TO accounts")
+            connection.execute(_SESSION_SCHEMA)
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions (expires_at)"
+            )
+            if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise sqlite3.IntegrityError("Account migration found an invalid session reference.")
+            connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=5)
