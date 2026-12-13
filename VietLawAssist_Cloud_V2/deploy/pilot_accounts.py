@@ -360,6 +360,17 @@ class AccountStore:
         db.execute("DELETE FROM sessions WHERE account_slot=?", (slot,))
         db.execute("DELETE FROM student_recovery WHERE slot=?", (slot,))
 
+    def recovery_revision(self, user_id):
+        """Bind a rotation form to the current code without exposing its digest."""
+        with closing(self._connect()) as db:
+            if not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_recovery'"
+            ).fetchone():
+                return b""
+            row = db.execute("SELECT digest FROM student_recovery WHERE slot=?",
+                             (_slot(user_id),)).fetchone()
+            return row[0] if row else b""
+
     def update_student_credentials(self, user_id, current, new_password=None):
         """Reauthenticate the session owner. Return a code only for explicit rotation."""
         slot = _slot(user_id)

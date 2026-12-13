@@ -9,6 +9,7 @@ import hmac
 import unicodedata
 import json
 import re
+import secrets
 import shutil
 import sqlite3
 import tempfile
@@ -32,6 +33,7 @@ from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 COOKIE = "__Host-vietlaw-user"
 SESSION_SECONDS = 24 * 60 * 60
 USERS = tuple(f"pilot{i}" for i in range(1, MAX_ACCOUNTS + 1))
+NOTICE_COOKIE = "__Host-vietlaw-password-update"
 CHANGE = "/auth/change-password"
 ISSUE = "/auth/recovery-code"
 RESET = "/auth/reset-password"
@@ -135,6 +137,7 @@ class Portal:
                                      and hasattr(pages, "entry_assets"))
         self.entry_assets = pages.entry_assets(root) if self.account_security else ("", "")
         self.security_attempts = deque()
+        self.password_notices = {}
         if reader_sync and not public_guide:
             raise ValueError("Reading progress requires the study catalog")
         self.reader_sync = reader_sync
@@ -463,15 +466,34 @@ class Portal:
             out.delete_cookie("__Host-vietlaw-pilot",secure=True,httponly=True,samesite="strict")
             return out
 
-    @staticmethod
-    def _guards(token):
-        # Cookie-bound, action-specific proof, independent of the reader header.
-        return {action: hmac.digest(token.encode(), action.encode(), "sha256").hex()
-                for action in (ISSUE, CHANGE)}
+    def _guards(self, user, token):
+        # A successful rotation invalidates every outstanding issue form, even
+        # after a restart. No session token or recovery digest leaves the server.
+        revision = self.store.recovery_revision(user)
+        return {
+            ISSUE: hmac.digest(token.encode(), ISSUE.encode() + revision, "sha256").hex(),
+            CHANGE: hmac.digest(token.encode(), CHANGE.encode(), "sha256").hex(),
+        }
+
+    def _password_changed(self, action):
+        out = back_to_login()
+        now = time.monotonic()
+        self.password_notices = {k: v for k, v in self.password_notices.items() if v[0] > now}
+        ticket = secrets.token_urlsafe(24)
+        notice = "Đã đổi mật khẩu." if action == CHANGE else "Đã đặt lại mật khẩu."
+        self.password_notices[ticket] = (now + 60, notice + " Hãy đăng nhập bằng mật khẩu mới.")
+        out.set_cookie(NOTICE_COOKIE, ticket, max_age=60, secure=True, httponly=True, samesite="strict")
+        return out
+
+    def _login_notice(self, ticket):
+        expiry, message = self.password_notices.pop(ticket, (0, ""))
+        out = self.entry(notice=message if expiry > time.monotonic() else "")
+        out.delete_cookie(NOTICE_COOKIE, secure=True, httponly=True, samesite="strict")
+        return out
 
     def security_form(self, user, token, **kwargs):
         if user:
-            kwargs.update(name=self.store.username(user), guards=self._guards(token))
+            kwargs.update(name=self.store.username(user), guards=self._guards(user, token))
         return pages.security(assets=self.entry_assets, **kwargs)
 
     def _security_throttled(self, action, identity):
@@ -528,7 +550,7 @@ class Portal:
             except ValueError:
                 return problem("Biểu mẫu không hợp lệ.", 422)
             if user and not hmac.compare_digest(fields["account_session"].encode(),
-                                                self._guards(token)[path].encode()):
+                                                self._guards(user, token)[path].encode()):
                 return fail(403)
             if self._security_throttled(path, user or fields["username"]):
                 out = problem("Bạn đã thử nhiều lần. Vui lòng đợi một phút.", 429)
@@ -568,7 +590,7 @@ class Portal:
             except (OSError, sqlite3.Error):
                 return fail(503)
             if code is None:
-                return back_to_login()
+                return self._password_changed(path)
             if self.unavailable_now() or self._resolve_user(token) != user:
                 return fail(401)
             return self.security_form(user, token, code=code)
@@ -820,6 +842,8 @@ class Portal:
         if path in ("/","/pilot","/login","/register","/dashboard",*WORK) or path.startswith("/review/"):
             if method not in ("GET","HEAD"):
                 return await fail(405)
+            if self.account_security and not user and method == "GET" and path == "/login" and NOTICE_COOKIE in req.cookies:
+                return await finish(self._login_notice(req.cookies[NOTICE_COOKIE]))
             if path in ("/login","/register") and not user:
                 return await finish(self.entry(path=="/register",full=self.store.count() >= MAX_ACCOUNTS))
             if self.campus and not user and path == "/":

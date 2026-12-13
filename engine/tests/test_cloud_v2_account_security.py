@@ -214,3 +214,40 @@ def test_guest_and_portal_use_only_bundled_scripts_with_csp(tmp_path):
             assert "no-store" in response.headers["cache-control"]
         student(c)
         assert script in c.get("/security").text
+
+
+@pytest.mark.parametrize("action", [CHANGE, RESET])
+def test_post_redirect_displays_only_one_server_confirmed_notice(tmp_path, action):
+    with server(tmp_path, Backing(), guest=True) as c:
+        student(c)
+        if action == CHANGE:
+            done = c.post(action, headers=H, data=dict(form(c, CHANGE), **NEW), follow_redirects=False)
+        else:
+            code = issue(c)
+            c.cookies.clear()
+            done = reset(c, code)
+        assert done.status_code == 303 and done.headers["location"] == "/login"
+        assert COOKIE not in c.cookies and "storage" in done.headers["clear-site-data"]
+        flash = "__Host-vietlaw-password-update"
+        value = c.cookies[flash]
+        page = c.get("/login")
+        assert 'role="status"' in page.text and 'role="alert"' not in page.text
+        assert ("Đã đổi mật khẩu" if action == CHANGE else "Đã đặt lại mật khẩu") in page.text
+        assert "no-store" in page.headers["cache-control"]
+        assert value not in page.text and CREDS["username"] not in page.text
+        assert flash not in c.cookies
+        for cookie in (value, "changed"):
+            assert 'role="status"' not in c.get("/login", headers={"cookie": f"{flash}={cookie}"}).text
+        assert 'role="status"' not in c.get("/login?changed=1").text
+
+
+def test_reloading_issuance_cannot_rotate_again_and_pagehide_clears_secret(tmp_path):
+    with server(tmp_path, Backing()) as c:
+        student(c)
+        data = form(c, ISSUE)
+        first = c.post(ISSUE, headers=H, data=data)
+        code = re.search(r'<code id="recovery-code">([A-Za-z0-9_-]{43})</code>', first.text)[1]
+        assert "pagehide" in first.text and "script-src 'sha256-" in first.headers["content-security-policy"]
+        assert c.post(ISSUE, headers=H, data=data).status_code == 403
+        c.cookies.clear()
+        assert reset(c, code).status_code == 303

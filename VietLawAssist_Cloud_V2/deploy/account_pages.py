@@ -157,7 +157,8 @@ def history_notice(volume):
 
 
 def entry(reg=False,error="",status=200,name="",full=False,*,volume=False,
-          account_security=False,assets=("", "")):
+          account_security=False,assets=("", ""),notice=""):
+    confirmation = f'<p class="notice" role="status">{esc(notice)}</p>' if notice else ""
     forgot = ('<p class="swap"><a href="/forgot">Quên mật khẩu?</a></p>'
               if account_security and not reg else "")
     action = "register" if reg else "login"
@@ -175,7 +176,7 @@ def entry(reg=False,error="",status=200,name="",full=False,*,volume=False,
         <div class="slogan">Hiểu luật.<br><em>Vững lập luận.</em></div>
         <p>Từ tình huống thực tế đến điều luật, luyện cách giải thích từng kết luận.</p>
         {illustration()}</section>
-        <section class="panel"><h1>{title}</h1><p class="muted">{lead}</p>{alert}
+        <section class="panel"><h1>{title}</h1><p class="muted">{lead}</p>{confirmation}{alert}
         <form method="post" action="/auth/{action}" class="form">
         <label class="field">Tên đăng nhập<input required name="username" autocomplete="username"
         autocapitalize="none" spellcheck="false" maxlength="32" value="{esc(name,quote=True)}">{hint}</label>
@@ -196,6 +197,13 @@ def security(*, guards=None, name="", error="", status=200, code=None, assets=("
         <label class="field">Nhập lại mật khẩu mới<input required type="password" name="confirm"
         minlength="8" maxlength="128" autocomplete="new-password"></label>"""
     if code is not None:
+        # Remove the one-time value before a page can enter the back/forward cache.
+        assets = (assets[0], assets[1] + """
+;window.addEventListener("pagehide", () => {
+  const value = document.getElementById("recovery-code");
+  if (value) value.textContent = "";
+});
+""")
         title = "Mã khôi phục mới"
         content = f"""<p class="muted">Lưu mã này ở nơi riêng tư. Mã chỉ hiện lần này, dùng được một lần
             và thay thế mã cũ. Ai có tên đăng nhập và mã này có thể đặt lại mật khẩu của bạn.</p>

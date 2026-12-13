@@ -113,13 +113,11 @@ class StudentWeb:
         # Opt in only for the always-available campus Dict deployment. Timed
         # pilots, maintenance and Volume have different admission/retention rules.
         self.guest_login = guest_login
-        self.account_security = False
         self.entry_options = {}
         if account_security:
             from .pilot_accounts import AccountStore
             from . import account_pages
             if hasattr(AccountStore, "reset_student_password") and hasattr(account_pages, "entry_assets"):
-                self.account_security = True
                 self.entry_options = dict(account_security=True, assets=account_pages.entry_assets(account_root))
         self.importing = None
         self.host = urlsplit(origin).netloc
