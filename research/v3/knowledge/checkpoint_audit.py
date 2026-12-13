@@ -44,6 +44,21 @@ FOURTH = "1e7bb0a1ba6e106122075e556a0e7f55b04c685885f778d09a432df68fa5d232"
 FIFTH = "25281bc862f5d69bb30b06111d61f00892b5ab05e6948f201b2ef87d92e50ef8"
 
 
+SIXTH = "2041f44d40f745e7541bee564851cf37c213a6bdeeb35d17caf3e835e7bb4d30"
+
+
+def previous_006(base):
+    return _previous(base, "006", SIXTH)
+
+
+def receipt_epoch(task, attempt):
+    # K06/004 and K07/004 were first sealed in checkpoint 005.
+    require(attempt in {"001", "002", "003", "004", "005"}, "unregistered historical attempt")
+    if task in {"K06", "K07"} and attempt == "004":
+        return "005"
+    return attempt
+
+
 def previous_005(base):
     return _previous(base, "005", FIFTH)
 
@@ -90,9 +105,9 @@ def check_receipts(base, state):
         if r["attempt"] == item.get("attempt"):
             require(item["receipt_sha256"] == digest(path), "latest receipt changed")
         else:
-            require(r["attempt"] in {"001", "002", "003", "004", "005"}, "unregistered historical attempt")
+            epoch = receipt_epoch(r["id"], r["attempt"])
             old = load_json(checked_path(base,
-                f"03-knowledge/evidence/history/{r['attempt']}/STATE.json"))
+                f"03-knowledge/evidence/history/{epoch}/STATE.json"))
             require(old["tasks"][r["id"]]["attempt"] == r["attempt"]
                     and old["tasks"][r["id"]]["receipt_sha256"] == digest(path), "unknown receipt")
         for part in ("inputs", "outputs"):
@@ -111,29 +126,36 @@ def audit(workspace, base, sha256):
     current = state["current_checkpoint"]
     require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json",
                         "evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                        "evidence/checkpoint-006.json"),
+                        "evidence/checkpoint-006.json", "evidence/checkpoint-007.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
     if current != "evidence/checkpoint-002.json":
         previous += previous_002(base)
     if current in ("evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                   "evidence/checkpoint-006.json"):
+                   "evidence/checkpoint-006.json", "evidence/checkpoint-007.json"):
         from .semantic_queue import assemble, verify_bundle
         previous += previous_003(base)
         predecessor = THIRD
-        if current.endswith(("-005.json","-006.json")):
+        if current.endswith(("-005.json","-006.json","-007.json")):
             from .technical_review import verify_record
             previous += previous_004(base)
             predecessor = FOURTH
             verify_record(owner)
-        if current.endswith("-006.json"):
+        if current.endswith(("-006.json", "-007.json")):
             from .alternatives import verify_files
             previous += previous_005(base)
             predecessor = FIFTH
             verify_files(owner)
             from .revision import verify_review
             verify_review(owner)
+        if current.endswith("-007.json"):
+            previous += previous_006(base)
+            predecessor = SIXTH
+            from .review_links import verify_packet
+            verify_packet(owner)
+            check_files(base, load_json(checked_path(owner,
+                "evidence/true-false-007/runtime-manifest.json"))["files"])
         require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")
         verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])

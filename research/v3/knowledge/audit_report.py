@@ -186,6 +186,32 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_007(root):
+    if not (root/"drafts/review-007/index.json").is_file():
+        return ""
+    from .review_links import verify_packet
+    require(verify_packet(root) == 34, "invalid supplementary review")
+    body = """<h2>Đợt 007 · Đối chiếu đến cấp khoản</h2>
+<p><a href="drafts/review-007/REVIEW.html">34 mục kiểm mới</a> ·
+<a href="drafts/review-007/index.json">Tra cả hai chiều</a> ·
+<a href="evidence/supplement-007/anchors.json">Vị trí tài liệu</a></p>
+<p>Đã nối 82 lượt tra cũ đến phiếu. 54 lượt dùng phiếu đúng cấp có sẵn,
+20 lượt tách khoản và tám lượt thêm căn cứ. Sáu mục liên quan cần rà riêng.
+Cả 68 lượt A/B mới còn trống. Không có kết luận duyệt hoặc quyền trích dẫn.</p>
+<p><b>Đính chính phạm vi.</b> Điều 179 Luật 59/2024/QH15 trải từ trang PDF 10–12 của phần tiếp.
+Đối chiếu Luật 85/2025/QH15, Điều 3 khoản 9–10 và Điều 6. Kiểm lại ký tự c ở bản ký trang 19.
+Ngày 01/03/2027 phải xét Điều 81 và Điều 83 Luật 32/2026/QH16 khi chuyển từ Luật 64.
+Mọi mô tả tại các đợt cũ được giữ để đối chiếu lịch sử.</p>"""
+    file = root/"evidence/backup-007/readback.json"
+    if file.is_file():
+        info = load_json(file)
+        require(info["head"] == load_json(root/"STATE.json")["head"] and info["archive"] == "local-007"
+                and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
+                and digest(root/"backups/local-007/checkpoint.dpapi") == info["sha256"], "archive 007")
+        body += f'<p><a href="evidence/backup-007/readback.json">Đọc lại {info["files"]} tệp kỹ thuật</a> trên cùng máy.</p>'
+    return body
+
+
 def progress_006(root):
     if not (root/"drafts/alternatives-006/proposal.json").exists():
         return ""
@@ -220,7 +246,7 @@ Phương án lần một bên dưới được giữ để đối chiếu.</p>""
     file=root/"evidence/backup-006/readback.json"
     if file.exists():
         info=load_json(file)
-        require(info["head"]==load_json(root/"STATE.json")["head"] and info["archive"]=="local-006"
+        require(info["head"]==load_json(root/"evidence/history/006/STATE.json")["head"] and info["archive"]=="local-006"
                 and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
                 and digest(root/"backups/local-006/checkpoint.dpapi")==info["sha256"], "archive 006")
         box+=f"""<p><a href="evidence/backup-006/readback.json">Bản sao kỹ thuật 006</a> ·
@@ -316,6 +342,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_007(root)}
 {progress_006(root)}
 {progress_005(root)}
 {progress_004(root)}
