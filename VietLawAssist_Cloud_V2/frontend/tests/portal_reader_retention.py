@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from portal_durable import TestMount
 from portal_e2e import (
-    Backing, client, expect, launch, local_server, prepare, sync_playwright,
+    Backing, check_width, client, expect, launch, local_server, prepare, sync_playwright,
 )
 
 
@@ -20,6 +20,7 @@ def exercise(browser, root, volume):
 
     creds = ("ReaderDemo", secrets.token_urlsafe(24))
     sample = "Ghi chú thử nghiệm riêng tư"
+    admin = ("GuideStaff", secrets.token_urlsafe(24)) if volume else None
     mount = TestMount()
     memory = Backing()
     snapshot = dashboard.Snapshots(
@@ -31,7 +32,7 @@ def exercise(browser, root, volume):
     def host():
         store = VolumeSnapshots(root / "volume", mount) if volume else snapshot
         return local_server(
-            root, store, None, student_web=True, loop="asyncio:SelectorEventLoop"
+            root, store, admin, student_web=True, loop="asyncio:SelectorEventLoop"
         )
 
     # Enable just the first-party guide and the reader on a private test server.
@@ -64,11 +65,40 @@ def exercise(browser, root, volume):
                     expect(notice).to_contain_text("Ghi chú riêng theo tài khoản")
                     assert ("7 ngày" in notice.inner_text()) == (not volume), notice.inner_text()
                     assert "30 ngày" not in notice.inner_text()
+                    assert page.request.get(site + "/api/v1/admin/overview").status == 403
+                    if admin and not initial:
+                        check_admin(browser, site, admin, sample)
                 finally:
                     page.context.close()
     if volume:
         assert mount.writes > 0
     print("PASS", "Volume" if volume else "Dict", "reader notice, save and reopen")
+
+
+def check_admin(browser, site, admin, private_note):
+    staff = client(browser, site, admin)
+    try:
+        expect(staff.locator(".admin-row")).to_have_count(1)
+        for endpoint in ("reader", "conversations"):
+            assert staff.request.get(site + "/api/v1/" + endpoint).status == 403
+        response = staff.request.get(site + "/api/v1/admin/overview")
+        assert response.status == 200 and private_note not in response.text()
+        info = response.json()["textbook298"]
+        assert info["study_sections"] == 185 and info["rag_enabled"] is False
+        region = staff.get_by_role("region", name="Nguồn giáo trình")
+        expect(region).to_contain_text("185 mục học tập")
+        for part in ("7 chương", "298 trang", "Chưa bật giáo trình cho AI"):
+            expect(region).to_contain_text(part)
+        expect(region).not_to_contain_text("chờ rà")
+        region.locator("summary").click()
+        expect(region).to_contain_text(info["corpus_sha256"])
+        check_width(staff)
+        staff.set_viewport_size({"width": 390, "height": 844})
+        staff.emulate_media(color_scheme="dark")
+        check_width(staff)
+        print("PASS Admin guide metadata, private notes and history blocked")
+    finally:
+        staff.context.close()
 
 
 if __name__ == "__main__":

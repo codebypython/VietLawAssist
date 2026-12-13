@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { bookTrace, isBook, locator, type Catalog } from "@/context/textbook";
+import { bookTrace, catalogKind, locator, type Catalog } from "@/context/textbook";
 import { accounts, localDate, type Operation } from "@/api/account";
 import { describeError } from "@/api/client";
 import { useResource } from "./useResource";
@@ -19,16 +19,8 @@ type Report = Awaited<ReturnType<typeof accounts.admin>>["reports"][number];
 
 function CatalogSummary({ book }: { book?: Catalog }) {
   if (!book) return <p className="sub">Máy chủ chưa báo cáo trạng thái giáo trình 2023.</p>;
-  if (
-    !isBook(book) ||
-    ![book.chapters, book.pages, book.chunks, book.pending].every(Number.isSafeInteger) ||
-    book.chapters < 1 ||
-    book.pages < 1 ||
-    book.chunks < 1 ||
-    book.pending < 0 ||
-    book.pending > book.chunks ||
-    (book.mode !== "fixture" && (book.chapters !== 7 || book.pages !== 298))
-  )
+  const kind = catalogKind(book);
+  if (!kind)
     return (
       <p className="sub">
         Chưa thể xác nhận số liệu giáo trình. Hãy kiểm tra phiên bản trên máy chủ.
@@ -46,15 +38,24 @@ function CatalogSummary({ book }: { book?: Catalog }) {
         {book.mode === "fixture" ? "Học liệu mô phỏng" : "Giáo trình Pháp luật đại cương 2023"}
       </h2>
       <p>{descriptions[book.mode]}</p>
-      <p>
-        {book.chapters} chương · {book.pages} trang · {book.chunks.toLocaleString("vi-VN")} đoạn ·{" "}
-        {book.pending.toLocaleString("vi-VN")} chờ rà
-      </p>
+      {kind === "guide" ? (
+        <>
+          <p>{book.chapters} chương · {book.study_sections} mục học tập · {book.pages} trang PDF</p>
+          <p className="sub">
+            Phần diễn giải và ví dụ do nhóm biên soạn. Sinh viên mở PDF cá nhân trong trình duyệt.
+          </p>
+        </>
+      ) : (
+        <p>
+          {book.chapters} chương · {book.pages} trang · {book.chunks.toLocaleString("vi-VN")} đoạn ·{" "}
+          {book.pending.toLocaleString("vi-VN")} chờ rà
+        </p>
+      )}
       <p className="sub">Nguồn học thuật. Kiểm tra hiệu lực luật riêng.</p>
       <details style={{ overflowWrap: "anywhere" }}>
         <summary>Đối chiếu phiên bản</summary>
         <p>SHA-256 bản gốc · {book.source_sha256}</p>
-        <p>SHA-256 dữ liệu · {book.corpus_sha256}</p>
+        <p>SHA-256 {kind === "guide" ? "học liệu" : "dữ liệu"} · {book.corpus_sha256}</p>
       </details>
     </>
   );
