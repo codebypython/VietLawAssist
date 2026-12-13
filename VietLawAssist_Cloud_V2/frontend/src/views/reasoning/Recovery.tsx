@@ -40,7 +40,7 @@ export function Recovery({
         );
       } else set("Chưa xác nhận được trạng thái lượt.");
     } catch {
-      block(false);
+      block(true);
       set("Không đọc được trạng thái. Kiểm tra lịch sử trước khi gửi lại.");
     } finally {
       wait(false);
@@ -53,6 +53,7 @@ export function Recovery({
         {busy ? "Đang kiểm tra…" : "Kiểm tra lượt trên máy chủ"}
       </button>
       <p role="status">{text}</p>
+      {document.getElementById("account-strip") && <a href="/dashboard" className="underline">Xem bài đã lưu trong Tổng quan</a>}
     </>
   );
 }

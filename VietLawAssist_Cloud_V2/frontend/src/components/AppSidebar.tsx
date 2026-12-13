@@ -138,7 +138,7 @@ function SessionDialog({ s, close }: { s: Session; close: () => void }) {
     </Dialog>
   );
 }
-export default function AppSidebar({ path, go, ready }: { path: string; go: Go; ready?: boolean }) {
+export default function AppSidebar({ path, go, ready }: { path: string; go: Go; ready?: boolean | "demand" }) {
   const { active, sessions, select, create } = useWorkspaceSessions();
   const [edit, manage] = useState<Session | null>(null);
   const list = sessions
@@ -209,7 +209,7 @@ export default function AppSidebar({ path, go, ready }: { path: string; go: Go; 
         <Activity />
         <span>Hệ thống</span>
         <small className={ready === true ? "good" : ready === false ? "caution" : "sub"}>
-          {ready === true ? "Sẵn sàng" : ready === false ? "Cần kiểm tra" : "Đang kiểm tra"}
+          {ready === "demand" ? "Theo yêu cầu" : ready === true ? "Sẵn sàng" : ready === false ? "Cần kiểm tra" : "Đang kiểm tra"}
         </small>
       </button>
       {edit && <SessionDialog s={edit} close={() => manage(null)} />}

@@ -4,6 +4,14 @@ export interface ApiError extends Error {
   payload?: unknown;
 }
 
+export interface Features {
+  session_status?: boolean;
+  inheritance_follow_up?: boolean;
+  feedback?: boolean;
+  account_history?: boolean;
+  admin_portal?: boolean;
+}
+
 export interface ModelAvailability {
   status?: string;
   file_name?: string;

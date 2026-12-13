@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  Features,
   Audit,
   PrepReport,
   AgeReport,
@@ -49,6 +50,7 @@ export function describeError(error: unknown): string {
         (delay > 0 ? "Thử lại sau " + delay + " giây." : "Vui lòng thử lại sau.")
       );
     default:
+      if (e?.status === 413) return "Đề quá dài. Hãy chia thành từng câu nhỏ hơn.";
       if (e?.status) return "Dịch vụ chưa sẵn sàng (HTTP " + e.status + "). Thử lại sau.";
       if (e instanceof Error && e.name === "Error") return e.message;
       return "Không kết nối được với VietLaw. Kiểm tra mạng và thử lại.";
@@ -77,6 +79,9 @@ async function request<T>(
     if (!res.ok) {
       const err: ApiError = new Error("HTTP " + res.status);
       err.status = res.status;
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("vietlaw:expired"));
+      }
       err.retryAfter = res.headers.get("Retry-After");
       if (url === "/health/ready" && res.status === 503)
         err.payload = await res.json().catch(() => null);
@@ -209,11 +214,16 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
   }
 }
 
+export function serviceState(health: HealthReadyResponse): boolean | "demand" {
+  if (health.ready) return true;
+  return health.sessions_db?.ok && health.corpus_db?.ok &&
+    health.cloud_llm?.ready === false && health.cloud_llm.detail?.includes("chạy theo yêu cầu")
+    ? "demand" : false;
+}
+
 export const apiClient = {
   getHealth: () =>
-    requestJson<{ features?: { session_status?: boolean; inheritance_follow_up?: boolean } }>(
-      "/health",
-    ),
+    requestJson<{ features?: Features }>("/health", { cache: "no-store" }),
   getHealthLive: () => requestJson("/health/live"),
   getHealthReady: () =>
     requestJson<HealthReadyResponse>("/health/ready").catch((error: ApiError) => {

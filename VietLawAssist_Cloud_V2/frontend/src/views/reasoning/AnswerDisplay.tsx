@@ -18,7 +18,7 @@ const outcomes: Record<string, string> = {
   empty: "Chưa có lời đáp",
 };
 function Actions({ turn: t }: { turn: Turn }) {
-  const { rate } = useWorkspaceSessions();
+  const { rate, features } = useWorkspaceSessions();
   const [notice, set] = useState("");
   const [note, edit] = useState<string | null>(null);
   const [busy, wait] = useState(false);
@@ -53,7 +53,7 @@ function Actions({ turn: t }: { turn: Turn }) {
           <Check /> Đã phản hồi
         </span>
       ) : (
-        t.telemetry?.turn_id != null &&
+        features.feedback === true && t.telemetry?.turn_id != null &&
         t.query && (
           <>
             <button

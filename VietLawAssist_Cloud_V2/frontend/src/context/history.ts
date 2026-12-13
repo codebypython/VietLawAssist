@@ -208,7 +208,9 @@ export function finishTurn(t: Turn, result: ChatResult): Turn {
     ...t,
     ...result,
     state: failed ? "failed" : "done",
-    notice: failed ? "Máy chủ chưa trả được lời giải hoàn chỉnh." : undefined,
+    notice: result.error?.code === "HISTORY_UNCONFIRMED"
+      ? "Máy chủ chưa xác nhận đã lưu bài. Kiểm tra lịch sử trước khi gửi lại."
+      : failed ? "Máy chủ chưa trả được lời giải hoàn chỉnh." : undefined,
   });
 }
 export function priorHistory(session: Session) {

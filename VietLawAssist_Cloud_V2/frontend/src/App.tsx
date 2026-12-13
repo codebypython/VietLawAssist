@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
 import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
-import { apiClient } from "@/api/client";
+import { apiClient, serviceState } from "@/api/client";
 import type { StatuteRequest } from "@/api/types";
 import AppSidebar, { routes } from "@/components/AppSidebar";
 import CommandPalette from "@/components/CommandPalette";
@@ -26,14 +26,17 @@ function Shell() {
   const [folded, fold] = useState(false);
   const [search, showSearch] = useState(false);
   const [statute, open] = useState<StatuteRequest | null>(null);
-  const [ready, setReady] = useState<boolean>();
-  const [dark, theme] = useState(() => {
-    try {
-      return localStorage.getItem("vietlaw_ui_theme_v1") === "dark";
-    } catch {
-      return false;
-    }
-  });
+  const [ready, setReady] = useState<boolean|"demand">();
+  const [appearance, setAppearance] = useState<"dark"|"light"|"system">("system");
+  const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = appearance === "system" ? night : appearance === "dark";
+  useEffect(() => {
+    const query = matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setNight(query.matches);
+    query.addEventListener("change", sync);
+    sync();
+    return () => query.removeEventListener("change", sync);
+  }, []);
   useEffect(() => {
     const value = dark ? "dark" : "light";
     const root = document.documentElement;
@@ -42,11 +45,6 @@ function Shell() {
     const id = requestAnimationFrame(() =>
       requestAnimationFrame(() => root.classList.remove("theme-switching")),
     );
-    try {
-      localStorage.setItem("vietlaw_ui_theme_v1", value);
-    } catch {
-      /* optional preference */
-    }
     return () => cancelAnimationFrame(id);
   }, [dark]);
   useEffect(() => {
@@ -55,7 +53,7 @@ function Shell() {
       apiClient
         .getHealthReady()
         .then((r) => {
-          if (live) setReady(r.ready === true);
+          if (live) setReady(serviceState(r));
         })
         .catch(() => {
           if (live) setReady(false);
@@ -78,7 +76,9 @@ function Shell() {
   const go = useCallback(
     (target: string) => {
       if (target !== locationPath())
-        history.pushState(null, "", target === "/telemetry" ? "/#system" : target);
+        history.pushState(null, "", target === "/telemetry"
+          ? (document.getElementById("account-strip") ? "/solve#system" : "/#system")
+          : target === "/" && document.getElementById("account-strip") ? "/solve" : target);
       navigate(target);
     },
     [navigate],
@@ -192,7 +192,9 @@ function Shell() {
           <button
             className="icon"
             aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
-            onClick={() => theme((v) => !v)}
+            title="Đổi giao diện · Nhấp đúp để theo hệ thống"
+            onDoubleClick={() => setAppearance("system")}
+            onClick={() => setAppearance(dark ? "light" : "dark")}
           >
             {dark ? <Sun /> : <Moon />}
           </button>

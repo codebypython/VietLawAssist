@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { apiClient, describeError } from "@/api/client";
 import { issueSession, forgetSession, hasProof } from "@/api/session";
-import type { ApiError } from "@/api/types";
+import type { ApiError, Features } from "@/api/types";
 import {
   currentKey,
   reconcileDeletedSession,
@@ -38,22 +38,32 @@ function useNotebook() {
       : "",
   );
   const [retrySave, save] = useState(0);
-  const [features, setFeatures] = useState<{
-    session_status?: boolean;
-    inheritance_follow_up?: boolean;
-  }>({});
+  const [features, setFeatures] = useState<Features>({});
+  const [connection, connect] = useState<"loading"|"online"|"failed"|"expired">("loading");
+  const [attempt, reload] = useState(0);
   useEffect(() => {
     let current = true;
-    apiClient
-      .getHealth()
-      .then((r) => {
-        if (current) setFeatures(r.features ?? {});
-      })
-      .catch(() => {});
+    const expired = () => {
+      current = false;
+      connect("expired");
+    };
+    window.addEventListener("vietlaw:expired", expired);
+    connect("loading");
+    apiClient.getHealth().then((r) => {
+      if (!current) return;
+      setFeatures({
+        ...r.features,
+        feedback: r.features?.feedback ?? !document.getElementById("account-strip"),
+      });
+      connect("online");
+    }).catch((e) => {
+      if (current) connect(e?.status === 401 ? "expired" : "failed");
+    });
     return () => {
       current = false;
+      window.removeEventListener("vietlaw:expired", expired);
     };
-  }, []);
+  }, [attempt]);
   const requests = useRef(new Map<string, AbortController>());
   const deleting = useRef(new Set<string>());
   const feedback = useRef(new Set<string>());
@@ -157,7 +167,7 @@ function useNotebook() {
     active.serverId &&
     hasProof(active.serverId);
   const cannotSend = Boolean(
-    conflict || last?.expired || (needsCheck && blocked[last.id] !== false),
+    connection !== "online" || conflict || last?.expired || (needsCheck && blocked[last.id] !== false),
   );
   function blockTurn(tid: string, value: boolean) {
     setBlocked((prev) => ({ ...prev, [tid]: value }));
@@ -191,6 +201,9 @@ function useNotebook() {
     }));
     try {
       const issued = serverId ? undefined : await issueSession(features.session_status === true);
+      ctrl.signal.throwIfAborted();
+      if (features.session_status && !serverId && !issued)
+        throw Error("Không tạo được phiên an toàn. Hãy mở ứng dụng qua HTTPS rồi thử lại.");
       if (issued) patch({ serverId: issued.id }, id);
       const result = await apiClient.streamChat({
         query,
@@ -207,7 +220,7 @@ function useNotebook() {
       changeTurn(id, turn.id, done);
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
-      const expired = [404, 410].includes((e as ApiError)?.status ?? 0);
+      const expired = [401, 404, 410].includes((e as ApiError)?.status ?? 0);
       const notice = ctrl.signal.aborted
         ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý."
         : describeError(e);
@@ -218,7 +231,7 @@ function useNotebook() {
     }
   }
   async function rate(t: Turn, rating: 1 | -1, note?: string) {
-    if (t.rating || feedback.current.has(t.id)) return;
+    if (features.feedback !== true || t.rating || feedback.current.has(t.id)) return;
     feedback.current.add(t.id);
     try {
       const result = await apiClient.submitFeedback({
@@ -247,6 +260,8 @@ function useNotebook() {
   return {
     active,
     features,
+    connection,
+    retryConnection: () => reload(n => n+1),
     sessions,
     select,
     create,
