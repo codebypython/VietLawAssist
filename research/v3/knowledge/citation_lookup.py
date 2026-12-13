@@ -127,7 +127,7 @@ def inspect_reference(query):
     def issue(reason):
         return replace(ref,reason=reason)
     if (suffix or n.startswith("0") or (clause and not re.fullmatch("[1-9][0-9]{0,2}",clause))
-            or ("diem " in text and not point) or (point and not clause)):
+            or (re.search(r"\bdiem\s",re.sub(r"\bthoi\s+diem\b","",text)) and not point) or (point and not clause)):
         return issue("BAD_REFERENCE")
     if day=="invalid":
         return issue("DATE_INVALID")

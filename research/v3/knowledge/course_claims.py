@@ -38,6 +38,8 @@ def fold(text):
 def strip_prompt(raw):
     """Consume presentation syntax, never logical operators or an extra assertion."""
     text = fold(raw)
+    text = re.sub(r"(?:[.,!?]\s*|\s+)(?:(?:em|minh|toi) hieu (?:vay|the) )?"
+                  r"(dung khong|co dung khong|dung hay sai) (?:a|nhi|vay)\s*[?.!]*$", r" \1", text)
     text = re.sub(r"\bmac\s*[-–]\s*le\s*nin\b", "mac le nin", text)
     text = re.sub(r"\b(dung|d)\s*[/–-]\s*(sai|s)\b", r"\1 \2", text)
     text = re.sub(r"(^|[?:.\n]\s*)\s*(?:cau\s*)?\d{1,2}[.)]\s*", r"\1 ", text, count=1)
@@ -109,6 +111,16 @@ _PAIR = (
 def parse_state(raw):
     text = strip_prompt(raw)
     text = re.sub(r"^theo (?:quan diem|hoc thuyet) (?:cua )?(?:chu nghia )?mac (?:le nin|lenin) ", "", text)
+    if pair := re.fullmatch(
+            r"ban chat (?:cua )?nha nuoc (?:co|gom) (?:dong thoi )?(?:hai|2) mat "
+            r"(?:mot mat |mot mat la )?(?:tinh )?(giai cap|xa hoi) va "
+            r"(?:mot mat |mot mat la )?(?:tinh )?(giai cap|xa hoi)",text):
+        if pair[1]!=pair[2]:
+            return Claim(NATURE,True,pair[1],"Hai mặt này cùng tồn tại trong bản chất của Nhà nước.")
+    if re.fullmatch(r"nha nuoc co tinh xa hoi vi (?:phai )?(?:lo|giai quyet) (?:cong )?viec chung "
+                    r"(?:nen|do do|vi vay) (?:ve ban chat )?nha nuoc chi co tinh xa hoi", text):
+        return Claim(NATURE,False,"xa hoi","Việc lo công việc chung thể hiện tính xã hội. "
+                     "Từ đó không thể suy ra Nhà nước chỉ có tính xã hội vì còn mặt giai cấp.")
     if text.startswith("khong phai "):
         positive = text.removeprefix("khong phai ")
         if positive.startswith(("khong phai ", "co phai ")) or " khong " in positive:

@@ -186,18 +186,45 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_014(root):
+    path=root/"evidence/inheritance-014/live.json"
+    if not path.is_file():
+        return ""
+    run=load_json(path)
+    require(run["head"]==load_json(root/"STATE.json")["head"] and not run["llm"]
+            and run["persisted"] and not run["release_eligible"],"local chat revision")
+    total=len(run["checks"])
+    answers=sum(i["outcome"]=="answer" for i in run["checks"])
+    body=f"""<h2>Đợt 014 · Thử ứng dụng cục bộ</h2>
+<p><a href="evidence/inheritance-014/USAGE.md">Cách chạy và giới hạn</a> ·
+<a href="evidence/inheritance-014/live.json">{total} câu mở qua API</a> ·
+{answers} lượt có trả lời, {total-answers} lượt yêu cầu làm rõ.
+<a href="evidence/inheritance-014/nhan-dinh-final.png">Câu hỏi về Nhà nước</a>.
+Dùng quy tắc trên CPU. Chưa kiểm định mô hình hoặc phát hành dữ liệu.</p>
+<p><a href="evidence/inheritance-014/qa/README.md">Kiểm tra kỹ thuật năm đề mở K02</a>.
+Chưa có hai người duyệt độc lập.</p>"""
+    file=root/"evidence/backup-014/readback.json"
+    if file.is_file():
+        meta=load_json(file)
+        require(meta["head"]==run["head"] and meta["archive"]=="local-014" and meta["full_readback"]
+                and meta["acl_ok"] and not meta["release_eligible"] and not meta["independent_media"]
+                and digest(root/"backups/local-014/checkpoint.dpapi")==meta["sha256"],"backup 014")
+        body+=f'<p><a href="evidence/backup-014/readback.json">Bản sao cục bộ · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_013(root):
     file=root/"evidence/backup-013/readback.json"
     if not file.is_file():
         return ""
     meta=load_json(file)
-    require(meta["head"]==load_json(root/"STATE.json")["head"] and meta["archive"]=="local-013"
+    require(meta["head"]==load_json(root/"evidence/history/013/STATE.json")["head"] and meta["archive"]=="local-013"
             and meta["full_readback"] and meta["acl_ok"] and not meta["release_eligible"]
             and digest(root/"backups/local-013/checkpoint.dpapi")==meta["sha256"],"backup 013")
     return f"""<h2>Đợt 013 · Kiểm tra phục hồi</h2>
 <p><a href="evidence/log-reader-013/NOTES.md">Đọc nhật ký Windows và kiểm SHA256</a> ·
 <a href="evidence/backup-013/readback.json">Đọc lại {meta["files"]} tệp kỹ thuật trên cùng máy</a>.
-Ứng dụng đang dùng đợt 012. Chưa có bản sao độc lập.</p>"""
+Tại mốc 013, ứng dụng dùng mã 012. Chưa có bản sao độc lập.</p>"""
 
 
 def progress_012(root):
@@ -474,7 +501,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
-{progress_013(root)}
+{progress_014(root)}\n{progress_013(root)}
 {progress_012(root)}
 {progress_011(root)}
 {progress_010(root)}

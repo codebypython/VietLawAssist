@@ -19,19 +19,33 @@ GAP = "CHƯA ĐỦ CĂN CỨ."
 LIMIT = 20
 
 
+def sheet_header(label):
+    return HEADER.fullmatch(label) or re.fullmatch(
+        r"(?:hay )?(?:kiem tra|giai|cham) (?:ho|giup) (?:em|minh|toi)(?: cac nhan dinh sau)?",label)
+
+
 class SheetError(ValueError):
     pass
 
 
+def sheet_text(query):
+    text = unicodedata.normalize("NFC", query.strip()).replace("\r\n", "\n").replace("\r","\n")
+    # An introductory instruction and item 1 can share a line.
+    prefix=re.match(r"^([^\n\d]{1,130}?)\s+(?=(?:1[.)]|\(1\)|a\))\s*[^\d])", text, re.I)
+    if prefix and sheet_header(" ".join(re.findall(r"[a-z0-9]+",fold(prefix[1])))):
+        return prefix[1]+"\n"+text[prefix.end():]
+    return text
+
+
 def split_statements(query):
     """Refuse bad numbering rather than reassign the student's question numbers."""
-    text = unicodedata.normalize("NFC", query.strip()).replace("\r\n", "\n").replace("\r","\n")
+    text = sheet_text(query)
     marks = list(MARK.finditer(text))
     if len(marks) < 2:
         return None
     header = text[:marks[0].start()].strip()
     label = " ".join(re.findall(r"[a-z0-9]+", fold(header)))
-    if header and not HEADER.fullmatch(label):
+    if header and not sheet_header(label):
         return None
     if len(marks) > LIMIT or len(text) > 20000:
         raise SheetError("Hãy chia đề thành các nhóm tối đa 20 nhận định, mỗi nhóm tối đa 20.000 ký tự.")
@@ -59,16 +73,18 @@ class Item:
         return cls(GAP, message)
 
 
-def resolve(text, store, backend):
+def resolve(text, store, backend, index=None, *, definitions=False):
+    from .course_inheritance import recognize, checked
     from .course_chat import course_proposition, civil_form
     if len(text) <= 2500 and (ref := inspect_reference(text)):
         if ref.reason=="LOOKUP":
             return Item.unknown("Hãy gửi riêng yêu cầu tra văn bản hoặc ghi một nhận định để đánh giá.")
         return Item.unknown(ref.message())
-    if len(text) > 2500 or not strip_prompt(text):
+    inheritance = recognize(text)
+    if len(text) > 2500 or not (inheritance or strip_prompt(text)):
         return Item.unknown("Hãy viết lại thành một nhận định rõ nghĩa, giữ nguyên từ phủ định.")
-    rule = course_proposition(text)
-    legal = None if rule else civil_form(text)
+    rule = None if inheritance else course_proposition(text)
+    legal = inheritance or (None if rule else civil_form(text))
     scope = backend.classify_strict_scope(text).kind
     if scope in backend.STRICT_SCOPE_KINDS and not (
             scope == "off_topic" and (rule or legal) or scope=="inheritance_delta" and legal):
@@ -77,19 +93,23 @@ def resolve(text, store, backend):
     if rule:
         code, kind, verdict = rule.doc_id, "textbook", rule.verdict
     else:
-        if not legal or legal.verdict is None:
+        if not legal or (legal.verdict is None and not definitions):
             return Item.unknown("Chưa có quy tắc đối chiếu trọn câu này. Hãy tách câu hoặc nêu thêm căn cứ.")
         code, kind, verdict = legal.references[0], "article", legal.verdict
         rule = legal
     doc = store.get_doc_by_id(code, kind)
+    if inheritance and not checked(inheritance,doc,index or {}):
+        return Item.unknown("Chưa đối chiếu được bản gốc và vị trí quy định thừa kế.")
     if not doc or not (body := rule.render([doc])):
         return Item.unknown("Nguồn đối chiếu bị thiếu hoặc đã thay đổi. Cần kiểm tra lại bản gốc.")
-    label = "ĐÚNG." if verdict else "SAI."
+    if verdict is None:
+        mode = backend.ArchetypeMode.GENERAL_THEORY
+    label = {True:"ĐÚNG.",False:"SAI.",None:""}[verdict]
     ids = {code} if kind == "article" else set()
     check = backend.audit_citations_against_corpus(
         body, store, allowed_doc_ids=ids, query=text, mode=mode)["guardrail"]
     cited = {c["article_id"] for c in check["citations"] if c.get("verified")}
-    if (not body.startswith(label+"\n") or cited != ids or check["unverified_citations"]
+    if ((label and not body.startswith(label+"\n")) or cited != ids or check["unverified_citations"]
             or check.get("grounding_issue") or check.get("claim_entailment") == "CONTRADICTED"):
         return Item.unknown("Chưa kiểm chứng được kết luận và căn cứ của câu này.")
     return Item(label, body[len(label):].strip(), doc)
@@ -139,7 +159,7 @@ def explain_item(proof, store):
     return Item("", lead+answer.split("\n\n",1)[1].replace("**Giải thích.**  ","**Giải thích.** "), doc)
 
 
-def compose(items, store, backend, make_hit, *, theory=False):
+def compose(items, store, backend, make_hit, *, theory=False, standalone=False):
     docs, rows, sections, skipped = {}, [], [], []
     mode = backend.ArchetypeMode.GENERAL_THEORY if theory else backend.ArchetypeMode.TRUE_FALSE
     today = backend.vietnam_today()
@@ -149,6 +169,8 @@ def compose(items, store, backend, make_hit, *, theory=False):
         else:
             skipped.append(i)
         answer = item.answer if theory else f"### Câu {i} — {item.label}\n\n{item.answer}"
+        if standalone:
+            answer = (item.label+"\n\n"+item.answer).strip()
         sections.append(answer)
         rows.append(dict(number=i, verdict=item.label, source_id=item.doc.doc_id if item.doc else None,
                          source_type=item.doc.doc_type if item.doc else None,
@@ -164,7 +186,7 @@ def compose(items, store, backend, make_hit, *, theory=False):
             or guard.get("claim_entailment") == "CONTRADICTED"):
         if docs:
             return compose([Item.unknown("Chưa đối chiếu được toàn bộ trích dẫn.") for _ in items],
-                           store, backend, make_hit, theory=theory)
+                           store, backend, make_hit, theory=theory, standalone=standalone)
         raise ValueError("unverified reference in abstention")
     guard["audit_target"] = "final_answer"
     outcome = "answer" if docs else "abstain"
@@ -172,7 +194,7 @@ def compose(items, store, backend, make_hit, *, theory=False):
     warnings = backend.review_warnings(
         outcome=outcome, source=source, source_ids=sorted(law_ids), docs=list(docs.values()), as_of=today,
         scope="default", guardrail=guard, missing_fields=[], calculation="none", verified_textbook=bool(books))
-    if skipped and not theory:
+    if skipped and not (theory or standalone):
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
     decision = backend.AbstainDecision(
         should_abstain=not docs,
@@ -194,19 +216,24 @@ def compose(items, store, backend, make_hit, *, theory=False):
     if theory:
         prov.pop("statement_results")
         prov["retrieval_telemetry"] = dict(strategy="course_explanation", final_count=len(docs))
+    if standalone:
+        prov.pop("statement_results",None)
+        prov["retrieval_telemetry"] = dict(strategy="inheritance_proof" if docs else "no_verified_match",
+                                           final_count=len(docs))
+        decision["message_vi"] = ("Đã đối chiếu căn cứ thừa kế." if docs else items[0].answer)
     return answer, prov, guard, outcome
 
 
 def auto_sheet(query):
     """Do not reinterpret a numbered essay as a test just because it mentions law."""
     from .course_chat import course_proposition, civil_form
-    text = unicodedata.normalize("NFC", query.strip()).replace("\r", "\n")
+    text = sheet_text(query)
     marks = list(MARK.finditer(text))
     if len(marks) < 2:
         return False
     header = " ".join(re.findall(r"[a-z0-9]+", fold(text[:marks[0].start()])))
     if header:
-        return bool(HEADER.fullmatch(header))
+        return bool(sheet_header(header))
     from .course_relations import in_scope_unresolved
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
@@ -242,13 +269,19 @@ def attach(app, backend, make_hit, home):
             ref = None
         theory = explanation(req.query) if not (ref or parts) and selected in (
             "AUTO","GENERAL_THEORY","FREE_CHAT") else None
+        from .course_inheritance import recognize, unresolved
+        inheritance = None
         unclear = False
         if not (parts or ref or theory):
             from .course_relations import in_scope_unresolved
             from .course_chat import course_proposition
+            if selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT"):
+                inheritance = recognize(req.query)
+                if not inheritance and unresolved(req.query,selected):
+                    inheritance = "unknown"
             unclear = (selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
                        and in_scope_unresolved(req.query) and not course_proposition(req.query))
-            if not unclear:
+            if not (unclear or inheritance):
                 return await original(req, response, request)
 
         started = time.perf_counter()
@@ -258,6 +291,16 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if inheritance:
+                if inheritance=="unknown":
+                    item=Item.unknown("Chưa xác định được quy định phù hợp với toàn bộ nhận định thừa kế. "
+                                      "Hãy tách từng ý, giữ nguyên điều kiện và tỷ lệ. "
+                                      "Nếu cần tính phần của từng người, hãy chọn dạng Chia thừa kế.")
+                    definition=False
+                else:
+                    item=resolve(req.query,store,backend,index,definitions=True)
+                    definition=inheritance.verdict is None
+                return compose([item],store,backend,make_hit,theory=definition,standalone=True)
             if unclear:
                 missing = Item.unknown(GAP+"\n\nHãy gửi một nhận định trọn nghĩa. Giữ các từ như “mọi”, "
                     "“chỉ”, “không phải” và nêu riêng điều kiện cần phân tích. Chưa có căn cứ để kết luận cả câu.")
@@ -266,7 +309,7 @@ def attach(app, backend, make_hit, home):
                 return compose([explain_item(theory,store)], store, backend, make_hit, theory=True)
             if ref is not None:
                 return single(ref,store,backend,make_hit,index,selected)
-            return compose([resolve(text, store, backend) for text in parts], store, backend, make_hit)
+            return compose([resolve(text, store, backend, index) for text in parts], store, backend, make_hit)
 
         answer, prov, guard, outcome = await asyncio.get_running_loop().run_in_executor(app.state.executor, solve)
         mode = prov["mode"]

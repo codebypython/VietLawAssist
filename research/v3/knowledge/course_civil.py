@@ -50,7 +50,7 @@ def transaction(verdict):
         "mà không cần ký hợp đồng bằng văn bản.")
 
 
-_REF = (r"theo (?:(?:khoan )(?P<clause>[0-9]{1,3}) )?dieu (?P<article>[0-9]{1,4}) (?:cua )?"
+_REF = (r"theo (?:diem (?P<point>[a-z]) )?(?:(?:khoan )(?P<clause>[0-9]{1,3}) )?dieu (?P<article>[0-9]{1,4}) (?:cua )?"
         r"(?P<code>blds|bo luat dan su|blhs|bo luat hinh su)(?: (?:nam )?(?P<year>[0-9]{4}))?")
 
 
@@ -66,7 +66,12 @@ def split_reference(query):
 
 
 def civil_form(query):
+    from .course_inheritance import recognize
+    if claim := recognize(query):
+        return claim
     text, ref = split_reference(query)
+    if ref and ref["point"]:
+        return None
     result = _civil_claim(text)
     if not ref:
         return result
