@@ -79,6 +79,28 @@ function useNotebook() {
       window.removeEventListener("vietlaw:expired", expired);
     };
   }, [attempt]);
+  // Unsent account drafts stay in memory. Never block a logout or a login change in another tab.
+  const hasDraft = portal && connection === "online" && sessions.some((s) => s.draft.trim());
+  useEffect(() => {
+    if (!hasDraft) return;
+    const warnOnLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    const stopWarning = () => window.removeEventListener("beforeunload", warnOnLeave);
+    const sessionChanged = (event: StorageEvent) => {
+      if (event.key === null || event.key === "vietlaw_login_epoch") stopWarning();
+    };
+    const logout = document.querySelector('#account-strip form[action="/auth/logout"]');
+    window.addEventListener("beforeunload", warnOnLeave);
+    window.addEventListener("storage", sessionChanged);
+    logout?.addEventListener("submit", stopWarning);
+    return () => {
+      stopWarning();
+      window.removeEventListener("storage", sessionChanged);
+      logout?.removeEventListener("submit", stopWarning);
+    };
+  }, [hasDraft]);
   const requests = useRef(new Map<string, AbortController>());
   const deleting = useRef(new Set<string>());
   const feedback = useRef(new Set<string>());

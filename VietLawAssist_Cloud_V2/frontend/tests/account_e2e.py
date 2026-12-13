@@ -8,6 +8,7 @@ def account(browser, admin=False):
     ctx=browser.new_context(viewport={"width":1366,"height":800},color_scheme="dark" if admin else "light")
     page=ctx.new_page()
     page.set_default_timeout(5000)
+    page.set_default_navigation_timeout(30000)
     errors, feedback, ops=[], [], []
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.add_init_script("""document.addEventListener('DOMContentLoaded',()=>{},false);
@@ -50,7 +51,7 @@ def account(browser, admin=False):
            "reports":[{"id":2,"created_at":"2026-12-13T01:00:00Z","message":"Xem lại câu này","query":"Đề chia sẻ","answer":"Phần đã chia sẻ"}]})
     page.route("**/api/v1/admin/overview",stats)
     button=lambda name:page.get_by_role("button",name=name,exact=True)
-    page.goto(ORIGIN+"/solve?"+("admin=1" if admin else "overview=1"))
+    page.goto(ORIGIN+"/solve?"+("admin=1" if admin else "overview=1"),wait_until="domcontentloaded")
     SHOTS.mkdir(parents=True,exist_ok=True)
     if admin:
         expect(page.locator("body")).to_contain_text("Tìm kiếm toàn văn")
@@ -105,7 +106,16 @@ def account(browser, admin=False):
     button("Gửi phản hồi").click()
     expect(page.locator(".actions")).to_contain_text("Đã phản hồi")
     assert feedback[-1]["share_content"] is True
-    page.locator(".composer textarea").fill("Bổ sung")
+    field = page.locator(".composer textarea")
+    unload = "() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"
+    assert not page.evaluate(unload)
+    field.fill("Nháp trước khi rời trang")
+    assert page.evaluate(unload), "Missing warning on portal draft reload"
+    expect(page.locator(".composer")).to_contain_text("Nháp chỉ giữ trong tab")
+    assert "Nháp trước khi rời trang" not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    field.fill("")
+    assert not page.evaluate(unload)
+    field.fill("Bổ sung")
     with page.expect_request("**/api/v1/chat") as request: page.locator(".composer .send").click()
     assert request.value.post_data_json["session_id"]=="sess_demo"
     assert request.value.post_data_json["messages"][1]["content"]==item["answer"]

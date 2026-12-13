@@ -159,8 +159,16 @@ function wordList(list: HTMLOListElement | HTMLUListElement, context: ExportCont
     const rest = item.cloneNode(true) as Element;
     Array.from(rest.children).filter(isList).forEach((child) => child.remove());
     const content = blocks(rest, context, depth, { indent: { left: indent } });
-    const children = Array.from(rest.childNodes).flatMap((child) => inline(child, context));
+    // Word numbers paragraphs, never tables. Keep the marker and the real grid separately.
+    if (content[0] instanceof Table) {
+      return [
+        new Paragraph({ numbering: { reference, level: 0 }, keepNext: true }),
+        ...content,
+        ...nested.flatMap((child) => wordList(child, context, depth + 1)),
+      ];
+    }
     if (content.length <= 1) {
+      const children = Array.from(rest.childNodes).flatMap((child) => inline(child, context));
       return [
         new Paragraph({ numbering: { reference, level: 0 }, children: bookmark(rest, children, context) }),
         ...nested.flatMap((child) => wordList(child, context, depth + 1)),

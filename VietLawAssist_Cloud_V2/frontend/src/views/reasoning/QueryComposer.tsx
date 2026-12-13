@@ -5,7 +5,7 @@ import type { CaseAction } from "@/api/types";
 import { modes } from "./constants";
 
 export function QueryComposer() {
-  const { active, features, cannotSend, patch, submit, stop, connection, retryConnection } =
+  const { active, features, cannotSend, patch, submit, stop, connection, retryConnection, portal } =
     useWorkspaceSessions();
   const ref = useRef<HTMLTextAreaElement>(null);
   const last = active.turns[active.turns.length - 1];
@@ -45,6 +45,9 @@ export function QueryComposer() {
           </a>
           .
         </p>
+      )}
+      {portal && active.draft.trim() && (
+        <p className="sub">Nháp chỉ giữ trong tab này. Gửi đề trước khi tải lại hoặc đăng xuất.</p>
       )}
       <textarea
         aria-label="Đề bài hoặc câu hỏi"

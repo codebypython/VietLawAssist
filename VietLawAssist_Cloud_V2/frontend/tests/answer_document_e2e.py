@@ -70,7 +70,8 @@ def run(browser, origin):
     expect(page.get_by_role("heading", name="Phân tích thừa kế")).to_be_visible()
     expect(page.locator(".legal ol ul li")).to_contain_text("phần hưởng")
     expect(page.locator(".legal del")).to_contain_text("bỏ nội dung cũ")
-    expect(page.locator(".legal th")).to_have_count(5)
+    expect(page.locator(".legal table").first.locator("th")).to_have_count(5)
+    expect(page.locator(".legal ol li table th")).to_have_count(2)
     expect(page.locator(".legal td").nth(1)).to_have_text("A | B")
     expect(page.locator(".legal math")).to_have_count(2)
     expect(page.get_by_text("> 16 tuổi", exact=True)).to_be_visible()
@@ -110,6 +111,13 @@ def run(browser, origin):
         assert "Không xuất" not in text
         row = xml.find(".//" + WML + "tr")
         assert row is not None and len(row.findall(WML + "tc")) == 5
+        tables = list(xml.iter(WML + "tbl"))
+        assert len(tables) == 2, "Word flattened a list item's only table"
+        cells = list(list(tables[1].iter(WML + "tr"))[1].iter(WML + "tc"))
+        assert ["".join(t.text or "" for t in cell.iter(WML + "t")) for cell in cells] == [
+            "Lê An", "135.000.000 đồng",
+        ]
+        assert text.count("Lê An") == 1
         assert xml.find(".//" + OMML + "f") is not None
         assert xml.find(".//" + WML + "numPr") is not None
         bookmarks = {node.get(WML + "name") for node in xml.iter(WML + "bookmarkStart")}
@@ -121,12 +129,13 @@ def run(browser, origin):
     page.evaluate("document.documentElement.dataset.theme = 'dark'")
     page.get_by_role("button", name="In hoặc lưu PDF").click()
     page.wait_for_function("window.__printed")
-    expect(page.locator(".answer-print-sheet table")).to_have_count(1)
+    expect(page.locator(".answer-print-sheet table")).to_have_count(2)
     expect(page.locator(".answer-print-sheet [data-export-anchor]")).to_have_attribute("id", "print-can-cu-1-lan-2")
     result = PdfReader(BytesIO(page.pdf(prefer_css_page_size=True, print_background=True)))
     text = " ".join(" ".join(p.extract_text().split()) for p in result.pages)
     assert "Lời giải thừa kế" in text and "Câu trả lời có thể chưa chính xác" in text, text
     assert "Nguyễn Thị Ánh" in text and "270.000.000 đồng" in text, text
+    assert "Lê An" in text and "135.000.000 đồng" in text, text
     assert "Không xuất" not in text and "Sao chép có định dạng" not in text, text
     assert any("vbpl.vn" in str(ref.get_object().get("/A", {}))
                for page in result.pages for ref in page.get("/Annots", []))
