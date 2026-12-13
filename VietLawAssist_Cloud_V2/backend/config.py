@@ -51,6 +51,9 @@ class CloudV2Settings(BaseModel):
     prefer_verified_civil: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_PREFER_VERIFIED_CIVIL", "0") == "1"
     )
+    strict_study_scope: bool = Field(
+        default_factory=lambda: os.getenv("VIETLAW_STRICT_STUDY_SCOPE", "0") == "1"
+    )
     thread_pool_workers: int = 2
     request_timeout_sec: float = Field(
         default_factory=lambda: float(os.getenv("VLLM_REQUEST_TIMEOUT_SEC", "120.0"))

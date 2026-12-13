@@ -8,6 +8,7 @@ from datetime import date
 from typing import Sequence
 
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
@@ -146,7 +147,7 @@ def _split(norm: str) -> tuple[str, str]:
 def _valid_date(parts: Sequence[str]) -> bool:
     try:
         day, month, year = map(int, parts)
-        return date(2018, 1, 1) <= date(year, month, day) <= date.today()
+        return date(2018, 1, 1) <= date(year, month, day) <= vietnam_today()
     except ValueError:
         return False
 

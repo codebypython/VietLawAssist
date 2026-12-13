@@ -1,5 +1,5 @@
 """Date-specific text for amended provisions on territorial scope, retroactivity and expiry."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import re
 
@@ -48,6 +48,14 @@ _REFERENCE = re.compile(
 )
 
 
+VIETNAM_TZ = timezone(timedelta(hours=7))
+
+
+def vietnam_today() -> date:
+    """Return the legal reference date in Vietnam, independently of server timezone."""
+    return datetime.now(VIETNAM_TZ).date()
+
+
 def edition(text: str) -> date | None:
     """Select one edition. Ignore law identifiers but keep both ends of a time range."""
     timeline = _REFERENCE.sub(" ", text)
@@ -72,9 +80,9 @@ def edition(text: str) -> date | None:
         return None
     if re.search(r"\b(?:ban goc|ban ban dau|chua sua doi)\b", text):
         dates.append(_START)
+    today = vietnam_today()
     if "hien hanh" in text:
-        dates.append(date.today())
-    today = date.today()
+        dates.append(today)
     dates = dates or [today]
     if any(d < _START or d >= _END or d > today for d in dates):
         return None

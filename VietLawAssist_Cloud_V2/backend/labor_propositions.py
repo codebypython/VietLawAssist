@@ -7,6 +7,7 @@ import re
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
+from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 
 
@@ -177,7 +178,7 @@ def _applies_on_requested_date(raw: str) -> bool:
     if _OTHER_LAW.search(query) or any(year != "2019" for year in _LAW_VERSION.findall(query)):
         return False
     dated_query = _LAW_VERSION.sub("", query)
-    today = date.today()
+    today = vietnam_today()
     if any(not _EFFECTIVE.year <= int(year) <= today.year for year in _CALENDAR_YEAR.findall(dated_query)):
         return False
     dates = _CALENDAR_DATE.findall(dated_query)

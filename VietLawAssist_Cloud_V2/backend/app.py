@@ -49,6 +49,7 @@ from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
 from VietLawAssist_Cloud_V2.backend.prompts import (
     build_messages,
     detect_archetype_mode,
+    encode_prompt_data,
     resolve_temperature,
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
@@ -71,7 +72,13 @@ from VietLawAssist_Cloud_V2.backend.study_concepts import (
     study_concept_sources,
     theory_application_source,
 )
-from VietLawAssist_Cloud_V2.backend.study_scope import LOCAL_REPLIES, StudyScope, classify_scope, linked_seed
+from VietLawAssist_Cloud_V2.backend.source_provenance import (
+    claim_links, legal_fields, review_warnings,
+)
+from VietLawAssist_Cloud_V2.backend.study_scope import (
+    LOCAL_REPLIES, STRICT_REFUSAL, STRICT_SCOPE_KINDS, StudyScope,
+    classify_scope, classify_strict_scope, contains_message_control, linked_seed, model_identity,
+)
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     SymbolicReply,
     audit_citations_against_corpus,
@@ -90,6 +97,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason, format_abstain_response
 from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, DenseIndex
+from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.reranker import BgeRerankerV2M3
@@ -172,7 +180,7 @@ def _build_abstain_response(bundle: EvidenceBundle) -> str:
     return format_abstain_response(bundle.abstain, bundle.missing_citations)
 
 
-def _doc_to_provenance_hit(doc: RetrievedDoc, rank: int) -> Dict[str, Any]:
+def _doc_to_provenance_hit(doc: RetrievedDoc, rank: int, as_of=None) -> Dict[str, Any]:
     return {
         "rank": rank,
         "doc_id": doc.doc_id,
@@ -191,6 +199,7 @@ def _doc_to_provenance_hit(doc: RetrievedDoc, rank: int) -> Dict[str, Any]:
         "rrf_score": round(doc.rrf_score, 6),
         "rerank_score": round(doc.rerank_score, 4),
         "deprecation_warning": doc.deprecation_warning,
+        **(legal_fields(doc, as_of) if as_of is not None and doc.doc_type == "article" else {}),
     }
 
 
@@ -433,32 +442,39 @@ def create_app(
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
         request.scope["vietlaw.chat_session"] = session_id
         active_chats[session_id] += 1
+        strict = cfg.strict_study_scope
+        as_of = vietnam_today() if strict else None
         requested_mode = (req.archetype_mode or "AUTO").strip().upper()
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
-        scope = classify_scope(
-            req.query, ArchetypeMode.FREE_CHAT if requested_mode == "AUTO" else resolved_mode,
-        )
-        if cfg.inheritance_follow_up and req.inheritance_case_action != "auto":
-            scope = StudyScope("default")
+        if strict:
+            scope = classify_strict_scope(req.query)
+        else:
+            scope = classify_scope(
+                req.query, ArchetypeMode.FREE_CHAT if requested_mode == "AUTO" else resolved_mode,
+            )
+            if cfg.inheritance_follow_up and req.inheritance_case_action != "auto":
+                scope = StudyScope("default")
         route_query = scope.legal_query or req.query
-        if scope.kind in {"scope_greeting", "off_topic"}:
+        local_scope = scope.kind in STRICT_SCOPE_KINDS
+        if local_scope:
             resolved_mode = ArchetypeMode.FREE_CHAT
         elif scope.legal_query:
             resolved_mode = detect_archetype_mode(route_query, req.archetype_mode)
         follow_up = FollowUpPlan(route_query)
-        if cfg.inheritance_follow_up and (
+        if cfg.inheritance_follow_up and not local_scope and (
             req.inheritance_case_action != "auto"
-            or (
-                scope.kind not in {"scope_greeting", "off_topic"}
-                and requested_mode in {"AUTO", "CIVIL_INHERIT"}
-                and detect_archetype_mode(route_query, "AUTO") != ArchetypeMode.CIVIL_INHERIT
-            )
+            or (requested_mode in {"AUTO", "CIVIL_INHERIT"}
+                and detect_archetype_mode(route_query, "AUTO") != ArchetypeMode.CIVIL_INHERIT)
         ):
             follow_up = plan_follow_up(s_store, session_id, route_query, req.inheritance_case_action)
             if follow_up.case is not None or follow_up.rejection is not None:
                 resolved_mode = ArchetypeMode.CIVIL_INHERIT
-                scope = StudyScope("default")
-        if resolved_mode != ArchetypeMode.FREE_CHAT and scope.kind != "mixed":
+                if scope.kind != "mixed":
+                    scope = StudyScope("default")
+        if strict and scope.kind == "inheritance_delta":
+            scope = StudyScope("missing_context")
+            resolved_mode = ArchetypeMode.FREE_CHAT
+        if not strict and resolved_mode != ArchetypeMode.FREE_CHAT and scope.kind != "mixed":
             scope = StudyScope("default")
         temperature = resolve_temperature(resolved_mode)
 
@@ -477,15 +493,28 @@ def create_app(
                     linked_tail_id = turns[0]["id"]
             scope_kind = "linked_followup" if context_seed else "missing_context"
             if context_seed:
-                seed_scope = classify_scope(context_seed["content"], ArchetypeMode.FREE_CHAT)
-                trusted_context = seed_scope.legal_query or context_seed["content"]
-                solving_query = f"{trusted_context}\n{route_query}"
-                if seed_scope.evidence_hint:
-                    solving_query += f"\nCăn cứ đối chiếu: {seed_scope.evidence_hint}"
+                seed_query = context_seed["content"]
+                seed_scope = (
+                    classify_strict_scope(seed_query) if strict
+                    else classify_scope(seed_query, ArchetypeMode.FREE_CHAT)
+                )
+                if strict and seed_scope.kind in STRICT_SCOPE_KINDS:
+                    scope_kind = "missing_context"
+                    linked_tail_id = None
+                    context_seed = None
+                else:
+                    trusted_context = seed_scope.legal_query or seed_query
+                    solving_query = f"{trusted_context}\n{route_query}"
+                    if seed_scope.evidence_hint:
+                        solving_query += f"\nCăn cứ đối chiếu: {seed_scope.evidence_hint}"
         elif scope.evidence_hint:
             solving_query = f"{solving_query}\nCăn cứ đối chiếu: {scope.evidence_hint}"
 
         local_reply = LOCAL_REPLIES.get(scope_kind)
+        if strict and scope_kind == "off_topic":
+            local_reply = STRICT_REFUSAL
+        elif strict and scope_kind == "model_identity":
+            local_reply = model_identity(cfg.vllm_model)
         prep_report = preprocess_query_report(req.query)
         if local_reply:
             off_topic = local_reply.outcome == "abstain"
@@ -725,7 +754,7 @@ def create_app(
                     evidence.extend(doc for doc in refs if doc.doc_id == article_id)
                     seen.add(article_id)
         statutory_hits = [
-            _doc_to_provenance_hit(d, idx)
+            _doc_to_provenance_hit(d, idx, as_of)
             for idx, d in enumerate(evidence, start=1)
             if d.doc_type == "article"
         ]
@@ -751,6 +780,8 @@ def create_app(
             "extraction_missing_fields": missing_fields,
         }
 
+        if as_of is not None:
+            provenance_payload["as_of"] = as_of.isoformat()
         if symbolic is not None and symbolic.inheritance_progress is not None:
             provenance_payload["inheritance_progress"] = symbolic.inheritance_progress
         if scope_kind != "default":
@@ -879,16 +910,19 @@ def create_app(
                 status = "abstain"
             else:
                 llm_messages = build_messages(
-                    query=req.query,
+                    query=route_query if strict else req.query,
                     mode=resolved_mode,
                     evidence_bundle=bundle,
                     symbolic_anchor=None,
                     history=(
                         [{"role": "user", "content": trusted_context}] if trusted_context
+                        else [] if strict
                         else [{"role": m.role, "content": m.content} for m in req.messages]
                     ),
+                    separate_untrusted_data=strict,
+                    case_guidance=analysis.guidance if analysis and analysis.guidance else "",
                 )
-                if analysis and analysis.guidance:
+                if not strict and analysis and analysis.guidance:
                     llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
                 if scope_kind == "mixed":
                     llm_messages[0]["content"] += (
@@ -912,6 +946,8 @@ def create_app(
                     }
                 elif not candidate:
                     status = "empty"
+                elif strict and contains_message_control(candidate):
+                    status = "fallback"
                 else:
                     audit_res = audit_answer(candidate, expand=True)
                     guardrail = audit_res["guardrail"]
@@ -945,8 +981,19 @@ def create_app(
                                 ),
                             },
                         ]
+                        if strict:
+                            # A rejected draft is generated data and cannot supply instructions.
+                            repair_messages = [
+                                *llm_messages,
+                                {"role": "user", "content": encode_prompt_data({
+                                    "cau_hoi": route_query,
+                                    "ban_nhap_can_sua": candidate,
+                                    "yeu_cau_doi_chieu": repair_messages[-1]["content"],
+                                })},
+                            ]
                         repaired_candidate, repair_err = await _collect_stream(repair_messages)
-                        if repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate:
+                        if (repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate
+                                and not (strict and contains_message_control(repaired_candidate))):
                             repaired_audit = audit_answer(repaired_candidate, expand=True)
                             guardrail = repaired_audit["guardrail"]
                             audited_candidate_stage = "repair"
@@ -1015,6 +1062,9 @@ def create_app(
                     "candidate_stage": "rule" if answer_source == "evidence_rule" else audited_candidate_stage,
                 }
 
+            if strict and scope_kind == "mixed" and status == "answer":
+                answer += "\n\n" + STRICT_REFUSAL.answer
+
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
             generated_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
             telemetry = {
@@ -1060,7 +1110,7 @@ def create_app(
                 calculation = "partial"
             elif anchor is not None:
                 calculation = "partial" if anchor.get("status") in {"PARTIAL_EXTRACTION", "CONDITIONAL"} else "complete"
-                if anchor.get("status") == "CONDITIONAL":
+                if strict or anchor.get("status") == "CONDITIONAL":
                     final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
             if course_id and status == "answer" and answer_source == "evidence_rule":
@@ -1068,11 +1118,30 @@ def create_app(
                 final_provenance["verified_parts"]["textbook_ids"] = [course_id]
             if expanded_docs:
                 expanded_hits = [
-                    _doc_to_provenance_hit(d, idx)
+                    _doc_to_provenance_hit(d, idx, as_of)
                     for idx, d in enumerate(expanded_docs, start=len(bundle.evidence) + 1)
                 ]
                 final_provenance["expanded_evidence"] = expanded_hits
                 telemetry["expanded_evidence"] = expanded_hits
+                if strict:
+                    final_provenance["statutory_hits"] = [*statutory_hits, *expanded_hits]
+            if as_of is not None:
+                available_docs = [*evidence, *expanded_docs]
+                final_provenance["claim_links"] = claim_links(answer, list(verified_citations), available_docs)
+                if symbolic is not None and symbolic.inheritance_progress is not None and anchor is None:
+                    final_provenance["symbolic_proof"] = symbolic.inheritance_progress
+                warnings = review_warnings(
+                    outcome=status, source=answer_source, source_ids=source_ids, docs=available_docs,
+                    as_of=as_of, scope=scope_kind, guardrail=guardrail, missing_fields=missing_fields,
+                    calculation=calculation, verified_textbook=bool(final_provenance["verified_parts"].get("textbook_ids")),
+                )
+                final_provenance["warnings"] = warnings
+                telemetry["warnings"] = warnings
+                if callable(getattr(llm, "queue_ms", None)):
+                    telemetry["model_queue_ms"] = llm.queue_ms()
+                telemetry["as_of"] = as_of.isoformat()
+                if "symbolic_proof" in final_provenance:
+                    telemetry["symbolic_proof"] = final_provenance["symbolic_proof"]
             turn_id = s_store.append_turn(
                 session_id, "assistant", answer, mode=resolved_mode.value,
                 provenance=final_provenance, telemetry=telemetry,
@@ -1358,7 +1427,11 @@ def create_app(
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail=f"Article not found: {article_id}")
-        return dict(row)
+        article = dict(row)
+        if cfg.strict_study_scope:
+            as_of = vietnam_today()
+            article.update(legal_fields(store._row_to_article(row), as_of), as_of=as_of.isoformat())
+        return article
 
     @app.get("/api/v1/corpus/lookup", tags=["Corpus"])
     async def corpus_lookup(

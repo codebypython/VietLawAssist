@@ -115,12 +115,7 @@ def test_do_not_assume_future_law(monkeypatch):
     from datetime import date
     from VietLawAssist_Cloud_V2.backend import public_propositions as policy
 
-    class FixedDate(date):
-        @classmethod
-        def today(cls):
-            return cls(2025, 6, 3)
-
-    monkeypatch.setattr(policy, "date", FixedDate)
+    monkeypatch.setattr(policy, "vietnam_today", lambda: date(2025, 6, 3))
     text = ("Áp dụng pháp luật Việt Nam tại ngày 04/06/2025. Lan là công dân Việt Nam, đủ 18 tuổi. "
             "Nhận định Lan đủ tuổi bầu cử nhưng chưa đủ tuổi ứng cử đúng hay sai?")
     assert policy.classify(text) is None

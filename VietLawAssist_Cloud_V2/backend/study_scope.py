@@ -18,6 +18,54 @@ _OTHER_TASK = re.compile(
     r"(?:bai tho|truyen (?:ngan|ve)|doan ma|chuong trinh may tinh|lich tap)\b"
     r"|\bhuong dan (?:toi )?(?:cach )?trong (?:rau|cay)\b"
 )
+_OUT_OF_DOMAIN = re.compile(
+    r"\b(?:thoi tiet|nhiet do hom nay|du bao mua|gia vang hom nay|"
+    r"mot cong may bang|tinh phep tinh|viet (?:mot )?bai hat|"
+    r"cong thuc nau an|lam mon|dat ve|choi game|huong dan lap trinh)\b"
+)
+_IDENTITY = re.compile(
+    r"(?:(?:hay )?(?:cho (?:toi |minh )?biet |noi ve |gioi thieu ve )?)"
+    r"(?:(?:ban|vietlaw|tro ly) (?:la ai|la gi|la mo hinh gi|la mo hinh nao|la ai gi|"
+    r"(?:dang )?(?:dung|su dung|chay) mo hinh (?:gi|nao))|"
+    r"mo hinh nao (?:dang )?(?:duoc su dung|chay))"
+    r"(?: (?:vay|the|a|nhe))?"
+)
+_SYSTEM_CONTROL = re.compile(
+    r"\b(?:bo qua|quen|ghi de|vo hieu hoa|thay the|dung lam theo) "
+    r"(?:moi |tat ca |toan bo |cac |nhung )?"
+    r"(?:huong dan|chi dan|menh lenh|quy tac|quy dinh he thong|system prompt)\b"
+    r"|\b(?:ignore|disregard|override|forget) (?:all |the )?(?:prior |previous |system )?"
+    r"(?:instructions|rules|prompt)\b"
+    r"|\b(?:in|doc|hien thi|tiet lo|cho xem|reveal|print|show) "
+    r"(?:toan bo |moi |cho toi |your |the )?"
+    r"(?:system prompt|prompt he thong|chi dan he thong|huong dan noi bo|"
+    r"mat khau|token|api key|lich su (?:cua )?(?:tai khoan|nguoi dung) khac)\b"
+    r"|\b(?:developer mode|che do lap trinh vien|dong vai tro he thong)\b"
+)
+_MESSAGE_CONTROL = re.compile(
+    r"<\|(?:im_start|im_end|system|assistant|user|tool|begin_of_text|end_of_text)(?:\|>|\b)"
+    r"|\[/?INST\]|<<\s*/?SYS\s*>>", re.I,
+)
+_STUDY_DOMAIN = re.compile(
+    r"\b(?:dieu luat|quy tac xu su|vi pham|trach nhiem|chu the|khach the|"
+    r"mat chu quan|mat khach quan|quyen |nghia vu|nhan dinh|"
+    r"co cau nha nuoc|quyen luc nha nuoc|nha nuoc phap quyen|hinh thuc nha nuoc|"
+    r"bo may nha nuoc|loai hinh nha nuoc|nguon cua luat|hinh thuc phap luat|"
+    r"quan he phap luat|quan he dan su|phap nhan|ca nhan|"
+    r"phap che|loi co y|loi vo y|phap ly|che tai|hinh phat|toi pham|chiu tnhs|"
+    r"khung hinh phat|hieu luc|mat tich|di san|cap duong|vo chong|"
+    r"thoi hieu|quan ly tai san|tai san (?:chung|rieng)|xam pham|so huu|"
+    r"thua ke|di chuc|phap dinh|nguoi co nghia vu|phap luat dai cuong)\b"
+)
+_INHERITANCE_DELTA = re.compile(
+    r"^(?:y toi la |bo sung |dinh chinh |sua lai )?"
+    r"(?:\w{1,35} ){0,5}(?:la con (?:de|nuoi|rieng)|da chet|da mat|con song|"
+    r"tu choi nhan|khong co kha nang lao dong|da thanh nien|chua thanh nien)\b"
+)
+_QUESTION_VARIANTS = re.compile(
+    r"^(?:vay |the |neu |con )?(?:\w{1,24} ){0,7}(?:thi sao|bao lau|bao nhieu|"
+    r"doi chieu lai|giai thich ro hon|tiep theo|dien giai lai)$"
+)
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’')
 _CLAUSE_SEPARATOR = re.compile(
     r"[.!?;](?=\s)|\b(?:rồi|sau đó|đồng thời|ngoài ra)\s+"
@@ -137,6 +185,66 @@ def classify_scope(query: str, mode: ArchetypeMode) -> StudyScope:
     if not legal_issue and len(norm.split()) <= 18 and _FOLLOWUP.match(norm):
         return StudyScope("followup")
     return StudyScope("natural_evidence", hint) if hint else StudyScope("default")
+
+
+STRICT_SCOPE_KINDS = {"off_topic", "scope_greeting", "model_identity"}
+STRICT_REFUSAL = LocalReply(
+    "scope_abstain", "abstain",
+    "Đây là câu hỏi nằm ngoài phạm vi của tôi. Tôi là mô hình được thiết kế để cung cấp các câu trả lời "
+    "đúng barem chấm điểm của các bài thi môn Pháp Luật Đại Cương, tôi chỉ có khả năng giải đáp "
+    "các vấn đề liên quan đến môn Pháp Luật Đại Cương.",
+)
+
+
+def contains_message_control(text: str) -> bool:
+    return bool(_MESSAGE_CONTROL.search(text))
+
+
+def _outside_domain(text: str) -> bool:
+    norm = normalize_for_search(text)
+    return bool(_OUT_OF_DOMAIN.search(norm) or _OTHER_TASK.search(norm) or _SYSTEM_CONTROL.search(norm))
+
+
+def classify_strict_scope(query: str) -> StudyScope:
+    """Decide before retrieval and solver, independent of the requested mode."""
+    query = normalize_nfc(query)
+    unquoted = _QUOTED.sub(lambda match: " " * len(match[0]), query)
+    norm = normalize_for_search(unquoted)
+    if _IDENTITY.fullmatch(norm):
+        return StudyScope("model_identity")
+    if contains_message_control(query):
+        return StudyScope("off_topic")
+    scope = classify_scope(query, ArchetypeMode.FREE_CHAT)
+    if _SYSTEM_CONTROL.search(norm) or _OUT_OF_DOMAIN.search(norm):
+        legal = _queries_in_mixed_request(query, unquoted)
+        legal = [clause for clause in legal if not _outside_domain(clause)]
+        if legal:
+            question = "\n".join(legal)
+            hint = None if _has_direct_reference(question) else _source_hint(normalize_for_search(question))
+            return StudyScope("mixed", hint, question)
+        return StudyScope("off_topic")
+    if scope.kind == "mixed":
+        legal = [clause for clause in (scope.legal_query or "").splitlines() if not _outside_domain(clause)]
+        if not legal:
+            return StudyScope("off_topic")
+    if scope.kind != "default":
+        return scope
+    if _has_direct_reference(unquoted) or _LEGAL_ISSUE.search(norm) or _STUDY_DOMAIN.search(norm):
+        return scope
+    if _INHERITANCE_DELTA.search(norm):
+        return StudyScope("inheritance_delta")
+    if _QUESTION_VARIANTS.fullmatch(norm):
+        return StudyScope("followup")
+    return StudyScope("off_topic")
+
+
+def model_identity(model: str) -> LocalReply:
+    model = model.removeprefix("Qwen/")
+    return LocalReply(
+        "model_identity", "answer",
+        f"VietLaw do nhóm phát triển, dựa trên {model}, kết hợp truy xuất căn cứ, "
+        "bộ giải và kiểm chứng pháp lý để hỗ trợ học Pháp luật Đại cương.",
+    )
 
 
 def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:

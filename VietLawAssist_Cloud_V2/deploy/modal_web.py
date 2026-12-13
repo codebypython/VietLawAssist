@@ -64,6 +64,37 @@ class PrivateLLM:
         yield {"type":"finish","finish_reason":"stop","done":True}
 
 
+model_wait = contextvars.ContextVar("model_wait", default=None)
+
+
+class CampusLLM(PrivateLLM):
+    """One queue per web worker. Never start a second GPU for the campus."""
+    def __init__(self, worker, *, budget=78.0):
+        super().__init__(worker, None)
+        self.capacity = asyncio.Semaphore(4)
+        self.budget = budget
+
+    @staticmethod
+    def queue_ms():
+        sample = model_wait.get()
+        return round(sample[0], 2) if sample else 0.0
+
+    async def stream_chat(self, **kwargs):
+        started = time.monotonic()
+        left = min(self.budget, request_deadline.get() - started)
+        sample = model_wait.get()
+        try:
+            async with asyncio.timeout(left):
+                async with self.capacity:
+                    if sample is not None:
+                        sample[0] += (time.monotonic() - started) * 1000
+                    async for chunk in super().stream_chat(**kwargs):
+                        yield chunk
+        except TimeoutError:
+            self.last_success = 0.0
+            raise CloudLLMError("LLM_TIMEOUT", "Đã hết thời gian chờ mô hình.") from None
+
+
 class LiveGate(PilotGate):
     """Opaque per-guest passcodes in a private secret. Cookies are per login."""
     def __init__(self, app, origin, hashes, expires_at):
@@ -149,11 +180,14 @@ class Restricted:
                 return await fail(429)
             self.busy.add(identity)
             history.append(now)
-        token=request_deadline.set(now+135)
+        sample = model_wait.set([0.0])
+        limit = 78 if getattr(getattr(self.apps[identity], "state", None), "campus_features", False) is True else 135
+        token=request_deadline.set(now+limit)
         try:
             await self.apps[identity](scope,receive,send)
         finally:
             request_deadline.reset(token)
+            model_wait.reset(sample)
             if chat:
                 self.busy.discard(identity)
 

@@ -6,6 +6,7 @@ import re
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
+from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
 
@@ -40,7 +41,7 @@ def event_date(query: ParsedQuery) -> date | None:
         event = date(int(year), int(month), int(day))
     except ValueError:
         return None
-    return event if event <= date.today() else None
+    return event if event <= vietnam_today() else None
 
 
 def order_at_event(query: ParsedQuery) -> bool:

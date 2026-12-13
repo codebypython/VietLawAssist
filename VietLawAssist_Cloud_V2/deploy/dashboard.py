@@ -20,7 +20,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request, ClientDisconnect
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from . import account_pages as pages
-from .modal_web import Restricted, PrivateLLM, MODEL
+from .modal_web import Restricted, PrivateLLM, CampusLLM, MODEL
 from .pilot_accounts import AccountStore, AccountError, MAX_ACCOUNTS
 from .pilot_gateway import HEADERS, MAX_BODY, CLEAR
 from VietLawAssist_Cloud_V2.backend.app import create_app
@@ -116,12 +116,14 @@ def workspace(root):
 
 
 class Portal:
-    def __init__(self,root,origin,worker,expires,backing):
+    def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None):
+        self.campus = campus
+        self.admin = admin
         self.root=root
         self.origin=origin.rstrip("/")
         self.host=origin.split("://",1)[1].strip("/")
         self.expires=expires
-        self.llm=PrivateLLM(worker,expires)
+        self.llm=CampusLLM(worker) if campus else PrivateLLM(worker,expires)
         self.backing=backing
         self.lock=asyncio.Lock()
         self.history_locks={user:asyncio.Lock() for user in USERS}
@@ -141,6 +143,14 @@ class Portal:
                     self.path(key).write_bytes(zlib.decompress(saved))
             await asyncio.gather(*(restore(k) for k in ("accounts",*USERS)))
             self.store=AccountStore(self.path("accounts"))
+            if self.campus:
+                from .campus_data import ConversationRepository, AdminService
+                if self.admin:
+                    self.store.ensure_admin(*self.admin)
+                    if not await self.save("accounts"):
+                        raise RuntimeError("Cannot confirm admin storage")
+                self.repos = {uid: ConversationRepository(self.path(uid)) for uid in USERS}
+                self.admin_service = AdminService(self.root/"civil.db")
             # Account and history snapshots can expire independently. Never let
             # a new registration inherit a previous user's unassigned history.
             for user in USERS:
@@ -156,8 +166,21 @@ class Portal:
                     frontend_dist_dir=self.root/"VietLawAssist_Cloud_V2/frontend/dist",
                     inheritance_follow_up=True,prefer_verified_civil=True,load_neural_models=False,
                     allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="")
+                if self.campus:
+                    settings = settings.model_copy(update={"strict_study_scope": True, "request_timeout_sec": 80.0})
                 self.apps[user]=create_app(settings=settings,llm_client=self.llm)
+                if self.campus:
+                    self.apps[user].state.campus_features = True
             self.inner=Restricted(self.apps)
+            if self.campus:
+                original = send
+                async def send(event):
+                    if event["type"] == "lifespan.startup.complete":
+                        for uid, repo in self.repos.items():
+                            repo.initialize()
+                            if not await self.purge_history(uid):
+                                raise RuntimeError("Cannot confirm retention cleanup")
+                    await original(event)
             await self.inner(scope,receive,send)
 
     def path(self,key):
@@ -175,11 +198,14 @@ class Portal:
         # A lost acknowledgement can follow a successful write.
         for _ in range(2):
             try:
-                async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+                async with asyncio.timeout(12.0 if self.campus else SNAPSHOT_TIMEOUT):
                     await self.backing.put(key, blob)
                 return True
             except Exception:
                 pass
+        if self.campus:
+            # A local read of the Volume mount cannot prove a remote commit.
+            return False
         try:
             async with asyncio.timeout(SNAPSHOT_TIMEOUT):
                 return await self.backing.get(key) == blob
@@ -248,6 +274,9 @@ class Portal:
                         if not await self.sync_history(user) and kind != "error":
                             warning = "data: " + json.dumps(SYNC_ERROR, ensure_ascii=False) + "\n\n"
                             await send(dict(event, body=warning.encode("utf8"), more_body=True))
+                            if self.campus:
+                                replaced = True
+                                return await send(dict(event, body=b"data: [DONE]\n\n", more_body=False))
             await send(event)
 
         async with lock:
@@ -318,6 +347,8 @@ class Portal:
                     raise ValueError()
             except ValueError:
                 return pages.entry(reg,"Biểu mẫu không hợp lệ.",422)
+            if self.campus and set(fields) - ({"username","password","confirm"} if reg else {"username","password"}):
+                return pages.entry(reg,"Biểu mẫu không hợp lệ.",422)
             name=fields.get("username",[""])[0]
             password=fields.get("password",[""])[0]
             # One auth lock, no shared connection. Do not consume a slot or
@@ -372,6 +403,119 @@ class Portal:
                            secure=True,httponly=True,samesite="strict")
             out.delete_cookie("__Host-vietlaw-pilot",secure=True,httponly=True,samesite="strict")
             return out
+
+    async def manage_account(self, token, uid, action):
+        async with self.lock:
+            if not await self.reconcile_accounts():
+                return unavailable()
+            if self.store.resolve(token, int(time.time())) != "admin":
+                return JSONResponse({"detail":"Phiên quản trị đã hết hạn."},401)
+            target = self.path("accounts")
+            staged = target.with_suffix(".candidate")
+            shutil.copyfile(target, staged)
+            try:
+                AccountStore(staged).manage(uid, action)
+            except (ValueError, KeyError):
+                return JSONResponse({"detail":"Không có tài khoản này."},404)
+            self.auth_uncertain = True
+            with CancelScope(shield=True):
+                if not await self.save("accounts", staged):
+                    return unavailable("Chưa xác nhận thay đổi tài khoản.")
+                staged.replace(target)
+                self.auth_uncertain = False
+            return JSONResponse({"ok": True})
+
+    async def purge_history(self, uid):
+        if self.history_locks[uid].locked():
+            return False
+        async with self.history_locks[uid]:
+            if self.repos[uid].purge(time.time()) or uid in self.unsynced:
+                return await self.sync_history(uid)
+        return True
+
+    async def campus_route(self, req, user, token, body):
+        path, method = req.url.path, req.method
+        get = method in ("GET","HEAD")
+        admin = user == "admin"
+
+        def fail(status):
+            return JSONResponse({"detail": {
+                401:"Vui lòng đăng nhập lại.",403:"Bạn không có quyền thực hiện thao tác này.",
+                404:"Không tìm thấy dữ liệu.",405:"Phương thức không được hỗ trợ.",
+                409:"Bài làm đã thay đổi hoặc đang được lưu. Hãy mở lại trước khi tiếp tục.",
+                422:"Thông tin gửi lên không hợp lệ."
+            }[status]}, status)
+
+        if path == "/api/v1/me":
+            if not get:
+                return fail(405)
+            return JSONResponse(dict(username=self.store.username(user),
+                                     role="admin" if admin else "student", retention_days=30))
+        if path.startswith("/api/v1/admin/"):
+            if not admin:
+                return fail(403)
+            if get and path == "/api/v1/admin/overview":
+                accounts = self.store.list_students()
+                for acc in accounts:
+                    if not await self.purge_history(acc["id"]):
+                        return fail(409)
+                if self.store.resolve(token, int(time.time())) != "admin":
+                    return fail(401)
+                return JSONResponse(self.admin_service.overview(accounts, self.repos))
+            match = re.fullmatch(r"/api/v1/admin/accounts/(pilot[1-9][0-9]?)/(lock|unlock|revoke)",path)
+            if not match:
+                return fail(404)
+            if method != "POST":
+                return fail(405)
+            return await self.manage_account(token,*match.groups())
+        if admin:
+            # Admin never gets a student app or a student history route.
+            if get and (path.startswith("/assets/") or path == "/health"):
+                return None
+            return fail(403)
+        if path.startswith("/api/v1/chat") and not path.endswith("/status"):
+            if not self.history_locks[user].locked() and not await self.purge_history(user):
+                return unavailable()
+        if not (path.startswith("/api/v1/conversations") or path == "/api/v1/feedback"):
+            return None
+        if self.history_locks[user].locked():
+            return fail(409)
+        repo = self.repos[user]
+        async with self.history_locks[user]:
+            if repo.purge(time.time()) or user in self.unsynced:
+                if not await self.sync_history(user):
+                    return unavailable()
+            if self.store.resolve(token, int(time.time())) != user:
+                return fail(401)
+            if path == "/api/v1/feedback":
+                if method != "POST":
+                    return fail(405)
+                try:
+                    data = json.loads(body)
+                except (ValueError, RecursionError):
+                    return fail(422)
+                from .campus_data import FeedbackService
+                status = FeedbackService(repo).submit(data)
+                if status != 200:
+                    return fail(status)
+            elif path == "/api/v1/conversations":
+                return JSONResponse({"items":repo.items()}) if get else fail(405)
+            else:
+                match = re.fullmatch("/api/v1/conversations/([1-9][0-9]{0,15})",path)
+                if not match:
+                    return fail(404)
+                data = repo.read(int(match[1]))
+                if not data:
+                    return fail(404)
+                if get:
+                    return JSONResponse(data)
+                if method != "DELETE":
+                    return fail(405)
+                repo.remove(data["session_id"])
+            if not await self.sync_history(user):
+                return unavailable()
+            return JSONResponse({"ok":True})
+
 
     async def __call__(self,scope,receive,send):
         if scope["type"]=="lifespan":
@@ -433,6 +577,10 @@ class Portal:
             return await finish(await self.auth(path,token,body))
         if path in ("/pilot/login","/pilot/logout"):
             return await fail(410)
+        if self.campus and self.auth_uncertain:
+            async with self.lock:
+                if not await self.reconcile_accounts():
+                    return await fail(503)
         user=self.store.resolve(token,int(time.time()))
         # Status is read by FastAPI while its active-chat tracker is still
         # set. Never wait behind a running generation or block unrelated reads.
@@ -454,10 +602,28 @@ class Portal:
                 return await fail(405)
             if path in ("/login","/register") and not user:
                 return await finish(pages.entry(path=="/register",full=self.store.count() >= MAX_ACCOUNTS))
+            if self.campus and not user and path == "/":
+                return await finish(pages.landing())
             if not user:
                 return await finish(back_to_login() if token else RedirectResponse("/login",303))
             if path in ("/","/pilot","/login","/register"):
                 return await finish(RedirectResponse("/dashboard",303))
+            if self.campus:
+                if path == "/dashboard":
+                    target = "/solve?admin=1" if user == "admin" else "/solve?overview=1"
+                    return await finish(RedirectResponse(target,303))
+                if user == "admin" and (path != "/solve" or req.query_params.get("admin") != "1"):
+                    return await fail(403)
+                if path == "/solve" and "admin" in req.query_params and user != "admin":
+                    return await fail(403)
+                if path.startswith("/review/"):
+                    if not re.fullmatch(r"/review/[1-9][0-9]{0,12}",path):
+                        return await fail(404)
+                    if not await self.purge_history(user):
+                        return await fail(409)
+                    if not self.repos[user].read(int(path.split("/")[-1])):
+                        return await fail(404)
+                    return await finish(RedirectResponse("/solve?review="+path.split("/")[-1],303))
             name=self.store.username(user)
             if path=="/dashboard":
                 rows=await asyncio.to_thread(history,self.path(user))
@@ -473,6 +639,30 @@ class Portal:
             return await finish(HTMLResponse(self.shell.replace("__ACCOUNT_EPOCH__",epoch)))
         if not user:
             return await fail(401)
+        if self.campus:
+            response = await self.campus_route(req, user, token, body)
+            if response is not None:
+                return await finish(response)
+            if user == "admin":
+                # Send only explicitly allowlisted, shared public resources to the read-only dispatcher.
+                if path == "/health":
+                    return await finish(JSONResponse({"status":"healthy","version":"2.1.0",
+                        "service":"VietLawAssist Cloud V2","features":{
+                          "account_history":True,"admin_portal":True,"feedback":False}}))
+                if path.startswith("/assets/") and re.fullmatch(r"/assets/[A-Za-z0-9_.-]+\.(?:js|css|woff2?|svg|png|webp)",path):
+                    from starlette.responses import FileResponse
+                    target=self.root/"VietLawAssist_Cloud_V2/frontend/dist"/path[1:]
+                    return await finish(FileResponse(target)) if target.is_file() else await fail(404)
+                return await fail(403)
+            if self.store.resolve(token,int(time.time()))!=user:
+                return await fail(401)
+            if path == "/health" and method == "GET":
+                app = self.apps[user]
+                return await finish(JSONResponse({"status":"healthy","version":"2.1.0",
+                    "service":"VietLawAssist Cloud V2","docs":"/docs",
+                    "corpus_sha256":app.state.corpus_store.corpus_sha256,
+                    "features":{"inheritance_follow_up":True,"session_status":True,
+                                "account_history":True,"admin_portal":True,"feedback":True}}))
         if path=="/api/v1/feedback":
             return await fail(403)
         blocked={b"cookie",b"authorization",b"x-vietlaw-pilot-login"}

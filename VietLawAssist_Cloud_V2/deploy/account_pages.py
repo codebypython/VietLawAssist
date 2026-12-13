@@ -189,3 +189,62 @@ def review(name, turns):
     body="".join(f'<h2>{"Câu hỏi" if role=="user" else "Lời giải"}</h2><p>{esc(text)}</p>' for role,text in turns)
     return page("Xem bài",nav(name)+f'<main class="area reading"><a href="/dashboard">← Tổng quan</a>'
         f'<h1>Bài đã làm</h1><section class="box">{body}</section></main>')
+
+CSS += """
+:root{color-scheme:light dark;--ink:#132e29;--paper:#f4f6f5;--sheet:#fff;--border:#d4dfd9;--sub:#4c655b;--accent:#09684f}
+body,.entry{background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.pair,.panel,.field input{background:var(--sheet);color:var(--ink);border-color:var(--border)}
+.panel footer{border-color:var(--border)}.panel .muted,.panel small,.panel .small{color:var(--sub)}
+.panel a,.tour a.signin{color:var(--accent)}
+.tour{width:min(1120px,91%);margin:auto;padding:0 0 42px}
+.tour header,.tour nav,.actions,.topics span,.topichead{display:flex;align-items:center}
+.tour header,.topichead{justify-content:space-between}
+.tour header{padding:19px 0 28px}.tour nav,.actions{gap:21px}
+.tour a.signin{font-weight:600}.tour nav .btn{padding:10px 19px}
+.spread{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;padding:clamp(32px,5vw,68px);
+  border-radius:28px;background:radial-gradient(ellipse at 85% 54%,#21554c,transparent 52%),#0c362f;color:#fff}
+.spread .court{margin:auto;max-width:450px}
+.spread h1{font-size:clamp(36px,4.8vw,61px);line-height:1.08;letter-spacing:-.048em;font-weight:650;margin:22px 0}
+.spread h1 em{font-family:Georgia,serif;font-weight:400;color:#ffdc9b}
+.spread p{max-width:42ch;color:#daebe4;font-size:clamp(16px,1.45vw,18px);line-height:1.62}
+.spread .eyebrow{font-size:12px;letter-spacing:.15em;font-weight:650;color:#ffdc9b}
+.actions{margin-top:28px}.actions a{color:white}.actions .btn{background:#fff8ea;color:#123a31}
+.actions .btn:hover{background:#ffdc9b}
+.topichead{margin:36px 0 18px}.topichead h2{font-size:24px;letter-spacing:-.03em}.topichead p,.tour footer{color:var(--sub)}
+.topics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.topics span{border-radius:15px;background:var(--sheet);border:1px solid var(--border);gap:11px;padding:19px 15px;
+  font-size:15px;font-weight:600}
+.topics i{font-style:normal;font-weight:600;font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
+.tour footer{margin-top:26px;max-width:90ch;font-size:14px;line-height:1.65}
+@media(max-width:960px){.topics{grid-template-columns:1fr 1fr}.topichead p{display:none}}
+@media(max-width:700px){.spread{grid-template-columns:1fr;padding:28px 23px}.spread .court{width:75%;margin:18px auto 0}
+.tour nav{gap:10px}.tour nav .btn{padding:8px 12px}.tour .brand{font-size:19px;gap:7px}
+.tour header{padding-bottom:18px}.tour .brand i{width:32px;height:32px}.tour .brand .icon{width:21px}
+.tour nav,.actions{font-size:14px}.actions{flex-wrap:wrap;gap:15px}.topics{gap:8px}.topics span{padding:13px 10px;gap:7px;font-size:14px;align-items:baseline}
+.spread h1{font-size:clamp(28px,8.6vw,44px)}.topichead{margin-top:25px}}
+@media(max-width:370px){.tour nav .btn{display:none}.topics{grid-template-columns:1fr}}
+@media(prefers-color-scheme:dark){
+:root{--ink:#e8f3f0;--paper:#111817;--sheet:#1d2927;--border:#384945;--sub:#b5c8c1;--accent:#8cdebf}
+.entry .error{background:#492727;color:#ffc4b3}.panel .btn,.tour nav .btn,.tour .brand i{background:#16705b}
+.spread{box-shadow:inset 0 0 0 1px #38564f}.panel input:focus{outline-color:var(--accent)}
+}
+"""
+
+
+def landing():
+    labels = ("Đúng hay sai", "So sánh", "Giải thích", "Quan hệ pháp luật",
+              "Vi phạm pháp luật", "Quy phạm pháp luật", "Tuổi chịu trách nhiệm hình sự", "Chia thừa kế")
+    topics = "".join(f"<span><i>{i:02d}</i>{label}</span>" for i, label in enumerate(labels, 1))
+    return page("Học Pháp luật đại cương", f"""<main class="tour">
+    <header>{brand()}<nav><a class="signin" href="/login">Đăng nhập</a>
+    <a class="btn" href="/register">Đăng ký</a></nav></header>
+    <section class="spread"><div><div class="eyebrow">PHÁP LUẬT ĐẠI CƯƠNG · DUT</div>
+    <h1>Đọc tình huống.<br><em>Hiểu căn cứ.</em></h1>
+    <p>Luyện giải đề theo từng bước, mở điều luật ngay cạnh lời giải và xem lại bài đã làm trên mọi thiết bị.</p>
+    <div class="actions"><a class="btn" href="/register">Tạo tài khoản {icon("arrow")}</a>
+    <a href="#dang-bai">Xem dạng bài</a></div></div>{illustration()}</section>
+    <section id="dang-bai"><div class="topichead"><h2>Tám dạng bài luyện tập</h2>
+    <p>Tự nhận diện dạng bài hoặc chọn khi nhập đề</p></div>
+    <div class="topics">{topics}</div></section>
+    <footer>Bản dùng thử cho {MAX_ACCOUNTS} sinh viên. Chỉ nhập tình huống giả định. Bài được lưu trong 30 ngày từ lần cập nhật cuối.
+    VietLaw hỗ trợ học tập. Hãy kiểm tra nguồn và hiệu lực văn bản trước khi dùng kết quả.</footer></main>""")
