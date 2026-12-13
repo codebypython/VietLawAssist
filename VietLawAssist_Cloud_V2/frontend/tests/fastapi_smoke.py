@@ -94,6 +94,7 @@ def browse(origin):
         page.route("**/api/v1/chat",record)
         for index,mode in enumerate(["CIVIL_INHERIT","CRIMINAL_AGE"]):
             page.get_by_role("button",name="Bài mới",exact=True).click()
+            page.get_by_role("combobox",name="Bộ đề mẫu").select_option("general")
             page.locator(".example").nth(6+index).click()
             with page.expect_response("**/api/v1/chat") as trial:
                 page.locator(".send").click()

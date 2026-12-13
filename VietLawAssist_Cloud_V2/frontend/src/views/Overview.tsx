@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, BookOpen, ChevronRight, History, Plus } from "lucide-react";
+import { BookOpen, ChevronRight, History, Plus } from "lucide-react";
 import { accounts, localDate } from "@/api/account";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { routes, type Go } from "@/components/AppSidebar";
-import { PracticeDownload } from "@/components/PracticeDownload";
+import { ExamplePicker, type ExampleSet } from "./reasoning/ExamplePicker";
 import Court from "@/components/Court";
-import { examples, focusEditor } from "./reasoning/constants";
+import { focusEditor } from "./reasoning/constants";
 import { useResource } from "./useResource";
 
 export function ReviewLoader({
@@ -54,7 +54,7 @@ export function ReviewLoader({
   );
 }
 
-export function Overview({ go }: { go: Go }) {
+export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet }) {
   const { profile, create } = useWorkspaceSessions();
   const [all, toggle] = useState(false);
   const { data, status, refresh } = useResource(accounts.recent);
@@ -122,22 +122,7 @@ export function Overview({ go }: { go: Go }) {
           </div>
         )}
       </section>
-      <div className="section-head">
-        <h2>Ôn theo dạng bài</h2>
-        <PracticeDownload />
-      </div>
-      <div className="examples">
-        {examples.map(({ title, hint, theme, icon: Icon, query, mode }) => (
-          <button className="example" key={title} onClick={() => start(query, mode)}>
-            <span className={"tile " + theme}>
-              <Icon />
-            </span>
-            <ArrowUpRight className="arrow" size={16} />
-            <strong>{title}</strong>
-            <span className="sub">{hint}</span>
-          </button>
-        ))}
-      </div>
+      <ExamplePicker selection={exampleSet} heading="Ôn theo dạng bài" choose={start} />
     </div>
   );
 }

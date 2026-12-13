@@ -13,6 +13,7 @@ import CurriculumHub from "@/views/CurriculumHub";
 import CorpusExplorer from "@/views/CorpusExplorer";
 import SystemTelemetryOps from "@/views/SystemTelemetryOps";
 import { Overview, ReviewLoader } from "@/views/Overview";
+import { useExampleSet } from "@/views/reasoning/ExamplePicker";
 import { focusEditor } from "@/views/reasoning/constants";
 const Admin = lazy(() => import("@/views/Admin"));
 const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
@@ -39,6 +40,7 @@ function Shell() {
     connection,
     retryConnection,
   } = useWorkspaceSessions();
+  const exampleSet = useExampleSet();
   const [path, setPath] = useState(locationPath);
   const [visited, visit] = useState(new Set([path]));
   const [menu, showMenu] = useState(false);
@@ -288,7 +290,7 @@ function Shell() {
           {overview && (
             <div className="page">
               <ErrorBoundary>
-                <Overview go={go} />
+                <Overview go={go} exampleSet={exampleSet} />
               </ErrorBoundary>
             </div>
           )}
@@ -310,7 +312,7 @@ function Shell() {
             }
           >
             <ErrorBoundary>
-              <ReasoningWorkspace open={open} />
+              <ReasoningWorkspace open={open} exampleSet={exampleSet} />
             </ErrorBoundary>
           </div>
           {visited.has("/corpus") && (

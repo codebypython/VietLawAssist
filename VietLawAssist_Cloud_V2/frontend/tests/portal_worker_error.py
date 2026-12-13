@@ -54,6 +54,7 @@ if __name__ == "__main__":
 
                 page.route("**/api/v1/chat", capture_body)
                 for idx in [3]:
+                    page.get_by_role("combobox", name="Bộ đề mẫu").select_option("general")
                     page.locator(".overview .example").nth(idx).click()
                     with page.expect_response("**/api/v1/chat") as capture:
                         page.locator(".send").click()

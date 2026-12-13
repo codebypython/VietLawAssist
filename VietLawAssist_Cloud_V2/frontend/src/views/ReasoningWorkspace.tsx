@@ -1,15 +1,21 @@
 import { useLayoutEffect, useRef } from "react";
-import { ArrowUpRight, BookOpenText } from "lucide-react";
+import { BookOpenText } from "lucide-react";
 import { localDate } from "@/api/account";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
-import { examples, focusEditor } from "./reasoning/constants";
+import { focusEditor } from "./reasoning/constants";
 import { AnswerDisplay } from "./reasoning/AnswerDisplay";
 import { QueryComposer } from "./reasoning/QueryComposer";
 import type { OpenSource } from "./reasoning/CitationPanel";
-import { PracticeDownload } from "@/components/PracticeDownload";
+import { ExamplePicker, type ExampleSet } from "./reasoning/ExamplePicker";
 import Court from "@/components/Court";
 
-export default function ReasoningWorkspace({ open }: { open: OpenSource }) {
+export default function ReasoningWorkspace({
+  open,
+  exampleSet,
+}: {
+  open: OpenSource;
+  exampleSet: ExampleSet;
+}) {
   const { active, patch } = useWorkspaceSessions();
   const box = useRef<HTMLDivElement>(null);
   const empty = active.turns.length === 0;
@@ -36,33 +42,18 @@ export default function ReasoningWorkspace({ open }: { open: OpenSource }) {
               </div>
             </section>
             <QueryComposer />
-            <div className="section-head">
-              <h2>Đề mẫu theo dạng bài</h2>
-              <PracticeDownload />
-            </div>
-            <div className="examples">
-              {examples.map(({ title, hint, theme, icon: Icon, mode, query }) => (
-                <button
-                  className="example"
-                  key={title}
-                  onClick={() => {
-                    patch({
-                      draft: active.draft.trim() ? active.draft + "\n" + query : query,
-                      mode,
-                      action: "auto",
-                    });
-                    focusEditor();
-                  }}
-                >
-                  <span className={"tile " + theme}>
-                    <Icon />
-                  </span>
-                  <ArrowUpRight className="arrow" size={16} />
-                  <strong>{title}</strong>
-                  <span className="sub">{hint}</span>
-                </button>
-              ))}
-            </div>
+            <ExamplePicker
+              selection={exampleSet}
+              heading="Đề mẫu theo dạng bài"
+              choose={(query, mode) => {
+                patch({
+                  draft: active.draft.trim() ? active.draft + "\n" + query : query,
+                  mode,
+                  action: "auto",
+                });
+                focusEditor();
+              }}
+            />
             <div className="disclaimer">
               Nội dung hỗ trợ học tập. Hãy đối chiếu căn cứ trước khi sử dụng.
             </div>
