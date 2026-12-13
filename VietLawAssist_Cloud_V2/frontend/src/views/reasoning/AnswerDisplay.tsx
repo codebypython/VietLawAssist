@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
+import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
 import { describeError } from "@/api/client";
@@ -162,6 +162,7 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
   const [start] = useState(() => turn.startedAt ?? Date.now());
   const [seconds, tick] = useState(() => Math.max(0, Math.floor((Date.now() - start) / 1000)));
   useEffect(() => {
+    prepareMarkdown();
     const timer = setInterval(
       () => tick(Math.max(0, Math.floor((Date.now() - start) / 1000))),
       1000,
@@ -227,6 +228,13 @@ export function AnswerDisplay({
     () => assess(t, evidence),
     [t, evidence],
   );
+  const asOf = t.provenance?.as_of;
+  const showReference = useCallback((href: string) => {
+    const link = evidence.links.find((l) => l.href === href);
+    if (!link) return false;
+    showCitation(evidence, link, open, asOf);
+    return true;
+  }, [evidence, open, asOf]);
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
   const origin = answerOrigin(t);
@@ -338,12 +346,7 @@ export function AnswerDisplay({
           <div className="answer-body">
             <LegalMarkdownRenderer
               content={evidence.markdown}
-              onCitationClick={(href) => {
-                const link = evidence.links.find((l) => l.href === href);
-                if (!link) return false;
-                showCitation(evidence, link, open, t.provenance?.as_of);
-                return true;
-              }}
+              onCitationClick={showReference}
             />
           </div>
         )}

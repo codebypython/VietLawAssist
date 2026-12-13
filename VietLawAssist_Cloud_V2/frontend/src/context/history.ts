@@ -323,6 +323,26 @@ function migrate(messages: OldMessage[], sid: string) {
   }
   return turns;
 }
+// A read started before the last chat POST completed can arrive after it.
+export function mergeSaved(local: Session, incoming: Session, lastId?: number): Session {
+  const latest = local.turns[local.turns.length - 1];
+  const end = incoming.turns[incoming.turns.length - 1];
+  const remoteId = lastId ?? end?.telemetry?.turn_id;
+  const localId = latest?.telemetry?.turn_id;
+  if (latest?.state === "waiting") return local;
+  if (latest?.state === "done" && (
+    (localId != null && remoteId != null && localId > remoteId) ||
+    (remoteId == null && local.turns.length > incoming.turns.length)
+  )) return local;
+  return {
+    ...incoming,
+    id: local.id,
+    draft: local.draft,
+    pinned: local.pinned,
+    ...(local.custom ? { custom: true, title: local.title } : {}),
+  };
+}
+
 export function restore(read: (key: string) => string | null) {
   const fallback = fresh();
   const initial = { sessions: [fallback], activeId: fallback.id, locked: false };

@@ -10,6 +10,7 @@ import {
   localId,
   titleFrom,
   finishTurn,
+  mergeSaved,
   fresh,
   priorHistory,
   restore,
@@ -161,17 +162,13 @@ function useNotebook() {
     const existing = sessions.find((s) => s.serverId === data.session_id);
     if (existing && (requests.current.has(existing.id) || deleting.current.has(existing.id)))
       throw Error("Bài này đang được cập nhật. Hãy chờ giây lát.");
-    if (existing) {
-      incoming.id = existing.id;
-      incoming.draft = existing.draft;
-      incoming.pinned = existing.pinned;
-      if (existing.custom) {
-        incoming.custom = true;
-        incoming.title = existing.title;
-      }
-    }
-    setSessions((list) => [incoming, ...list.filter((s) => s.serverId !== data.session_id)]);
-    select(incoming.id);
+    const targetId = existing?.id ?? incoming.id;
+    setSessions((list) => {
+      const latest = list.find((s) => s.serverId === data.session_id);
+      const saved = latest ? mergeSaved(latest, incoming, data.last_turn_id) : incoming;
+      return [saved, ...list.filter((s) => s.serverId !== data.session_id)];
+    });
+    select(targetId);
   }
   async function remove(s: Session, localOnly: boolean) {
     if (conflict) throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.");
