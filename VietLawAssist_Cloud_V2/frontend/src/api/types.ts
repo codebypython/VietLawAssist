@@ -95,6 +95,7 @@ export interface Hit extends CourseSource {
   deprecation_warning?: string;
 }
 export interface Provenance {
+  warnings?: string[];
   session_id?: string;
   mode?: string;
   claim_links?: {
@@ -170,6 +171,7 @@ export interface Chapter {
 }
 
 export interface StatuteRequest {
+  conflictingVersions?: boolean;
   snapshot?: Hit;
   quote?: string;
   articleId?: string;

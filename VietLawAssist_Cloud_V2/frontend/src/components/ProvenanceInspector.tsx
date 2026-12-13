@@ -1,3 +1,4 @@
+import { verifiedCalculation } from "@/context/evidence";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
@@ -98,12 +99,17 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
     m = t.telemetry,
     p = t.provenance;
   const calculation = p?.verified_parts?.symbolic_calculation;
+  const uncertain =
+    (calculation === "complete" && !verifiedCalculation(t)) ||
+    (a?.status === "VERIFIED" && (t.state !== "done" || (m?.outcome && m.outcome !== "answer")));
   return (
     <>
       {a && (
         <section className="proof">
-          <h3 className={a.status === "VERIFIED" ? "good" : "caution"}>
-            {status[a.status ?? ""] ?? "Kết quả kiểm tra"}
+          <h3 className={a.status === "VERIFIED" && !uncertain ? "good" : "caution"}>
+            {uncertain
+              ? "Cần kiểm tra lại kết quả"
+              : (status[a.status ?? ""] ?? "Kết quả kiểm tra")}
           </h3>
           <p className="prose-text">{a.verdict}</p>
           {a.assumptions?.map((v, i) => (
@@ -148,11 +154,13 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
             <dd>{labels[m.outcome || ""] || "Chưa rõ"}</dd>
             <dt>Phép tính</dt>
             <dd>
-              {calculation === "complete"
-                ? "Đủ bước"
-                : calculation === "partial"
-                  ? "Một phần"
-                  : "Không có thông tin"}
+              {uncertain
+                ? "Cần kiểm tra lại"
+                : calculation === "complete"
+                  ? "Đủ bước"
+                  : calculation === "partial"
+                    ? "Một phần"
+                    : "Không có thông tin"}
             </dd>
             {m.model_queue_ms != null && (
               <>

@@ -171,7 +171,7 @@ export function AnswerDisplay({
 }) {
   const { submit, create, patch, active, features, cannotSend, blockTurn } = useWorkspaceSessions();
   const evidence = useMemo(() => annotate(t), [t]);
-  const { math, law, reasons } = useMemo(() => assess(t, evidence), [t, evidence]);
+  const { math, law, articleOnly, reasons } = useMemo(() => assess(t, evidence), [t, evidence]);
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
   const missing = [
@@ -288,7 +288,13 @@ export function AnswerDisplay({
           <>
             {(law || math || reasons.length > 0) && (
               <div className="scope-line">
-                {law && <span>Nguồn đã đối chiếu ở cấp trích dẫn</span>}
+                {law && (
+                  <span>
+                    {articleOnly
+                      ? "Nguồn đã đối chiếu ở cấp điều luật. Kiểm tra riêng từng khoản và điểm."
+                      : "Nguồn đã đối chiếu ở cấp trích dẫn"}
+                  </span>
+                )}
                 {math && (
                   <span>
                     {mode === "CRIMINAL_AGE"

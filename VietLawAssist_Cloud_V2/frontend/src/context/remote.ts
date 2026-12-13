@@ -29,7 +29,13 @@ export function fromServer(data: Detail): Session {
       telemetry: {
         ...telemetry,
         as_of: row.as_of ?? telemetry.as_of,
-        warnings: row.warnings ?? telemetry.warnings,
+        warnings: [
+          ...new Set([
+            ...(Array.isArray(row.warnings) ? row.warnings : []),
+            ...(Array.isArray(telemetry.warnings) ? telemetry.warnings : []),
+            ...(Array.isArray(row.provenance?.warnings) ? row.provenance.warnings : []),
+          ]),
+        ],
       },
     });
   });

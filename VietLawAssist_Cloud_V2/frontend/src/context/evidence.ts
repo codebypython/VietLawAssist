@@ -79,6 +79,7 @@ export interface Reference {
   point?: string;
   clause?: number;
   quote?: string;
+  grouped?: boolean;
 }
 // Keep the original answer immutable for follow-up. Only annotate unambiguous references,
 // and never infer a source from its rank or from a matching number in another code.
@@ -102,6 +103,18 @@ function presentedAnswer(turn: Turn) {
     .replace(/\bBLTTHS2015\b/g, "Bộ luật Tố tụng hình sự 2015")
     .replace(/\bHNGD2014\b/g, "Luật Hôn nhân và gia đình 2014")
     .replace(/\bHP2013\b/g, "Hiến pháp 2013");
+}
+
+// A sentence may share the article number across several clauses.
+// Match only explicit enumerations. Never invent members of a range.
+function sharedClauses(part: string, articleOffset: number) {
+  const prefix = part.slice(Math.max(0, articleOffset - 256), articleOffset).trimEnd();
+  const match = prefix.match(
+    /khoản[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:khoản[ \t]+)?\d+)+$/iu,
+  );
+  if (!match) return;
+  if (/đến|tới|[-–]/iu.test(match[0])) return [];
+  return [...new Set(Array.from(match[0].matchAll(/\d+/g), (m) => Number(m[0])))];
 }
 
 export function annotate(turn: Turn) {
@@ -128,7 +141,8 @@ export function annotate(turn: Turn) {
   function marker(reference: Omit<Reference, "href">) {
     const href = prefix + (links.length + 1);
     links.push({ ...reference, href });
-    return " [⁽" + (reference.index + 1) + "⁾](" + href + ")";
+    const label = reference.grouped ? " · khoản " + reference.clause : "";
+    return " [⁽" + (reference.index + 1) + label + "⁾](" + href + ")";
   }
   const markdown = answer
     .split(/(\x60{3}[\s\S]*?\x60{3}|~~~[\s\S]*?~~~|\x60[^\x60\n]*\x60|\[[^\]\n]*\]\([^)\n]*\))/g)
@@ -182,14 +196,30 @@ export function annotate(turn: Turn) {
           continue;
         }
         const index = sources.indexOf(candidates[0]);
-        const exact = local.find(
-          (s) =>
-            s.index === index &&
-            (s.item.clause_number ?? undefined) === clause &&
-            s.item.point?.toLowerCase() === point,
-        );
-        if (exact) covered.add(exact.key);
-        add(end, { text, index, point, clause, quote: exact?.item.quote });
+        const group =
+          !point && !lastClause ? sharedClauses(part, offset + text.search(/điều/i)) : undefined;
+        if (group?.length === 0) {
+          unresolved++;
+          for (const s of local) covered.add(s.key);
+          continue;
+        }
+        for (const member of group ?? [clause]) {
+          const exact = local.find(
+            (s) =>
+              s.index === index &&
+              (s.item.clause_number ?? undefined) === member &&
+              s.item.point?.toLowerCase() === point,
+          );
+          if (exact) covered.add(exact.key);
+          add(end, {
+            text: group ? "Khoản " + member + " " + text.slice(text.search(/điều/i)) : text,
+            index,
+            point,
+            clause: member,
+            quote: exact?.item.quote,
+            grouped: !!group,
+          });
+        }
       }
       for (const { item, key, index, start, end } of spans) {
         if (covered.has(key) || item.claim.includes("|")) continue;
@@ -229,7 +259,8 @@ export function annotate(turn: Turn) {
       return output + part.slice(cursor);
     })
     .join("");
-  return { markdown, sources, links, unresolved };
+  const conflicts = sources.map((h) => conflictingVersions(h, p));
+  return { markdown, sources, links, unresolved, conflicts };
 }
 export type Evidence = ReturnType<typeof annotate>;
 
@@ -246,18 +277,76 @@ export function sourceChanged(before: Hit, now: Hit) {
   );
 }
 
+function validDay(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = new Date(value);
+  return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === value;
+}
+
 export function needsDateReview(h: Hit, asOf?: string) {
   const day =
-    asOf?.slice(0, 10) ||
+    asOf?.slice(0, 10) ??
     new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format();
   return Boolean(
     h.deprecation_warning ||
     (h.as_of_status && h.as_of_status !== "active_in_snapshot") ||
-    h.is_active === 0 ||
-    h.is_active === false ||
-    (h.effective_date &&
-      /^\d{4}-\d{2}-\d{2}/.test(h.effective_date) &&
-      h.effective_date.slice(0, 10) > day),
+    (h.is_active != null && h.is_active !== 1 && h.is_active !== true) ||
+    !validDay(day) ||
+    !h.effective_date ||
+    !validDay(h.effective_date) ||
+    h.effective_date > day,
+  );
+}
+
+type Claim = NonNullable<NonNullable<Turn["provenance"]>["claim_links"]>[number];
+
+// Compare against the saved statute, never against a different edition obtained later.
+function extractSegment(hit: Hit, clause?: number, point?: string) {
+  const text = hit.content?.replace(/\r\n?/g, "\n").trim();
+  if (!text) return;
+  let block = text;
+  if (clause != null) {
+    const clauses = block
+      .split(/\n(?=[ \t]*\d+[.)][ \t]+)/u)
+      .filter((part) => Number(part.trim().match(/^(\d+)[.)][ \t]+/)?.[1]) === clause);
+    if (clauses.length !== 1) return;
+    block = clauses[0];
+  }
+  if (point) {
+    const points = block.split(/\n(?=[ \t]*[a-zđ]\)[ \t]+)/iu).filter(
+      (part) =>
+        part
+          .trim()
+          .match(/^([a-zđ])\)[ \t]+/iu)?.[1]
+          ?.toLowerCase() === point.toLowerCase(),
+    );
+    if (points.length !== 1) return;
+    block = points[0];
+  }
+  return block;
+}
+
+export function matchesExcerpt(hit: Hit, link: Claim) {
+  const quote = link.quote.replace(/\r\n?/g, "\n").trim();
+  return Boolean(
+    quote &&
+    link.source_id === sourceId(hit) &&
+    extractSegment(hit, link.clause_number, link.point)?.includes(quote),
+  );
+}
+
+export function conflictingVersions(h: Hit, p?: Turn["provenance"]) {
+  if (!lawHit(h) || !sourceId(h)) return false;
+  return [...(p?.statutory_hits ?? []), ...(p?.expanded_evidence ?? [])].some(
+    (other) =>
+      other !== h &&
+      lawHit(other) &&
+      sourceId(other) === sourceId(h) &&
+      (sourceChanged(h, other) ||
+        sourceChanged(other, h) ||
+        h.as_of_status !== other.as_of_status ||
+        h.deprecation_warning !== other.deprecation_warning ||
+        h.document_number !== other.document_number),
   );
 }
 
@@ -269,10 +358,24 @@ export function checkedArticle(h: Hit, p?: Turn["provenance"]) {
     p?.verified_parts?.source_ids?.includes(id) &&
     h.verification_status === "verified_official" &&
     h.verification_source?.trim() &&
-    h.effective_date &&
-    /^\d{4}-\d{2}-\d{2}$/.test(h.effective_date) &&
-    Number.isFinite(Date.parse(h.effective_date)) &&
+    !conflictingVersions(h, p) &&
+    !p.claim_links?.some((c) => c.source_id === id && !matchesExcerpt(h, c)) &&
     !needsDateReview(h, p?.as_of),
+  );
+}
+
+function interruptedTurn(t: Turn) {
+  return (
+    t.state === "failed" ||
+    t.state === "waiting" ||
+    ["fallback", "error", "empty", "truncated"].includes(t.telemetry?.outcome ?? "")
+  );
+}
+export function verifiedCalculation(t: Turn) {
+  return (
+    !interruptedTurn(t) &&
+    t.provenance?.verified_parts?.symbolic_calculation === "complete" &&
+    (t.anchor?.status == null || t.anchor.status === "VERIFIED")
   );
 }
 
@@ -284,35 +387,65 @@ export function assess(t: Turn, evidence = annotate(t)) {
       m?.answer_source || p?.answer_source || "",
     )
   )
-    return { law: false, math: false, reasons: [] as string[] };
+    return { law: false, math: false, articleOnly: false, reasons: [] as string[] };
   const guard =
     m?.guardrail?.audit_target && m.guardrail.audit_target !== "final_answer"
       ? undefined
       : m?.guardrail;
   const ids = p?.verified_parts?.source_ids ?? [];
-  const math =
-    p?.verified_parts?.symbolic_calculation === "complete" &&
-    t.anchor?.status !== "CONDITIONAL" &&
-    t.anchor?.status !== "PARTIAL_EXTRACTION";
-  const reasons: string[] = (m?.warnings ?? [])
+  const math = verifiedCalculation(t);
+  const warnings = [...new Set([...(m?.warnings ?? []), ...(p?.warnings ?? [])])];
+  const reasons: string[] = warnings
     .map((v) => v.replace(/^Câu trả lời có thể chưa chính xác[.:\s]*/, ""))
     .filter(Boolean);
+  if (warnings.some((v) => v.trim()) && !reasons.length)
+    reasons.push("Máy chủ yêu cầu kiểm tra lại lời giải.");
   const used = evidence.sources.filter(
     (h, index) =>
       lawHit(h) && (ids.includes(sourceId(h)!) || evidence.links.some((l) => l.index === index)),
   );
-  if (guard?.claim_entailment === "CONTRADICTED" || guard?.grounding_issue)
-    reasons.push("Có dấu hiệu mâu thuẫn giữa lập luận và căn cứ.");
+  const conflict = guard?.claim_entailment === "CONTRADICTED" || !!guard?.grounding_issue;
+  if (conflict) reasons.push("Có dấu hiệu mâu thuẫn giữa lập luận và căn cứ.");
   if (used.some((h) => needsDateReview(h, p?.as_of)))
     reasons.push("Cần kiểm tra lại hiệu lực văn bản tại ngày làm bài.");
+  if (p?.claim_links?.some((c) => !used.some((h) => matchesExcerpt(h, c))))
+    reasons.push(
+      "Không khớp trích đoạn với văn bản đã lưu. Cần kiểm tra lại điều, khoản và điểm được dẫn.",
+    );
+  const interrupted = interruptedTurn(t);
+  if (used.some((h) => conflictingVersions(h, p)))
+    reasons.push(
+      "Có nhiều phiên bản khác nhau của cùng một điều luật. Cần xác nhận bản áp dụng tại ngày làm bài.",
+    );
+  const detailed = evidence.links.filter((l) => l.clause != null || l.point);
+  const missingSegment = detailed.some((l) => {
+    const h = evidence.sources[l.index];
+    return !!h.content?.trim() && !extractSegment(h, l.clause, l.point);
+  });
+  const articleOnly = detailed.some(
+    (l) =>
+      !l.quote &&
+      (l.point ||
+        !guard?.citations?.some(
+          (c) =>
+            c.verified &&
+            c.article_id === sourceId(evidence.sources[l.index]) &&
+            c.clause_number === l.clause,
+        )),
+  );
+  if (articleOnly && detailed.some((l) => l.grouped))
+    reasons.push("Chưa đối chiếu đủ từng khoản được dẫn cùng một điều luật.");
+  if (missingSegment) reasons.push("Không tìm thấy khoản hoặc điểm đã dẫn trong bản lưu.");
   const incomplete = Boolean(
+    missingSegment ||
+    p?.claim_links?.some((c) => !ids.includes(c.source_id)) ||
     guard?.unverified ||
     p?.missing_citations?.length ||
     evidence.unresolved ||
     used.some((h) => !ids.includes(sourceId(h)!) || !checkedArticle(h, p)) ||
     ids.some((id) => !used.some((h) => sourceId(h) === id)),
   );
-  const law = ids.length > 0 && !incomplete;
+  const law = ids.length > 0 && !incomplete && !conflict && !interrupted;
   if (incomplete) reasons.push("Có trích dẫn chưa đối chiếu được đầy đủ với văn bản chính thức.");
   if (math && !law)
     reasons.push("Chỉ kiểm chứng được phép tính. Căn cứ pháp lý và kết luận cần xem xét.");
@@ -322,18 +455,21 @@ export function assess(t: Turn, evidence = annotate(t)) {
     p?.verified_parts?.symbolic_calculation === "partial"
   )
     reasons.push("Kết quả phụ thuộc vào dữ kiện hoặc giả định chưa xác nhận.");
-  if (m?.outcome === "fallback" || t.state === "failed")
-    reasons.push("Lời giải có thể chưa đầy đủ.");
+  if (interrupted) reasons.push("Lời giải có thể chưa đầy đủ.");
   if (
     !law &&
     !math &&
-    (m?.mode || t.mode) !== "FREE_CHAT" &&
     m?.outcome === "answer" &&
-    !p?.verified_parts?.textbook_ids?.length &&
+    !evidence.sources.some(
+      (h) =>
+        !lawHit(h) &&
+        h.content?.trim() &&
+        p?.verified_parts?.textbook_ids?.includes(sourceId(h) ?? ""),
+    ) &&
     !["greeting", "identity", "out_of_scope", "scope", "model_identity"].includes(
       m.answer_source || p?.answer_source || "",
     )
   )
     reasons.push("Chưa có căn cứ đã đối chiếu cho lời giải này.");
-  return { law, math, reasons };
+  return { law, math, articleOnly, reasons };
 }

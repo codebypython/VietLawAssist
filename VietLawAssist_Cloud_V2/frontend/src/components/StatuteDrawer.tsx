@@ -27,10 +27,12 @@ export default function StatuteDrawer({
       ? saved
       : undefined;
   const a = archived ?? current;
-  const activeWarning = !!a && needsDateReview(a, request.asOf);
+  const activeWarning = request.conflictingVersions || (!!a && needsDateReview(a, request.asOf));
   const changed = !!(archived && current && sourceChanged(archived, current));
   const verified =
-    a?.verification_status === "verified_official" && !!a.verification_source?.trim();
+    !request.conflictingVersions &&
+    a?.verification_status === "verified_official" &&
+    !!a.verification_source?.trim();
   const active = a?.is_active;
   const raw = a?.content || current?.full_text || "";
   const normalize = (s: string) => s.replace(/\r\n?/g, "\n").trim();
@@ -65,6 +67,12 @@ export default function StatuteDrawer({
           </p>
         )}
         {status}
+        {request.conflictingVersions && (
+          <p role="alert" className="callout review-note">
+            Bài lưu có nhiều phiên bản của điều luật này. Hãy kiểm tra văn bản chính thức trước khi
+            sử dụng.
+          </p>
+        )}
         {changed && (
           <aside role="alert" className="callout review-note">
             <strong>Câu trả lời có thể chưa chính xác</strong>

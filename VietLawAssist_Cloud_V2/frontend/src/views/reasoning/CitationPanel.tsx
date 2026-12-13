@@ -3,6 +3,7 @@ import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
 import {
   checkedArticle,
+  needsDateReview,
   courseUrl,
   lawHit,
   articleUrl,
@@ -18,6 +19,7 @@ export function showCitation(e: Evidence, link: Reference, open: OpenSource, asO
   open({
     articleId: sourceId(hit),
     snapshot: hit,
+    conflictingVersions: e.conflicts[link.index],
     quote: link.quote,
     clauses: link.clause ? [link.clause] : [],
     point: link.point,
@@ -54,7 +56,7 @@ export function CitationPanel({
         const article = lawHit(h) && id;
         const checked = article
           ? checkedArticle(h, p)
-          : !!id && p?.verified_parts?.textbook_ids?.includes(id);
+          : !!id && !!h.content?.trim() && p?.verified_parts?.textbook_ids?.includes(id);
         const mentions = links.filter((l) => l.index === i);
         const numbers = [
           ...new Set(
@@ -114,6 +116,7 @@ export function CitationPanel({
                   open({
                     articleId: article,
                     snapshot: h,
+                    conflictingVersions: evidence.conflicts[i],
                     clauses: checked ? numbers : [],
                     asOf: p?.as_of,
                   })
@@ -144,7 +147,9 @@ export function CitationPanel({
                 {[
                   h.document_number || h.source_doc,
                   h.effective_date && "Hiệu lực từ " + h.effective_date,
-                  h.as_of_status === "active_in_snapshot"
+                  h.as_of_status === "active_in_snapshot" &&
+                  !evidence.conflicts[i] &&
+                  !needsDateReview(h, p?.as_of)
                     ? "Còn hiệu lực theo kho tại ngày đối chiếu"
                     : h.as_of_status
                       ? "Cần kiểm tra hiệu lực"

@@ -175,15 +175,17 @@ export function publicTurn(t: Turn): Turn {
     ),
     anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
-      warnings: list(m.warnings),
+      warnings: [...new Set([...list(m.warnings), ...list(p?.warnings)])],
       model_queue_ms: number(m.model_queue_ms),
       as_of: string(m.as_of),
       guardrail:
-        m.outcome === "answer" &&
-        (m.guardrail?.audit_target === undefined || m.guardrail.audit_target === "final_answer") &&
+        ((m.outcome === "answer" && m.guardrail?.audit_target === undefined) ||
+          m.guardrail?.audit_target === "final_answer") &&
         m.guardrail &&
         typeof m.guardrail === "object"
           ? {
+              audit_target:
+                m.guardrail.audit_target === "final_answer" ? "final_answer" : undefined,
               claim_entailment:
                 m.guardrail.claim_entailment === "CONTRADICTED" ? "CONTRADICTED" : undefined,
               grounding_issue: Boolean(m.guardrail.grounding_issue),
@@ -210,6 +212,7 @@ export function publicTurn(t: Turn): Turn {
       extraction_missing_fields: list(m.extraction_missing_fields),
     },
     provenance: p && {
+      warnings: list(p.warnings),
       session_id: string(p.session_id),
       mode: string(p.mode),
       answer_source: string(p.answer_source),

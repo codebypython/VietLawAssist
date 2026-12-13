@@ -9,7 +9,9 @@ import pytest
 FRONTEND = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2" / "frontend"
 
 
-@pytest.mark.parametrize("spec", ["evidence.test.mjs", "source-snapshot.test.mjs"])
+@pytest.mark.parametrize(
+    "spec", ["evidence.test.mjs", "source-snapshot.test.mjs", "legal-cautions.test.mjs"]
+)
 def test_saved_legal_evidence(spec):
     node = shutil.which("node")
     if not node:
