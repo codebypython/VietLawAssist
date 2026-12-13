@@ -119,6 +119,25 @@ export interface StreamChatParams {
   onStage?: (stage: string) => void;
 }
 
+// The terminal event commits the answer. Let fetch finish the HTTP body so Chromium
+// can reuse the connection. Bound both the time and work for a misbehaving peer.
+async function finishBody(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  const cancel = () => void reader.cancel().catch(() => {});
+  const timer = setTimeout(cancel, 1000);
+  try {
+    for (let i = 0; i < 8; i++) {
+      const { done } = await reader.read();
+      if (done) return;
+    }
+    cancel();
+  } catch {
+    // A transport error after [DONE] cannot change the accepted turn.
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+  }
+}
+
 // Publish an atomic turn only after the final answer, telemetry and end marker.
 async function readChat(res: Response, params: StreamChatParams): Promise<ChatResult> {
   if (!res.body || !res.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream"))
@@ -131,6 +150,7 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
     telemetry: Telemetry | undefined;
   let anchor: SymbolicAnchor | undefined, error: StreamErrorPayload | undefined;
   let sid: string | undefined;
+  let completed = false;
   function acceptSession(id: unknown) {
     if (id === undefined) return;
     if (
@@ -203,6 +223,7 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
           .join("\n");
         if (data.trim() === "[DONE]") {
           if (answer === undefined || !telemetry || !provenance || !sid) throw interrupted();
+          completed = true;
           return { answer, anchor, provenance, telemetry, error, sessionId: sid };
         }
         frame(data);
@@ -210,7 +231,11 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
       if (done) throw interrupted();
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    if (completed) void finishBody(reader);
+    else {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
   }
 }
 

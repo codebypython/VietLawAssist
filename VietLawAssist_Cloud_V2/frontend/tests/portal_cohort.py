@@ -1,0 +1,198 @@
+"""Ten real browser contexts against a disposable loopback portal, no Qwen or production data."""
+
+import argparse
+import secrets
+import shutil
+import statistics
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import uvicorn
+
+from portal_e2e import (
+    FRONT,
+    Backing,
+    client,
+    expect,
+    launch,
+    local_server,
+    prepare,
+    sync_playwright,
+)
+
+# Measure in the document so sequential Playwright reads don't distort completion times.
+OBSERVE = """
+() => {
+  window.measurement = {};
+  const state = window.measurement;
+  const watch = new MutationObserver(() => {
+    const body = document.querySelector('.answer-body .legal');
+    if (state.start && body && body.querySelector('td')) {
+      state.end = Date.now();
+      watch.disconnect();
+    }
+  });
+  watch.observe(document.body,{childList:true,subtree:true});
+  document.querySelector('.send').addEventListener('click', () => state.start=Date.now(), {once:true});
+}
+"""
+
+
+def exercise(browser, root):
+    # Isolate the Windows test server from Proactor's socket shutdown errors
+    # under parallel TLS. The Playwright subprocess keeps its default loop.
+    loop = (
+        "asyncio:SelectorEventLoop"
+        if sys.platform == "win32" and hasattr(uvicorn.Config, "get_loop_factory")
+        else "auto"
+    )
+    accounts = [(f"Study{i:02}", secrets.token_urlsafe(20)) for i in range(10)]
+    admin = ("DeskAdmin", secrets.token_urlsafe(20))
+    store = Backing()
+    called = []
+    errors = []
+    pages = []
+    posts = [0] * 10
+    results = []
+    received = [0] * 10
+    finished = [0] * 10
+    responses = {}
+
+    def completed(i, req):
+        if req.method == "POST" and urlsplit(req.url).path == "/api/v1/chat":
+            finished[i] += 1
+
+    network_errors = []
+
+    def response(i, r):
+        path = urlsplit(r.url).path
+        if path == "/api/v1/chat" and r.status == 200:
+            received[i] += 1
+            responses[i] = r
+        if r.status >= 400 and (path, r.status) != ("/health/ready", 503):
+            network_errors.append((path, r.status))
+
+    def failed(r):
+        network_errors.append((urlsplit(r.url).path, r.failure))
+
+    async def offline(_):
+        called.append(True)
+        raise AssertionError("Unexpected inference")
+        yield ""
+
+    def sent(i, req):
+        if req.method == "POST" and urlsplit(req.url).path == "/api/v1/chat":
+            posts[i] += 1
+
+    with local_server(root, store, admin, generate=offline, loop=loop) as site:
+        for i, acct in enumerate(accounts):
+            p = client(browser, site, acct, register=True)
+            p.on("request", lambda req, i=i: sent(i, req))
+            p.on("response", lambda r, i=i: response(i, r))
+            p.on("requestfinished", lambda req, i=i: completed(i, req))
+            p.on("requestfailed", failed)
+            p.on("pageerror", lambda err: errors.append(str(err)[:160]))
+            expect(p.locator(".overview h1")).to_contain_text(acct[0])
+            p.get_by_role("button", name="Giải đề mới").click()
+            text = f"Ông An chết không để lại di chúc, có tài sản riêng {600 + 2 * i} triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật."
+            p.locator(".composer textarea").fill(text)
+            expect(p.locator(".send")).to_be_enabled()
+            p.evaluate(OBSERVE)
+            pages.append(p)
+        print("Ten accounts ready")
+        guest = browser.new_context(ignore_https_errors=True)
+        password = secrets.token_urlsafe(20)
+        extra = guest.request.post(
+            site + "/auth/register",
+            form={"username": "ExtraGuest", "password": password, "confirm": password},
+            headers={"Origin": site},
+            max_redirects=0,
+        )
+        print("Registration 11", extra.status)
+        assert extra.status == 409
+        guest.close()
+        start = int(time.time() * 1000) + 2000
+        for p in pages:
+            p.evaluate(
+                "at=>{setTimeout(()=>document.querySelector('.send').click(),Math.max(0,at-Date.now()))}",
+                start,
+            )
+        for i, p in enumerate(pages):
+            p.wait_for_url("**/solve?review=*", timeout=35000)
+            answer = p.locator(".answer-body .legal")
+            expect(answer).to_have_count(1)
+            expect(
+                answer.locator("td").get_by_text(f"{270 + i},000,000", exact=True)
+            ).to_have_count(2)
+            results.append((answer.inner_text(), p.evaluate("window.measurement")))
+            assert "\ufffd" not in results[-1][0]
+        assert not errors, errors
+        for i in range(10):
+            assert responses[i].body().rstrip().endswith(b"data: [DONE]")
+        assert finished == [1] * 10, finished
+        assert not called and posts == received == [1] * 10, (posts, received)
+        print(
+            "observed",
+            sum(posts),
+            "requests",
+            sum(received),
+            "HTTP 200 responses with completed SSE bodies and",
+            len(network_errors),
+            "unexpected network errors",
+        )
+        assert not network_errors, network_errors
+        times = [t["end"] - t["start"] for _, t in results]
+        starts = [t["start"] for _, t in results]
+        assert max(times) <= 30000 and min(times) >= 0
+        assert max(starts) - min(starts) <= 1000
+        print(
+            "PASS 10/10 different exact amounts, one POST each. Client DOM ms",
+            times,
+            "median",
+            statistics.median(times),
+            "start spread",
+            max(starts) - min(starts),
+        )
+        print("closing contexts after all responses finished")
+        for p in pages:
+            p.context.close()
+        print("reopening from snapshots")
+
+    with local_server(root, store, admin, generate=offline, loop=loop) as site:
+        for i, acct in enumerate(accounts):
+            p = client(browser, site, acct, mobile=(i % 2 == 1))
+            expect(p.locator(".overview h1")).to_contain_text(acct[0])
+            expect(p.locator(".recent button")).to_have_count(1)
+            p.locator(".recent button").click()
+            answer = p.locator(".answer-body .legal")
+            expect(answer).to_have_count(1)
+            assert answer.inner_text() == results[i][0], i
+            p.context.close()
+    assert not called
+    print(
+        "PASS 10/10 histories after server restart, five mobile and five laptop contexts. In-memory backing, no model."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--corpus", type=Path, required=True)
+    args = parser.parse_args()
+    engine = args.engine_root.resolve(strict=True)
+    sys.path.insert(0, str(engine))
+    with (
+        tempfile.TemporaryDirectory(dir=FRONT / "tests") as folder,
+        sync_playwright() as driver,
+    ):
+        root = Path(folder)
+        prepare(root, engine)
+        shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
+        browser = launch(driver)
+        try:
+            exercise(browser, root)
+        finally:
+            browser.close()

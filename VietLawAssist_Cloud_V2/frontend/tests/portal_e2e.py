@@ -51,7 +51,7 @@ def prepare(root,engine):
     (root/"cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 @contextmanager
-def local_server(root,backing,admin,*,generate=None):
+def local_server(root,backing,admin,*,generate=None,loop="auto"):
     from VietLawAssist_Cloud_V2.deploy.dashboard import Portal
     async def fixture(_):
         yield "## Kiểm thử học tập\n\n| Cột | Nội dung |\n| --- | --- |\n| A | Dữ liệu thử nghiệm |"
@@ -60,7 +60,7 @@ def local_server(root,backing,admin,*,generate=None):
         sock.bind(("127.0.0.1",0))
         origin="https://127.0.0.1:"+str(sock.getsockname()[1])
         app=Portal(root,origin,worker,None,backing,campus=True,admin=admin)
-        server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",access_log=False,log_level="error",
+        server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",loop=loop,access_log=False,log_level="error",
             ssl_certfile=str(root/"cert.pem"),ssl_keyfile=str(root/"key.pem")))
         th=threading.Thread(target=server.run,kwargs={"sockets":[sock]},daemon=True)
         th.start()

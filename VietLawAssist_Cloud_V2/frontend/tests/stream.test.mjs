@@ -41,6 +41,64 @@ function send(frames, opts = {}, type = "text/event-stream", status = 200) {
     ...opts,
   });
 }
+function pendingBody(frames) {
+  let controller;
+  let cancellations = 0;
+  const body = new ReadableStream({
+    start(c) {
+      controller = c;
+      const data = frames
+        .map((item) => "data: " + (typeof item === "string" ? item : JSON.stringify(item)) + "\n\n")
+        .join("");
+      c.enqueue(new TextEncoder().encode(data));
+    },
+    cancel() {
+      cancellations++;
+    },
+  });
+  globalThis.fetch = async () =>
+    new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+  return {
+    body,
+    controller,
+    cancelled: () => cancellations,
+    result: apiClient.streamChat({ query: "Đề", messages: [], sessionId: null }),
+  };
+}
+
+test(
+  "DONE publishes immediately without aborting an HTTP response still closing",
+  { timeout: 2000 },
+  async () => {
+    const pending = pendingBody([p, answer, metrics, done]);
+    const result = await pending.result;
+    assert.equal(result.answer, answer.content);
+    assert.equal(pending.cancelled(), 0);
+    pending.controller.enqueue(new TextEncoder().encode("data: private tail\n\n"));
+    pending.controller.close();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(pending.cancelled(), 0);
+    assert.equal(pending.body.locked, false);
+    assert.ok(!JSON.stringify(result).includes("private tail"));
+  },
+);
+
+test(
+  "a broken event cancels promptly while a stalled tail is bounded",
+  { timeout: 3000 },
+  async () => {
+    const invalid = pendingBody([p, "{"]);
+    await assert.rejects(invalid.result);
+    assert.equal(invalid.cancelled(), 1);
+    const stall = pendingBody([p, answer, metrics, done]);
+    assert.equal((await stall.result).answer, answer.content);
+    assert.equal(stall.cancelled(), 0);
+    await new Promise((resolve) => setTimeout(resolve, 1250));
+    assert.equal(stall.cancelled(), 1);
+    assert.equal(stall.body.locked, false);
+  },
+);
+
 test("UTF-8 across chunks, anchor first, final provenance wins, request preserved", async () => {
   const r = await send([a, p, { type: "think", content: "PRIVATE" }, answer, metrics, done]);
   assert.equal(send.body.inheritance_case_action, "continue");

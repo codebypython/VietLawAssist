@@ -10,7 +10,13 @@ FRONTEND = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2" / "fro
 
 
 @pytest.mark.parametrize(
-    "spec", ["evidence.test.mjs", "source-snapshot.test.mjs", "legal-cautions.test.mjs"]
+    "spec",
+    [
+        "evidence.test.mjs",
+        "source-snapshot.test.mjs",
+        "legal-cautions.test.mjs",
+        "stream.test.mjs",
+    ],
 )
 def test_saved_legal_evidence(spec):
     node = shutil.which("node")
