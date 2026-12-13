@@ -1,4 +1,6 @@
-> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho bản ghép 12 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
+**Demo bản 12 trên máy.** Dùng bộ Theo điều luật. Mở màn hình Tổng quan, chọn So sánh vay và mượn, xem bảng và căn cứ. Chuyển sang chia thừa kế với 840 triệu trừ 40 triệu. Đối chiếu hai phần 400 triệu, mở Điều 651, quay về bài, tải Word, mở lại từ lịch sử. Trình bày giới hạn của kho giáo trình và bộ giải. Nếu không có mạng, dùng [bản đọc ngoại tuyến](VietLaw-loi-giai.html) và giới thiệu đây là kết quả đã lưu.
 
 # Kịch bản bảo vệ DUT · Khoảng 6 phút
 
