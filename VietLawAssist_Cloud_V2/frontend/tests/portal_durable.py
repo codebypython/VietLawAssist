@@ -51,17 +51,10 @@ def exercise(browser, root):
         assert me["role"] == "student" and me["retention_days"] == 30
         assert page.request.get(site + "/api/v1/admin/overview").status == 403
 
-        # Older test engines have real volume snapshots but no storage indicator yet.
-        def durable(route):
-            real = route.fetch()
-            route.fulfill(
-                response=real, json={**real.json(), "storage_backend": "volume"}
-            )
-
-        assert not me.get("idle_expiry_days")
-        if "storage_backend" not in me:
-            page.route("**/api/v1/me", durable)
-            page.reload()
+        # Fail if the backend cannot identify its own storage policy.
+        assert (
+            me.get("storage_backend") == "volume" and me.get("idle_expiry_days") is None
+        )
         expect(page.locator(".overview")).to_contain_text("30 ngày")
         seven = "7 ngày" in page.locator(".overview").inner_text()
         accent = page.locator(".overview .primary").evaluate(
@@ -69,7 +62,7 @@ def exercise(browser, root):
         )
         print(
             "profile",
-            "native" if "storage_backend" in me else "simulated storage_backend",
+            me["storage_backend"],
             "seven-day warning",
             seven,
             "primary",

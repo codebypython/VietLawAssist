@@ -75,7 +75,7 @@ def mixed_questions():
     ]
 
 
-def exercise(browser, root, *, mixed=False, outage=False):
+def exercise(browser, root, *, mixed=False, outage=False, volume=False):
     questions = mixed_questions() if mixed else []
     if mixed:
         assert len(questions) == 10
@@ -89,6 +89,43 @@ def exercise(browser, root, *, mixed=False, outage=False):
     accounts = [(f"Study{i:02}", secrets.token_urlsafe(20)) for i in range(10)]
     admin = ("DeskAdmin", secrets.token_urlsafe(20))
     store = Backing()
+    if volume:
+        from portal_durable import TestMount
+        from VietLawAssist_Cloud_V2.deploy.volume_snapshots import VolumeSnapshots
+
+        mount = TestMount()
+
+    def serve():
+        # Reopen a fresh archive object across restarts. Reusing its in-memory
+        # record map could hide a failed write or old data on disk.
+        source = VolumeSnapshots(root / "volume", mount) if volume else store
+        return local_server(
+            root, source, admin, generate=offline, loop=loop, student_web=outage
+        )
+
+    def check_accounts(site):
+        if not volume:
+            return
+        staff = client(browser, site, admin)
+        expect(staff.locator(".admin-row")).to_have_count(10)
+        profile = staff.request.get(site + "/api/v1/me").json()
+        assert profile["storage_backend"] == "volume" and profile["role"] == "admin"
+        info = staff.request.get(site + "/api/v1/admin/overview").json()
+        assert len(info["accounts"]) == 10 and info["reports"] == []
+        assert info["stats"]["requests"] == 10
+        assert staff.request.get(site + "/api/v1/conversations").status == 403
+        staff.context.close()
+        guest = browser.new_context(ignore_https_errors=True)
+        page = guest.new_page()
+        for path in ("/login", "/register"):
+            page.goto(site + path)
+            notice = page.locator("body").inner_text()
+            assert "30 ngày" in notice and "7 ngày" not in notice
+        guest.close()
+        print(
+            "PASS 10 students plus separate Admin, no unshared answers, correct Volume notices"
+        )
+
     called = []
     errors = []
     pages = []
@@ -126,9 +163,7 @@ def exercise(browser, root, *, mixed=False, outage=False):
         if req.method == "POST" and urlsplit(req.url).path == "/api/v1/chat":
             posts[i] += 1
 
-    with local_server(
-        root, store, admin, generate=offline, loop=loop, student_web=outage
-    ) as site:
+    with serve() as site:
         for i, acct in enumerate(accounts):
             p = client(browser, site, acct, register=True)
             p.on("request", lambda req, i=i: sent(i, req))
@@ -226,11 +261,10 @@ def exercise(browser, root, *, mixed=False, outage=False):
         print("closing contexts after all responses finished")
         for p in pages:
             p.context.close()
+        check_accounts(site)
         print("reopening from snapshots")
 
-    with local_server(
-        root, store, admin, generate=offline, loop=loop, student_web=outage
-    ) as site:
+    with serve() as site:
         for i, acct in enumerate(accounts):
             p = client(browser, site, acct, mobile=(i % 2 == 1))
             expect(p.locator(".overview h1")).to_contain_text(acct[0])
@@ -242,10 +276,14 @@ def exercise(browser, root, *, mixed=False, outage=False):
             if outage:
                 expect(p.locator(".answer-origin")).to_contain_text("Dự phòng")
             p.context.close()
+        check_accounts(site)
+        if volume:
+            assert mount.writes > 0 and (root / "volume" / "snapshots.zip").is_file()
+            print("PASS local Volume snapshot. Number of commits", mount.writes)
     assert len(called) == (10 if outage else 0)
     print(
         "PASS 10/10 histories after server restart, five mobile and five laptop contexts.",
-        "Simulated upstream outage." if outage else "In-memory backing, no model.",
+        "Simulated upstream outage." if outage else "No model.",
     )
 
 
@@ -261,7 +299,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--outage",
         action="store_true",
-        help="Check model requests and labelled fallback on local version 5.",
+        help="Check model requests and labelled fallback during a simulated outage.",
+    )
+    parser.add_argument(
+        "--volume",
+        action="store_true",
+        help="Use a fresh disk-backed VolumeSnapshots instance for each server. Only Modal commits are simulated.",
     )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
@@ -275,6 +318,8 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(driver)
         try:
-            exercise(browser, root, mixed=args.mixed, outage=args.outage)
+            exercise(
+                browser, root, mixed=args.mixed, outage=args.outage, volume=args.volume
+            )
         finally:
             browser.close()
