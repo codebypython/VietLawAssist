@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Bookmark, FileText, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import type { Chapter } from "@/api/types";
+import { readerStorageNotice } from "@/context/retention";
 import { useBook } from "@/context/LocalBook";
 import {
   byline,
@@ -69,6 +70,7 @@ export default function BookReader(props: ReaderProps) {
 function Reader({catalog, chapters, ask, user, active, source, returnToAnswer, reader}:
   ReaderProps & {reader?: SavedReader}) {
   const fixture = catalog.mode === "fixture";
+  const { profile } = useWorkspaceSessions();
   const { remember } = useBook();
   useEffect(() => {
     remember(catalog);
@@ -677,7 +679,7 @@ function Reader({catalog, chapters, ask, user, active, source, returnToAnswer, r
                       ? "Chưa lưu thay đổi. Xem thông báo phía trên mục lục."
                       : reader.queue.dirty
                         ? reader.deferred ? "Sẽ tự lưu sau khi nhận xong bài. Hãy giữ tab này mở." : "Đang lưu…"
-                        : "Ghi chú riêng theo tài khoản. Dữ liệu có thể mất sau 7 ngày không hoạt động."
+                        : readerStorageNotice(profile)
                     : unavailable
                       ? "Không thể lưu trên thiết bị này."
                       : "Chỉ lưu trong trình duyệt này. Đăng xuất có thể xóa ghi chú và tiến độ."}
