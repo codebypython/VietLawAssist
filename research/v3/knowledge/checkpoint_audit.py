@@ -171,7 +171,10 @@ def audit(workspace, base, sha256):
                 x["status"] == 200 and not x["llm"] and x["persisted"] for x in proof["records"]
             ), "missing chat evidence")
             check_files(base, [x["capture"] for x in proof["records"]])
-            matrix = load_json(checked_path(owner,"evidence/mixed-008/matrix.log"))
+            matrix = load_json(checked_path(owner,"evidence/mixed-008/pairs.json"))
+            require(digest(checked_path(owner,"evidence/mixed-008/matrix.log")) == matrix["raw_sha256"]
+                    == load_json(checked_path(owner,"evidence/mixed-008/matrix.json"))["log_sha256"],
+                    "original log mismatch")
             require(matrix["checked"] == len(matrix["rows"]) == 196
                     and matrix["model_calls"] == 0 and not matrix["official_metric"], "open matrix drift")
         require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")

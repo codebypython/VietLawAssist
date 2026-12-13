@@ -190,7 +190,9 @@ def progress_008(root):
     folder = root/"evidence/mixed-008"
     if not (folder/"edge.json").is_file():
         return ""
-    matrix = load_json(folder/"matrix.log")
+    matrix = load_json(folder/"pairs.json")
+    require(matrix["raw_sha256"] == digest(folder/"matrix.log")
+            == load_json(folder/"matrix.json")["log_sha256"], "open matrix log drift")
     require(matrix["checked"] == 196 and not matrix["official_metric"], "check open regressions")
     body = """<h2>Đợt 008 · Chấm từng nhận định trong một lượt chat</h2>
 <p>Đã thử 196 cặp có thứ tự ghép từ 14 câu mở để phát hiện đảo nhãn, trộn nguồn hoặc bỏ sót câu.
