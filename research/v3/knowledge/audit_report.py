@@ -186,6 +186,36 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_016(root):
+    path=root/"evidence/authority-016/live.json"
+    if not path.is_file():
+        return ""
+    live=load_json(path)
+    audit=load_json(path.with_name("audit.json"))
+    require(not live["llm"] and not audit["release_eligible"],"unexpected app grant")
+    cases=live["additional"]
+    count=sum(item["outcome"]=="answer" for item in cases)
+    body=f"""<h2>Đợt 016 · Đúng sai và đối chiếu căn cứ</h2>
+<p>Trong {len(cases)} câu mở mới có {count} lượt được trả lời toàn bộ hoặc một phần và
+{len(cases)-count} lượt chưa đủ căn cứ. Các lượt trả lời một phần ghi rõ từng ý chưa giải.
+Kiểm thêm {len(live['checks'])} câu trước đây và {len(live['edge'])} lượt Edge có tải lại trang.
+Ứng dụng cục bộ dùng quy tắc CPU, tắt mô hình. Đây là kiểm thử chức năng.</p>
+<p>Rà 10 điều dân sự với VBPL, 13 đơn vị có khác biệt vị trí dấu thanh và 21 đơn vị đối chứng.
+Còn ba khoản của Điều 14 BLHS thiếu vị trí chính thức. Điều 112 BLLĐ vẫn cách ly.</p>
+<p><a href="drafts/authority-016/REVIEW.html">Phiếu kiểm duyệt</a> ·
+<a href="evidence/authority-016/audit.json">Dấu vết nguồn</a> ·
+<a href="evidence/authority-016/NOTES.md">Cách chạy và giới hạn</a> ·
+<a href="evidence/authority-016/live.json">Kiểm thử ứng dụng</a></p>"""
+    backup=root/"evidence/backup-016/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-016" and meta["head"]==live["head"] and meta["acl_ok"]
+                and meta["full_readback"] and not meta["release_eligible"] and not meta["independent_media"]
+                and digest(root/"backups/local-016/checkpoint.dpapi")==meta["sha256"],"backup 016")
+        body+=f'<p><a href="evidence/backup-016/readback.json">Sao lưu cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_015(root):
     path=root/"evidence/admission-015/audit.json"
     if not path.is_file():
@@ -205,7 +235,9 @@ def progress_015(root):
     backup=root/"evidence/backup-015/readback.json"
     if backup.is_file():
         meta=load_json(backup)
-        require(meta["archive"]=="local-015" and meta["head"]==load_json(root/"STATE.json")["head"]
+        require(meta["archive"]=="local-015" and meta["head"]==load_json(
+                    root/"evidence/history/015/STATE.json" if (root/"evidence/history/015/STATE.json").exists()
+                    else root/"STATE.json")["head"]
                 and not meta["release_eligible"] and meta["full_readback"] and meta["acl_ok"]
                 and not meta["independent_media"] and
                 digest(root/"backups/local-015/checkpoint.dpapi")==meta["sha256"],"backup 015")
@@ -531,6 +563,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_016(root)}
 {progress_015(root)}
 {progress_014(root)}
 {progress_013(root)}

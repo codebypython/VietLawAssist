@@ -8,6 +8,7 @@ import time
 import unicodedata
 import uuid
 
+from . import distinctions
 from .course_claims import fold, strip_prompt, HEADER
 from .citation_lookup import inspect_reference, single, source_index
 
@@ -67,10 +68,31 @@ class Item:
     label: str
     answer: str
     doc: object = None
+    additional: tuple = ()
 
     @classmethod
     def unknown(cls, message):
         return cls(GAP, message)
+
+
+def distinction_item(proof, text, store, backend, index):
+    if proof.refs:
+        docs=[store.get_doc_by_id(f"BLDS2015_D{n}","article") for n,_ in proof.refs]
+    else:
+        docs=[store.get_doc_by_id(proof.textbook_id,"textbook")]
+    result=distinctions.render(proof,docs,index)
+    if not result:
+        return Item.unknown("Nguồn đối chiếu bị thiếu hoặc đã thay đổi. Hãy kiểm tra lại bản gốc.")
+    label,body=result
+    ids={d.doc_id for d in docs if d.doc_type=="article"}
+    mode=backend.ArchetypeMode.TRUE_FALSE if label else backend.ArchetypeMode.GENERAL_THEORY
+    guard=backend.audit_citations_against_corpus(
+        (label+"\n\n"+body).strip(),store,allowed_doc_ids=ids,query=text,mode=mode)["guardrail"]
+    cited={c["article_id"] for c in guard["citations"] if c.get("verified")}
+    if (cited!=ids or guard["unverified_citations"] or guard.get("grounding_issue")
+            or guard.get("claim_entailment")=="CONTRADICTED"):
+        return Item.unknown("Chưa kiểm chứng được kết luận và căn cứ của câu này.")
+    return Item(label,body,docs[0],tuple(docs[1:]))
 
 
 def resolve(text, store, backend, index=None, *, definitions=False):
@@ -80,11 +102,15 @@ def resolve(text, store, backend, index=None, *, definitions=False):
         if ref.reason=="LOOKUP":
             return Item.unknown("Hãy gửi riêng yêu cầu tra văn bản hoặc ghi một nhận định để đánh giá.")
         return Item.unknown(ref.message())
+    if proof:=distinctions.interpret(text):
+        return distinction_item(proof,text,store,backend,index or {})
     inheritance = recognize(text)
     if len(text) > 2500 or not (inheritance or strip_prompt(text)):
         return Item.unknown("Hãy viết lại thành một nhận định rõ nghĩa, giữ nguyên từ phủ định.")
     rule = None if inheritance else course_proposition(text)
     legal = inheritance or (None if rule else civil_form(text))
+    if not (rule or legal) and (hint:=distinctions.clarify(text)):
+        return Item.unknown(hint)
     scope = backend.classify_strict_scope(text).kind
     if scope in backend.STRICT_SCOPE_KINDS and not (
             scope == "off_topic" and (rule or legal) or scope=="inheritance_delta" and legal):
@@ -159,13 +185,14 @@ def explain_item(proof, store):
     return Item("", lead+answer.split("\n\n",1)[1].replace("**Giải thích.**  ","**Giải thích.** "), doc)
 
 
-def compose(items, store, backend, make_hit, *, theory=False, standalone=False):
+def compose(items, store, backend, make_hit, *, theory=False, standalone=False, distinction=False):
     docs, rows, sections, skipped = {}, [], [], []
     mode = backend.ArchetypeMode.GENERAL_THEORY if theory else backend.ArchetypeMode.TRUE_FALSE
     today = backend.vietnam_today()
     for i, item in enumerate(items, 1):
         if item.doc is not None:
-            docs.setdefault(item.doc.doc_id, item.doc)
+            for doc in (item.doc,*item.additional):
+                docs.setdefault(doc.doc_id,doc)
         else:
             skipped.append(i)
         answer = item.answer if theory else f"### Câu {i} — {item.label}\n\n{item.answer}"
@@ -175,6 +202,8 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False):
         rows.append(dict(number=i, verdict=item.label, source_id=item.doc.doc_id if item.doc else None,
                          source_type=item.doc.doc_type if item.doc else None,
                          answer_sha256=hashlib.sha256(answer.encode()).hexdigest()))
+        if item.additional:
+            rows[-1]["source_ids"]=[d.doc_id for d in (item.doc,*item.additional)]
     answer = "\n\n".join(sections)
     statutes = [d for d in docs.values() if d.doc_type == "article"]
     books = [d for d in docs.values() if d.doc_type == "textbook"]
@@ -186,7 +215,7 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False):
             or guard.get("claim_entailment") == "CONTRADICTED"):
         if docs:
             return compose([Item.unknown("Chưa đối chiếu được toàn bộ trích dẫn.") for _ in items],
-                           store, backend, make_hit, theory=theory, standalone=standalone)
+                           store, backend, make_hit, theory=theory, standalone=standalone, distinction=distinction)
         raise ValueError("unverified reference in abstention")
     guard["audit_target"] = "final_answer"
     outcome = "answer" if docs else "abstain"
@@ -218,9 +247,11 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False):
         prov["retrieval_telemetry"] = dict(strategy="course_explanation", final_count=len(docs))
     if standalone:
         prov.pop("statement_results",None)
-        prov["retrieval_telemetry"] = dict(strategy="inheritance_proof" if docs else "no_verified_match",
+        prov["retrieval_telemetry"] = dict(strategy=("distinction" if distinction else "inheritance_proof")
+                                           if docs else "no_verified_match",
                                            final_count=len(docs))
-        decision["message_vi"] = ("Đã đối chiếu căn cứ thừa kế." if docs else items[0].answer)
+        message = "Đã đối chiếu các dấu hiệu và căn cứ." if distinction else "Đã đối chiếu căn cứ thừa kế."
+        decision["message_vi"] = message if docs else items[0].answer
     return answer, prov, guard, outcome
 
 
@@ -239,6 +270,7 @@ def auto_sheet(query):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
         quantified = re.match(r"^(?:khong phai )?(?:moi|tat ca|khong co|mot so|co nhung)\s",fold(body))
         if len(body) <= 2500 and (course_proposition(body) or inspect_reference(body)
+                or distinctions.interpret(body) or distinctions.clarify(body)
                 or (quantified and in_scope_unresolved(body)) or (
                 (legal := civil_form(body)) and legal.verdict is not None)):
             return True
@@ -267,12 +299,15 @@ def attach(app, backend, make_hit, home):
         if ref and ref.reason=="UNSUPPORTED" and selected not in (
                 "TRUE_FALSE","FREE_CHAT","GENERAL_THEORY","AUTO"):
             ref = None
-        theory = explanation(req.query) if not (ref or parts) and selected in (
+        eligible = not (ref or parts) and selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
+        distinction = distinctions.interpret(req.query) if eligible else None
+        hint = None
+        theory = explanation(req.query) if not (ref or parts or distinction) and selected in (
             "AUTO","GENERAL_THEORY","FREE_CHAT") else None
         from .course_inheritance import recognize, unresolved
         inheritance = None
         unclear = False
-        if not (parts or ref or theory):
+        if not (parts or ref or theory or distinction):
             from .course_relations import in_scope_unresolved
             from .course_chat import course_proposition
             if selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT"):
@@ -281,7 +316,11 @@ def attach(app, backend, make_hit, home):
                     inheritance = "unknown"
             unclear = (selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
                        and in_scope_unresolved(req.query) and not course_proposition(req.query))
-            if not (unclear or inheritance):
+            if eligible and not inheritance and distinctions.clarify(req.query):
+                from .course_chat import civil_form
+                if not (course_proposition(req.query) or civil_form(req.query)):
+                    hint = distinctions.clarify(req.query)
+            if not (unclear or inheritance or hint):
                 return await original(req, response, request)
 
         started = time.perf_counter()
@@ -291,6 +330,12 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if distinction or hint:
+                item = (distinction_item(distinction,req.query,store,backend,index)
+                        if distinction else Item.unknown(hint))
+                return compose([item],store,backend,make_hit,
+                               theory=bool(distinction and distinction.verdict is None),
+                               standalone=True,distinction=True)
             if inheritance:
                 if inheritance=="unknown":
                     item=Item.unknown("Chưa xác định được quy định phù hợp với toàn bộ nhận định thừa kế. "
