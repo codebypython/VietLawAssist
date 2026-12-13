@@ -76,6 +76,8 @@ def _reset():
 
 
 class PilotGate:
+    page = staticmethod(_page)
+
     def __init__(self, app: ASGIApp, origin: str, *, lifetime=7200, clock=time.monotonic):
         parts = urlsplit(origin)
         if (parts.scheme != "https" or not parts.hostname or parts.username is not None
@@ -111,7 +113,7 @@ class PilotGate:
 
     def _login(self, req: Request, body: bytes, guest: str | None):
         if guest:
-            return _page(True, 409)
+            return self.page(True, 409)
         now = self.clock()
         while self.failed and now - self.failed[0] >= 60:
             self.failed.popleft()
@@ -129,7 +131,7 @@ class PilotGate:
         guest = self.pending.pop(_digest(code), None)
         if not guest or now >= self.end:
             self.failed.append(now)
-            return _page(False, 401, "<p>Mã mời không hợp lệ hoặc đã hết hạn.</p>")
+            return self.page(False, 401, "<p>Mã mời không hợp lệ hoặc đã hết hạn.</p>")
         value = secrets.token_urlsafe(32)
         self.active[_digest(value)] = guest
         res = RedirectResponse("/pilot", 303)
@@ -188,7 +190,7 @@ class PilotGate:
         if path == "/pilot" and method == "GET":
             if token and not guest:
                 return await finish(_reset())
-            return await finish(_page(bool(guest)))
+            return await finish(self.page(bool(guest)))
         if path == "/pilot/login" and method == "POST":
             return await finish(self._login(req, bytes(body), guest))
         if path == "/pilot/logout" and method == "POST":

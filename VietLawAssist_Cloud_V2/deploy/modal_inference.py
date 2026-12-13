@@ -1,0 +1,290 @@
+"""Private Modal inference for the four-person Cloud V2 pilot."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import time
+from typing import TYPE_CHECKING, Any, AsyncIterator
+
+if TYPE_CHECKING:
+    import httpx
+
+
+MODEL = "Qwen/Qwen2.5-7B-Instruct-AWQ"
+MODEL_REVISION = "b25037543e9394b818fdfca67ab2a00ecc7dd641"
+VLLM_IMAGE = "vllm/vllm-openai@sha256:8672d9356d4f4474695fd69ef56531d9e482517da3b31feb9c975689332a4fb0"
+MODEL_PATH = "/opt/vietlaw/qwen-awq"
+BASE_URL = "http://127.0.0.1:8041"
+STARTUP_SECONDS = 220
+GENERATION_SECONDS = 130
+MAX_TOKENS = 2048
+
+
+def serve_command() -> list[str]:
+    return [
+        "python3", "-m", "vllm.entrypoints.openai.api_server",
+        "--model", MODEL_PATH,
+        "--served-model-name", MODEL,
+        "--host", "127.0.0.1",
+        "--port", "8041",
+        "--quantization", "awq_marlin",
+        "--dtype", "half",
+        "--max-model-len", "8192",
+        "--max-num-seqs", "4",
+        "--gpu-memory-utilization", "0.88",
+        "--enable-prefix-caching",
+        "--enforce-eager",
+        "--disable-log-requests",
+        "--disable-log-stats",
+    ]
+
+
+def download_command() -> str:
+    """Download exactly the public model revision during the CPU image build."""
+    program = (
+        "from huggingface_hub import snapshot_download; "
+        f"snapshot_download(repo_id={MODEL!r}, revision={MODEL_REVISION!r}, "
+        f"local_dir={MODEL_PATH!r}, token=False, "
+        "allow_patterns=['*.json', '*.safetensors', '*.txt', '*.model', '*.jinja'])"
+    )
+    return "HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 python3 -c " + shlex.quote(program)
+
+
+def build_request(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid model request.")
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not 1 <= len(messages) <= 64:
+        raise ValueError("Invalid model messages.")
+    chat = []
+    char_count = 0
+    for message in messages:
+        if not isinstance(message, dict):
+            raise ValueError("Invalid model message.")
+        role, content = message.get("role"), message.get("content")
+        if role not in ("system", "user", "assistant") or not isinstance(content, str):
+            raise ValueError("Invalid model message.")
+        char_count += len(content)
+        if char_count > 120000:
+            raise ValueError("Invalid model prompt size.")
+        chat.append({"role": role, "content": content})
+
+    max_tokens = payload.get("max_tokens", MAX_TOKENS)
+    temperature = payload.get("temperature", 0.05)
+    penalty = payload.get("frequency_penalty", 0.15)
+    if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_TOKENS:
+        raise ValueError("Invalid model token count.")
+    if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
+        raise ValueError("Invalid model temperature.")
+    if type(penalty) not in (int, float) or not -2 <= penalty <= 2:
+        raise ValueError("Invalid model frequency penalty.")
+    return {
+        "model": MODEL, "messages": chat, "stream": True, "max_tokens": max_tokens,
+        "temperature": temperature, "frequency_penalty": penalty,
+    }
+
+
+class LocalInference:
+    """Own the loopback-only server and forward content from its SSE stream."""
+
+    def __init__(self, expires_at: float):
+        self.expires_at = expires_at
+        self.process: subprocess.Popen | None = None
+
+    def allowed_seconds(self, limit: float) -> float:
+        remaining = self.expires_at - time.time()
+        if remaining <= 0:
+            raise RuntimeError("The pilot has ended.")
+        return min(remaining, limit)
+
+    async def start(self) -> None:
+        import httpx
+
+        allowed = self.allowed_seconds(STARTUP_SECONDS)
+        self.process = subprocess.Popen(
+            serve_command(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        try:
+            async with asyncio.timeout(allowed):
+                async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+                    while True:
+                        status = self.process.poll()
+                        if status is not None:
+                            raise RuntimeError(f"The model server stopped during startup ({status}).")
+                        if await self._ready(client):
+                            return
+                        await asyncio.sleep(0.5)
+        except TimeoutError:
+            await asyncio.to_thread(self.stop)
+            raise RuntimeError("The model startup timed out.") from None
+        except BaseException:
+            await asyncio.to_thread(self.stop)
+            raise
+
+    def stop(self) -> None:
+        process = self.process
+        self.process = None
+        if process is None:
+            return
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+
+    @staticmethod
+    async def _ready(client: httpx.AsyncClient) -> bool:
+        import httpx
+
+        try:
+            response = await client.get(BASE_URL + "/v1/models")
+            return response.status_code == 200 and any(
+                item.get("id") == MODEL for item in response.json().get("data", [])
+                if isinstance(item, dict)
+            )
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+            return False
+
+    async def probe(self) -> bool:
+        import httpx
+
+        if time.time() >= self.expires_at:
+            return False
+        if self.process is None or self.process.poll() is not None:
+            return False
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            return await self._ready(client)
+
+    async def _stream(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> AsyncIterator[str]:
+        import httpx
+
+        allowed = self.allowed_seconds(GENERATION_SECONDS)
+        data = build_request(payload)
+        saw_content = False
+        stopped = False
+        try:
+            async with asyncio.timeout(allowed):
+                async with client.stream("POST", BASE_URL + "/v1/chat/completions", json=data) as response:
+                    if response.status_code != 200:
+                        raise RuntimeError(f"The model rejected the request ({response.status_code}).")
+                    async for line in response.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if raw == "[DONE]":
+                            if saw_content and stopped:
+                                return
+                            break
+                        chunk = json.loads(raw)
+                        if chunk.get("error"):
+                            raise RuntimeError("The model could not complete the request.")
+                        for choice in chunk.get("choices", []):
+                            if choice.get("finish_reason") is not None:
+                                stopped = choice["finish_reason"] == "stop"
+                            content = choice.get("delta", {}).get("content")
+                            if isinstance(content, str) and content:
+                                saw_content = True
+                                yield content
+        except (httpx.TimeoutException, TimeoutError):
+            raise RuntimeError("The model request timed out.") from None
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+            raise RuntimeError("The model could not complete the stream.") from None
+        raise RuntimeError("The model stream ended early.")
+
+    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str]:
+        import httpx
+
+        timeout = httpx.Timeout(30, connect=3, read=65)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            async for piece in self._stream(client, payload):
+                yield piece
+
+
+class _InferenceMethods:
+    async def start(self):
+        expires_at = int(os.environ["VIETLAW_INFERENCE_EXPIRES_AT"])
+        self.inference = LocalInference(expires_at)
+        await self.inference.start()
+
+    async def stop(self):
+        inference = getattr(self, "inference", None)
+        if inference is not None:
+            await asyncio.to_thread(inference.stop)
+
+    async def probe(self) -> bool:
+        return await self.inference.probe()
+
+    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str]:
+        async for piece in self.inference.generate(payload):
+            yield piece
+
+
+def _modal_worker(sdk):
+    # Loaded from this module in the Python 3.12 image. The module attribute
+    # holds the same class whether Modal imports it as source or registers it.
+    return type("VietLawInferenceWorker", (), {
+        "__module__": __name__,
+        "start": sdk.enter()(_InferenceMethods.start),
+        "stop": sdk.exit()(_InferenceMethods.stop),
+        "probe": sdk.method()(_InferenceMethods.probe),
+        "generate": sdk.method(is_generator=True)(_InferenceMethods.generate),
+    })
+
+
+try:
+    import modal as _sdk
+except ImportError:
+    _sdk = None
+
+VietLawInferenceWorker = _modal_worker(_sdk) if _sdk is not None else None
+
+
+def register(app, modal, expires_at: int):
+    """Register a class accessible via authorized Modal RPC within this app."""
+    if type(expires_at) is not int or not math.isfinite(expires_at):
+        raise ValueError("Expected an absolute pilot expiry.")
+    if not 0 < expires_at - time.time() <= 5 * 60 * 60:
+        raise ValueError("Expected a pilot expiry within five hours.")
+
+    image = (
+        modal.Image.from_registry(VLLM_IMAGE)
+        .entrypoint([])
+        .run_commands(download_command())
+        .env({
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "HF_HUB_DISABLE_TELEMETRY": "1",
+            "PYTHONPATH": "/root",
+        })
+        .add_local_file(
+            Path(__file__),
+            "/root/VietLawAssist_Cloud_V2/deploy/modal_inference.py",
+        )
+    )
+    raw_worker = VietLawInferenceWorker if modal is _sdk else _modal_worker(modal)
+    worker = modal.concurrent(max_inputs=4)(raw_worker)
+    return app.cls(
+        image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
+        min_containers=0, max_containers=1, scaledown_window=60, retries=0,
+        timeout=150, startup_timeout=240,
+        env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires_at)},
+    )(worker)
