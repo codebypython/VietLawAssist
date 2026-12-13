@@ -186,6 +186,32 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_012(root):
+    file=root/"evidence/academic-012/live.json"
+    if not file.is_file():
+        return ""
+    data=load_json(file)
+    require(not data["llm"] and data["persisted"] and len(data["checks"])==27,"academic evidence")
+    counts=data["inventory"]
+    body=f"""<h2>Đợt 012 · Phiên bản học liệu và câu nhận định</h2>
+<p><a href="drafts/academic-012/REVIEW.html">Rà {counts['units']} mục và hai phiếu độc lập</a>.
+{counts['exact']} mục trùng nội dung và tiêu đề. {counts['tone']} mục khác vị trí dấu.
+Có {counts['topic_edges']} liên kết chủ đề dự kiến và {counts['passages']} vị trí kiểm tra trong kho cục bộ.
+Chưa xác nhận trang sách, quyền và nội dung. Chưa phát hành.</p>
+<p><a href="evidence/academic-012/USAGE.md">Dùng ứng dụng cục bộ</a> ·
+<a href="evidence/academic-012/live.json">27 câu mở</a> ·
+<a href="evidence/academic-012/protocol-final.log">144 cặp thử theo thứ tự</a>.
+Các phép kiểm này chỉ đánh giá quy tắc, cách chọn nguồn và luồng giao diện.</p>"""
+    path=root/"evidence/backup-012/readback.json"
+    if path.is_file():
+        meta=load_json(path)
+        require(meta["head"]==load_json(root/"STATE.json")["head"] and meta["archive"]=="local-012"
+                and meta["full_readback"] and meta["acl_ok"] and not meta["release_eligible"]
+                and digest(root/"backups/local-012/checkpoint.dpapi")==meta["sha256"],"backup 012")
+        body+=f'<p><a href="evidence/backup-012/readback.json">Bản sao trên máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_011(root):
     path=root/"evidence/citation-011/live.json"
     if not path.is_file():
@@ -199,7 +225,8 @@ và <a href="evidence/citation-011/USAGE.md">cách tra, giới hạn và trườ
     path=root/"evidence/backup-011/readback.json"
     if path.is_file():
         copy=load_json(path)
-        require(copy["head"]==load_json(root/"STATE.json")["head"] and copy["archive"]=="local-011"
+        require(copy["head"]==load_json(root/"evidence/history/011/STATE.json")["head"]
+                and copy["archive"]=="local-011"
                 and copy["full_readback"] and copy["acl_ok"] and not copy["release_eligible"]
                 and digest(root/"backups/local-011/checkpoint.dpapi")==copy["sha256"],"archive 011")
         body+=f'<p><a href="evidence/backup-011/readback.json">Sao lưu cùng máy · {copy["files"]} tệp</a></p>'
@@ -432,6 +459,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_012(root)}
 {progress_011(root)}
 {progress_010(root)}
 {progress_009(root)}

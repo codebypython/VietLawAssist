@@ -99,12 +99,16 @@ def explanation(query):
     """Map a single theory question to a checked course section and proof."""
     from .course_claims import Claim, NATURE, FUNCTIONS
     from .course_catalog import CATALOG, Finding
+    from .course_doctrine import Proof
+    from .course_relations import compare
     from .course_chat import course_proposition
 
     raw = fold(query).strip().rstrip("?! .")
     if not raw or len(raw)>2500 or re.search(r"[^a-z0-9,\s]", raw):
         return None
     text = " ".join(raw.replace(",", " ").split())
+    if comparison := compare(text):
+        return comparison
     if re.fullmatch(r"(?:ban chat (?:cua )?nha nuoc la gi|(?:trinh bay|neu|phan tich) "
                     r"ban chat (?:cua )?nha nuoc|nha nuoc (?:mang|co) ban chat gi)", text):
         return Claim(NATURE,True,"giai cap",
@@ -117,7 +121,7 @@ def explanation(query):
     m=re.fullmatch(r"(?:hay )?(?:giai thich (?:ngan gon )?)?(?:vi sao|tai sao) (?:noi (?:rang )?)?(.+)",text)
     if m:
         result=course_proposition(m[1])
-        return result if isinstance(result,(Claim,Finding)) else None
+        return result if isinstance(result,(Claim,Finding,Proof)) else None
     for concept in CATALOG:
         name,unit=fold(concept.name),fold(concept.unit)
         if re.fullmatch(rf"(?:{name} (?:co|gom|bao gom) (?:(?:may|bao nhieu) {unit}|nhung {unit} nao)"
@@ -203,9 +207,12 @@ def auto_sheet(query):
     header = " ".join(re.findall(r"[a-z0-9]+", fold(text[:marks[0].start()])))
     if header:
         return bool(HEADER.fullmatch(header))
+    from .course_relations import in_scope_unresolved
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
-        if len(body) <= 2500 and (course_proposition(body) or inspect_reference(body) or (
+        quantified = re.match(r"^(?:khong phai )?(?:moi|tat ca|khong co|mot so|co nhung)\s",fold(body))
+        if len(body) <= 2500 and (course_proposition(body) or inspect_reference(body)
+                or (quantified and in_scope_unresolved(body)) or (
                 (legal := civil_form(body)) and legal.verdict is not None)):
             return True
     return False
@@ -235,8 +242,14 @@ def attach(app, backend, make_hit, home):
             ref = None
         theory = explanation(req.query) if not (ref or parts) and selected in (
             "AUTO","GENERAL_THEORY","FREE_CHAT") else None
+        unclear = False
         if not (parts or ref or theory):
-            return await original(req, response, request)
+            from .course_relations import in_scope_unresolved
+            from .course_chat import course_proposition
+            unclear = (selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
+                       and in_scope_unresolved(req.query) and not course_proposition(req.query))
+            if not unclear:
+                return await original(req, response, request)
 
         started = time.perf_counter()
         session = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
@@ -245,6 +258,10 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if unclear:
+                missing = Item.unknown(GAP+"\n\nHãy gửi một nhận định trọn nghĩa. Giữ các từ như “mọi”, "
+                    "“chỉ”, “không phải” và nêu riêng điều kiện cần phân tích. Chưa có căn cứ để kết luận cả câu.")
+                return compose([missing],store,backend,make_hit,theory=True)
             if theory:
                 return compose([explain_item(theory,store)], store, backend, make_hit, theory=True)
             if ref is not None:

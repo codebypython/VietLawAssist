@@ -9,6 +9,7 @@ from types import FunctionType
 from .course_claims import strip_prompt, fold, parse_state
 from .course_catalog import classify_structure
 from .course_doctrine import doctrine
+from .course_relations import assess
 from .course_civil import civil_form, split_reference
 
 DB_PIN = "601566a5d5e8fc59de02698ba79a405f86fcad2264e0d59423ffb64735ed151a"
@@ -33,7 +34,7 @@ def course_proposition(query):
     clean = strip_prompt(query)
     if not clean:
         return None
-    return parse_state(query) or classify_structure(query) or doctrine(query) or original(clean)
+    return parse_state(query) or classify_structure(query) or doctrine(query) or assess(query) or original(clean)
 
 
 def reference_conflict(query):
@@ -64,6 +65,9 @@ def create_local_app(home, sessions=None):
     if hashlib.sha256(db.read_bytes()).hexdigest() != DB_PIN:
         raise ValueError("Unexpected corpus revision")
     sessions.parent.mkdir(parents=True, exist_ok=True)
+
+    from .academic_trace import cards, identify
+    registry = cards(home)
 
     class FrozenStore(v2.CorpusStore):
         def __init__(self, db_path):
@@ -159,7 +163,11 @@ def create_local_app(home, sessions=None):
     def visible_hit(doc, rank, as_of=None):
         hit = v2._doc_to_provenance_hit(doc, rank, as_of)
         if doc.doc_type == "textbook":
-            hit["content"] = "Học liệu đối chiếu cục bộ. Xem phần giải thích trong câu trả lời."
+            loc = identify(doc, registry)
+            hit["study_locator"] = loc
+            hit["title"] = f"Học liệu V2 · Chương {loc['chapter']} · {doc.title}"
+            hit["content"] = ("Học liệu đối chiếu cục bộ. Xem phần giải thích trong câu trả lời. "
+                              "Chưa xác nhận trang sách hoặc phê duyệt chuyên môn.")
         return hit
 
     # V2 captures these dependencies as module globals, not factory parameters.
