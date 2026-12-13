@@ -75,3 +75,21 @@ def test_gov_validates_statute_number_article_bounds_and_rejects_tails():
         capture_gov(page, "87/2025/QH15", 2)
     with pytest.raises(AuditError):
         capture_gov(page, "64/2025/QH15", 3)
+
+def test_amendment_detects_modified_clause_and_effective_date(monkeypatch):
+    from research.v3.knowledge import special_laws
+
+    class_source = '<div class="detail-content afcbc-body" itemprop="articleBody">'
+    shifts = ("<p>Sửa đổi, bổ sung Điều 9</p><p>Sửa đổi, bổ sung Điều 10</p>"
+              "<p>Sửa đổi, bổ sung khoản 1 Điều 84</p><p>Sửa đổi, bổ sung Điều 110</p>"
+              "<p>Sửa đổi, bổ sung Điều 111</p>")
+    effect = "<p>Nghị quyết này có hiệu lực thi hành từ ngày được thông qua.</p>"
+    date = "<p>Nghị quyết được thông qua ngày 16 tháng 6 năm 2025.</p>"
+    page = class_source + shifts + effect + date + "<!-- bonewsrelation -->"
+    monkeypatch.setattr(special_laws, "download", lambda _url: page)
+    result = special_laws.constitution_amendment()
+    assert result["revised_articles"] == [9, 10, 84, 110, 111]
+    assert result["effective_from"] == "2025-06-16"
+    monkeypatch.setattr(special_laws, "download", lambda _url: page.replace(effect, ""))
+    with pytest.raises(AuditError):
+        special_laws.constitution_amendment()

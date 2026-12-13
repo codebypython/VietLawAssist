@@ -202,13 +202,17 @@ def capture_gov(page, number, article_count):
 def constitution_amendment():
     fragment = government_body(download(HP_AMENDMENT))
     text = flatten_html(fragment)
-    revised = sorted({int(x) for x in re.findall(r"(?:Sửa đổi, bổ sung|Sửa đổi)\s+Điều\s+(\d+)", text)})
-    if revised != [9, 10, 84, 110, 111] or "ngày 16 tháng 6 năm 2025" not in text:
+    provisions = r"(?:Sửa đổi, bổ sung|Sửa đổi)\s+(?:khoản\s+\d+\s+)?Điều\s+(\d+)"
+    revised = sorted({int(x) for x in re.findall(provisions, text)})
+    ratified = "qua ngày 16 tháng 6 năm 2025"
+    effective_rule = "có hiệu lực thi hành từ ngày được thông qua"
+    if revised != [9, 10, 84, 110, 111] or ratified not in text or effective_rule not in text:
         raise AuditError("amendment evidence incomplete")
     return {
         "number": "203/2025/QH15", "official_url": HP_AMENDMENT,
         "fragment_sha256": evidence_hash(fragment), "revised_articles": revised,
-        "ratification_date": "2025-06-16", "applicability": "review transition at Article 2",
+        "ratification_date": "2025-06-16", "effective_from": "2025-06-16",
+        "applicability": "review transition at Article 2",
     }
 
 
