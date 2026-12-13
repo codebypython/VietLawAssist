@@ -178,12 +178,53 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     file=root/"evidence/backup-005/readback.json"
     if file.exists():
         info=load_json(file)
-        require(info["head"]==load_json(root/"STATE.json")["head"] and info["archive"]=="local-005"
+        require(info["head"]=="4e1a449fa5fc87716324d63701e4f732f111ab54" and info["archive"]=="local-005"
                 and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
                 and digest(root/"backups/local-005/checkpoint.dpapi")==info["sha256"], "archive 005")
         body+=f"""<p><a href="evidence/backup-005/readback.json">Sao lưu kỹ thuật 005</a> ·
 Đã đọc lại {info['files']} tệp cùng máy và tài khoản Windows. Chưa có bản độc lập.</p>"""
     return body
+
+
+def progress_006(root):
+    if not (root/"drafts/alternatives-006/proposal.json").exists():
+        return ""
+    from .alternatives import verify_files
+    plan=verify_files(root)
+    d=plan["diagnostics"]
+    require(not plan["registration_changed"] and not plan["release_eligible"], "registration scope")
+    box=f"""<h2>Đợt 006 · Giữ độ phủ khi có họ bị cách ly</h2>
+<p><a href="drafts/alternatives-006/REVIEW.html">Tra thiết kế và họ gần nhất</a> ·
+<a href="drafts/alternatives-006/review.json">Danh sách cần phân xử</a></p>
+<p>45 thiết kế thay thế dự kiến cho 21 vị trí train, 9 validation và 15 DEV.
+Có 7 vị trí thuộc danh sách pilot đã khóa. Sổ cũ vẫn giữ nguyên. Phương án mới giữ phân bố
+dạng, chủ đề, độ khó và kết quả mong đợi. Cần xử lý trùng, xác nhận nguồn, thẩm định và khóa phiên bản mới.</p>
+<p>Mỗi lượt kiểm {d["pairs_per_view"]} cặp có ít nhất một thiết kế mới.
+Có {len(d["flagged_candidates"])} đề xuất bị gắn cờ theo đối chiếu chuỗi từ.
+Chưa kiểm câu hỏi, đáp án hoặc bộ kín.</p>"""
+    if (root/"drafts/revision-006/index.json").exists():
+        from .revision import verify_review
+        current=verify_review(root)
+        require(current["approval_count"]==0,"review scope")
+        box="""<h2>Dùng cho buổi trình diễn</h2>
+<p><a href="drafts/demo-006/DEMO.html">Mở demo ngoại tuyến</a> ·
+Thử ba trạng thái tuổi, kiểm căn cứ và mở tám mục ôn tập. Minh họa theo nhánh tính sẵn.
+Không dùng dữ liệu kiểm thử kín, không gọi dịch vụ, chưa phát hành V1.</p>
+<h2>Đợt 006 · Kết quả rà lần hai</h2>
+<p><a href="drafts/revision-006/REVIEW.html">45 đề xuất sau khi thay 17 mô tả</a> ·
+<a href="evidence/routes-006/routes.json">Tra nguồn K07 hai chiều</a></p>
+<p>Trong 82 lượt tra nguồn của tám mục, 54 lượt khớp đúng mục trong lô K06,
+20 lượt mới định vị được cấp điều, tám lượt còn thiếu. Chưa cho phép trích dẫn.
+Phương án lần một bên dưới được giữ để đối chiếu.</p>"""+box
+    file=root/"evidence/backup-006/readback.json"
+    if file.exists():
+        info=load_json(file)
+        require(info["head"]==load_json(root/"STATE.json")["head"] and info["archive"]=="local-006"
+                and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
+                and digest(root/"backups/local-006/checkpoint.dpapi")==info["sha256"], "archive 006")
+        box+=f"""<p><a href="evidence/backup-006/readback.json">Bản sao kỹ thuật 006</a> ·
+Đã đọc lại {info['files']} tệp, cùng máy và tài khoản. Chưa đạt 3-2-1.</p>"""
+    return box
 
 
 def render(root):
@@ -274,6 +315,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_006(root)}
 {progress_005(root)}
 {progress_004(root)}
 {progress_003(root)}
