@@ -108,10 +108,19 @@ def _public_html(req, response):
 class StudentWeb:
     """Only the bundled, cookie-independent HTML can bypass account resolution."""
 
-    def __init__(self, origin, homepage, factory, *, guest_login=False):
+    def __init__(self, origin, homepage, factory, *, guest_login=False,
+                 account_security=False, account_root=None):
         # Opt in only for the always-available campus Dict deployment. Timed
         # pilots, maintenance and Volume have different admission/retention rules.
         self.guest_login = guest_login
+        self.account_security = False
+        self.entry_options = {}
+        if account_security:
+            from .pilot_accounts import AccountStore
+            from . import account_pages
+            if hasattr(AccountStore, "reset_student_password") and hasattr(account_pages, "entry_assets"):
+                self.account_security = True
+                self.entry_options = dict(account_security=True, assets=account_pages.entry_assets(account_root))
         self.importing = None
         self.host = urlsplit(origin).netloc
         self.factory = factory
@@ -190,7 +199,7 @@ class StudentWeb:
             # Registration needs the real count. Login has no user-specific
             # state until the form is submitted. Keep its form-action 'self'.
             from .account_pages import entry
-            form = entry()
+            form = entry(**self.entry_options)
             form.headers.update(HEADERS)
             form.headers["x-robots-tag"] = "noindex, nofollow"
             await _public_html(req, form)(scope, receive, send)

@@ -5,6 +5,8 @@ import asyncio
 from collections import deque
 from contextlib import closing
 import hashlib
+import hmac
+import unicodedata
 import json
 import re
 import shutil
@@ -30,6 +32,14 @@ from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 COOKIE = "__Host-vietlaw-user"
 SESSION_SECONDS = 24 * 60 * 60
 USERS = tuple(f"pilot{i}" for i in range(1, MAX_ACCOUNTS + 1))
+CHANGE = "/auth/change-password"
+ISSUE = "/auth/recovery-code"
+RESET = "/auth/reset-password"
+SECURITY_FORMS = {
+    CHANGE: {"account_session", "current_password", "password", "confirm"},
+    ISSUE: {"account_session", "current_password"},
+    RESET: {"username", "recovery_code", "password", "confirm"},
+}
 WORK = {"/solve","/corpus","/curriculum","/verifiers"}
 ERRORS = {
     "invalid_username":"Tên đăng nhập phải có 3–32 ký tự, bắt đầu bằng chữ hoặc số. Có thể dùng dấu chấm, gạch ngang và gạch dưới.",
@@ -119,7 +129,12 @@ def workspace(root):
 
 class Portal:
     def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
-                 public_guide=False,reader_sync=False):
+                 public_guide=False,reader_sync=False,account_security=False):
+        self.account_security = bool(account_security and campus
+                                     and hasattr(AccountStore, "reset_student_password")
+                                     and hasattr(pages, "entry_assets"))
+        self.entry_assets = pages.entry_assets(root) if self.account_security else ("", "")
+        self.security_attempts = deque()
         if reader_sync and not public_guide:
             raise ValueError("Reading progress requires the study catalog")
         self.reader_sync = reader_sync
@@ -332,6 +347,8 @@ class Portal:
         return isinstance(self.backing, VolumeSnapshots)
 
     def entry(self, *args, **kwargs):
+        if self.account_security:
+            kwargs.update(account_security=True, assets=self.entry_assets)
         return pages.entry(*args, volume=self.uses_volume, **kwargs)
 
     def auth_failure(self, action):
@@ -445,6 +462,116 @@ class Portal:
                            secure=True,httponly=True,samesite="strict")
             out.delete_cookie("__Host-vietlaw-pilot",secure=True,httponly=True,samesite="strict")
             return out
+
+    @staticmethod
+    def _guards(token):
+        # Cookie-bound, action-specific proof, independent of the reader header.
+        return {action: hmac.digest(token.encode(), action.encode(), "sha256").hex()
+                for action in (ISSUE, CHANGE)}
+
+    def security_form(self, user, token, **kwargs):
+        if user:
+            kwargs.update(name=self.store.username(user), guards=self._guards(token))
+        return pages.security(assets=self.entry_assets, **kwargs)
+
+    def _security_throttled(self, action, identity):
+        now = time.monotonic()
+        attempts = self.security_attempts
+        while attempts and now - attempts[0][0] >= 60:
+            attempts.popleft()
+        name = unicodedata.normalize("NFC", identity.strip().casefold())
+        key = (action, name)
+        if len(attempts) >= 20 or sum(k == key for _, k in attempts) >= 5:
+            return True
+        attempts.append((now, key))
+        return False
+
+    async def security_request(self, path, method, req, token, body):
+        def fail(status):
+            return HTMLResponse("Không thể thực hiện yêu cầu. Hãy mở lại trang.", status)
+
+        if not self.account_security:
+            return fail(404)
+        if path in SECURITY_FORMS:
+            if method != "POST":
+                return fail(405)
+            if req.headers.get("content-type", "").split(";")[0].strip().lower() != "application/x-www-form-urlencoded":
+                return fail(415)
+        elif method not in ("GET", "HEAD"):
+            return fail(405)
+        async with self.lock:
+            if "accounts" in self.unsynced or not await self.reconcile_accounts():
+                return fail(503)
+            if self.unavailable_now():
+                return self.expired_response()
+            user = self._resolve_user(token)
+            if user == "admin":
+                return fail(403)
+            if path == "/forgot":
+                return RedirectResponse("/security", 303) if user else self.security_form(None, token)
+            if path == "/security":
+                return self.security_form(user, token) if user else RedirectResponse("/login", 303)
+            if path == RESET and user:
+                return fail(403)
+            if path != RESET and not user:
+                return fail(401)
+
+            def problem(message, status):
+                return self.security_form(user, token, error=message, status=status)
+
+            try:
+                values = parse_qs(body.decode("utf8"), max_num_fields=4, keep_blank_values=True,
+                                  strict_parsing=True, errors="strict")
+                if set(values) != SECURITY_FORMS[path] or any(len(v) != 1 for v in values.values()):
+                    raise ValueError()
+                fields = {k: v[0] for k, v in values.items()}
+            except ValueError:
+                return problem("Biểu mẫu không hợp lệ.", 422)
+            if user and not hmac.compare_digest(fields["account_session"].encode(),
+                                                self._guards(token)[path].encode()):
+                return fail(403)
+            if self._security_throttled(path, user or fields["username"]):
+                out = problem("Bạn đã thử nhiều lần. Vui lòng đợi một phút.", 429)
+                out.headers["retry-after"] = "60"
+                return out
+            if path != ISSUE and fields["password"] != fields["confirm"]:
+                return problem("Hai mật khẩu chưa khớp.", 422)
+
+            target = self.path("accounts")
+            staged = target.with_suffix(".candidate")
+            code = None
+            try:
+                shutil.copyfile(target, staged)
+                candidate = AccountStore(staged)
+                if path == RESET:
+                    await asyncio.to_thread(candidate.reset_student_password, fields["username"],
+                                            fields["recovery_code"].strip(), fields["password"])
+                else:
+                    code = await asyncio.to_thread(candidate.update_student_credentials, user,
+                                                   fields["current_password"], fields.get("password"))
+                if self.unavailable_now():
+                    return self.expired_response()
+                if user and self._resolve_user(token) != user:
+                    return fail(401)
+                # Never reveal a new recovery code before the snapshot is confirmed.
+                self.auth_uncertain = True
+                with CancelScope(shield=True):
+                    if not await self.save("accounts", staged):
+                        return fail(503)
+                    staged.replace(target)
+                    self.auth_uncertain = False
+            except AccountError as exc:
+                if exc.code == "invalid_password":
+                    return problem(ERRORS[exc.code], 422)
+                return problem("Tên đăng nhập hoặc mã khôi phục không đúng." if path == RESET
+                               else "Mật khẩu hiện tại không đúng.", 401)
+            except (OSError, sqlite3.Error):
+                return fail(503)
+            if code is None:
+                return back_to_login()
+            if self.unavailable_now() or self._resolve_user(token) != user:
+                return fail(401)
+            return self.security_form(user, token, code=code)
 
     async def manage_account(self, token, uid, action):
         async with self.lock:
@@ -637,6 +764,8 @@ class Portal:
                     self.unsynced.discard("accounts")
             if self.unavailable_now():
                 return await finish(self.expired_response())
+        if path in SECURITY_FORMS or path in ("/security", "/forgot"):
+            return await finish(await self.security_request(path, method, req, token, body))
         if path in ("/auth/login","/auth/register","/auth/logout"):
             if method!="POST":
                 return await fail(405)
@@ -731,6 +860,8 @@ class Portal:
                 return await finish(pages.review(name,turns))
             epoch=hashlib.sha256(token.encode()).hexdigest()[:24]
             shell=self.shell.replace("__ACCOUNT_EPOCH__",epoch)
+            if self.account_security and user in USERS:
+                shell = shell.replace("<span>VietLaw</span>", '<a href="/security">Bảo mật</a>', 1)
             if self.reader_sync and user != "admin":
                 shell=shell.replace('<div id="account-strip">',
                                     f'<div id="account-strip" data-reader-session="{epoch}">',1)
@@ -761,7 +892,8 @@ class Portal:
                     "corpus_sha256":app.state.corpus_store.corpus_sha256,
                     "features":{"inheritance_follow_up":True,"session_status":True,
                                 "account_history":True,"admin_portal":bool(self.admin),"feedback":True,
-                                "reader_sync":self.reader_sync}}))
+                                "reader_sync":self.reader_sync,
+                                **({"account_security": True} if self.account_security else {})}}))
         if path=="/api/v1/feedback":
             return await fail(403)
         blocked={b"cookie",b"authorization",b"x-vietlaw-pilot-login"}

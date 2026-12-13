@@ -1,6 +1,9 @@
 """Server-rendered account pages for the restricted VietLaw workspace."""
 from __future__ import annotations
 from html import escape as esc
+import base64
+import hashlib
+from pathlib import Path
 import time
 import re
 
@@ -115,11 +118,36 @@ button,input{font:inherit}button,a{touch-action:manipulation}button{cursor:point
 """
 
 
-def page(title,body,status=200):
+def entry_assets(root):
+    """Read only the two operator-bundled enhancements. Forms also work without them."""
+    if root is None:
+        return "", ""
+    dist = Path(root) / "VietLawAssist_Cloud_V2/frontend/dist"
+
+    def read(ext, tag):
+        try:
+            text = (dist / ("account-entry." + ext)).read_text("utf8")
+        except (OSError, UnicodeError):
+            return ""
+        if "</" + tag in text.lower() or "\x00" in text:
+            return ""
+        return text
+
+    return read("css", "style"), read("js", "script")
+
+
+def page(title,body,status=200,*,assets=("", "")):
+    css, js = assets
+    script = ""
+    policy = "default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"
+    if js:
+        digest = base64.b64encode(hashlib.sha256(js.encode("utf8")).digest()).decode("ascii")
+        policy += f"; script-src 'sha256-{digest}'"
+        script = f"<script>{js}</script>"
     return HTMLResponse(f"""<!doctype html><html lang="vi"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · VietLaw</title>
-    <link rel="icon" href="data:,"><style>{CSS}</style></head><body>{body}</body></html>""",
-    status,headers={"Content-Security-Policy":"default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"})
+    <link rel="icon" href="data:,"><style>{CSS}{css}</style></head><body>{body}{script}</body></html>""",
+    status,headers={"Content-Security-Policy":policy})
 
 
 def history_notice(volume):
@@ -128,7 +156,10 @@ def history_notice(volume):
     return "Lịch sử có thể mất sau 7 ngày không truy cập. Hãy tải bài cần giữ."
 
 
-def entry(reg=False,error="",status=200,name="",full=False,*,volume=False):
+def entry(reg=False,error="",status=200,name="",full=False,*,volume=False,
+          account_security=False,assets=("", "")):
+    forgot = ('<p class="swap"><a href="/forgot">Quên mật khẩu?</a></p>'
+              if account_security and not reg else "")
     action = "register" if reg else "login"
     title = "Tạo tài khoản" if reg else "Đăng nhập"
     lead = "Lưu bài làm và xem lại lời giải của bạn." if reg else "Tiếp tục học Pháp luật đại cương trên VietLaw."
@@ -152,10 +183,55 @@ def entry(reg=False,error="",status=200,name="",full=False,*,volume=False):
         autocomplete="{'new-password' if reg else 'current-password'}" {minlength} maxlength="128">
         {'<small>Ít nhất 8 ký tự. Hãy dùng mật khẩu riêng cho bản thử.</small>' if reg else ''}</label>
         {confirm}<button class="btn" type="submit">{'Đăng ký' if reg else 'Đăng nhập'} {icon('arrow')}</button>
-        </form><p class="swap">{other}</p>
+        </form>{forgot}<p class="swap">{other}</p>
         <footer class="small">Bản dùng thử cho nhóm {MAX_ACCOUNTS} người · Chỉ dùng tình huống giả định.
         <br>{history_notice(volume)}</footer>
-        </section></div></main>""",status)
+        </section></div></main>""",status,assets=assets)
+
+
+def security(*, guards=None, name="", error="", status=200, code=None, assets=("", "")):
+    alert = f'<p class="error" role="alert">{esc(error)}</p>' if error else ""
+    new = """<label class="field">Mật khẩu mới<input required type="password" name="password"
+        minlength="8" maxlength="128" autocomplete="new-password"><small>8–128 ký tự</small></label>
+        <label class="field">Nhập lại mật khẩu mới<input required type="password" name="confirm"
+        minlength="8" maxlength="128" autocomplete="new-password"></label>"""
+    if code is not None:
+        title = "Mã khôi phục mới"
+        content = f"""<p class="muted">Lưu mã này ở nơi riêng tư. Mã chỉ hiện lần này, dùng được một lần
+            và thay thế mã cũ. Ai có tên đăng nhập và mã này có thể đặt lại mật khẩu của bạn.</p>
+            <p style="overflow-wrap:anywhere;margin:16px 0"><code id="recovery-code">{esc(code)}</code></p>
+            <a href="/security">Trở lại Bảo mật</a>"""
+    elif guards is None:
+        title = "Đặt lại mật khẩu"
+        content = f"""<p class="muted">Dùng mã đã tạo trong Bảo mật. Nếu chưa có mã hoặc đã mất mã,
+            bạn không thể tự đặt lại mật khẩu tại đây.</p>{alert}
+            <form method="post" action="/auth/reset-password" class="form">
+            <label class="field">Tên đăng nhập<input required name="username" autocomplete="username"
+              autocapitalize="none" spellcheck="false" maxlength="32"></label>
+            <label class="field">Mã khôi phục<input required name="recovery_code" type="password"
+              autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="128"></label>
+            {new}<button class="btn" type="submit">Đặt lại mật khẩu</button></form>
+            <p class="swap"><a href="/login">Trở lại đăng nhập</a></p>"""
+    else:
+        title = "Bảo mật tài khoản"
+
+        def form(action, caption, extra=""):
+            return f"""<form method="post" action="{action}" class="form">
+                <input type="hidden" name="account_session" value="{guards[action]}">
+                <label class="field">Mật khẩu hiện tại<input required type="password" name="current_password"
+                  maxlength="128" autocomplete="current-password"></label>
+                {extra}<button class="btn" type="submit">{caption}</button></form>"""
+
+        content = f"""<p class="muted">{esc(name)} · <a href="/dashboard">Trở lại Tổng quan</a></p>{alert}
+            <h2>Đổi mật khẩu</h2><p class="small">Sau khi đổi hoặc đặt lại, mọi thiết bị phải đăng nhập lại.
+            Mã khôi phục cũ cũng hết hiệu lực.</p>
+            {form("/auth/change-password", "Đổi mật khẩu", new)}
+            <h2>Mã khôi phục</h2><p class="small">Hãy tạo và cất riêng mã trước khi quên mật khẩu.
+            Mỗi lần tạo mã mới, mã trước đó sẽ hết hiệu lực.</p>
+            {form("/auth/recovery-code", "Tạo mã khôi phục mới")}"""
+    return page(title, f"""<main class="entry"><div class="pair"><section class="cover">{brand()}
+        {illustration()}</section><section class="panel"><h1>{title}</h1>{content}</section></div></main>""",
+        status, assets=assets)
 
 
 def nav(name):
