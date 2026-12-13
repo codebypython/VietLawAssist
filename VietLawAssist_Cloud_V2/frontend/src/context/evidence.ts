@@ -1,5 +1,6 @@
 import type { CourseSource, Hit } from "../api/types";
 import type { Turn } from "./history";
+import { evidenceOnly, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import {
   articleNumbers,
@@ -407,6 +408,8 @@ export function checkedArticle(h: Hit, p?: Turn["provenance"]) {
 
 function interruptedTurn(t: Turn) {
   return (
+    evidenceOnly(t) ||
+    sourceMismatch(t) ||
     t.state === "failed" ||
     t.state === "waiting" ||
     ["fallback", "error", "empty", "truncated"].includes(t.telemetry?.outcome ?? "")
@@ -429,6 +432,7 @@ export function assess(t: Turn, evidence = annotate(t)) {
   const p = t.provenance,
     m = t.telemetry;
   if (
+    !sourceMismatch(t) &&
     ["scope_abstain", "model_identity", "scope_greeting"].includes(
       m?.answer_source || p?.answer_source || "",
     )
@@ -538,10 +542,12 @@ export function assess(t: Turn, evidence = annotate(t)) {
     p?.verified_parts?.symbolic_calculation === "partial"
   )
     reasons.push("Kết quả phụ thuộc vào dữ kiện hoặc giả định chưa xác nhận.");
-  if (interrupted) reasons.push("Lời giải có thể chưa đầy đủ.");
+  if (sourceMismatch(t)) reasons.push("Thông tin về nguồn phản hồi không nhất quán.");
+  else if (interrupted && !evidenceOnly(t)) reasons.push("Lời giải có thể chưa đầy đủ.");
   if (
     !law &&
     !math &&
+    !interrupted &&
     m?.outcome === "answer" &&
     !evidence.sources.some(
       (h) =>

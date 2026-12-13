@@ -7,7 +7,7 @@ import type {
   Telemetry,
 } from "../api/types";
 
-import { modelUse } from "./answer-origin.ts";
+import { evidenceOnly, modelUse, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
@@ -306,7 +306,14 @@ export function savedReply(
 
 export function priorHistory(session: Session) {
   return session.turns
-    .filter((t) => t.state === "done" && t.answer && t.telemetry?.outcome !== "fallback")
+    .filter(
+      (t) =>
+        t.state === "done" &&
+        t.answer &&
+        t.telemetry?.outcome !== "fallback" &&
+        !evidenceOnly(t) &&
+        !sourceMismatch(t),
+    )
     .slice(-4)
     .flatMap((t) => [
       { role: "user", content: t.query },

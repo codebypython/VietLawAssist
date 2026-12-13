@@ -101,7 +101,7 @@ export function Overview({ go, exampleSet }: { go: Go; exampleSet: ExampleSet })
           )}
         </p>
         {pendingSession ? (
-          <p className="sub" role="status">Đang chờ lời giải. Danh sách sẽ tự cập nhật khi lưu xong.</p>
+          <p className="sub" role="status">Đang chờ phản hồi. Danh sách sẽ tự cập nhật khi lưu xong.</p>
         ) : status}
         {!pendingSession && data && (
           <div className="recent">

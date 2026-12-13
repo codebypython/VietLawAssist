@@ -18,6 +18,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "VietLawAssist_Cloud_V2" / "fro
         "stream.test.mjs",
         "article-lookup.test.mjs",
         "answer-origin.test.mjs",
+        "source-only.test.mjs",
         "history-order.test.mjs",
         "saved-reply.test.mjs",
         "reconnect.test.mjs",

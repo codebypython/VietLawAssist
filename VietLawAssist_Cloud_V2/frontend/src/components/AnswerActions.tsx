@@ -49,7 +49,7 @@ export function AnswerActions({ rootId, title }: { rootId: string; title: string
       if (action === "html" || action === "text") {
         setNotice("Trình duyệt không cho phép sao chép. Bạn có thể chọn văn bản và dùng Ctrl+C.");
       } else {
-        setNotice("Chưa xuất được lời giải. Hãy thử lại.");
+        setNotice("Chưa xuất được tài liệu. Hãy thử lại.");
       }
     } finally {
       setWorking(undefined);
@@ -58,7 +58,7 @@ export function AnswerActions({ rootId, title }: { rootId: string; title: string
 
   return (
     <div className="answer-actions" data-no-export>
-      <div className="answer-action-buttons" aria-label="Sao chép và xuất lời giải">
+      <div className="answer-action-buttons" aria-label="Sao chép và xuất tài liệu">
         <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("text")}>
           <Copy aria-hidden="true" /> Sao chép văn bản
         </button>

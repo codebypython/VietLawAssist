@@ -55,7 +55,7 @@ export function CitationPanel({
     return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
   return (
     <section className="sources">
-      <h3>Nguồn và căn cứ</h3>
+      <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
       {sources.map((h, i) => {
         const id = sourceId(h);
         const article = lawHit(h) && id;
