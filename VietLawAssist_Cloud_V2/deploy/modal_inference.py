@@ -158,6 +158,8 @@ class LocalInference:
         import httpx
 
         try:
+            if (await client.get(BASE_URL + "/health")).status_code != 200:
+                return False
             response = await client.get(BASE_URL + "/v1/models")
             return response.status_code == 200 and any(
                 item.get("id") == MODEL for item in response.json().get("data", [])
@@ -208,8 +210,12 @@ class LocalInference:
                                 yield content
         except (httpx.TimeoutException, TimeoutError):
             raise RuntimeError("The model request timed out.") from None
-        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
-            raise RuntimeError("The model could not complete the stream.") from None
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            # Log a bounded type only, never the request, exception text or response body.
+            kind = next((cls.__name__ for cls in (httpx.ConnectError, httpx.RemoteProtocolError,
+                         httpx.ReadError, httpx.WriteError, httpx.HTTPError, ValueError, TypeError,
+                         AttributeError) if isinstance(exc, cls)), "Unknown")
+            raise RuntimeError(f"The model could not complete the stream ({kind}).") from None
         raise RuntimeError("The model stream ended early.")
 
     async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str]:
@@ -221,10 +227,45 @@ class LocalInference:
                 yield piece
 
 
+class RecoveryGate:
+    """Serialize admission only. A failed generator is never replayed."""
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.active = 0
+        self.suspect = False
+        self.next_restart = 0.0
+
+    async def enter(self, model):
+        async with self.lock:
+            model.allowed_seconds(GENERATION_SECONDS)
+            alive = model.process is not None and model.process.poll() is None
+            if not alive or self.suspect:
+                if self.active:
+                    raise RuntimeError("Model worker is draining.")
+                healthy = alive and await model.probe()
+                if not healthy and alive:
+                    # A short hiccup in loopback traffic need not tear down vLLM.
+                    await asyncio.sleep(.25)
+                    healthy = await model.probe()
+                if not healthy:
+                    if time.monotonic() < self.next_restart:
+                        raise RuntimeError("Model worker is in recovery cooldown.")
+                    if model.allowed_seconds(STARTUP_SECONDS) < 30:
+                        raise RuntimeError("Insufficient time to restart the model.")
+                    self.next_restart = time.monotonic() + 120
+                    self.suspect = True
+                    if model.process is not None:
+                        await asyncio.to_thread(model.stop)
+                    await model.start()
+                self.suspect = False
+            self.active += 1
+
+
 class _InferenceMethods:
     async def start(self):
         expiry = os.environ["VIETLAW_INFERENCE_EXPIRES_AT"]
         expires_at = None if expiry == ON_DEMAND else int(expiry)
+        self.guard = RecoveryGate()
         self.inference = LocalInference(expires_at)
         await self.inference.start()
 
@@ -237,8 +278,15 @@ class _InferenceMethods:
         return await self.inference.probe()
 
     async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str]:
-        async for piece in self.inference.generate(payload):
-            yield piece
+        await self.guard.enter(self.inference)
+        try:
+            async for piece in self.inference.generate(payload):
+                yield piece
+        except RuntimeError:
+            self.guard.suspect = True
+            raise
+        finally:
+            self.guard.active -= 1
 
 
 def _modal_worker(sdk):
