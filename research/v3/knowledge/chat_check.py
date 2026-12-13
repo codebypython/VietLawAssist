@@ -71,7 +71,8 @@ def check(home, scratch):
                 answer, prov, tele = send(PROMPT, "AUTO", True)
                 assert tele["outcome"] != "answer" and not prov["statutory_hits"] and not prov["textbook_hits"]
         answer, prov, tele = send(PROMPT+"\n2. Nhà nước chỉ có tính xã hội.", "TRUE_FALSE", False)
-        assert tele["outcome"] != "answer" and not prov["statutory_hits"]
+        assert tele["outcome"] == "answer" and not prov["statutory_hits"]
+        assert [x["verdict"] for x in prov["statement_results"]] == ["ĐÚNG.", "SAI."]
         for question in ("Mọi giao dịch dân sự phải được lập thành văn bản. Đúng hay sai?",
                          "Hình thức giao dịch dân sự chỉ có thể là văn bản. Đúng hay sai?",
                          "Điều 119 Bộ luật Dân sự 2015 quy định gì?"):
@@ -83,7 +84,7 @@ def check(home, scratch):
             if "Đúng hay sai" in question:
                 assert "SAI" in answer.splitlines()[0]
         assert local.state.llm_client.calls == 0
-        print("OK", len(cases)*2, "course answers, 3 legal checks, 5 unsupported, 0 model calls")
+        print("OK", len(cases)*2, "course answers, 3 legal checks, 1 multi-statement, 4 unsupported, 0 model calls")
 
 
 if __name__ == "__main__":

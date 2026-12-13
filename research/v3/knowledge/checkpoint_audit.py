@@ -47,6 +47,13 @@ FIFTH = "25281bc862f5d69bb30b06111d61f00892b5ab05e6948f201b2ef87d92e50ef8"
 SIXTH = "2041f44d40f745e7541bee564851cf37c213a6bdeeb35d17caf3e835e7bb4d30"
 
 
+SEVENTH = "4893f56c6cd198600d60dbd344e63cec66131caf6eedb2202c177c618a117051"
+
+
+def previous_007(base):
+    return _previous(base, "007", SEVENTH)
+
+
 def previous_006(base):
     return _previous(base, "006", SIXTH)
 
@@ -126,36 +133,47 @@ def audit(workspace, base, sha256):
     current = state["current_checkpoint"]
     require(current in ("evidence/checkpoint-002.json", "evidence/checkpoint-003.json",
                         "evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                        "evidence/checkpoint-006.json", "evidence/checkpoint-007.json"),
+                        "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
     if current != "evidence/checkpoint-002.json":
         previous += previous_002(base)
     if current in ("evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
-                   "evidence/checkpoint-006.json", "evidence/checkpoint-007.json"):
+                   "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json"):
         from .semantic_queue import assemble, verify_bundle
         previous += previous_003(base)
         predecessor = THIRD
-        if current.endswith(("-005.json","-006.json","-007.json")):
+        if current.endswith(("-005.json","-006.json","-007.json","-008.json")):
             from .technical_review import verify_record
             previous += previous_004(base)
             predecessor = FOURTH
             verify_record(owner)
-        if current.endswith(("-006.json", "-007.json")):
+        if current.endswith(("-006.json", "-007.json", "-008.json")):
             from .alternatives import verify_files
             previous += previous_005(base)
             predecessor = FIFTH
             verify_files(owner)
             from .revision import verify_review
             verify_review(owner)
-        if current.endswith("-007.json"):
+        if current.endswith(("-007.json", "-008.json")):
             previous += previous_006(base)
             predecessor = SIXTH
             from .review_links import verify_packet
             verify_packet(owner)
             check_files(base, load_json(checked_path(owner,
                 "evidence/true-false-007/runtime-manifest.json"))["files"])
+        if current.endswith("-008.json"):
+            previous += previous_007(base)
+            predecessor = SEVENTH
+            proof = load_json(checked_path(owner,"evidence/mixed-008/edge.json"))
+            require(len(proof["records"]) == 2 and all(
+                x["status"] == 200 and not x["llm"] and x["persisted"] for x in proof["records"]
+            ), "missing chat evidence")
+            check_files(base, [x["capture"] for x in proof["records"]])
+            matrix = load_json(checked_path(owner,"evidence/mixed-008/matrix.log"))
+            require(matrix["checked"] == len(matrix["rows"]) == 196
+                    and matrix["model_calls"] == 0 and not matrix["official_metric"], "open matrix drift")
         require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")
         verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])

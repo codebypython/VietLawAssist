@@ -186,6 +186,27 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_008(root):
+    folder = root/"evidence/mixed-008"
+    if not (folder/"edge.json").is_file():
+        return ""
+    matrix = load_json(folder/"matrix.log")
+    require(matrix["checked"] == 196 and not matrix["official_metric"], "check open regressions")
+    body = """<h2>Đợt 008 · Chấm từng nhận định trong một lượt chat</h2>
+<p>Đã thử 196 cặp có thứ tự ghép từ 14 câu mở để phát hiện đảo nhãn, trộn nguồn hoặc bỏ sót câu.
+Đây là kiểm tra hồi quy, chưa đo độ chính xác trên đề kín. Xem
+<a href="evidence/mixed-008/edge.json">biên bản hai màn hình</a> và
+<a href="evidence/mixed-008/USAGE.md">hướng dẫn gửi đề</a>.</p>"""
+    file = root/"evidence/backup-008/readback.json"
+    if file.is_file():
+        info = load_json(file)
+        require(info["head"] == load_json(root/"STATE.json")["head"] and info["archive"] == "local-008"
+                and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
+                and digest(root/"backups/local-008/checkpoint.dpapi") == info["sha256"], "archive 008")
+        body += f'<p><a href="evidence/backup-008/readback.json">Đọc lại {info["files"]} tệp kỹ thuật</a> trên cùng máy.</p>'
+    return body
+
+
 def progress_007(root):
     if not (root/"drafts/review-007/index.json").is_file():
         return ""
@@ -205,7 +226,7 @@ Mọi mô tả tại các đợt cũ được giữ để đối chiếu lịch 
     file = root/"evidence/backup-007/readback.json"
     if file.is_file():
         info = load_json(file)
-        require(info["head"] == load_json(root/"STATE.json")["head"] and info["archive"] == "local-007"
+        require(info["head"] == load_json(root/"evidence/history/007/STATE.json")["head"] and info["archive"] == "local-007"
                 and info["full_readback"] and info["acl_ok"] and not info["release_eligible"]
                 and digest(root/"backups/local-007/checkpoint.dpapi") == info["sha256"], "archive 007")
         body += f'<p><a href="evidence/backup-007/readback.json">Đọc lại {info["files"]} tệp kỹ thuật</a> trên cùng máy.</p>'
@@ -342,6 +363,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_008(root)}
 {progress_007(root)}
 {progress_006(root)}
 {progress_005(root)}

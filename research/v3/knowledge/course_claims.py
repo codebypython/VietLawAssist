@@ -39,7 +39,14 @@ def strip_prompt(raw):
     text = re.sub(r"(^|[?:.\n]\s*)\s*(?:cau\s*)?\d{1,2}[.)]\s*", r"\1 ", text, count=1)
     if re.search(r"[^a-z0-9\s.,!?():“”'\"‘’]", text):
         return ""
-    text = " ".join(re.findall("[a-z]+|[0-9]+", text))
+    # A question mark, period or exclamation between assertions is not a list separator.
+    fragments = [" ".join(re.findall("[a-z]+|[0-9]+", part)) for part in re.split(r"[.!?]+", text)]
+    claims = [f for f in fragments if f and not HEADER.fullmatch(f) and not TAIL.fullmatch(" "+f)
+              and not re.fullmatch(r"(?:va )?(?:hay )?(?:giai thich|tai sao|vi sao)(?: ngan gon)?"
+                                   r"(?: va (?:cho|neu|lay) (?:mot )?vi du)?", f)]
+    if len(claims) > 1:
+        return ""
+    text = " ".join(f for f in fragments if f)
     text = HEADER.sub("", text, count=1)
     text = re.sub(r"^(?:nhan dinh|menh de|khang dinh)(?: sau day| sau| nay)? ", "", text)
     text = re.sub(r" (?:va )?(?:cho|neu|lay) (?:mot )?vi du$", "", text)
@@ -95,6 +102,19 @@ _PAIR = (
 
 def parse_state(raw):
     text = strip_prompt(raw)
+    if text.startswith("khong phai "):
+        positive = text.removeprefix("khong phai ")
+        if positive.startswith(("khong phai ", "co phai ")) or " khong " in positive:
+            return None
+        claim = parse_state(positive)
+        if not claim:
+            return None
+        return Claim(claim.doc_id, not claim.verdict, claim.first,
+                     "Cụm “không phải” phủ định toàn bộ mệnh đề phía sau. "
+                     + ("Mệnh đề đó đúng, nên phủ định của nó sai. " if claim.verdict
+                        else "Mệnh đề đó sai, nên phủ định của nó đúng. ")
+                     + ("Cả hai mặt của bản chất Nhà nước cùng tồn tại." if claim.doc_id == NATURE
+                        else "Nhà nước thực hiện cả chức năng đối nội và đối ngoại."))
     if text.startswith("co phai ") and text.endswith(" khong"):
         text = text[8:-6]
     if m := re.fullmatch(

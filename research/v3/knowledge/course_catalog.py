@@ -100,12 +100,11 @@ def classify_structure(query):
     text = strip_prompt(query)
     if not text:
         return None
-    if re.match(r"^(?:ban chat (?:cua )?)?phap luat ", text):
+    if re.match(r"^(?:khong phai )?(?:ban chat (?:cua )?)?phap luat ", text):
         aspect = parse_state(text.replace("phap luat ", "nha nuoc ", 1))
         if aspect and aspect.first in ("giai cap", "xa hoi"):
             return Finding(CATALOG[-1], aspect.verdict,
-                           "Nhận định phù hợp với hai mặt này." if aspect.verdict
-                           else "Nhận định đã loại bỏ ít nhất một trong hai mặt này.")
+                           aspect.reason.replace("bản chất Nhà nước", "bản chất pháp luật").replace("Nhà nước", "Pháp luật"))
     for item in CATALOG[:-1]:
         name, unit = fold(item.name), fold(item.unit)
         count = r"(?P<count>[1-9]|mot|hai|ba|bon|nam|sau)"

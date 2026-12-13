@@ -56,6 +56,9 @@ class TransactionForm:
 
 def civil_form(query):
     text = strip_prompt(query)
+    if re.fullmatch(r"(?:moi|tat ca(?: cac)?) giao dich dan su (?:deu )?(?:bat buoc )?phai "
+                    r"(?:duoc )?lap (?:thanh|bang) van ban", text):
+        return TransactionForm(True)
     if re.fullmatch(r"hinh thuc (?:cua )?giao dich dan su chi (?:co the )?la (?:bang )?van ban", text):
         return TransactionForm(True)
     if re.fullmatch(r"dieu 119 (?:bo luat dan su|blds)(?: nam)? 2015 (?:quy dinh|noi ve) gi", text):
@@ -185,6 +188,8 @@ def create_local_app(home, sessions=None):
         vllm_model="LLM tắt · CPU", allowed_origins=[f"http://{HOST}:{PORT}"],
     )
     app = factory(settings=cfg, llm_client=LocalOnly())
+    from .course_sheet import attach
+    attach(app, v2, visible_hit)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[HOST, "localhost", "testserver"])
     return app
 
