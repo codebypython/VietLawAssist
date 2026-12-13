@@ -47,7 +47,7 @@ def register_trial(app, modal, root, files, volume, credentials, config, label, 
     @app.function(name="campus", image=image, serialized=True, include_source=False,
                   volumes={MOUNT: volume}, secrets=[credentials], cpu=(.5, 2.0),
                   memory=(768, 2048), min_containers=0, max_containers=1,
-                  buffer_containers=0, scaledown_window=20, timeout=150, retries=0)
+                  buffer_containers=0, scaledown_window=20, timeout=150)
     @modal.concurrent(max_inputs=48)
     @modal.asgi_app(label=label)
     def campus():

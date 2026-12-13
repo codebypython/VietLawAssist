@@ -78,3 +78,22 @@ def test_allow_bundled_math_fonts_only_under_assets():
     assert ASSET.fullmatch(STATIC + "assets/KaTeX_Main-Regular-ypZvNtVU.ttf")
     assert not ASSET.fullmatch(STATIC + "assets/../data/a.ttf")
     assert not ASSET.fullmatch(STATIC + "assets/source.js.map")
+
+
+
+def test_asgi_registration_uses_sdk_default_retry_policy(monkeypatch):
+    from VietLawAssist_Cloud_V2.deploy import modal_campus
+    import time
+    monkeypatch.setattr(modal_campus, "validate_stage", lambda *args: None)
+    class Image:
+        def __getattr__(self, name):
+            return lambda *a, **k: self
+    class App:
+        def function(self, **kw):
+            assert "retries" not in kw
+            assert kw["max_containers"] == 1 and kw["min_containers"] == 0
+            assert kw["scaledown_window"] == 20
+            return lambda f: f
+    mock = SimpleNamespace(Image=Image(), concurrent=lambda **kw: lambda f: f, asgi_app=lambda **kw: lambda f: f)
+    assert callable(modal_campus.register_trial(App(),mock,None,{"civil.db":"dummy"},object(),object(),{},
+                                                "vl-campus-feda123123",time.time()+60))
