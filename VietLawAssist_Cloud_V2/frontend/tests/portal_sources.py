@@ -91,6 +91,95 @@ def exports(page):
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
 
 
+def archived_clauses(page):
+    """Exercise synthetic historical payloads without mutating the server or its corpus."""
+    path = "**/api/v1/conversations/*"
+    article = {
+        "article_id": "BLDS2015_D651",
+        "article_number": 651,
+        "law_code": "BLDS2015",
+        "doc_type": "article",
+        "law_name": "Bộ luật Dân sự 2015",
+        "verification_status": "verified_official",
+        "verification_source": "https://vbpl.vn/",
+        "effective_date": "2017-01-01",
+        "as_of_status": "active_in_snapshot",
+        "is_active": True,
+        "content": "1. Trích đoạn mô phỏng thứ nhất.\n2. Trích đoạn mô phỏng thứ hai.",
+    }
+    conflict = False
+
+    def fixture(route):
+        res = route.fetch()
+        data = res.json()
+        row = data["turns"][-1]
+        row["answer"] = "Theo các khoản 2 và 1 Điều 651 BLDS."
+        row["warnings"] = []
+        row["telemetry"] = {
+            "outcome": "answer",
+            "mode": "FREE_CHAT",
+            "answer_source": "llm",
+            "warnings": ["Kiểm tra điều kiện giả định trong đề."],
+            "guardrail": {
+                "audit_target": "final_answer",
+                "citations": [
+                    {
+                        "verified": True,
+                        "article_id": article["article_id"],
+                        "clause_number": 1,
+                    }
+                ],
+            },
+            "final_provenance": {
+                "as_of": "2026-12-13",
+                "statutory_hits": [article],
+                "expanded_evidence": [
+                    dict(article, is_active=False, effective_date="2030-01-01")
+                ]
+                if conflict
+                else [],
+                "verified_parts": {"source_ids": [article["article_id"]]},
+            },
+        }
+        route.fulfill(response=res, json=data)
+
+    page.route(path, fixture)
+    try:
+        page.reload()
+        note = page.locator(".review-note")
+        expect(note).to_contain_text("Chưa đối chiếu đủ từng khoản")
+        expect(note).to_contain_text("Kiểm tra điều kiện giả định trong đề.")
+        expect(page.locator(".scope-line")).to_contain_text("ở cấp điều luật")
+        links = page.locator(".answer-body a[href^='#cite-']")
+        expect(links).to_have_count(2)
+        for i, clause in enumerate([2, 1]):
+            expect(links.nth(i)).to_contain_text(f"khoản {clause}")
+            links.nth(i).click()
+            expect(page.get_by_role("dialog").locator("mark").first).to_contain_text(
+                f"{clause}. Trích đoạn"
+            )
+            page.keyboard.press("Escape")
+            page.get_by_role("button", name=f"Về nhận định {i + 1}").click()
+            expect(links.nth(i)).to_be_focused()
+        conflict = True
+        page.reload()
+        expect(note).to_contain_text("nhiều phiên bản")
+        expect(page.locator(".document-body")).not_to_contain_text("Còn hiệu lực")
+        expect(page.locator(".document-body")).not_to_contain_text("Nguồn đã đối chiếu")
+        links.first.click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_contain_text("nhiều phiên bản")
+        expect(dialog).not_to_contain_text("Đã đối chiếu văn bản chính thức")
+        expect(dialog).not_to_contain_text("Còn hiệu lực")
+        page.keyboard.press("Escape")
+        check_width(page)
+        print(
+            "PASS simulated stored clause groups, conflicting dates, warnings, backrefs and drawer"
+        )
+    finally:
+        page.unroute(path, fixture)
+
+
 def exercise(browser, root):
     student = ("TestLaw01", secrets.token_urlsafe(22))
     admin = ("AdminTest", secrets.token_urlsafe(22))
@@ -137,6 +226,8 @@ def exercise(browser, root):
         print(
             "PASS new content and unavailable article lookup preserve original excerpt"
         )
+        page.unroute(path)
+        archived_clauses(page)
         page.context.close()
 
 
@@ -248,8 +339,66 @@ def run_solvers(browser, root, *, official=False):
         p.context.close()
 
 
+def check_loan_followup(browser, root):
+    """Keep the estate and debt from the first turn, then add only the missing fact."""
+    query = "Bà Hoa mất không có di chúc, để lại 500 triệu đồng tài sản riêng, khoản nợ 50 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên đủ điều kiện hưởng. Hãy chia thừa kế theo pháp luật."
+    student = ("DebtCase", secrets.token_urlsafe(22))
+    admin = ("CaseAdmin", secrets.token_urlsafe(22))
+    backing = Backing()
+    calls = []
+
+    async def offline(_):
+        calls.append(True)
+        raise AssertionError("Arithmetic case called LLM")
+        yield ""
+
+    with local_server(root, backing, admin, generate=offline) as origin:
+        page = client(browser, origin, student, register=True)
+        page.get_by_role("button", name="Giải đề mới").click()
+        draft = page.locator(".composer textarea")
+        draft.fill(query)
+        page.locator(".send").click()
+        page.wait_for_url("**/solve?review=*")
+        answer = page.locator(".answer-body .legal")
+        expect(answer).to_have_count(1)
+        print("FIRST", answer.inner_text()[:235])
+        expect(answer).to_contain_text("nợ")
+        expect(answer).not_to_contain_text("số tiền")
+        page.reload()
+        page.get_by_role("button", name="Bổ sung dữ kiện").click()
+        expect(draft).to_be_focused()
+        draft.fill("Khoản nợ này là nợ riêng của bà Hoa.")
+        page.locator(".send").click()
+        expect(answer).to_have_count(2)
+        print("SECOND", answer.last.inner_text()[:235])
+        expect(answer.last).to_contain_text("450,000,000")
+        expect(
+            answer.last.locator("td").get_by_text("225,000,000", exact=True)
+        ).to_have_count(2)
+        stored = answer.all_inner_texts()
+        check_width(page)
+        page.context.close()
+    with local_server(root, backing, admin, generate=offline) as origin:
+        page = client(browser, origin, student, mobile=True)
+        page.locator(".recent button").first.click()
+        answer = page.locator(".answer-body .legal")
+        expect(answer).to_have_count(2)
+        assert answer.all_inner_texts() == stored
+        assert not calls
+        check_width(page)
+        print(
+            "PASS two-turn debt clarification without repeating amounts, HTTPS restart and mobile"
+        )
+        page.context.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--check-followup",
+        action="store_true",
+        help="Check the two-turn inheritance example on the patched engine and the 714-article corpus.",
+    )
     parser.add_argument(
         "--official-cases",
         action="store_true",
@@ -274,7 +423,9 @@ if __name__ == "__main__":
         shutil.copyfile(args.corpus.resolve(strict=True), root / "civil.db")
         browser = launch(driver)
         try:
-            if args.official_cases:
+            if args.check_followup:
+                check_loan_followup(browser, root)
+            elif args.official_cases:
                 run_solvers(browser, root, official=True)
             else:
                 exercise(browser, root)
