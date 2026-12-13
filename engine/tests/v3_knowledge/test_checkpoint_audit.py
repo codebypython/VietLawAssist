@@ -50,3 +50,41 @@ def test_progress_004():
     assert "drafts/leakage-004/REVIEW.html" in body and "20.480" in body
     assert "drafts/review-004/README.md" in body and "ngày sinh" in body
     assert "lookup-004/run.json" in body and "calibration-004/run.json" in body
+
+@pytest.mark.parametrize("ending",[b"",b"\n",b"\r\n"])
+def test_single_line_command_record(tmp_path,ending):
+    from research.v3.knowledge.checkpoint_audit import command_result
+    from research.v3.knowledge.recovery import load_json
+    raw=b'{"count":1}'+ending
+    out=tmp_path/"run.log"
+    out.write_bytes(raw)
+    before=digest(out)
+    assert command_result(out,before)=={"count":1} and out.read_bytes()==raw
+    with pytest.raises(ValueError):
+        command_result(out,"0"*64)
+    if ending==b"\r\n":
+        with pytest.raises(ValueError,match="non-LF"):
+            load_json(out)
+
+
+@pytest.mark.parametrize("body",[
+    b'{"a":1}\r',b'{"a":1}\r\r\n',b'{"a":1}\n\n',b'{"a":1}\r\n{"b":2}',b'null',
+    b'{"a":1,\r\n"b":2}',b'{"a":1,"a":2}',b'{"a":1e400}',b'{"a":NaN}',b'[]',b'{} garbage'])
+def test_malformed_command_record(tmp_path,body):
+    from research.v3.knowledge.checkpoint_audit import command_result
+    out=tmp_path/"run.log"
+    out.write_bytes(body)
+    with pytest.raises(ValueError):
+        command_result(out,digest(out))
+
+
+def test_previous_command_integrity():
+    from pathlib import Path
+    from research.v3.knowledge.checkpoint_audit import command_result,previous_012
+    base=Path.home()/".codex/vietlaw-v3"
+    assert previous_012(base)==93
+    folder=base/"03-knowledge/evidence/academic-012"
+    cmd=json.loads((folder/"protocol-final.json").read_text("utf8"))
+    result=command_result(folder/"protocol-final.log",cmd["log_sha256"])
+    assert result["counts"]["pairs"]==144 and result["checks"]==json.loads(
+        (folder/"live.json").read_text("utf8"))["checks"]

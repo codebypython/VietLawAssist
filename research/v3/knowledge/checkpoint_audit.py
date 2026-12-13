@@ -62,6 +62,29 @@ TENTH = "fdafecc2119fac65e0d2208f563eab6d2344ae627709af8a3c2f5b9b777daec6"
 ELEVENTH = "3f85509d50eaf7aed6d0ad50587817026d8534fcae8f705aeb620a8d5a4c7522"
 
 
+TWELFTH = "553c1565639c79e2563d04585dee4a0f04ee23afbc8ef7bbc06b907cbe2273f0"
+
+
+def previous_012(base):
+    return _previous(base, "012", TWELFTH)
+
+
+def command_result(path, expected):
+    """Parse one process stdout record, hashing original bytes including the OS terminator."""
+    from hashlib import sha256
+    from .recovery import finite, no_links, unique
+
+    no_links(path)
+    raw=path.read_bytes()
+    require(sha256(raw).hexdigest()==expected,"command output digest")
+    line=raw.removesuffix(b"\r\n") if raw.endswith(b"\r\n") else raw.removesuffix(b"\n")
+    require(b"\n" not in line and b"\r" not in line,"not a single command record")
+    result=json.loads(line.decode("utf8"),object_pairs_hook=unique,parse_float=finite,
+                      parse_constant=lambda _: require(False,"nonfinite number"))
+    require(type(result) is dict,"command output must be an object")
+    return result
+
+
 def previous_011(base):
     return _previous(base, "011", ELEVENTH)
 
@@ -165,7 +188,7 @@ def audit(workspace, base, sha256):
                         "evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
                         "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json",
                         "evidence/checkpoint-009.json", "evidence/checkpoint-010.json", "evidence/checkpoint-011.json",
-                        "evidence/checkpoint-012.json"),
+                        "evidence/checkpoint-012.json", "evidence/checkpoint-013.json"),
             "unknown checkpoint")
     n = check_snapshot(base, owner / current, sha256, live["head"])
     previous = history(base)
@@ -174,30 +197,30 @@ def audit(workspace, base, sha256):
     if current in ("evidence/checkpoint-004.json", "evidence/checkpoint-005.json",
                    "evidence/checkpoint-006.json", "evidence/checkpoint-007.json", "evidence/checkpoint-008.json",
                         "evidence/checkpoint-009.json", "evidence/checkpoint-010.json", "evidence/checkpoint-011.json",
-                        "evidence/checkpoint-012.json"):
+                        "evidence/checkpoint-012.json", "evidence/checkpoint-013.json"):
         from .semantic_queue import assemble, verify_bundle
         previous += previous_003(base)
         predecessor = THIRD
-        if current.endswith(("-005.json","-006.json","-007.json","-008.json", "-009.json", "-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-005.json","-006.json","-007.json","-008.json", "-009.json", "-010.json", "-011.json", "-012.json", "-013.json")):
             from .technical_review import verify_record
             previous += previous_004(base)
             predecessor = FOURTH
             verify_record(owner)
-        if current.endswith(("-006.json", "-007.json", "-008.json", "-009.json", "-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-006.json", "-007.json", "-008.json", "-009.json", "-010.json", "-011.json", "-012.json", "-013.json")):
             from .alternatives import verify_files
             previous += previous_005(base)
             predecessor = FIFTH
             verify_files(owner)
             from .revision import verify_review
             verify_review(owner)
-        if current.endswith(("-007.json", "-008.json", "-009.json", "-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-007.json", "-008.json", "-009.json", "-010.json", "-011.json", "-012.json", "-013.json")):
             previous += previous_006(base)
             predecessor = SIXTH
             from .review_links import verify_packet
             verify_packet(owner)
             check_files(base, load_json(checked_path(owner,
                 "evidence/true-false-007/runtime-manifest.json"))["files"])
-        if current.endswith(("-008.json", "-009.json", "-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-008.json", "-009.json", "-010.json", "-011.json", "-012.json", "-013.json")):
             previous += previous_007(base)
             predecessor = SEVENTH
             proof = load_json(checked_path(owner,"evidence/mixed-008/edge.json"))
@@ -211,7 +234,7 @@ def audit(workspace, base, sha256):
                     "original log mismatch")
             require(matrix["checked"] == len(matrix["rows"]) == 196
                     and matrix["model_calls"] == 0 and not matrix["official_metric"], "open matrix drift")
-        if current.endswith(("-009.json", "-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-009.json", "-010.json", "-011.json", "-012.json", "-013.json")):
             previous += previous_008(base)
             predecessor = EIGHTH
             proof = load_json(checked_path(owner, "evidence/reasoning-009/live.json"))
@@ -221,12 +244,12 @@ def audit(workspace, base, sha256):
                     and proof["persisted"] and proof["cases"] >= 6 and proof["wrong_sources"] == 0,
                     "check local app results")
             check_files(base, proof["screens"])
-        if current.endswith(("-010.json", "-011.json", "-012.json")):
+        if current.endswith(("-010.json", "-011.json", "-012.json", "-013.json")):
             from .correction_audit import verify_pack
             previous += previous_009(base)
             predecessor = NINTH
             verify_pack(owner)
-        if current.endswith(("-011.json", "-012.json")):
+        if current.endswith(("-011.json", "-012.json", "-013.json")):
             previous += previous_010(base)
             predecessor = TENTH
             run=load_json(checked_path(owner,"evidence/citation-011/live.json"))
@@ -239,15 +262,20 @@ def audit(workspace, base, sha256):
                             for x,y in zip(before["checks"],run["checks"],strict=True)),
                     "local chat reference probes changed")
             check_files(base, run["screens"])
-        if current.endswith("-012.json"):
+        if current.endswith(("-012.json", "-013.json")):
             from .academic_trace import verify_packet as verify_academic
             previous += previous_011(base)
             predecessor = ELEVENTH
             counts=verify_academic(owner,workspace,owner/"drafts/academic-012")
             flow=load_json(checked_path(owner,"evidence/academic-012/live.json"))
             initial=load_json(checked_path(owner,"evidence/academic-012/before.json"))
-            isolated=load_json(checked_path(owner,"evidence/academic-012/protocol-final.log"))
-            require(counts==flow["inventory"] and flow["head"]==live["head"]
+            command=load_json(checked_path(owner,"evidence/academic-012/protocol-final.json"))
+            log="evidence/academic-012/protocol-final.log"
+            require(command["exit"]==0 and command["log"]=="03-knowledge/"+log,"protocol command")
+            isolated=command_result(checked_path(owner,log),command["log_sha256"])
+            app_head=live["head"] if current.endswith("-012.json") else load_json(
+                checked_path(owner,"evidence/history/012/STATE.json"))["head"]
+            require(counts==flow["inventory"] and flow["head"]==app_head
                     and flow["checks"]==isolated["checks"] and not isolated["model_calls"]
                     and isolated["counts"]["pairs"]==144 and len(flow["checks"])==27
                     and len(flow["screens"])>=3 and flow["persisted"] and not flow["llm"]
@@ -255,6 +283,11 @@ def audit(workspace, base, sha256):
                             for x,y in zip(initial["checks"],flow["checks"],strict=True)),
                     "academic checks changed")
             check_files(base,flow["screens"])
+        if current.endswith("-013.json"):
+            previous += previous_012(base)
+            predecessor = TWELFTH
+            require(state["local_app"]["head"]==app_head and state["local_app"]["ui"]["sha256"]
+                    ==digest(checked_path(owner,"evidence/academic-012/live.json")),"local app revision")
         require(load_json(owner/current)["previous_sha256"] == predecessor, "wrong predecessor")
         verify_bundle(owner/"drafts/leakage-004",assemble(owner))
     check_files(base, [state["suite"]])

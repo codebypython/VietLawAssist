@@ -186,6 +186,20 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_013(root):
+    file=root/"evidence/backup-013/readback.json"
+    if not file.is_file():
+        return ""
+    meta=load_json(file)
+    require(meta["head"]==load_json(root/"STATE.json")["head"] and meta["archive"]=="local-013"
+            and meta["full_readback"] and meta["acl_ok"] and not meta["release_eligible"]
+            and digest(root/"backups/local-013/checkpoint.dpapi")==meta["sha256"],"backup 013")
+    return f"""<h2>Đợt 013 · Kiểm tra phục hồi</h2>
+<p><a href="evidence/log-reader-013/NOTES.md">Đọc nhật ký Windows và kiểm SHA256</a> ·
+<a href="evidence/backup-013/readback.json">Đọc lại {meta["files"]} tệp kỹ thuật trên cùng máy</a>.
+Ứng dụng đang dùng đợt 012. Chưa có bản sao độc lập.</p>"""
+
+
 def progress_012(root):
     file=root/"evidence/academic-012/live.json"
     if not file.is_file():
@@ -205,7 +219,8 @@ Các phép kiểm này chỉ đánh giá quy tắc, cách chọn nguồn và lu�
     path=root/"evidence/backup-012/readback.json"
     if path.is_file():
         meta=load_json(path)
-        require(meta["head"]==load_json(root/"STATE.json")["head"] and meta["archive"]=="local-012"
+        require(meta["head"]==load_json(root/"evidence/history/012/STATE.json")["head"]
+                and meta["archive"]=="local-012"
                 and meta["full_readback"] and meta["acl_ok"] and not meta["release_eligible"]
                 and digest(root/"backups/local-012/checkpoint.dpapi")==meta["sha256"],"backup 012")
         body+=f'<p><a href="evidence/backup-012/readback.json">Bản sao trên máy · {meta["files"]} tệp</a></p>'
@@ -459,6 +474,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_013(root)}
 {progress_012(root)}
 {progress_011(root)}
 {progress_010(root)}
