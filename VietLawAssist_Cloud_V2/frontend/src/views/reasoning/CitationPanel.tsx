@@ -1,3 +1,4 @@
+import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
 import {
@@ -134,7 +135,7 @@ export function CitationPanel({
               ?.filter((l) => l.source_id === id)
               .map((l, j) => (
                 <blockquote className="quote" key={j}>
-                  <strong>{l.claim}</strong>
+                  <LegalMarkdownRenderer content={l.claim} />
                   <p>{l.quote}</p>
                 </blockquote>
               ))}

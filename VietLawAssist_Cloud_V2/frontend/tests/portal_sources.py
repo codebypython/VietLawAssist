@@ -172,6 +172,11 @@ def run_solvers(browser, root, *, official=False):
             body = p.locator(".answer-body .legal")
             expect(body).to_be_visible()
             old = body.inner_text()
+            if i > 0:
+                expect(p.locator(".sources blockquote").first).to_be_visible()
+                assert "**" not in p.locator(".sources").inner_text(), (
+                    "Raw Markdown in source list"
+                )
             assert "ABSTAIN_" not in old and "�" not in old and "BLDS2015" not in old
             if i == 0:
                 assert "466" in old and "Chưa đủ căn cứ" in old, old[:90]
@@ -214,6 +219,25 @@ def run_solvers(browser, root, *, official=False):
             p.reload()
             expect(body).to_be_visible()
             assert body.inner_text() == old, "Displayed answer changed after reload"
+            if i > 0:
+                expect(p.locator(".sources blockquote").first).to_be_visible()
+                assert "**" not in p.locator(".sources").inner_text()
+                if official and i == 2:
+                    with p.expect_download() as result:
+                        p.get_by_role("button", name="Tải Word").click()
+                    with ZipFile(result.value.path()) as doc:
+                        text = doc.read("word/document.xml").decode()
+                        assert "**" not in text and "Điều 12" in text
+                    p.evaluate("window.print=()=>window.sentToPrinter=true")
+                    p.get_by_role("button", name="In hoặc lưu PDF").click()
+                    p.wait_for_function("window.sentToPrinter")
+                    pdf = PdfReader(BytesIO(p.pdf(prefer_css_page_size=True)))
+                    text = " ".join(
+                        " ".join(pg.extract_text() for pg in pdf.pages).split()
+                    )
+                    assert "**" not in text and "Điều 12" in text
+                    p.evaluate("window.dispatchEvent(new Event('afterprint'))")
+                    print("PASS no raw emphasis in saved source list, PDF or DOCX")
             p.set_viewport_size({"width": 390, "height": 844})
             p.emulate_media(color_scheme="dark")
             check_width(p)
