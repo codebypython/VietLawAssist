@@ -30,17 +30,22 @@ def sample(tmp_path, monkeypatch):
     path = tmp_path / "test.sqlite"
     with closing(sqlite3.connect(path)) as db, db:
         db.executescript("""
-        CREATE TABLE edition(source_sha256);
+        CREATE TABLE edition(source_sha256,title,authors,year,publisher,isbn);
+        CREATE TABLE sections(id,title,toc_number,parent,chapter,start_pdf,start_line,end_line);
+        CREATE TABLE chapters(chapter,title,pdf_start,pdf_end);
+        INSERT INTO chapters VALUES(2,'Lý luận',33,34);
+        INSERT INTO sections VALUES('2','Lý luận','2',null,2,33,1,1),
+          ('2.1','Quy phạm',null,'2',2,33,2,2), ('2.2','Sự kiện','2.1','2',2,34,2,2);
         CREATE TABLE textbook_chunks(chunk_id,chapter_number,content);
         CREATE VIRTUAL TABLE textbook_fts USING fts5(chunk_id UNINDEXED,chapter_number UNINDEXED,section_title,content,content_norm);
         CREATE TABLE provenance(chunk_id,section,sha256,review);
-        CREATE TABLE pages(pdf,printed,jpeg_sha256);
+        CREATE TABLE pages(pdf,printed,jpeg_sha256,width,height);
         CREATE TABLE spans(chunk_id,pdf,printed,first_line,last_line,x0,y0,x1,y1,jpeg_sha256);
         CREATE TABLE lines(pdf,num,sequence_no,clean_text,verified_text,x0,y0,x1,y1);
         CREATE TABLE unit_lines(chunk_id,pdf,num);
-        INSERT INTO pages VALUES(33,32,'aa'),(34,33,'bb');
+        INSERT INTO pages VALUES(33,32,'aa',638,967),(34,33,'bb',640,964);
         """)
-        db.execute("INSERT INTO edition VALUES(?)", ("f" * 64,))
+        db.execute("INSERT INTO edition VALUES(?,'Minh họa','Tác giả',2023,'Nhà xuất bản','test')", ("f" * 64,))
         for i, piece in enumerate([TEXT, "Dòng thử riêng sau ngắt trang."]):
             db.execute(
                 "INSERT INTO lines VALUES(?,1,?,?,null,1,2,3,4)", (33 + i, i, piece)
@@ -262,3 +267,38 @@ def test_no_expiry_widening_and_admin_opt_in(sample, tmp_path):
         assert r.shared(1) == []
     finally:
         s.close()
+
+
+def test_section_tree_real_page_extents_and_image_geometry(sample):
+    store = Textbook298.open(sample, enabled=True)
+    catalog = store.chapters()
+    info = catalog["textbook298"]
+    assert info["dimensions"] == {"33": [638, 967], "34": [640, 964]}
+    assert info["edition"]["authors"] == "Tác giả"
+    assert "dimensions" not in store.info
+    chapter = catalog["chapters"][1]
+    assert chapter["chapter_title"] == "Lý luận"
+    root, item, sibling = chapter["sections"]
+    assert root["parent"] is None and root["end_pdf"] == 34
+    assert item == dict(id="2.1", title="Quy phạm", toc_number="", parent="2",
+                        start_pdf=33, end_pdf=34)
+    assert sibling["start_pdf"] == sibling["end_pdf"] == 34
+    assert sibling["toc_number"] == "2.1" and sibling["id"] == "2.2"
+    for hit in [store.unit(ID),store.search("quy phạm",1)[0],chapter["theory_units"][0]]:
+        assert hit["section"] == item["id"] and hit["section_title"] == item["title"]
+        assert not hit["content"]
+
+
+def test_rank_definition_over_incidental_mention():
+    from VietLawAssist_Cloud_V2.backend.textbook298 import _score
+    base = dict(section_title="2.1 Các khái niệm", fts_score=-10.0)
+    a = dict(base,content="Sự kiện pháp lý là một tình tiết dẫn đến hệ quả.")
+    b = dict(base,content="Ví dụ vừa nêu có đề cập sự kiện pháp lý.")
+    assert _score(a, " su kien phap ly ", set()) > _score(b, " su kien phap ly ", set())
+
+
+def test_dont_cite_partial_word_or_short_verbatim(sample):
+    store = Textbook298.open(sample, enabled=True,mode="offline")
+    rows = store.select("quy phạm pháp luật")
+    assert not store.citations("quy tắc ứng xử chung cho cộ", rows)
+    assert store.copies_reference(rows[0][1][:60], [(rows[0][0],rows[0][1][:60])])
