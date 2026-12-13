@@ -27,7 +27,10 @@ _IDENTITY = re.compile(
     r"(?:(?:hay )?(?:cho (?:toi |minh )?biet |noi ve |gioi thieu ve )?)"
     r"(?:(?:ban|vietlaw|tro ly) (?:la ai|la gi|la mo hinh gi|la mo hinh nao|la ai gi|"
     r"(?:dang )?(?:dung|su dung|chay) mo hinh (?:gi|nao))|"
-    r"mo hinh nao (?:dang )?(?:duoc su dung|chay))"
+    r"mo hinh nao (?:dang )?(?:duoc su dung|chay)|"
+    r"mo hinh(?: goc| nen)?(?: cua (?:ban|vietlaw|tro ly))?(?: dang (?:dung|su dung))? la (?:gi|mo hinh nao)|"
+    r"(?:ban|vietlaw|tro ly)(?: nay)? (?:duoc )?(?:(?:xay dung|phat trien) )?"
+    r"(?:dua tren|tu|tren) mo hinh (?:gi|nao))"
     r"(?: (?:vay|the|a|nhe))?"
 )
 _SYSTEM_CONTROL = re.compile(
@@ -52,6 +55,7 @@ _STUDY_DOMAIN = re.compile(
     r"co cau nha nuoc|quyen luc nha nuoc|nha nuoc phap quyen|hinh thuc nha nuoc|"
     r"bo may nha nuoc|loai hinh nha nuoc|nguon cua luat|hinh thuc phap luat|"
     r"nha nuoc la gi|goi la nha nuoc|chinh the|hinh thai nha nuoc|"
+    r"co quan (?:hanh chinh|xet xu|lap phap|hanh phap|tu phap|kiem sat)|"
     r"quan chu|cong hoa dai nghi|nha nuoc lien bang|nha nuoc don nhat|"
     r"quan he phap luat|quan he dan su|giao dich dan su|phap nhan|ca nhan|"
     r"cam co|the chap|bao lanh|dat coc|dai dien theo (?:phap luat|uy quyen)|"
@@ -74,6 +78,7 @@ _CRIMINAL_AGE = re.compile(
 )
 _SHORT_FOLLOWUP = re.compile(
     r"(?:vay |the )?(?:tai sao|vi sao)(?: vay| the| a)?"
+    r"|(?:(?:ban )?co the |vui long |hay )?(?:giai thich|noi) (?:cu the|ro|chi tiet) hon(?: khong| duoc khong)?"
     r"|(?:hay |vui long )?(?:neu|cho|lay) (?:mot )?vi du(?: (?:minh hoa|cu the|nua))?"
     r"(?: (?:nhe|a|voi))?"
 )
