@@ -99,6 +99,8 @@ class ConversationRepository:
                     if prov:
                         prov["assistant_turn_id"] = r["id"]
                         meta["final_provenance"] = prov
+                    if "textbook298" in prov:
+                        turns[-1]["provenance"] = prov
                     turns[-1].update(answer=r["content"], state="complete", telemetry=meta,
                                      symbolic_proof=prov.get("symbolic_proof"),
                                      warnings=meta.get("warnings", []),
@@ -120,11 +122,19 @@ class ConversationRepository:
         # Select the exact question and answer only when the author shared this pair.
         with self.connection() as db:
             rows = db.execute("""
-                SELECT r.id,r.created_at,r.note message,u.content query,a.content answer
+                SELECT r.id,r.created_at,r.note message,u.content query,a.content answer,a.provenance_json
                 FROM reports r JOIN turns a ON a.id=r.turn AND a.role='assistant'
                 JOIN turns u ON u.session_id=a.session_id AND u.turn_index=a.turn_index-1 AND u.role='user'
                 WHERE r.consent=1 ORDER BY r.id DESC LIMIT 50""")
-            return [{**dict(r), "id": r["id"] * 100 + slot} for r in rows]
+            result = []
+            for row in rows:
+                report = dict(row)
+                metadata = json.loads(report.pop("provenance_json") or "{}")
+                if metadata.get("textbook298"):
+                    report["textbook298"] = metadata["textbook298"]
+                report["id"] = row["id"] * 100 + slot
+                result.append(report)
+            return result
 
     def metrics(self):
         with self.connection() as db:

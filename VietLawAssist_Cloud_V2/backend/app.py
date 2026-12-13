@@ -331,9 +331,14 @@ def create_app(
     session_store: Optional[SessionStore] = None,
     rag_pipeline: Optional[RAGPipelineV2] = None,
     llm_client: Optional[CloudLLMClient] = None,
+    textbook298=None,
 ) -> FastAPI:
     """Application factory for VietLawAssist Cloud V2 (--workers 1)."""
     cfg = settings or CloudV2Settings()
+    if textbook298 is not None and textbook298.mode == "offline":
+        from .textbook298 import OfflineQwen
+        if type(llm_client) is not OfflineQwen or not cfg.strict_study_scope:
+            raise ValueError("Local research requires a dedicated loopback client and strict scope")
     owns_corpus = corpus_store is None
     owns_sessions = session_store is None
 
@@ -885,6 +890,7 @@ def create_app(
             finish_reason = None
             upstream_done = False
             raw_llm_used = False
+            book_material = []
             model_attempted = False
             fallback_reason = None
             fallback_used = False
@@ -1032,6 +1038,17 @@ def create_app(
                         "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
                         "Nêu ngắn giới hạn đối với phần ngoài môn."
                     )
+                if textbook298 is not None and textbook298.mode == "offline" and scope_kind in {"default","natural_evidence","linked_followup"}:
+                    from .textbook298 import GUIDE, Unavailable
+                    try:
+                        book_material = await _run_blocking(textbook298.select, route_query)
+                    except Unavailable:
+                        book_material = []
+                    if book_material:
+                        data = json.loads(llm_messages[-1]["content"])
+                        data["hoc_lieu_298"] = [{"doc_id":m["doc_id"], "text":t} for m,t in book_material]
+                        llm_messages[-1]["content"] = encode_prompt_data(data)
+                        llm_messages[0]["content"] += GUIDE
                 candidate, error = await _collect_stream(llm_messages)
 
                 if error is not None:
@@ -1049,6 +1066,8 @@ def create_app(
                     }
                 elif not candidate:
                     status = "empty"
+                elif book_material and textbook298.copies_reference(candidate, book_material):
+                    status = 'fallback'
                 elif strict and contains_message_control(candidate):
                     status = "fallback"
                 else:
@@ -1096,6 +1115,7 @@ def create_app(
                             ]
                         repaired_candidate, repair_err = await _collect_stream(repair_messages)
                         if (repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate
+                                and not (book_material and textbook298.copies_reference(repaired_candidate, book_material))
                                 and not (strict and contains_message_control(repaired_candidate))):
                             repaired_audit = audit_answer(repaired_candidate, expand=True)
                             guardrail = repaired_audit["guardrail"]
@@ -1229,6 +1249,14 @@ def create_app(
             final_provenance = {
                 **provenance_payload, **model_info, "answer_source": answer_source, "user_turn_id": user_turn_id,
             }
+            if textbook298 is not None:
+                from .textbook298 import Unavailable
+                supported = status == "answer" and answer_source in {"llm","llm_repaired"}
+                try:
+                    final_provenance["textbook298"] = await _run_blocking(
+                        textbook298.trace, book_material, answer if supported else "")
+                except Unavailable:
+                    final_provenance["textbook298"] = textbook298.trace(book_material,"")
             verified_citations = (
                 anchor_refs["citations"] if verified_inheritance is not None and not (
                     compose and answer_source in {"llm", "llm_repaired"}
@@ -1625,8 +1653,26 @@ def create_app(
     # Curriculum Routes (2)
     # -----------------------------------------------------------------------
 
+    async def book_call(method,*args):
+        if textbook298 is None:
+            raise HTTPException(404, "Disabled")
+        from .textbook298 import Unavailable
+        try:
+            result=await _run_blocking(getattr(textbook298,method),*args)
+        except Unavailable:
+            raise HTTPException(503, "Academic index unavailable") from None
+        if result is None:
+            raise HTTPException(404,"Reference not found")
+        return result
+
+    @app.get("/api/v1/curriculum/units/{doc_id}", tags=["Curriculum"])
+    async def book_unit(doc_id: str):
+        return await book_call("unit",doc_id)
+
     @app.get("/api/v1/curriculum/chapters", tags=["Curriculum"])
-    async def curriculum_chapters() -> Dict[str, Any]:
+    async def curriculum_chapters(source: Optional[Literal["legacy","textbook_2023"]]=None) -> Dict[str, Any]:
+        if source=="textbook_2023" or (source is None and textbook298 is not None):
+            return await book_call("chapters")
         store: CorpusStore = app.state.corpus_store
         rows = store._conn.execute(
             """
@@ -1668,7 +1714,11 @@ def create_app(
     async def curriculum_search(
         q: str = Query(..., min_length=1),
         top_k: int = Query(5, ge=1, le=30),
+        source: Optional[Literal["legacy","textbook_2023"]]=None,
     ) -> Dict[str, Any]:
+        if source=="textbook_2023":
+            results=await book_call("search",q,top_k)
+            return dict(query=q,total=len(results),results=results,textbook298=textbook298.info)
         store: CorpusStore = app.state.corpus_store
         escaped = escape_fts5_query(q)
         docs = store.search_fts_textbook(q, top_k=top_k) if escaped else []

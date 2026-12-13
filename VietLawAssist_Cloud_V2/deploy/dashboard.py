@@ -116,7 +116,10 @@ def workspace(root):
 
 
 class Portal:
-    def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None):
+    def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None):
+        if textbook298 is not None and (not campus or textbook298.mode != "catalog"):
+            raise ValueError("Portal can only use academic metadata")
+        self.textbook298 = textbook298
         self.campus = campus
         self.admin = admin
         self.root=root
@@ -168,7 +171,7 @@ class Portal:
                     allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="")
                 if self.campus:
                     settings = settings.model_copy(update={"strict_study_scope": True, "model_first": True, "request_timeout_sec": CAMPUS_REQUEST_SECONDS + 2})
-                self.apps[user]=create_app(settings=settings,llm_client=self.llm)
+                self.apps[user]=create_app(settings=settings,llm_client=self.llm,**({"textbook298":self.textbook298} if self.textbook298 is not None else {}))
                 if self.campus:
                     self.apps[user].state.campus_features = True
             self.inner=Restricted(self.apps)
@@ -476,7 +479,10 @@ class Portal:
                         return fail(409)
                 if self.store.resolve(token, int(time.time())) != "admin":
                     return fail(401)
-                return JSONResponse(self.admin_service.overview(accounts, self.repos))
+                result = self.admin_service.overview(accounts, self.repos)
+                if self.textbook298 is not None:
+                    result["textbook298"] = self.textbook298.info
+                return JSONResponse(result)
             match = re.fullmatch(r"/api/v1/admin/accounts/(pilot[1-9][0-9]?)/(lock|unlock|revoke)",path)
             if not match:
                 return fail(404)
