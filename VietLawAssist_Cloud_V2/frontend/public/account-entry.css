@@ -21,7 +21,6 @@
   line-height: 1.42;
   overflow-wrap: anywhere;
 }
-.access-field small:empty { display: none; }
 .panel .access-field input:focus-visible { outline-color: var(--accent); }
 .panel .access-field input[aria-invalid="true"] {
   border-color: var(--danger);
@@ -34,7 +33,7 @@
   appearance: none;
   position: absolute;
   right: 3px;
-  top: calc(1.55 * 14px + 8px);
+  bottom: 2px;
   display: grid;
   place-items: center;
   width: 44px;
@@ -71,4 +70,68 @@
   .entry { padding-block: 18px; }
   .entry .panel { padding-block: 30px; }
   .entry .panel footer { margin-top: 18px; padding-top: 14px; }
+}
+
+
+/* Account tasks share the same space on smaller displays. */
+.panel .access-choices {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px;
+  margin-top: 20px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+}
+.access-choices button {
+  min-height: 40px;
+  padding: 7px;
+  border: none;
+  background: transparent;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px;
+  flex: 1;
+}
+.access-choices button[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: 0 1px 4px #131f2426;
+  background: var(--sheet);
+}
+.access-choices button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.access-task { min-width: 0; }
+.panel h2 { margin: 21px 0 6px; font-size: 19px; letter-spacing: -.025em; }
+.access-task h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.access-task > .small { margin-block-start: 15px; font-size: 14px; }
+.panel .swap + .swap { margin-top: 10px; }
+.panel #recovery-code {
+  display: block;
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font: 600 17px/1.7 ui-monospace, monospace;
+  color: var(--ink);
+  background: var(--paper);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.panel .form .access-field > small:empty { display: none; }
+.panel .access-input { display: block; position: relative; }
+.panel .access-field .access-input { margin-top: 6px; }
+.panel .access-field .access-input input { margin-top: 0; }
+.panel .notice[role="status"] {
+  padding: 13px 15px;
+  margin: 16px 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.5;
 }

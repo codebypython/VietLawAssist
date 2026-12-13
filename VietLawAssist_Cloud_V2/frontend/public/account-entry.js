@@ -55,6 +55,45 @@ if (typeof document !== "undefined") {
       return svg;
     };
     const forms = document.querySelectorAll("form.form");
+    const change = document.querySelector('form[action="/auth/change-password"]');
+    const recovery = document.querySelector('form[action="/auth/recovery-code"]');
+    if (change && recovery) {
+      const tasks = [change, recovery].map(form => {
+        const description = form.previousElementSibling;
+        const heading = description?.previousElementSibling;
+        return { form, description, heading };
+      });
+      if (tasks.every(task => task.description?.matches("p") && task.heading?.matches("h2"))) {
+        const options = document.createElement("div");
+        options.className = "access-choices";
+        options.setAttribute("role", "group");
+        options.setAttribute("aria-label", "Tùy chọn bảo mật");
+        tasks[0].heading.before(options);
+        function selectTask(active) {
+          tasks.forEach((task, index) => {
+            task.panel.hidden = index !== active;
+            task.button.setAttribute("aria-pressed", String(index === active));
+            if (task.panel.hidden) task.form.reset();
+          });
+        }
+        tasks.forEach((task, index) => {
+          const panel = document.createElement("section");
+          panel.className = "access-task";
+          panel.id = "account-task-" + index;
+          panel.setAttribute("aria-label", task.heading.textContent);
+          task.heading.before(panel);
+          panel.append(task.heading, task.description, task.form);
+          const button = document.createElement("button");
+          button.type = "button";
+          button.setAttribute("aria-controls", panel.id);
+          button.textContent = task.heading.textContent;
+          button.addEventListener("click", () => selectTask(index));
+          options.append(button);
+          Object.assign(task, { button, panel });
+        });
+        selectTask(location.pathname === recovery.getAttribute("action") ? 1 : 0);
+      }
+    }
     forms.forEach((form, index) => {
       const fields = [...form.querySelectorAll("input:not([type=hidden])")];
       const inputs = fields.filter(x => x.closest("label.field") &&
@@ -125,7 +164,10 @@ if (typeof document !== "undefined") {
           field.setAttribute("autocapitalize", "none");
           field.setAttribute("autocorrect", "off");
           field.classList.add("access-secret");
-          label.after(toggle);
+          const group = document.createElement("div");
+          group.className = "access-input field";
+          label.after(group);
+          group.append(field, toggle);
           toggle.addEventListener("click", () => reveal(field.type === "password"));
           reveal(false);
           notices.push(() => reveal(false));
@@ -162,13 +204,21 @@ if (typeof document !== "undefined") {
         });
       });
       const banner = form.closest(".panel")?.querySelector(".error[role=alert]");
-      if (banner && forms.length === 1) {
+      if (banner && index === 0) {
         banner.tabIndex = -1;
         banner.focus();
-        form.addEventListener("input", () => {
-          if (!banner.hasAttribute("data-persistent")) banner.hidden = true;
+        form.closest(".panel").addEventListener("input", () => {
+          if (!banner.hasAttribute("data-persistent") && !/đã đủ|đợi|quá nhiều/i.test(banner.textContent))
+            banner.hidden = true;
         }, { once: true });
       }
+      form.addEventListener("reset", () => {
+        touched.clear();
+        submitted = false;
+        notices.forEach(hide => hide());
+        for (const { field } of checks) field.removeAttribute("aria-invalid");
+        form.querySelectorAll(".access-error, .access-tip").forEach(el => { el.textContent = ""; });
+      });
       form.addEventListener("submit", event => {
         if (sending) {
           event.preventDefault();
@@ -186,6 +236,12 @@ if (typeof document !== "undefined") {
         notices.forEach(hide => hide());
         sending = true;
         form.setAttribute("aria-busy", "true");
+      });
+      window.addEventListener("pagehide", () => {
+        for (const { field } of checks) {
+          if (field.classList.contains("access-secret")) field.value = "";
+        }
+        notices.forEach(hide => hide());
       });
       window.addEventListener("pageshow", () => {
         sending = false;
