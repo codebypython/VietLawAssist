@@ -14,7 +14,7 @@ import re
 import time
 
 APP_NAME = "vietlaw-pilot-1213"
-BUNDLE = "ee52f265967c2c1a86619ba8aff8eecef27145228a14271d93cfa3e7e680eee0"
+BUNDLE = "7bb66f1b939430db6a81dbdb662ba8e1204eb56d20e00a1052425a11b5059b32"
 
 
 def deadline(text: str) -> int:
@@ -25,7 +25,7 @@ def deadline(text: str) -> int:
 
 
 def verify_release(base: Path):
-    root = base / "webroot"
+    root = base / "expanded" / "webroot"
     files = {}
     if not root.is_dir() or root.is_symlink():
         raise ValueError("Only an isolated release root may be used")

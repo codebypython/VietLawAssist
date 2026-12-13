@@ -33,3 +33,8 @@ def test_no_billable_launch_if_deadline_is_unbounded():
     for end in (now-1,now+18100):
         with pytest.raises(ValueError):
             deadline(str(end))
+
+
+def test_only_approved_expanded_stage_is_allowed():
+    from VietLawAssist_Cloud_V2.deploy.modal_pilot import BUNDLE
+    assert BUNDLE == "7bb66f1b939430db6a81dbdb662ba8e1204eb56d20e00a1052425a11b5059b32"

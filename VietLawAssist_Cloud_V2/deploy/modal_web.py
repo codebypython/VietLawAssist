@@ -76,11 +76,14 @@ class LiveGate(PilotGate):
 
     def page(self, active=False, status=200, notice=""):
         intro = PAGE.split("<p>",1)[0]
-        body = """<p>Tra cứu Bộ luật Dân sự 2015, thử giải đề với bộ quy tắc và Qwen2.5-7B.
-        Lượt đầu sau khi nghỉ có thể cần chờ máy chủ GPU khởi động.</p>
-        <p>Chỉ nhập ví dụ giả định và đối chiếu căn cứ. Chưa có giáo trình và gửi phản hồi.
-        Mỗi người dùng một hồ sơ trình duyệt riêng. Bài lưu trên thiết bị và tạm thời trên máy chủ.
-        Đăng xuất sẽ yêu cầu trình duyệt xóa dữ liệu trang.</p>"""
+        cutoff = time.strftime("%H:%M ngày %d/%m",time.gmtime(self.expires_at+7*3600))
+        body = f"""<p>Giải đề với Qwen2.5-7B và bộ quy tắc. Lượt đầu có thể cần chờ GPU khởi động.
+        Hãy đối chiếu căn cứ trước khi sử dụng kết quả.</p>
+        <p>Kho 713 điều có đủ Bộ luật Dân sự 2015. Ba văn bản khác chỉ có một số điều
+        về hình sự, lao động và ban hành văn bản quy phạm pháp luật. Chưa mở giáo trình và gửi phản hồi.</p>
+        <p>Dùng tình huống giả định và hồ sơ trình duyệt riêng. Bài lưu trên thiết bị và tạm thời
+        trên máy chủ. Đăng xuất sẽ yêu cầu trình duyệt xóa dữ liệu trang.</p>
+        <p><strong>Buổi thử kết thúc lúc {cutoff} (GMT+7).</strong></p>"""
         if self.clock() >= self.end:
             controls = "<strong>Buổi thử đã kết thúc.</strong>"
         else:

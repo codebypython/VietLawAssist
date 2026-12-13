@@ -74,3 +74,12 @@ def test_web_access_lifetime_and_isolation():
     gate.close()
     assert login(a,1).status_code==401
     assert b.get("/api/v1/model/status").status_code==401
+
+
+def test_scoped_login_discloses_coverage_and_ai_state():
+    gate = LiveGate(None,ORIGIN,{hashlib.sha256(str(i).encode()).digest():f"pilot{i}" for i in range(1,5)},int(time.time())+300)
+    c = TestClient(gate,base_url=ORIGIN)
+    page = c.get("/pilot").text
+    assert "713" in page and "Qwen2.5-7B" in page
+    assert "chỉ có một số điều" in page and "GMT+7" in page
+    assert "một lần" not in page
