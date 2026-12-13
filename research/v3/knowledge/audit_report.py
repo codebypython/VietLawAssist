@@ -1,0 +1,162 @@
+"""Offline Vietnamese briefing for a pre-publication owner-03 checkpoint."""
+from collections import Counter, defaultdict
+from html import escape
+from pathlib import Path
+
+from .recovery import digest, load_json, require
+
+
+def summary(rows):
+    modes = defaultdict(Counter)
+    difficulty = Counter()
+    for row in rows:
+        split = row["split"]
+        require(split in {"train", "validation", "development", "test"}, "unexpected split")
+        require(row["kind"] == ("reservation" if split == "test" else "design"),
+                "no real test records in this report")
+        modes[row["task"]][split] += 1
+        if split != "test":
+            difficulty[row["difficulty"]] += 1
+    return dict(designs=sum(difficulty.values()), reserved=len(rows)-sum(difficulty.values()),
+                modes=modes, difficulties=difficulty)
+
+
+def table(headers, rows):
+    head = "".join(f"<th scope='col'>{escape(h)}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(f"<td>{escape(str(cell))}</td>" for cell in row)
+                   + "</tr>" for row in rows)
+    return ('<div class="scroll" tabindex="0"><table><thead><tr>' + head +
+            "</tr></thead><tbody>" + body + "</tbody></table></div>")
+
+
+def render(root):
+    def get(name):
+        return load_json(root / name)
+
+    state = get("STATE.json")
+    require(not get("RELEASE-INDEX.json")["releases"] and not list((root / "releases").glob("*/*")),
+            "pre-publication report cannot represent a published release")
+    inv = get("inventory-rights.json")
+    source_table = table(["Nguồn", "Số lượng", "Đọc", "Lưu", "Train", "Cloud", "Phân phối", "SHA256"],
+                         [[r["source_id"], ", ".join(f"{k} {v}" for k, v in r.get("counts", {}).items())
+                           or "Theo hồ sơ", *(r["rights"][op]["status"] for op in inv["right_actions"]),
+                           r.get("sha256") or r["expected_sha256"]] for r in inv["sources"]])
+    modes = summary(get("families.json"))
+    allocation = table(["Dạng", "Train", "Validation", "D80", "Giữ chỗ T80"],
+                       [[key, *(v[k] for k in ("train", "validation", "development", "test"))]
+                        for key, v in sorted(modes["modes"].items())])
+    legal = get("legal-snapshot/MANIFEST.json")
+    academic = get("academic-snapshot/MANIFEST.json")
+    for name, manifest in (("legal", legal), ("academic", academic)):
+        directory = root / (name + "-snapshot")
+        target = name + ".sqlite"
+        records = manifest.get("files", manifest.get("artifacts", {}))
+        if name == "legal":
+            require(digest(directory / target) == manifest["sqlite_file_sha256"], "legal drift")
+        if target in records:
+            require(digest(directory / target) == records[target]["sha256"], "snapshot drift")
+    official = get("evidence/official-recheck/official-evidence.json")
+    official_table = table(["Văn bản", "Kho", "Kết quả so văn bản", "Điều"],
+                           [[r["code"], r["dataset"], r["comparison"], r["count"]]
+                            for r in official["counts"]])
+    modes_diff = modes["difficulties"]
+    status = table(["ID", "Trạng thái", "Phụ thuộc", "SHA256 biên nhận"],
+                   [[key, row["state"], ", ".join(row["depends_on"]) or "—",
+                     row["receipt_sha256"] or "—"] for key, row in state["tasks"].items()])
+    probe = get("tokenizer-probe.json")
+    tokens = table(["Nhánh", "Prompt", "Đích kèm EOS", "Padding", "Mất đích"],
+                   [[key, v["prompt_tokens"], v["loss_tokens"], v["padding_tokens"],
+                     "Có" if v["target_cut"] else "Không"] for key, v in probe["arms"].items()])
+    numbers = legal["comparison_counts"]
+    counts = academic["counts"]
+    q = get("drafts/review-001/queue.json")
+    tests = root / "evidence/current-suite.json"
+    outcome = ""
+    if tests.is_file():
+        suite = load_json(tests)
+        if (suite["head"] == state["head"]
+                and digest(root.parent / suite["log"]) == suite["log_sha256"]):
+            outcome = f'<p>Kiểm thử riêng của 03 tại SHA trên · {escape(suite["result"])}.</p>'
+    checks = legal["checks"]
+    extra = ""
+    qpath = root / "drafts/review-legal-001/queue.json"
+    signals = ""
+    if qpath.is_file():
+        queue = load_json(qpath)
+        by = queue["by_signal"]
+        measured = sum(by.values()) - by.get("NO_PIN", 0) - by.get("OFFICIAL_BODY_ABSENT", 0)
+        signals = (f"<p>{measured} khóa có thân điều tham chiếu. Bảng chỉ tính mỗi khóa một lần. "
+                   "Sai khác có thể do phiên bản, trích xuất hoặc nội dung. "
+                   "Cần kiểm từng trường hợp trước khi cho trích dẫn.</p>"
+                   + table(["Đối chiếu seed với nguồn công khai", "Khóa"],
+                           sorted(by.items())) +
+                   '<p><a href="drafts/review-legal-001/queue.json">Danh mục rà 882 khóa</a></p>')
+    for label, loc in (("Rà thêm BLHS", "penal-audit"), ("Rà các luật chuyên ngành", "special-laws")):
+        path = "evidence/" + loc + "/audit.json"
+        if (root / path).is_file():
+            extra += f'<li><a href="{path}">{label}</a> · xem phạm vi, bản áp dụng và giới hạn.</li>'
+    return f"""<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>VietLawAssist V3 · Bằng chứng của 03</title>
+<style>
+:root{{--ink:#132d36;--paper:#faf9f4;--accent:#045a52;--line:#c8d4d1;--light:#e5efeb;--wait:#813800}}
+*{{box-sizing:border-box}}body{{margin:auto;max-width:72rem;padding:clamp(1rem,4vw,3rem);background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}}
+header{{border-top:5px solid var(--accent)}}h1,h2{{line-height:1.18}}h1{{font-size:clamp(1.85rem,4vw,3.1rem);letter-spacing:-.035em}}h2{{margin-top:2.4rem}}
+p,li{{max-width:78ch}}a{{color:var(--accent);text-underline-offset:.18em}}strong{{color:var(--wait)}}code,td,pre{{overflow-wrap:anywhere}}pre{{white-space:pre-wrap;background:var(--light);padding:1rem}}
+.scroll{{overflow:auto}}table{{border-collapse:collapse;font-size:.9rem;width:100%;text-align:left;min-width:39rem}}
+th,td{{vertical-align:top;padding:.6rem;border-bottom:1px solid var(--line)}}th{{background:var(--light)}}td:last-child{{max-width:21rem;font: .83rem/1.5 monospace}}
+div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.8rem}}.metrics div{{border-top:1px solid var(--line);padding-block:.65rem}}b{{display:block;font-size:1.85rem;color:var(--accent)}}
+@media print{{body{{font-size:10pt}}table{{min-width:0;font-size:8pt}}.scroll{{overflow:visible}}tr{{break-inside:avoid}}}}
+</style></head><body>
+<header><p>VIETLAWASSIST V3 · 03 · {escape(state['updated_at'])}</p>
+<h1>Kiểm kê và kiểm duyệt tri thức</h1>
+<p><strong>V1 chưa phát hành.</strong> Chưa đủ điều kiện bàn giao cho 04. Chỉ kiểm CPU, chi phí cloud 0 USD.</p>
+<div class="metrics"><div><b>{legal['counts']['comparison_rows']}</b>khóa điều đã so</div>
+<div><b>{modes['designs']}</b>phác thảo họ mở</div><div><b>{q['received']}/{q['assignments']}</b>lượt rà lô đầu</div>
+<div><b>0</b>hàng đã ký để phát hành</div></div></header>
+<p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
+<a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+<h2>Kiểm tra pháp luật</h2>
+<p>P18 có 714 điều, 2.280 hàng khoản hoặc điểm. F có 882 khóa thuộc 17 văn bản.
+Trong 714 khóa chung, {numbers['IDENTICAL_BYTES']} thân điều trùng byte, {numbers['TONE_PLACEMENT_CANDIDATE']} khác vị trí dấu thanh,
+{numbers['F_MISSING_CLAUSE']} thiếu khoản. Seed thiếu khoản 2 Điều 9 BLHS. Có {numbers['F_ONLY']} khóa chỉ ở F.
+Có {legal['inherited_date_counts']['DIFFERENT_INHERITED_FIELDS']} khóa khác trường ngày kế thừa. Phải rà hiệu lực theo ngày tình huống.</p>
+<p>FTS5 tra nhãn và vị trí. Kiểm SQLite {checks['quick_check']}, {checks['foreign_key_violations']} lỗi khóa ngoại.
+Chưa duyệt căn cứ trích dẫn theo từng phiên bản. <a href="legal-snapshot/MANIFEST.json">Manifest luật</a> ·
+<a href="coverage-8.json">Độ phủ 8 dạng</a> · <a href="profiles.json">Bốn kho</a></p>
+<h3>Tổng hợp đối chiếu chính thức</h3>{signals}
+<h3>Đối chiếu chính thức đợt đầu</h3>{official_table}
+<ul><li><a href="evidence/official-recheck/official-evidence.json">Nguồn, vị trí và mốc chuyển tiếp</a></li>{extra}</ul>
+<h2>Học liệu và quyền sử dụng</h2>
+<p>{counts['section']} mục trong 7 chương, {counts['concept']} khái niệm, {counts['family']} nhóm và {counts['curriculum']} đơn vị.
+{counts['law_pointers']} liên kết luật chờ xác nhận. {counts['private_draft_notes']} ghi chú nháp.
+Đối chiếu metadata 298 trang, cách ly đủ 1.348 đoạn OCR, trong đó 1.323 còn chờ rà.
+Không mở PDF cá nhân. Chưa có bằng chứng DUT duyệt ấn bản.</p>
+<p>ALLOWED chỉ trong phạm vi kiểm kê hoặc fixture ghi ở <a href="inventory-rights.json">sổ quyền</a>.
+UNKNOWN chặn thao tác tương ứng. SHA PDF theo hồ sơ. <a href="academic-snapshot/MANIFEST.json">Manifest học liệu</a> ·
+<a href="edition-audit.json">Kiểm ấn bản</a></p>{source_table}
+<h2>Thiết kế V1 trước khi viết câu</h2>
+<p>Dễ {modes_diff['easy']}, vừa {modes_diff['medium']}, khó {modes_diff['hard']}. Số liệu dưới đây là vị trí thiết kế.
+T80 mới giữ chỗ, chưa khóa nội dung. S32 riêng chưa niêm phong. Chưa hoàn tất đối chiếu kín và rà ngữ nghĩa của mẫu thật.</p>
+{allocation}
+<p>Hạt giống 20261214. Mỗi dạng có 5 vị trí dev dành cho pilot.
+Lô rà đầu gồm 5 ca thừa kế, 3 mục pháp lý và 8 ghi chú. Chờ hai người giải và ký độc lập. Chưa đo được giờ công.</p>
+<h2>Token và kiểm thử</h2>
+<p>Qwen2.5-7B-Instruct tại <code>{probe['model_revision']}</code>. Số token sau đây chỉ đo trên ca giả công khai.
+Giới hạn prompt 1.536, đích 512, tổng 2.048. Chưa đo hàng pilot.</p>{tokens}
+<p>LAW180 mặc định trả mã 1, fixture lịch sử trả mã 0. Hai ca thừa kế cũ còn chờ phân xử.
+Khôi phục 6 tệp giả trên cùng máy. Chưa đạt sao lưu 3-2-1. <a href="restore-fixture.json">Diễn tập</a>.</p>
+<p>HEAD <code>{state['head']}</code></p>{outcome}
+<h2>Kiểm lại từ cây 03</h2>
+<pre>$env:VLA_K05_HOME="$HOME/.codex/vietlaw-v3/03-knowledge"
+$env:CUDA_VISIBLE_DEVICES="-1"
+$env:VIETLAW_AUTO_SPAWN_DAEMON="0"
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"
+$env:TEMP="$env:VLA_K05_HOME/evidence"
+$env:TMP=$env:TEMP
+$py="$env:VLA_K05_HOME/envs/data/Scripts/python.exe"
+&amp; $py -B -m research.v3.knowledge.recovery
+&amp; $py -B -m pytest -q -p no:cacheprovider engine/tests/v3_knowledge</pre>
+<h2>Biên nhận và phụ thuộc</h2>{status}</body></html>
+"""
