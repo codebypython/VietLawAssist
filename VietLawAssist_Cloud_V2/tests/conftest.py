@@ -21,6 +21,8 @@ from VietLawAssist_Cloud_V2.data.build_databases import (
 from VietLawAssist_Cloud_V2.data.text_norm import extract_word_tokens, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.dense_index import DenseIndex
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+from VietLawAssist_Cloud_V2.tests.corpus_release import assert_law180_snapshot
+from VietLawAssist_Cloud_V2.tests.law180_inputs import law180_sources
 
 
 class MockBgeM3Encoder:
@@ -66,6 +68,20 @@ class MockBgeReranker:
             # Calibrated into [0.02, 0.98] with non-linear noise suppression
             scores.append(min(0.98, 0.02 + 0.96 * (ratio ** 1.8)))
         return scores
+
+
+@pytest.fixture(scope="session")
+def law180_db(tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest) -> Path:
+    """Run mutation tests on the frozen release, respecting explicit QA database pins."""
+    if "VIETLAW_TEST_CORPUS_DB" in os.environ or "VIETLAW_TEST_CORPUS_SHA256" in os.environ:
+        # Reuse the existing byte check and copy. A pinned DB must also match
+        # the full release before any mutation can count as a successful check.
+        path = request.getfixturevalue("built_dbs")["vietlaw_db"]
+    else:
+        path = tmp_path_factory.mktemp("law180_age_c2") / "vietlaw_v2.db"
+        build_vietlaw_db(path, **law180_sources())
+    assert_law180_snapshot(path, allow_verified_d12=True)
+    return path
 
 
 @pytest.fixture(scope="session")

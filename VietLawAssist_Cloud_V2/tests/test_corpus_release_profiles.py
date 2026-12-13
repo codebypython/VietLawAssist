@@ -8,9 +8,9 @@ import pytest
 from VietLawAssist_Cloud_V2.tests.corpus_release import assert_law180_snapshot
 
 
-def _same_count_copy(built_dbs, tmp_path, sql):
+def _same_count_copy(law180_db, tmp_path, sql):
     path = tmp_path / "altered.db"
-    shutil.copyfile(built_dbs["vietlaw_db"], path)
+    shutil.copyfile(law180_db, path)
     with closing(sqlite3.connect(path)) as db:
         before = db.execute("SELECT COUNT(*) FROM articles").fetchone()
         logical = db.execute("SELECT value FROM corpus_metadata WHERE key='corpus_sha256'").fetchone()
@@ -21,13 +21,13 @@ def _same_count_copy(built_dbs, tmp_path, sql):
     return path
 
 
-def test_law180_age_profile_is_explicit_and_historical_default_stays_strict(built_dbs, tmp_path):
-    new = built_dbs["vietlaw_db"]
+def test_law180_age_profile_is_explicit_and_historical_default_stays_strict(law180_db, tmp_path):
+    new = law180_db
     with pytest.raises(AssertionError, match="Historical P6-05 rows changed: articles"):
         assert_law180_snapshot(new)
     assert len(assert_law180_snapshot(new, allow_verified_d12=True)) == 335
     closed = _same_count_copy(
-        built_dbs, tmp_path,
+        law180_db, tmp_path,
         "UPDATE articles SET verification_status='curated_unverified', verification_source='' WHERE id='BLHS2015_D12'",
     )
     assert len(assert_law180_snapshot(closed)) == 335
@@ -45,7 +45,7 @@ def test_law180_age_profile_is_explicit_and_historical_default_stays_strict(buil
     ("UPDATE articles SET verification_source='sai nguồn Điều 180' WHERE id='BLHS2015_D180'",
      "LAW-180 added rows changed: articles"),
 ])
-def test_age_profile_rejects_same_count_mutation(built_dbs, tmp_path, sql, error):
-    db = _same_count_copy(built_dbs, tmp_path, sql)
+def test_age_profile_rejects_same_count_mutation(law180_db, tmp_path, sql, error):
+    db = _same_count_copy(law180_db, tmp_path, sql)
     with pytest.raises(AssertionError, match=error):
         assert_law180_snapshot(db, allow_verified_d12=True)

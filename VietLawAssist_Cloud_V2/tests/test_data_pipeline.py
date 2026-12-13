@@ -17,6 +17,7 @@ from VietLawAssist_Cloud_V2.data.build_databases import (
 )
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import ART_12_CLAUSE_2_CATALOG
 from VietLawAssist_Cloud_V2.tests.corpus_release import LAW180_CORPUS_SHA, assert_law180_snapshot
+from VietLawAssist_Cloud_V2.tests.law180_inputs import law180_sources
 
 
 def test_vietlaw_db_readonly_enforced(built_dbs: dict[str, Path]) -> None:
@@ -70,17 +71,20 @@ def test_sessions_db_wal_and_foreign_keys(tmp_path: Path) -> None:
 def test_corpus_sha256_deterministic(tmp_path: Path) -> None:
     db1 = tmp_path / "v1.db"
     db2 = tmp_path / "v2.db"
+    sources = law180_sources()
     r1 = build_vietlaw_db(
         db1,
         source_db_path=DEFAULT_SOURCE_DB,
         supplemental_path=DEFAULT_SUPPLEMENTAL_PATH,
         schema_path=DEFAULT_SCHEMA_PATH,
+        **sources,
     )
     r2 = build_vietlaw_db(
         db2,
         source_db_path=DEFAULT_SOURCE_DB,
         supplemental_path=DEFAULT_SUPPLEMENTAL_PATH,
         schema_path=DEFAULT_SCHEMA_PATH,
+        **sources,
     )
     assert r1["corpus_sha256"] == r2["corpus_sha256"] == LAW180_CORPUS_SHA
     assert r1["article_count"] == r2["article_count"] == 264
@@ -98,9 +102,9 @@ def test_corpus_sha256_deterministic(tmp_path: Path) -> None:
     ("UPDATE article_clauses SET content = 'Nội dung bị sửa' WHERE clause_id = 'BLHS2015_D180_K2'",
      "LAW-180 logical corpus SHA changed"),
 ])
-def test_law180_snapshot_rejects_same_count_mutations(tmp_path, built_dbs, sql, reason):
+def test_law180_snapshot_rejects_same_count_mutations(tmp_path, law180_db, sql, reason):
     broken = tmp_path / "corpus.db"
-    broken.write_bytes(built_dbs["vietlaw_db"].read_bytes())
+    broken.write_bytes(law180_db.read_bytes())
     con = sqlite3.connect(broken)
     try:
         assert con.execute(sql).rowcount == 1
