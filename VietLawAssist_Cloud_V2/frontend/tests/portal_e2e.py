@@ -51,7 +51,7 @@ def prepare(root,engine):
     (root/"cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 @contextmanager
-def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=False):
+def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=False,guest_login=False):
     from VietLawAssist_Cloud_V2.deploy.dashboard import Portal
     async def fixture(_):
         yield "## Kiểm thử học tập\n\n| Cột | Nội dung |\n| --- | --- |\n| A | Dữ liệu thử nghiệm |"
@@ -64,7 +64,8 @@ def local_server(root,backing,admin,*,generate=None,loop="auto",student_web=Fals
         if student_web:
             from VietLawAssist_Cloud_V2.deploy.student_web import StudentWeb
             home = (root / "VietLawAssist_Cloud_V2/frontend/dist/homepage.html").read_text(encoding="utf-8")
-            app = StudentWeb(origin, home, factory)
+            options = {"guest_login": True} if guest_login else {}
+            app = StudentWeb(origin, home, factory, **options)
         else:
             app = factory()
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",loop=loop,access_log=False,log_level="error",

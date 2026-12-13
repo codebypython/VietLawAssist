@@ -21,7 +21,11 @@ from portal_e2e import (
 def check(browser, root):
     admin = ("DeskAdmin", secrets.token_urlsafe(20))
     student = ("LostAnswer", secrets.token_urlsafe(20))
-    with local_server(root, Backing(), admin, student_web=True) as site:
+    # The scenario resets sockets deliberately. Use the selector loop in
+    # the HTTPS server thread so Windows Proactor does not log teardown errors.
+    with local_server(
+        root, Backing(), admin, student_web=True, loop="asyncio:SelectorEventLoop"
+    ) as site:
         page = client(browser, site, student, register=True)
         expect(page.locator(".overview")).to_be_visible()
         page.get_by_role("button", name="Giải đề mới").click()
