@@ -87,10 +87,32 @@ def _asset_sender(req, send):
     return output
 
 
+def _import_portal():
+    # No account lookup, lifespan, database access or worker construction.
+    from importlib import import_module
+    import_module(".dashboard", __package__)
+
+
+def _public_html(req, response):
+    """Compress fixed, non-reflecting pages only. Keep all HTML out of caches."""
+    response.headers["vary"] = "Cookie, Accept-Encoding"
+    if (len(response.body) >= 512 and "range" not in req.headers
+            and "cookie" not in req.headers and "authorization" not in req.headers
+            and _accepts_gzip(req.headers)):
+        response.body = _compress(response.body)
+        response.headers["content-encoding"] = "gzip"
+        response.headers["content-length"] = str(len(response.body))
+    return response
+
+
 class StudentWeb:
     """Only the bundled, cookie-independent HTML can bypass account resolution."""
 
-    def __init__(self, origin, homepage, factory):
+    def __init__(self, origin, homepage, factory, *, guest_login=False):
+        # Opt in only for the always-available campus Dict deployment. Timed
+        # pilots, maintenance and Volume have different admission/retention rules.
+        self.guest_login = guest_login
+        self.importing = None
         self.host = urlsplit(origin).netloc
         self.factory = factory
         self.homepage = homepage
@@ -103,7 +125,13 @@ class StudentWeb:
                                        "img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         }
 
+    async def _wait_for_import(self):
+        if self.importing is not None:
+            # A speculative import can fail. The real factory retries on demand.
+            await asyncio.gather(self.importing, return_exceptions=True)
+
     async def _start(self):
+        await self._wait_for_import()
         app = self.factory()
         ready = asyncio.Event()
 
@@ -133,6 +161,7 @@ class StudentWeb:
             await receive()
             await send({"type": "lifespan.startup.complete"})
             await receive()
+            await self._wait_for_import()
             if self.started is not None:
                 await asyncio.gather(self.started, return_exceptions=True)
             if self.runtime is not None:
@@ -147,7 +176,22 @@ class StudentWeb:
         path = scope["path"]
         home = path == "/" and req.method in ("GET", "HEAD")
         if home and not req.cookies.get("__Host-vietlaw-user"):
-            return await HTMLResponse(self.homepage, headers=self.headers)(scope, receive, send)
+            page = _public_html(req, HTMLResponse(self.homepage, headers=self.headers))
+            return await page(scope, receive, send)
+
+        if (self.guest_login and path == "/login" and req.method in ("GET", "HEAD")
+                and self.started is None and "cookie" not in req.headers
+                and "authorization" not in req.headers):
+            # Registration needs the real count. Login has no user-specific
+            # state until the form is submitted. Keep its form-action 'self'.
+            from .account_pages import entry
+            form = entry()
+            form.headers.update(HEADERS)
+            form.headers["x-robots-tag"] = "noindex, nofollow"
+            await _public_html(req, form)(scope, receive, send)
+            if req.method == "GET" and self.importing is None and self.started is None:
+                self.importing = asyncio.get_running_loop().run_in_executor(None, _import_portal)
+            return
 
         if self.started is None:
             self.started = asyncio.create_task(self._start())
