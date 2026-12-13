@@ -186,6 +186,35 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_017(root):
+    path=root/"evidence/sources-017/live.json"
+    if not path.is_file():
+        return ""
+    live=load_json(path)
+    audit=load_json(path.with_name("audit.json"))
+    require(not live["llm"] and all(not row["release_eligible"] for row in audit.values()),"scope")
+    body=f"""<h2>Đợt 017 · Ngày công bố và giới hạn của bản lưu</h2>
+<p>Luật 59/2024/QH15 được Quốc hội thông qua ngày 30/11/2024. Lệnh 30/2024/L-CTN ghi
+ngày 02/12/2024. Số Công báo đăng lệnh và phần đầu của luật ghi ngày 30/12/2024.
+Đã định vị bảy khoản và mười điểm của Điều 179, kiểm 66 trường hợp quanh các mốc ngày.</p>
+<p>Điều 14 BLHS có đủ vị trí ba khoản. Khoản 1 khác bản F ở ngoại lệ. Điều 112 BLLĐ
+thiếu khoản 2 và 3 trong bản F, một điểm sai nhãn. Tiếp tục cách ly các bản chưa duyệt.</p>
+<p>Chạy lại 107 câu trước đó và 20 câu mới qua HTTP. Kiểm {len(live["edge"])} lượt
+trình duyệt sau tải lại. Không dùng LLM. Các mốc tra cứu thuộc hồ sơ xuất bản.</p>
+<p><a href="drafts/sources-017/REVIEW.html">Rà từng khoản và mốc ngày</a> ·
+<a href="evidence/sources-017/audit.json">Vị trí văn bản</a> ·
+<a href="evidence/sources-017/NOTES.md">Cách chạy và giới hạn</a> ·
+<a href="evidence/sources-017/live.json">Kiểm tra ứng dụng</a></p>"""
+    backup=root/"evidence/backup-017/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-017" and meta["head"]==live["head"]
+                and meta["full_readback"] and not meta["release_eligible"] and not meta["independent_media"]
+                and digest(root/"backups/local-017/checkpoint.dpapi")==meta["sha256"],"backup 017")
+        body+=f'<p><a href="evidence/backup-017/readback.json">Sao lưu cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_016(root):
     path=root/"evidence/authority-016/live.json"
     if not path.is_file():
@@ -563,6 +592,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_017(root)}
 {progress_016(root)}
 {progress_015(root)}
 {progress_014(root)}

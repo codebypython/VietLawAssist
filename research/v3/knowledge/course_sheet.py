@@ -8,7 +8,7 @@ import time
 import unicodedata
 import uuid
 
-from . import distinctions
+from . import distinctions, gazette
 from .course_claims import fold, strip_prompt, HEADER
 from .citation_lookup import inspect_reference, single, source_index
 
@@ -69,6 +69,7 @@ class Item:
     answer: str
     doc: object = None
     additional: tuple = ()
+    publication: gazette.Record | None = None
 
     @classmethod
     def unknown(cls, message):
@@ -95,9 +96,17 @@ def distinction_item(proof, text, store, backend, index):
     return Item(label,body,docs[0],tuple(docs[1:]))
 
 
-def resolve(text, store, backend, index=None, *, definitions=False):
+def publication_item(response):
+    if response.record is None:
+        return Item.unknown(response.text)
+    return Item(response.verdict,response.text,publication=response.record)
+
+
+def resolve(text, store, backend, index=None, *, definitions=False, record=None):
     from .course_inheritance import recognize, checked
     from .course_chat import course_proposition, civil_form
+    if response:=gazette.answer(text,record):
+        return publication_item(response)
     if len(text) <= 2500 and (ref := inspect_reference(text)):
         if ref.reason=="LOOKUP":
             return Item.unknown("Hãy gửi riêng yêu cầu tra văn bản hoặc ghi một nhận định để đánh giá.")
@@ -193,7 +202,7 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         if item.doc is not None:
             for doc in (item.doc,*item.additional):
                 docs.setdefault(doc.doc_id,doc)
-        else:
+        elif not item.publication:
             skipped.append(i)
         answer = item.answer if theory else f"### Câu {i} — {item.label}\n\n{item.answer}"
         if standalone:
@@ -202,6 +211,8 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         rows.append(dict(number=i, verdict=item.label, source_id=item.doc.doc_id if item.doc else None,
                          source_type=item.doc.doc_type if item.doc else None,
                          answer_sha256=hashlib.sha256(answer.encode()).hexdigest()))
+        if item.publication:
+            rows[-1]["metadata_id"]="30/2024/L-CTN"
         if item.additional:
             rows[-1]["source_ids"]=[d.doc_id for d in (item.doc,*item.additional)]
     answer = "\n\n".join(sections)
@@ -218,16 +229,18 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
                            store, backend, make_hit, theory=theory, standalone=standalone, distinction=distinction)
         raise ValueError("unverified reference in abstention")
     guard["audit_target"] = "final_answer"
-    outcome = "answer" if docs else "abstain"
-    source = "evidence_rule" if docs else "retrieval_abstain"
+    publication = next((item.publication for item in items if item.publication), None)
+    supported = bool(docs or publication)
+    outcome = "answer" if supported else "abstain"
+    source = "evidence_rule" if supported else "retrieval_abstain"
     warnings = backend.review_warnings(
         outcome=outcome, source=source, source_ids=sorted(law_ids), docs=list(docs.values()), as_of=today,
         scope="default", guardrail=guard, missing_fields=[], calculation="none", verified_textbook=bool(books))
     if skipped and not (theory or standalone):
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
     decision = backend.AbstainDecision(
-        should_abstain=not docs,
-        reason=backend.AbstainReason.PASS_EVIDENCE if docs else backend.AbstainReason.ABSTAIN_LOW_CONFIDENCE,
+        should_abstain=not supported,
+        reason=backend.AbstainReason.PASS_EVIDENCE if supported else backend.AbstainReason.ABSTAIN_LOW_CONFIDENCE,
         message_vi=(("Đã đối chiếu mục học liệu." if docs else "Chưa đối chiếu được học liệu.") if theory
                     else f"Đã đối chiếu {len(rows)-len(skipped)}/{len(rows)} nhận định.")
     ).model_dump(mode="json")
@@ -252,6 +265,13 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
                                            final_count=len(docs))
         message = "Đã đối chiếu các dấu hiệu và căn cứ." if distinction else "Đã đối chiếu căn cứ thừa kế."
         decision["message_vi"] = message if docs else items[0].answer
+    if publication:
+        prov["publication_record"]=dict(metadata_id="30/2024/L-CTN",sha256=publication.digest,
+                                          order=gazette.publication.ORDER_PAGE,index=gazette.publication.INDEX,
+                                          legal_conclusion=False)
+        if standalone:
+            prov["retrieval_telemetry"]=dict(strategy="gazette_metadata", final_count=1)
+            decision["message_vi"]="Đã đối chiếu ngày tháng trên lệnh công bố và mục lục Công báo."
     return answer, prov, guard, outcome
 
 
@@ -269,7 +289,7 @@ def auto_sheet(query):
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
         quantified = re.match(r"^(?:khong phai )?(?:moi|tat ca|khong co|mot so|co nhung)\s",fold(body))
-        if len(body) <= 2500 and (course_proposition(body) or inspect_reference(body)
+        if len(body) <= 2500 and (course_proposition(body) or gazette.applies(body) or inspect_reference(body)
                 or distinctions.interpret(body) or distinctions.clarify(body)
                 or (quantified and in_scope_unresolved(body)) or (
                 (legal := civil_form(body)) and legal.verdict is not None)):
@@ -283,6 +303,7 @@ def attach(app, backend, make_hit, home):
     active, = [m.kwargs["active"] for m in app.user_middleware if m.cls is backend._TrackChat]
     original = route.dependant.call
     index = source_index(home)
+    publication = gazette.card(home)
 
     @wraps(original)
     async def chat(req, response, request):
@@ -295,11 +316,12 @@ def attach(app, backend, make_hit, home):
                 parts = split_statements(req.query)
             except SheetError as exc:
                 raise backend.HTTPException(422, str(exc)) from exc
-        ref = None if parts else inspect_reference(req.query)
+        query_record = None if parts else gazette.answer(req.query,publication)
+        ref = None if parts or query_record else inspect_reference(req.query)
         if ref and ref.reason=="UNSUPPORTED" and selected not in (
                 "TRUE_FALSE","FREE_CHAT","GENERAL_THEORY","AUTO"):
             ref = None
-        eligible = not (ref or parts) and selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
+        eligible = not (ref or parts or query_record) and selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
         distinction = distinctions.interpret(req.query) if eligible else None
         hint = None
         theory = explanation(req.query) if not (ref or parts or distinction) and selected in (
@@ -307,7 +329,7 @@ def attach(app, backend, make_hit, home):
         from .course_inheritance import recognize, unresolved
         inheritance = None
         unclear = False
-        if not (parts or ref or theory or distinction):
+        if not (parts or ref or theory or distinction or query_record):
             from .course_relations import in_scope_unresolved
             from .course_chat import course_proposition
             if selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT"):
@@ -330,6 +352,9 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if query_record:
+                return compose([publication_item(query_record)], store, backend, make_hit, standalone=True,
+                               theory=bool(query_record.record and not query_record.verdict))
             if distinction or hint:
                 item = (distinction_item(distinction,req.query,store,backend,index)
                         if distinction else Item.unknown(hint))
@@ -354,7 +379,7 @@ def attach(app, backend, make_hit, home):
                 return compose([explain_item(theory,store)], store, backend, make_hit, theory=True)
             if ref is not None:
                 return single(ref,store,backend,make_hit,index,selected)
-            return compose([resolve(text, store, backend, index) for text in parts], store, backend, make_hit)
+            return compose([resolve(text, store, backend, index,record=publication) for text in parts], store, backend, make_hit)
 
         answer, prov, guard, outcome = await asyncio.get_running_loop().run_in_executor(app.state.executor, solve)
         mode = prov["mode"]
