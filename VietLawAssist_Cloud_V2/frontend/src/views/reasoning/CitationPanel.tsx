@@ -1,3 +1,4 @@
+import { byline, cleanSection, locator, reviewLabel } from "@/context/textbook";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
@@ -16,6 +17,10 @@ export type OpenSource = (req: StatuteRequest) => void;
 
 export function showCitation(e: Evidence, link: Reference, open: OpenSource, asOf?: string) {
   const hit = e.sources[link.index];
+  if (hit.book) {
+    open({ book: hit.book, fixture: hit.fixture, context: link.text, returnHref: link.href });
+    return;
+  }
   open({
     articleId: sourceId(hit),
     snapshot: hit,
@@ -50,7 +55,7 @@ export function CitationPanel({
     return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
   return (
     <section className="sources">
-      <h3>Nguồn và căn cứ</h3>
+      <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
       {sources.map((h, i) => {
         const id = sourceId(h);
         const article = lawHit(h) && id;
@@ -58,6 +63,54 @@ export function CitationPanel({
           ? checkedArticle(h, p)
           : !!id && !!h.content?.trim() && p?.verified_parts?.textbook_ids?.includes(id);
         const mentions = links.filter((l) => l.index === i);
+        if (h.book && mentions.length) {
+          const u = h.book;
+          const name =
+            (h.fixture ? "Học liệu mô phỏng" : "Giáo trình 2023") +
+            " · Chương " +
+            u.chapter_number +
+            " · " +
+            cleanSection(u) +
+            (h.fixture ? "" : " · " + byline);
+          return (
+            <div className="reference book-reference" key={i}>
+              {mentions.map((link) => (
+                <span
+                  key={link.href}
+                  className="sr-only"
+                  data-export-anchor
+                  id={link.href.slice(1)}
+                />
+              ))}
+              <button
+                className="source-row"
+                data-export-citation={
+                  i + 1 + ". " + name + " · " + locator(u) + " · Trang chưa xác minh"
+                }
+                onClick={() => showCitation(evidence, mentions[0], open)}
+              >
+                <span className="source-icon">
+                  <BookOpen />
+                </span>
+                <span className="source-main">
+                  <strong>
+                    {i + 1}. {name}
+                  </strong>
+                  <span>{locator(u)}</span>
+                  <span className="sub">{reviewLabel(u)} · Trang chưa xác minh</span>
+                </span>
+                <ChevronRight />
+              </button>
+              <div className="backrefs" data-no-export>
+                {mentions.map((link, j) => (
+                  <button key={link.href} onClick={() => returnTo(link)}>
+                    ↩ Về nhận định {j + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        }
         const numbers = [
           ...new Set(
             clauses

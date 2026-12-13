@@ -93,7 +93,6 @@ def exports(page, checks=None):
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
 
 
-
 def archived_origins(page):
     """Replay snapshots for servers with and without model-first metadata."""
     path = "**/api/v1/conversations/*"
@@ -135,7 +134,9 @@ def archived_origins(page):
             check_width(page)
             if source in ("llm", "evidence_rule"):
                 exports(page, [label, "Điều 651"])
-        print("PASS simulated authorship, draft rejection and timeout on mobile, Word and PDF")
+        print(
+            "PASS simulated authorship, draft rejection and timeout on mobile, Word and PDF"
+        )
     finally:
         page.unroute(path, fixture)
         page.reload()
@@ -353,7 +354,9 @@ def model_labels(browser, root):
         page.locator(".composer textarea").fill(QUESTION)
         page.locator(".send").click()
         page.wait_for_url("**/solve?review=*")
-        expect(page.locator(".answer-body")).to_contain_text("con đẻ thuộc hàng thừa kế")
+        expect(page.locator(".answer-body")).to_contain_text(
+            "con đẻ thuộc hàng thừa kế"
+        )
         expect(page.locator(".scope-line")).to_contain_text("Nguồn đã đối chiếu")
         expect(page.locator(".answer-origin")).to_have_text("Mô hình soạn lời giải")
         page.set_viewport_size({"width": 390, "height": 844})
@@ -369,7 +372,11 @@ def exercise(browser, root, *, verified=False):
     admin = ("AdminTest", secrets.token_urlsafe(22))
     store = Backing()
     with local_server(
-        root, store, admin, generate=generate, loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+        root,
+        store,
+        admin,
+        generate=generate,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
     ) as origin:
         page = client(browser, origin, student, register=True)
         page.get_by_role("button", name="Giải đề mới").click()
@@ -396,7 +403,11 @@ def exercise(browser, root, *, verified=False):
         )
         page.context.close()
     with local_server(
-        root, store, admin, generate=generate, loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+        root,
+        store,
+        admin,
+        generate=generate,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
     ) as origin:
         page = client(browser, origin, student, mobile=True)
         page.locator(".recent button").first.click()
@@ -428,8 +439,9 @@ def exercise(browser, root, *, verified=False):
         page.context.close()
 
 
-def run_solvers(browser, root, *, official=False):
-    # Open development prompts. These paths must complete without the model.
+def run_solvers(browser, root, *, official=False, model_first=False):
+    # Legacy engines bypass the generator. In campus mode verify one failed
+    # attempt per answer, the fallback label and the original solver output.
     prompts = [
         "Phân tích giả định, quy định và chế tài của quy phạm về nghĩa vụ trả nợ khi vay tiền ở khoản 1 Điều 466 Bộ luật Dân sự. Giả sử khoản vay không có lãi.",
         "Ông An chết không để lại di chúc, có tài sản riêng 600 triệu đồng và nợ riêng 60 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên, đều đủ điều kiện nhận di sản. Hãy chia thừa kế theo pháp luật.",
@@ -439,11 +451,17 @@ def run_solvers(browser, root, *, official=False):
 
     async def no_model(_):
         calls.append(True)
+        if model_first:
+            raise ConnectionError("Simulated model outage")
         raise AssertionError("The local evidence fixture requires no model")
         yield ""
 
     with local_server(
-        root, Backing(), ("LocalAdmin", secrets.token_urlsafe(18)), generate=no_model
+        root,
+        Backing(),
+        ("LocalAdmin", secrets.token_urlsafe(18)),
+        generate=no_model,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
     ) as origin:
         p = client(
             browser, origin, ("LocalCase", secrets.token_urlsafe(21)), register=True
@@ -460,6 +478,9 @@ def run_solvers(browser, root, *, official=False):
             body = p.locator(".answer-body .legal")
             expect(body).to_be_visible()
             old = body.inner_text()
+            if model_first:
+                assert len(calls) == i, (i, len(calls))
+                expect(p.locator(".answer-origin")).to_contain_text("Dự phòng")
             if i > 0:
                 expect(p.locator(".sources blockquote").first).to_be_visible()
                 assert "**" not in p.locator(".sources").inner_text(), (
@@ -507,6 +528,9 @@ def run_solvers(browser, root, *, official=False):
             p.reload()
             expect(body).to_be_visible()
             assert body.inner_text() == old, "Displayed answer changed after reload"
+            if model_first:
+                assert len(calls) == i
+                expect(p.locator(".answer-origin")).to_contain_text("Dự phòng")
             if i > 0:
                 expect(p.locator(".sources blockquote").first).to_be_visible()
                 assert "**" not in p.locator(".sources").inner_text()
@@ -537,11 +561,11 @@ def run_solvers(browser, root, *, official=False):
             # real lookup and highlighted paragraph on the complete test corpus.
             p.set_viewport_size({"width": 390, "height": 844})
             archived_requested_articles(p)
-        assert not calls
+        assert len(calls) == (2 if model_first else 0), len(calls)
         p.context.close()
 
 
-def check_loan_followup(browser, root, *, legacy=False):
+def check_loan_followup(browser, root, *, legacy=False, model_first=False):
     """Keep the estate and debt from the first turn, then add only the missing fact."""
     query = "Bà Hoa mất không có di chúc, để lại 500 triệu đồng tài sản riêng, khoản nợ 50 triệu đồng. Hàng thừa kế thứ nhất chỉ có hai con đã thành niên đủ điều kiện hưởng. Hãy chia thừa kế theo pháp luật."
     student = ("DebtCase", secrets.token_urlsafe(22))
@@ -551,10 +575,18 @@ def check_loan_followup(browser, root, *, legacy=False):
 
     async def offline(_):
         calls.append(True)
+        if model_first:
+            raise ConnectionError("Simulated model outage")
         raise AssertionError("Arithmetic case called LLM")
         yield ""
 
-    with local_server(root, backing, admin, generate=offline) as origin:
+    with local_server(
+        root,
+        backing,
+        admin,
+        generate=offline,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
+    ) as origin:
         page = client(browser, origin, student, register=True)
         page.get_by_role("button", name="Giải đề mới").click()
         draft = page.locator(".composer textarea")
@@ -564,6 +596,7 @@ def check_loan_followup(browser, root, *, legacy=False):
         answer = page.locator(".answer-body .legal")
         expect(answer).to_have_count(1)
         print("FIRST", answer.inner_text()[:235])
+        assert not calls, "Missing debt ownership must request clarification first"
         expect(answer).to_contain_text("nợ")
         expect(answer).not_to_contain_text("số tiền")
         page.reload()
@@ -573,6 +606,11 @@ def check_loan_followup(browser, root, *, legacy=False):
         page.locator(".send").click()
         expect(answer).to_have_count(2)
         print("SECOND", answer.last.inner_text()[:235])
+        if model_first:
+            assert len(calls) == 1, len(calls)
+            expect(
+                page.locator(".turn").last.locator(".answer-origin")
+            ).to_contain_text("Dự phòng")
         expect(answer.last).to_contain_text("450,000,000")
         expect(
             answer.last.locator("td").get_by_text("225,000,000", exact=True)
@@ -601,7 +639,13 @@ def check_loan_followup(browser, root, *, legacy=False):
         scope = status.locator("span").all_inner_texts()
         check_width(page)
         page.context.close()
-    with local_server(root, backing, admin, generate=offline) as origin:
+    with local_server(
+        root,
+        backing,
+        admin,
+        generate=offline,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
+    ) as origin:
         page = client(browser, origin, student, mobile=True)
         page.locator(".recent button").first.click()
         answer = page.locator(".answer-body .legal")
@@ -640,7 +684,11 @@ def check_loan_followup(browser, root, *, legacy=False):
                 assert "Điều 651" in text and "Điều 652" not in text
                 assert "Chỉ kiểm chứng được phép tính" not in text
         page.evaluate("window.dispatchEvent(new Event('afterprint'))")
-        assert not calls
+        assert len(calls) == (1 if model_first else 0), len(calls)
+        if model_first:
+            expect(
+                page.locator(".turn").last.locator(".answer-origin")
+            ).to_contain_text("Dự phòng")
         check_width(page)
         print(
             "PASS two-turn debt clarification without repeating amounts, HTTPS restart and mobile"
@@ -678,7 +726,18 @@ if __name__ == "__main__":
     )
     parser.add_argument("--engine-root", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True)
+    parser.add_argument(
+        "--model-first",
+        action="store_true",
+        help="Check the outage path for the campus model-first configuration.",
+    )
     args = parser.parse_args()
+    if args.model_first and (
+        args.official_cases == args.check_followup
+        or args.model_labels
+        or args.legacy_652
+    ):
+        parser.error("Choose --official-cases or --check-followup with --model-first")
     engine = args.engine_root.resolve(strict=True)
     sys.path.insert(0, str(engine))
     with (
@@ -693,9 +752,11 @@ if __name__ == "__main__":
             if args.model_labels:
                 model_labels(browser, root)
             elif args.check_followup:
-                check_loan_followup(browser, root, legacy=args.legacy_652)
+                check_loan_followup(
+                    browser, root, legacy=args.legacy_652, model_first=args.model_first
+                )
             elif args.official_cases:
-                run_solvers(browser, root, official=True)
+                run_solvers(browser, root, official=True, model_first=args.model_first)
             else:
                 exercise(browser, root, verified=args.verified_links)
                 if args.development_cases:

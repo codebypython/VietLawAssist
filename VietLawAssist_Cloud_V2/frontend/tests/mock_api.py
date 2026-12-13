@@ -303,6 +303,14 @@ class FixtureHandler(BaseHTTPRequestHandler):
             if (body := self.read_json()) is not None:
                 self.verify(path.rsplit("/", 1)[-1], body)
         else:
+            # Closing a socket with unread data can reset it on Windows before
+            # the caller receives the 404. Never consume an unbounded upload.
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                size = 0
+            if 0 < size <= 1_000_000:
+                self.rfile.read(size)
             self.fail(404)
 
     def do_DELETE(self):

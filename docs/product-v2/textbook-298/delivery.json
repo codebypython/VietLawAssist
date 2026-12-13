@@ -1,0 +1,374 @@
+{
+  "date": "2026-12-13",
+  "live_inference": false,
+  "public_changed": false,
+  "rag_enabled": false,
+  "entry_sha256": "7dc25b446e927829a8ad833e30212f04304b74ca14e96c42004c6f50fa84b3db",
+  "assets_sha256": "f56123ff03e17a2a4c35889dbd02e46bddc29e9d1005880e2486be4e2b798e57",
+  "runs": [
+    {
+      "frontend": "f3731e88755511909d38a635dbf6b2d512151610",
+      "engine": "83678e8b6f2bc385a2443c8fe4f0f905b4dab1ab",
+      "batches": [
+        {
+          "catalog": true,
+          "worker": "simulated_generator",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 10.1,
+          "first_ms": {
+            "samples": [
+              1417,
+              2034.2,
+              2021.2,
+              887.4,
+              952.7,
+              1465.6,
+              807.9,
+              1418.8,
+              1572.7,
+              853.4
+            ],
+            "median": 1417.9,
+            "max": 2034.2
+          },
+          "complete_ms": {
+            "samples": [
+              1417.9,
+              2035.7,
+              2021.8,
+              888.6,
+              954,
+              1466.2,
+              809.3,
+              1419.6,
+              1575.1,
+              854.1
+            ],
+            "median": 1418.75,
+            "max": 2035.7
+          },
+          "queue_ms": {
+            "samples": [
+              515,
+              1031,
+              1062,
+              0,
+              0,
+              532,
+              0,
+              484,
+              578,
+              0
+            ],
+            "median": 499.5,
+            "max": 1062
+          }
+        },
+        {
+          "catalog": true,
+          "worker": "simulated_outage",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 13.3,
+          "first_ms": {
+            "samples": [
+              1140.7,
+              780.5,
+              855,
+              1089.5,
+              1015.8,
+              1228,
+              906.1,
+              944.7,
+              800.6,
+              764.8
+            ],
+            "median": 925.4,
+            "max": 1228
+          },
+          "complete_ms": {
+            "samples": [
+              1141.9,
+              782,
+              856.6,
+              1091.6,
+              1017.2,
+              1230,
+              907.7,
+              946.3,
+              802.2,
+              772.8
+            ],
+            "median": 927,
+            "max": 1230
+          },
+          "queue_ms": {
+            "samples": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "median": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "frontend": "09cef8292d821b3ea51c9a9390f65870f21e0837",
+      "test_commit": "d043976ce017685ac00ec9775598e2c12454687c",
+      "engine": "f5e9bf15da6fe021a0efec391c30dad34323f340",
+      "batches": [
+        {
+          "catalog": false,
+          "worker": "simulated_outage",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 10,
+          "first_ms": {
+            "samples": [
+              1074.6,
+              787.3,
+              683.2,
+              1134,
+              659.4,
+              1208.3,
+              836.7,
+              649.7,
+              999.9,
+              906.9
+            ],
+            "median": 871.8,
+            "max": 1208.3
+          },
+          "complete_ms": {
+            "samples": [
+              1077.2,
+              789,
+              691.7,
+              1135.2,
+              668.7,
+              1209.4,
+              838.5,
+              651.7,
+              1001.5,
+              909.1
+            ],
+            "median": 873.8,
+            "max": 1209.4
+          },
+          "queue_ms": {
+            "samples": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16,
+              0,
+              0
+            ],
+            "median": 0,
+            "max": 16
+          }
+        },
+        {
+          "catalog": false,
+          "worker": "simulated_generator",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 1,
+          "first_ms": {
+            "samples": [
+              946.4,
+              2145.7,
+              1574.6,
+              2136.8,
+              932.1,
+              1536.1,
+              910,
+              1543.9,
+              906.9,
+              1568.7
+            ],
+            "median": 1540,
+            "max": 2145.7
+          },
+          "complete_ms": {
+            "samples": [
+              947.6,
+              2146.7,
+              1575.9,
+              2137.9,
+              933.2,
+              1537.4,
+              911.1,
+              1546,
+              908.3,
+              1569.9
+            ],
+            "median": 1541.7,
+            "max": 2146.7
+          },
+          "queue_ms": {
+            "samples": [
+              0,
+              1187,
+              610,
+              1203,
+              0,
+              594,
+              0,
+              610,
+              0,
+              610
+            ],
+            "median": 602,
+            "max": 1203
+          }
+        },
+        {
+          "catalog": true,
+          "worker": "simulated_generator",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 15.7,
+          "first_ms": {
+            "samples": [
+              1491.9,
+              1572.2,
+              1543.9,
+              946.5,
+              2081.1,
+              2061.9,
+              859.8,
+              973.5,
+              1496.5,
+              927.9
+            ],
+            "median": 1494.2,
+            "max": 2081.1
+          },
+          "complete_ms": {
+            "samples": [
+              1493.2,
+              1573.9,
+              1545.3,
+              947.9,
+              2082,
+              2062.7,
+              861.1,
+              975,
+              1498,
+              929
+            ],
+            "median": 1495.6,
+            "max": 2082
+          },
+          "queue_ms": {
+            "samples": [
+              516,
+              547,
+              516,
+              0,
+              1094,
+              1078,
+              0,
+              0,
+              531,
+              0
+            ],
+            "median": 516,
+            "max": 1094
+          }
+        },
+        {
+          "catalog": true,
+          "worker": "simulated_outage",
+          "users": 10,
+          "restored": 10,
+          "chat_posts": 10,
+          "worker_calls": 10,
+          "spread_ms": 5.3,
+          "first_ms": {
+            "samples": [
+              918.8,
+              1436.4,
+              1242.2,
+              1172.2,
+              1305.7,
+              899.1,
+              978.7,
+              1089.4,
+              875.5,
+              1018.2
+            ],
+            "median": 1053.8,
+            "max": 1436.4
+          },
+          "complete_ms": {
+            "samples": [
+              920.3,
+              1438.2,
+              1243.8,
+              1173.9,
+              1307.2,
+              900.5,
+              980.4,
+              1091.4,
+              877.1,
+              1020.1
+            ],
+            "median": 1055.75,
+            "max": 1438.2
+          },
+          "queue_ms": {
+            "samples": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "median": 0,
+            "max": 0
+          }
+        }
+      ]
+    }
+  ],
+  "replay": {
+    "frontend": "09cef8292d821b3ea51c9a9390f65870f21e0837",
+    "engine": "50fcd069e53185d132c1c645582e47cbf1690b92",
+    "transport": "synthetic_replay",
+    "matched": 3,
+    "total": 3,
+    "aborted_get": 1,
+    "report_sha256": "b16cdde11aba8414d66fee861958482547e840bbb20706e75cc7ecf2fbafcfcf"
+  }
+}

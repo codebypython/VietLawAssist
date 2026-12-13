@@ -26,33 +26,19 @@ from portal_e2e import (
     sync_playwright,
 )
 from portal_sources import exports
-from model_measurement import MODEL, classify
-
-# Ignore staging messages, article previews, already rendered turns and skeletons.
-# Portal publishes a single checked answer atomically, so the first visible
-# answer also marks the end of text delivery. This is not SDK token latency.
-WATCH = """
-() => {
-  const known = new Set(document.querySelectorAll('.turn'));
-  const state = window.answerWatch = {};
-  const watch = new MutationObserver(() => {
-    if (state.start == null) return;
-    const turn = [...document.querySelectorAll('.turn')].find(t => !known.has(t));
-    const prose = turn?.querySelector('.answer-body .legal');
-    if (prose?.innerText?.trim() && prose.getClientRects().length) {
-      state.visible = Math.round(performance.now() - state.start);
-      watch.disconnect();
-    }
-  });
-  watch.observe(document.body, {childList:true,subtree:true,characterData:true});
-  document.querySelector('.send').addEventListener('click', () => {
-    state.start = performance.now();
-  }, {once:true, capture:true});
-}
-"""
+from model_measurement import (
+    MODEL,
+    WATCH,
+    check_saved,
+    classify,
+    parse_stream,
+    read_display,
+    timing,
+    worker_origin,
+)
 
 
-def exercise(browser, root, generate, *, indices=range(8), simulated=False):
+def exercise(browser, root, generate, *, indices=range(8), simulated=None):
     attempts = []
     results = []
     errors = []
@@ -91,70 +77,69 @@ def exercise(browser, root, generate, *, indices=range(8), simulated=False):
                 p.locator(".send").click()
             res = response.value
             assert res.status == 200
-            p.wait_for_function(
-                "() => window.answerWatch?.visible != null", timeout=120000
-            )
-            ms = p.evaluate("window.answerWatch.visible")
-            payload = res.text()
-            assert payload.rstrip().endswith("data: [DONE]")
-            frames = [
-                json.loads(s[5:])
-                for s in payload.splitlines()
-                if s.startswith("data: {")
-            ]
-            (meta,) = [f["data"] for f in frames if f["type"] == "telemetry"]
+            assert res.headers["content-type"].startswith("text/event-stream")
+            text, meta = parse_stream(res.body().decode("utf-8"))
             calls = len(attempts) - before
             outcome = classify(meta, calls)
+            if outcome == "unanswered":
+                # Do not wait for an answer DOM that cannot exist.
+                watch = {}
+                expect(p.locator(".waiting")).to_have_count(0)
+                if (
+                    meta.get("outcome") in {"truncated", "error", "empty"}
+                    or not text.strip()
+                ):
+                    expect(p.locator(".turn .callout[role=alert]")).to_be_visible()
+                elif meta.get("outcome") in {"abstain", "clarification"}:
+                    expect(p.locator(".turn .callout").first).to_be_visible()
+                user_turn = meta["final_provenance"]["user_turn_id"]
+                saved = p.request.get(f"{site}/api/v1/conversations/{user_turn}")
+                assert saved.status == 200
+                check_saved(saved.json(), text, meta)
+            else:
+                rendered, watch = read_display(p, text)
+                p.wait_for_url("**/solve?review=*")
+                origin = p.locator(".answer-origin")
+                label = origin.inner_text()
+                if outcome == "model":
+                    assert label == MODEL[meta["answer_source"]]
+                elif outcome == "fallback":
+                    assert label.startswith("Dự phòng") and "Mô hình soạn" not in label
+                elif outcome == "evidence_only":
+                    assert label in {"Chỉ có căn cứ tham khảo", "Chưa có lời giải"}
+                else:
+                    assert label == "Bộ giải theo quy tắc"
+                warning = p.locator(".review-note").all_inner_texts()
+                with p.expect_response("**/api/v1/conversations/*") as history:
+                    p.reload()
+                assert history.value.status == 200
+                check_saved(history.value.json(), text, meta)
+                expect(origin).to_have_text(label)
+                body = p.locator(".answer-body .legal")
+                expect(body).to_be_visible()
+                assert rendered == body.inner_text()
+                assert warning == p.locator(".review-note").all_inner_texts()
+                check_width(p)
+                if i == 6 and outcome in {"model", "fallback", "rule"}:
+                    expect(p.locator(".scope-line")).to_contain_text(
+                        "Phép tính đã kiểm chứng"
+                    )
+                    expect(p.locator(".document-body")).to_contain_text("400,000,000")
+                    exports(p, [label.split(".")[0], "400,000,000"])
             row = {
                 "case": i + 1,
-                "simulated": simulated,
+                "simulated": True if simulated is True else None,
+                "worker": worker_origin(simulated),
                 "calls": calls,
                 "result": outcome,
-                "source": meta.get("answer_source"),
-                "reason": meta.get("model_fallback_reason"),
+                "source": meta["answer_source"],
+                "reason": meta["model_fallback_reason"],
                 "queue_ms": meta.get("model_queue_ms"),
-                "visible_ms": ms,
-                "first_30s": ms <= 30000 and outcome != "unanswered",
-                "complete_90s": ms <= 90000 and outcome != "unanswered",
+                **timing(outcome, watch),
             }
+            assert len(posts) == len(results) + 1 and not errors
             print(json.dumps(row, ensure_ascii=False), flush=True)
             results.append(row)
-            assert len(posts) == len(results) and not errors
-            if outcome == "unanswered":
-                expect(p.locator(".review-note, .callout").first).to_be_visible()
-                continue
-            p.wait_for_url("**/solve?review=*")
-            origin = p.locator(".answer-origin")
-            label = origin.inner_text()
-            if outcome == "model":
-                assert label == MODEL[row["source"]]
-            else:
-                assert label.startswith("Dự phòng") and "Mô hình soạn" not in label
-            body = p.locator(".answer-body .legal")
-            answer = body.inner_text()
-            assert answer.strip() and "\ufffd" not in answer
-            warning = p.locator(".review-note").all_inner_texts()
-            with p.expect_response("**/api/v1/conversations/*") as saved:
-                p.reload()
-            restored = saved.value.json()["turns"][-1]["telemetry"]
-            for key in (
-                "answer_source",
-                "model_attempted",
-                "model_fallback",
-                "model_fallback_reason",
-            ):
-                assert restored.get(key) == meta.get(key), (i, key)
-            expect(origin).to_have_text(label)
-            expect(body).to_be_visible()
-            assert answer == body.inner_text()
-            assert warning == p.locator(".review-note").all_inner_texts()
-            check_width(p)
-            if i == 6:
-                expect(p.locator(".scope-line")).to_contain_text(
-                    "Phép tính đã kiểm chứng"
-                )
-                expect(p.locator(".document-body")).to_contain_text("400,000,000")
-                exports(p, [label.split(".")[0], "400,000,000"])
         p.context.close()
     assert len(posts) == len(results) and not errors
     return results

@@ -84,13 +84,24 @@ def exercise(browser, site, scenario):
         if scenario == "moved":
             page.get_by_role("button", name="Tổng quan", exact=True).first.click()
             page.get_by_role("button", name="Giải đề mới").click()
-        if scenario in ("missing", "busy"):
+        if scenario in ("missing", "busy", "lag", "duplicate"):
             attempts = []
 
             def history(route):
                 attempts.append(1)
-                if scenario == "missing":
+                if scenario == "missing" or (scenario == "lag" and len(attempts) <= 2):
                     route.fulfill(json={"items": []})
+                elif scenario == "duplicate":
+                    # Refuse an ambiguous navigation marker even if a later
+                    # response would offer just one of the two rows.
+                    response = route.fetch()
+                    row = response.json()["items"][0]
+                    other = dict(
+                        row,
+                        id=999,
+                        session_id="sess_" + "7" * 32 + row["session_id"][-32:],
+                    )
+                    route.fulfill(json={"items": [row, other]})
                 elif len(attempts) == 1:
                     route.fulfill(status=409, json={})
                 else:
@@ -103,13 +114,13 @@ def exercise(browser, site, scenario):
         if scenario != "other":
             held[0].abort()
         answer = page.locator(".answer-body .legal")
-        if scenario in ("first", "busy"):
+        if scenario in ("first", "busy", "lag"):
             expect(answer).to_have_count(1, timeout=8500)
             expect(answer).to_contain_text("Qwen")
             page.wait_for_url("**/solve?review=*", timeout=3500)
             assert page.evaluate("history.state") is None
-            if scenario == "busy":
-                assert len(attempts) == 2
+            if scenario in ("busy", "lag"):
+                assert len(attempts) == (3 if scenario == "lag" else 2)
             assert len(details) == 1
         elif scenario == "moved":
             expect(page.locator(".composer textarea")).to_be_visible()
@@ -121,7 +132,13 @@ def exercise(browser, site, scenario):
             )
             expect(answer).to_have_count(0)
             assert len(details) == int(scenario == "wrong")
+            if scenario == "duplicate":
+                assert len(attempts) == 1
+            if scenario == "missing":
+                assert len(attempts) == 4
             assert QUESTION not in page.locator("body").text_content()
+            if scenario in ("duplicate", "missing"):
+                page.unroute("**/api/v1/conversations", history)
             page.get_by_role("button", name="Về Tổng quan", exact=True).first.click()
             expect(page.locator(".overview")).to_be_visible()
         assert len(posts) == 1 and not errors
@@ -140,7 +157,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine-root", type=Path, required=True)
     parser.add_argument(
-        "--scenario", choices=["first", "busy", "wrong", "missing", "moved", "other"]
+        "--scenario",
+        choices=[
+            "first",
+            "busy",
+            "lag",
+            "duplicate",
+            "wrong",
+            "missing",
+            "moved",
+            "other",
+        ],
     )
     args = parser.parse_args()
     engine = args.engine_root.resolve(strict=True)
@@ -164,7 +191,16 @@ if __name__ == "__main__":
                 for name in (
                     [args.scenario]
                     if args.scenario
-                    else ["first", "busy", "wrong", "missing", "moved", "other"]
+                    else [
+                        "first",
+                        "busy",
+                        "lag",
+                        "duplicate",
+                        "wrong",
+                        "missing",
+                        "moved",
+                        "other",
+                    ]
                 ):
                     exercise(b, site, name)
             finally:

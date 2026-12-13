@@ -76,6 +76,8 @@ export interface CourseSource {
   edition?: string;
 }
 export interface Hit extends CourseSource {
+  book?: import("../context/textbook").BookCitation;
+  fixture?: boolean;
   effective_date?: string;
   document_number?: string;
   as_of_status?: string;
@@ -100,6 +102,7 @@ export interface ModelUse {
   model_fallback_reason?: "unavailable" | "timeout" | "incomplete" | "empty" | "rejected" | null;
 }
 export interface Provenance extends ModelUse {
+  textbook298?: import("../context/textbook").BookTrace;
   warnings?: string[];
   session_id?: string;
   mode?: string;
@@ -170,6 +173,7 @@ export interface Unit extends CourseSource {
   content: string;
 }
 export interface Chapter {
+  sections?: import("../context/study").Section[];
   chapter_number: number;
   chapter_title: string;
   theory_units: Unit[];
@@ -177,6 +181,9 @@ export interface Chapter {
 }
 
 export interface StatuteRequest {
+  book?: import("../context/textbook").BookCitation;
+  fixture?: boolean;
+  returnHref?: string;
   preview?:boolean;
   conflictingVersions?: boolean;
   snapshot?: Hit;

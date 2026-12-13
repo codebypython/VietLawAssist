@@ -1,0 +1,1721 @@
+{
+  "author": "Nguyễn Thị Tuyết Mai, Nguyễn Minh Thu, Võ Thị Mỹ Hương, Nguyễn Thị Tuyết Nga",
+  "year": 2023,
+  "publisher": "Nhà xuất bản Đại học Quốc gia Thành phố Hồ Chí Minh",
+  "chapters": [
+    {
+      "number": 1,
+      "title": "NHỮNG VẤN ĐỀ LÝ LUẬN CƠ BẢN VỀ NHÀ NƯỚC VÀ NHÀ NƯỚC CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+      "sections": [
+        {
+          "id": "preface",
+          "toc_number": "preface",
+          "title": "LỜI MỞ ĐẦU",
+          "start_pdf": 4,
+          "end_pdf": 4,
+          "study": "Mỗi chủ đề gắn với một câu hỏi thực tế. Khi đọc, hãy ghi lại ai tham gia, họ có quyền hoặc nghĩa vụ gì và dữ kiện nào làm thay đổi kết quả. Với bài tập áp dụng luật, cần kiểm tra văn bản có hiệu lực vào thời điểm xảy ra sự việc.",
+          "example": "Một sinh viên nhận việc ở quán cà phê. Hãy ghi cách quán xếp ca, trả công và giám sát, rồi dùng các dữ kiện đó khi học về hợp đồng lao động ở chương 5."
+        },
+        {
+          "id": "1",
+          "toc_number": "1",
+          "title": "NHỮNG VẤN ĐỀ LÝ LUẬN CƠ BẢN VỀ NHÀ NƯỚC VÀ NHÀ NƯỚC CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+          "start_pdf": 12,
+          "end_pdf": 40,
+          "study": "Phần này giải thích vì sao nhà nước hình thành, thực hiện những chức năng nào và được tổ chức theo các hình thức nào. Khi chuyển sang Việt Nam, hãy dùng Hiến pháp để xác định nguồn gốc quyền lực, cách phân công giữa các cơ quan và yêu cầu xây dựng Nhà nước pháp quyền.",
+          "example": "Vẽ sơ đồ gồm người dân, Quốc hội, Chính phủ và Tòa án. Nối từng cơ quan với một nhiệm vụ tiêu biểu và giải thích mối quan hệ với quyền lực của Nhân dân."
+        },
+        {
+          "id": "1.1",
+          "toc_number": "1.1",
+          "title": "Những vấn đề lý luận cơ bản về nhà nước",
+          "start_pdf": 12,
+          "end_pdf": 21,
+          "study": "Lý luận về nhà nước đặt ba nhóm câu hỏi về sự hình thành, hoạt động và tổ chức quyền lực công. Khi đọc một tình huống, hãy xác định câu hỏi thuộc nguồn gốc, bản chất, đặc trưng, chức năng hay hình thức để chọn đúng nhóm khái niệm.",
+          "example": "Một đề hỏi vì sao nhà nước thu thuế, đề khác hỏi ai thực hiện quyền xét xử. Xếp lần lượt vào đặc trưng về nguồn lực công và tổ chức bộ máy."
+        },
+        {
+          "id": "1.1.1",
+          "toc_number": "1.1.1",
+          "title": "Nguồn gốc, bản chất và các đặc trưng của nhà nước",
+          "start_pdf": 12,
+          "end_pdf": 18,
+          "study": "Nguồn gốc giải thích điều kiện khiến nhà nước xuất hiện, bản chất giải thích quyền lực phục vụ lợi ích nào, còn đặc trưng giúp nhận diện nhà nước trong thực tế. Có thể kiểm tra cách hiểu bằng việc trả lời lần lượt ba câu hỏi về lịch sử, lợi ích và dấu hiệu tổ chức.",
+          "example": "Một cộng đồng lập bộ phận chuyên quản lý dân cư theo địa bàn. Dùng chi tiết này để nhận diện một đặc trưng, rồi nêu thông tin còn thiếu nếu muốn giải thích sự ra đời của thiết chế."
+        },
+        {
+          "id": "1.1.1.1",
+          "toc_number": "1.1.1.1",
+          "title": "Nguồn gốc của nhà nước",
+          "start_pdf": 12,
+          "end_pdf": 15,
+          "study": "Các học thuyết giải thích nguồn gốc nhà nước bằng những tiền đề khác nhau, như quyền lực siêu nhiên, sự mở rộng gia đình hay thỏa ước giữa con người. Theo cách tiếp cận Mác–Lênin, hãy theo dõi những biến đổi về sản xuất, sở hữu, phân hóa xã hội và mâu thuẫn giai cấp.",
+          "example": "Trong một cộng đồng giả định, tài sản tập trung làm tranh chấp xã hội tăng và xuất hiện bộ máy quyền lực chuyên trách. Chỉ ra các dữ kiện phù hợp với cách giải thích Mác–Lênin."
+        },
+        {
+          "id": "1.1.1.2",
+          "toc_number": "",
+          "title": "Bản chất của nhà nước",
+          "start_pdf": 15,
+          "end_pdf": 16,
+          "study": "Phân tích bản chất nhà nước cần xem xét cả tính giai cấp và tính xã hội. Tính giai cấp thể hiện qua việc duy trì trật tự và quan hệ quyền lực nhất định, còn tính xã hội thể hiện qua việc quản lý các công việc chung mà cộng đồng cần giải quyết.",
+          "example": "Một chính sách quy định điều kiện kinh doanh và đồng thời bảo đảm an toàn nước sinh hoạt. Phân tích nhóm lợi ích chịu tác động và lý do cần quản lý công việc chung."
+        },
+        {
+          "id": "1.1.1.3",
+          "toc_number": "1.1.1.2",
+          "title": "Các đặc trưng của nhà nước",
+          "start_pdf": 16,
+          "end_pdf": 18,
+          "study": "Nhận diện nhà nước qua quyền lực công chuyên biệt, quản lý dân cư theo lãnh thổ, chủ quyền quốc gia, khả năng ban hành pháp luật và huy động nguồn lực qua thuế. Đối chiếu nhiều dấu hiệu cùng lúc giúp phân biệt nhà nước với hiệp hội và các tổ chức tự nguyện.",
+          "example": "Một câu lạc bộ thu hội phí từ thành viên theo điều lệ. Nhà nước thu thuế từ người thuộc diện chịu thuế theo luật, kể cả khi họ không tham gia một tổ chức tự nguyện nào."
+        },
+        {
+          "id": "1.1.2",
+          "toc_number": "1.1.2",
+          "title": "Chức năng và hình thức của nhà nước",
+          "start_pdf": 18,
+          "end_pdf": 21,
+          "study": "Chức năng là hướng hoạt động chủ yếu của nhà nước, còn hình thức cho biết quyền lực được tổ chức và thực hiện ra sao. Khi giải một bài phân loại, trước hết xác định đề đang hỏi về công việc được thực hiện hay về cơ chế tổ chức quyền lực.",
+          "example": "Chính phủ ký một thỏa thuận hợp tác quốc tế. Phân loại hoạt động theo chức năng đối ngoại và xác định thông tin bổ sung cần có để mô tả hình thức nhà nước."
+        },
+        {
+          "id": "1.1.2.1",
+          "toc_number": "1.1.2.1",
+          "title": "Chức năng của nhà nước",
+          "start_pdf": 18,
+          "end_pdf": 18,
+          "study": "Có thể nhóm chức năng nhà nước theo hướng tác động đối nội và đối ngoại. Quản lý xã hội, kinh tế và bảo đảm trật tự thường được xem xét trong đối nội, còn quan hệ giữa các quốc gia và bảo vệ lợi ích quốc gia trong quan hệ quốc tế thuộc phạm vi đối ngoại.",
+          "example": "Tổ chức cứu trợ sau lũ là hoạt động đối nội. Khi hai nước ký thỏa thuận phối hợp cảnh báo lũ trên con sông chung, hoạt động hợp tác đó thể hiện chức năng đối ngoại."
+        },
+        {
+          "id": "1.1.2.2",
+          "toc_number": "1.1.2.2",
+          "title": "Hình thức nhà nước",
+          "start_pdf": 18,
+          "end_pdf": 21,
+          "study": "Phân tích hình thức nhà nước qua chính thể, cấu trúc lãnh thổ và chế độ chính trị. Ba góc nhìn này lần lượt đặt câu hỏi về cách hình thành cơ quan tối cao, quan hệ quyền lực giữa trung ương và các đơn vị lãnh thổ, cùng phương pháp thực hiện quyền lực.",
+          "example": "Một nước bầu nguyên thủ có nhiệm kỳ, còn các bang có thẩm quyền hiến định riêng. Xác định dữ kiện dùng để phân loại chính thể và dữ kiện dùng để phân loại cấu trúc."
+        },
+        {
+          "id": "1.1.3",
+          "toc_number": "1.1.3",
+          "title": "Bộ máy nhà nước",
+          "start_pdf": 21,
+          "end_pdf": 21,
+          "study": "Bộ máy nhà nước là hệ thống cơ quan được tổ chức để thực hiện quyền lực công. Đọc sơ đồ bộ máy bằng ba câu hỏi về căn cứ thành lập, phạm vi thẩm quyền và quan hệ phối hợp hoặc chịu trách nhiệm giữa các cơ quan.",
+          "example": "Nếu một cơ quan ban hành quy tắc và cơ quan khác xử lý tranh chấp phát sinh, hãy xác định hai nhiệm vụ và căn cứ cần tra để kiểm tra thẩm quyền của mỗi bên."
+        },
+        {
+          "id": "1.2",
+          "toc_number": "1.2",
+          "title": "Nhà nước cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 21,
+          "end_pdf": 38,
+          "study": "Khi nghiên cứu Nhà nước Việt Nam, hãy lần theo sự hình thành, bản chất, chức năng, hình thức và bộ máy. Đặt mỗi nhận định vào đúng nguồn và thời điểm, vì lịch sử lập hiến, nội dung sách năm 2023 và tổ chức tại thời điểm giải bài có thể cần những căn cứ khác nhau.",
+          "example": "Lập ba cột cho sự kiện lịch sử, nguyên tắc hiến định và tên cơ quan. Điền một ví dụ vào mỗi cột rồi ghi nguồn cần kiểm tra."
+        },
+        {
+          "id": "1.2.1",
+          "toc_number": "1.2.1",
+          "title": "Sự ra đời và bản chất của Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 21,
+          "end_pdf": 26,
+          "study": "Sự ra đời của Nhà nước Việt Nam hiện đại được giải thích qua tiến trình giành độc lập và xây dựng thiết chế. Bản chất được nhận diện qua chủ thể của quyền lực, nền tảng liên minh xã hội và mục tiêu phục vụ Nhân dân thể hiện trong Hiến pháp.",
+          "example": "Giải thích mốc 2 tháng 9 năm 1945 bằng kiến thức lịch sử. Dùng quy định hiến định thích hợp để trả lời thêm câu hỏi về chủ thể của quyền lực nhà nước."
+        },
+        {
+          "id": "1.2.1.1",
+          "toc_number": "1.2.1.1",
+          "title": "Sự ra đời của Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 21,
+          "end_pdf": 23,
+          "study": "Theo dõi tiến trình từ Cách mạng tháng Tám và sự ra đời của nước Việt Nam Dân chủ Cộng hòa đến thống nhất đất nước và việc lựa chọn tên nước năm 1976. Gắn mỗi mốc với thay đổi pháp lý hoặc chính trị mà mốc đó mang lại.",
+          "example": "Dựng bảng thời gian với các mốc 1945 và 1976. Ở mốc đầu, ghi sự kiện tuyên bố độc lập. Ở mốc sau, ghi việc xác định tên nước sau thống nhất."
+        },
+        {
+          "id": "1.2.1.2",
+          "toc_number": "1.2.1.2",
+          "title": "Bản chất của Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 23,
+          "end_pdf": 26,
+          "study": "Hiến pháp xác định quyền lực nhà nước thuộc về Nhân dân. Khi giải thích bản chất Nhà nước Việt Nam, hãy liên hệ nguyên tắc này với nền tảng liên minh giữa giai cấp công nhân, giai cấp nông dân và đội ngũ trí thức, cùng yêu cầu phục vụ lợi ích của Nhân dân.",
+          "example": "Người dân tham gia bầu đại biểu và góp ý chính sách bằng một thủ tục hợp lệ. Nêu cách mỗi hoạt động thể hiện vai trò của Nhân dân."
+        },
+        {
+          "id": "1.2.2",
+          "toc_number": "1.2.2",
+          "title": "Các chức năng cơ bản của Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 26,
+          "end_pdf": 30,
+          "study": "Chức năng của Nhà nước Việt Nam phản ánh các nhóm nhiệm vụ đối với đời sống trong nước và trong quan hệ quốc tế. Một chính sách có thể phục vụ nhiều mục tiêu, vì vậy cần xem xét đối tượng tác động trực tiếp và công việc mà cơ quan thực tế thực hiện.",
+          "example": "Một chương trình phát triển cảng vừa tổ chức quy hoạch trong nước vừa phối hợp an toàn hàng hải quốc tế. Chỉ ra phần đối nội và phần đối ngoại."
+        },
+        {
+          "id": "1.2.2.1",
+          "toc_number": "1.2.2.1",
+          "title": "Chức năng đối nội",
+          "start_pdf": 26,
+          "end_pdf": 29,
+          "study": "Các hướng hoạt động đối nội gồm tổ chức phát triển kinh tế, bảo đảm trật tự, thúc đẩy giáo dục, văn hóa và an sinh. Khi làm bài cần nêu mối liên hệ giữa công cụ quản lý của cơ quan nhà nước và mục tiêu công cộng cụ thể.",
+          "example": "Một chính sách hỗ trợ đào tạo nghề cho lao động chuyển việc sử dụng nguồn lực công. Giải thích vì sao mục tiêu việc làm và phát triển kỹ năng thuộc chức năng đối nội."
+        },
+        {
+          "id": "1.2.2.2",
+          "toc_number": "1.2.2.2",
+          "title": "Chức năng đối ngoại",
+          "start_pdf": 29,
+          "end_pdf": 30,
+          "study": "Chức năng đối ngoại bao gồm bảo vệ lợi ích quốc gia và thúc đẩy quan hệ hợp tác quốc tế. Khi phân tích, hãy xác định đối tác, mục đích và công cụ thực hiện, chẳng hạn ngoại giao, hợp tác kinh tế hoặc tham gia một cơ chế quốc tế.",
+          "example": "Việt Nam tham gia chương trình phối hợp cảnh báo thiên tai với các nước trong khu vực. Nêu lợi ích chung và công cụ hợp tác được sử dụng."
+        },
+        {
+          "id": "1.2.3",
+          "toc_number": "1.2.3",
+          "title": "Hình thức của Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 30,
+          "end_pdf": 32,
+          "study": "Hình thức Nhà nước Việt Nam được mô tả qua chính thể cộng hòa, cấu trúc đơn nhất và cách thực hiện quyền lực chính trị. Khi trình bày, nối mỗi đặc điểm với một căn cứ hiến định hoặc một biểu hiện tổ chức có thể kiểm tra được.",
+          "example": "Chọn một dữ kiện về bầu đại biểu, một dữ kiện về hệ thống pháp luật chung và một dữ kiện về Nhân dân tham gia quản lý. Gắn từng dữ kiện với bình diện tương ứng."
+        },
+        {
+          "id": "1.2.3.1",
+          "toc_number": "1.2.3.1",
+          "title": "Về hình thức chính thể nhà nước",
+          "start_pdf": 30,
+          "end_pdf": 31,
+          "study": "Xác định chính thể qua nguồn hình thành, nhiệm kỳ và quan hệ giữa các cơ quan nhà nước ở trung ương. Khi trình bày chính thể cộng hòa ở Việt Nam, hãy liên hệ việc Nhân dân bầu đại biểu Quốc hội và việc Quốc hội bầu Chủ tịch nước theo Hiến pháp.",
+          "example": "Một câu hỏi yêu cầu giải thích nhiệm kỳ của đại biểu Quốc hội cho biết điều gì về chính thể. Liên hệ việc bầu người đại diện theo nhiệm kỳ với cách tổ chức quyền lực."
+        },
+        {
+          "id": "1.2.3.2",
+          "toc_number": "1.2.3.2",
+          "title": "Về hình thức cấu trúc nhà nước",
+          "start_pdf": 31,
+          "end_pdf": 31,
+          "study": "Cấu trúc đơn nhất thể hiện ở việc duy trì một quốc gia thống nhất với Hiến pháp và hệ thống pháp luật chung. Khi xem xét việc trao thẩm quyền cho địa phương, hãy tra căn cứ phân quyền, phân cấp và trách nhiệm của cơ quan được giao việc trong hệ thống chung.",
+          "example": "Hai địa phương tổ chức tiếp nhận hồ sơ theo cách khác nhau trong thẩm quyền được giao. Xác định quy định chung và quyết định tổ chức thực hiện ở địa phương."
+        },
+        {
+          "id": "1.2.3.3",
+          "toc_number": "1.2.3.3",
+          "title": "Chế độ chính trị",
+          "start_pdf": 31,
+          "end_pdf": 32,
+          "study": "Chế độ chính trị được nhận diện qua các phương thức thực hiện quyền lực, nguyên tắc lãnh đạo và cơ chế tham gia của Nhân dân. Với Việt Nam, hãy đối chiếu Hiến pháp về vai trò lãnh đạo của Đảng Cộng sản Việt Nam, dân chủ trực tiếp và dân chủ đại diện.",
+          "example": "Người dân trực tiếp biểu quyết trong một cuộc trưng cầu ý dân và bầu đại biểu trong cuộc bầu cử. Giải thích mỗi hoạt động thể hiện hình thức dân chủ nào."
+        },
+        {
+          "id": "1.2.4",
+          "toc_number": "1.2.4",
+          "title": "Bộ máy Nhà nước Cộng hòa xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 32,
+          "end_pdf": 34,
+          "study": "Khi tìm hiểu bộ máy Nhà nước Việt Nam, gắn tên cơ quan với chức năng hiến định và phạm vi thẩm quyền. Có thể bắt đầu từ Quốc hội, Chủ tịch nước, Chính phủ, Tòa án, Viện kiểm sát và chính quyền địa phương, sau đó tra văn bản tổ chức ở thời điểm cần áp dụng.",
+          "example": "Quốc hội thông qua luật. Chính phủ tổ chức thi hành luật, còn Tòa án căn cứ vào pháp luật để xét xử vụ tranh chấp thuộc thẩm quyền."
+        },
+        {
+          "id": "1.2.5",
+          "toc_number": "1.2.5",
+          "title": "Xây dựng, hoàn thiện Nhà nước pháp quyền xã hội chủ nghĩa ở Việt Nam",
+          "start_pdf": 34,
+          "end_pdf": 38,
+          "study": "Xây dựng Nhà nước pháp quyền đòi hỏi quyền lực được thực hiện trong khuôn khổ Hiến pháp và pháp luật, cùng các cơ chế bảo đảm quyền và kiểm soát quyền lực. Khi ôn, nối mục tiêu ở cấp nguyên tắc với nhiệm vụ cụ thể của cơ quan thực hiện.",
+          "example": "Một thủ tục hành chính thiếu cơ chế khiếu nại rõ ràng. Đề xuất cách công khai quy trình và thiết lập đầu mối xem xét quyết định."
+        },
+        {
+          "id": "1.2.5.1",
+          "toc_number": "1.2.5.1",
+          "title": "Đặc trưng cơ bản của Nhà nước pháp quyền xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 34,
+          "end_pdf": 35,
+          "study": "Các đặc trưng cần nắm gồm quyền lực thuộc về Nhân dân, thượng tôn Hiến pháp và pháp luật, bảo đảm quyền con người và quyền công dân. Liên hệ quyền lực nhà nước thống nhất với sự phân công, phối hợp và kiểm soát trong thực hiện các quyền lập pháp, hành pháp và tư pháp.",
+          "example": "Một cơ quan từ chối hồ sơ nhưng không nêu lý do. Người nộp có thể đối chiếu thủ tục đã công bố và yêu cầu giải thích căn cứ của quyết định."
+        },
+        {
+          "id": "1.2.5.2",
+          "toc_number": "1.2.5.2",
+          "title": "Quan điểm và định hướng xây dựng, hoàn thiện Nhà nước pháp quyền xã hội chủ nghĩa Việt Nam",
+          "start_pdf": 35,
+          "end_pdf": 36,
+          "study": "Quan điểm xây dựng Nhà nước pháp quyền đặt trọng tâm vào phục vụ Nhân dân, hoàn thiện thể chế và nâng cao hiệu quả thực thi pháp luật. Khi đọc một định hướng, hãy xác định mục tiêu của nó, chủ thể thực hiện và điều kiện để chuyển thành chính sách có thể kiểm tra.",
+          "example": "Một kế hoạch cam kết công khai thời hạn giải quyết hồ sơ. Đề xuất tiêu chí theo dõi là tỷ lệ hồ sơ xử lý đúng hạn và cách phản ánh sự chậm trễ."
+        },
+        {
+          "id": "1.2.5.3",
+          "toc_number": "1.2.5.3",
+          "title": "Những giải pháp, nhiệm vụ cụ thể",
+          "start_pdf": 36,
+          "end_pdf": 38,
+          "study": "Các nhiệm vụ có thể được đọc theo chuỗi từ hoàn thiện pháp luật, tổ chức thực thi đến kiểm tra và khắc phục sai phạm. Để đánh giá một giải pháp, hãy nêu trách nhiệm của cơ quan, cơ chế người dân giám sát và chỉ số cho biết giải pháp có hiệu quả.",
+          "example": "Với thủ tục trực tuyến hay trễ hẹn, đề xuất công khai trạng thái hồ sơ và phân công xử lý khiếu nại. Dùng tỷ lệ trễ hẹn và thời gian phản hồi để theo dõi."
+        }
+      ],
+      "overview": "Sau chương này, sinh viên có thể giải thích sự ra đời, bản chất và hoạt động của nhà nước, đồng thời phân biệt ba bình diện của hình thức nhà nước. Sinh viên vận dụng các khái niệm đó để đọc Hiến pháp, nhận diện bộ máy Việt Nam và phân tích yêu cầu xây dựng Nhà nước pháp quyền."
+    },
+    {
+      "number": 2,
+      "title": "NHỮNG VẤN ĐỀ CƠ BẢN VỀ PHÁP LUẬT",
+      "sections": [
+        {
+          "id": "2",
+          "toc_number": "2",
+          "title": "NHỮNG VẤN ĐỀ CƠ BẢN VỀ PHÁP LUẬT",
+          "start_pdf": 41,
+          "end_pdf": 81,
+          "study": "Đọc chương theo trình tự từ quy tắc chung đến tình huống cụ thể. Sau khi nhận diện quy tắc, hãy kiểm tra sự kiện pháp lý, quyền và nghĩa vụ phát sinh, rồi xác định có hành vi vi phạm và căn cứ áp dụng trách nhiệm hay không.",
+          "example": "Một sinh viên trả thiết bị mượn quá hạn. Tách quy tắc của hợp đồng, nghĩa vụ hoàn trả và hậu quả của việc chậm trả."
+        },
+        {
+          "id": "2.1",
+          "toc_number": "2.1",
+          "title": "Khái niệm, bản chất, thuộc tính, hình thức của pháp luật",
+          "start_pdf": 41,
+          "end_pdf": 57,
+          "study": "Tìm hiểu vì sao pháp luật là công cụ điều chỉnh xã hội được nhà nước bảo đảm thực hiện. Hãy phân biệt câu hỏi về bản chất của pháp luật, các dấu hiệu nhận biết quy tắc pháp luật và hình thức mà quy tắc ấy được thể hiện.",
+          "example": "Trường có quy tắc xếp hàng tại thư viện. Hãy đối chiếu nguồn ban hành và phạm vi áp dụng của quy tắc này với quy định pháp luật về quyền mượn tài liệu."
+        },
+        {
+          "id": "2.1.1",
+          "toc_number": "2.1.1",
+          "title": "Khái niệm pháp luật",
+          "start_pdf": 41,
+          "end_pdf": 45,
+          "study": "Pháp luật gồm các quy tắc xử sự chung do nhà nước ban hành hoặc thừa nhận và bảo đảm thực hiện. Khi xác định một quy tắc có tính pháp lý, phải xét sự thừa nhận của nhà nước, đối tượng áp dụng và cơ chế bảo đảm tuân thủ.",
+          "example": "Một nhóm bạn thống nhất hoàn tiền khi hủy buổi đi chơi. Nếu phát sinh tranh chấp, hãy kiểm tra xem thỏa thuận tạo nghĩa vụ dân sự theo quy phạm nào."
+        },
+        {
+          "id": "2.1.2",
+          "toc_number": "2.1.2",
+          "title": "Bản chất của pháp luật",
+          "start_pdf": 45,
+          "end_pdf": 48,
+          "study": "Bản chất của pháp luật có thể phân tích qua tính giai cấp và tính xã hội. Phân tích tính giai cấp giúp nhận diện ý chí và lợi ích gắn với quyền lực nhà nước, còn tính xã hội giải thích vai trò điều hòa lợi ích và đáp ứng nhu cầu chung.",
+          "example": "Quy định về an toàn lao động đặt nghĩa vụ lên doanh nghiệp. Có thể phân tích lợi ích của người lao động, chi phí của doanh nghiệp và mục tiêu an toàn chung."
+        },
+        {
+          "id": "2.1.3",
+          "toc_number": "2.1.3",
+          "title": "Các thuộc tính của pháp luật",
+          "start_pdf": 48,
+          "end_pdf": 50,
+          "study": "Ba thuộc tính cần nhận diện là tính quy phạm phổ biến, tính xác định chặt chẽ về hình thức và sự bảo đảm thực hiện của nhà nước. Khi đọc tình huống, hãy tìm căn cứ cho từng thuộc tính trong nội dung, nguồn thể hiện và cơ chế bảo đảm áp dụng.",
+          "example": "Một quy tắc buộc người nộp hồ sơ bổ sung giấy tờ trong điều kiện đã định có thể áp dụng nhiều lần với nhiều người. Kết luận quy tắc có hiệu lực còn cần kiểm tra văn bản chứa nó."
+        },
+        {
+          "id": "2.1.4",
+          "toc_number": "2.1.4",
+          "title": "Hình thức pháp luật",
+          "start_pdf": 50,
+          "end_pdf": 57,
+          "study": "Quy tắc xử sự có thể xuất hiện trong tập quán pháp, tiền lệ pháp hoặc văn bản quy phạm pháp luật. Cần xác định cách nhà nước thừa nhận từng nguồn và điều kiện sử dụng của nó trong hệ thống pháp luật đang xét.",
+          "example": "Hai người tranh chấp về cách giao hàng theo thông lệ ở chợ. Hãy kiểm tra khả năng áp dụng tập quán, thỏa thuận của họ và quy định liên quan."
+        },
+        {
+          "id": "2.2",
+          "toc_number": "2.2",
+          "title": "Quy phạm pháp luật và văn bản quy phạm pháp luật",
+          "start_pdf": 57,
+          "end_pdf": 62,
+          "study": "Quy phạm đưa ra quy tắc xử sự, còn văn bản quy phạm pháp luật là một hình thức chứa các quy tắc ấy. Một văn bản có thể chứa nhiều quy phạm và người đọc đôi khi phải ghép các khoản hoặc điều để hiểu đầy đủ một quy tắc.",
+          "example": "Một điều xác định hành vi phải khai báo, điều khác quy định hậu quả khi bỏ qua. Dùng cả hai điều để phân tích hành vi cụ thể."
+        },
+        {
+          "id": "2.2.1",
+          "toc_number": "2.2.1",
+          "title": "Quy phạm pháp luật",
+          "start_pdf": 57,
+          "end_pdf": 61,
+          "study": "Giả định cho biết ai đang ở hoàn cảnh nào, quy định chỉ ra cách xử sự và chế tài nêu hậu quả pháp lý bất lợi khi vi phạm. Khi tách ba bộ phận, xác định vai trò của từng mệnh đề và tìm phần dẫn chiếu ở các quy định liên quan.",
+          "example": "Trong quy tắc giả định về mượn sách, khi hết hạn là điều kiện, trả sách là nghĩa vụ. Nếu có quy tắc xử lý việc chậm trả, hãy đọc cùng quy tắc ấy để xác định chế tài."
+        },
+        {
+          "id": "2.2.2",
+          "toc_number": "2.2.2",
+          "title": "Văn bản quy phạm pháp luật",
+          "start_pdf": 61,
+          "end_pdf": 62,
+          "study": "Nhận diện văn bản quy phạm pháp luật bằng quy tắc xử sự chung cùng thẩm quyền, hình thức và trình tự ban hành được pháp luật quy định. Khi tra cứu, kiểm tra hiệu lực vào thời điểm của tình huống, phạm vi áp dụng và văn bản sửa đổi liên quan.",
+          "example": "Hai quyết định có cùng tên loại. Một quyết định giải quyết hồ sơ của một người, nên cần xem nội dung và đối tượng áp dụng trước khi phân loại."
+        },
+        {
+          "id": "2.3",
+          "toc_number": "2.3",
+          "title": "Quan hệ pháp luật và thực hiện pháp luật",
+          "start_pdf": 62,
+          "end_pdf": 71,
+          "study": "Quan hệ pháp luật cho thấy các bên có quyền và nghĩa vụ nào, còn thực hiện pháp luật cho thấy họ xử sự thế nào. Hãy nhận diện sự kiện làm phát sinh quan hệ, quyền cụ thể của mỗi bên và hành vi làm cho quy tắc đi vào thực tế.",
+          "example": "Người mua đặt hàng rồi thanh toán. Xác định quyền nhận hàng, nghĩa vụ trả tiền và việc thanh toán là hành vi thực hiện nghĩa vụ."
+        },
+        {
+          "id": "2.3.1",
+          "toc_number": "2.3.1",
+          "title": "Quan hệ pháp luật",
+          "start_pdf": 62,
+          "end_pdf": 70,
+          "study": "Phân tích quan hệ pháp luật qua chủ thể, nội dung và khách thể. Sau khi chỉ ra các bên, hãy nối quyền của một bên với nghĩa vụ tương ứng của bên kia và xác định lợi ích mà các bên hướng tới.",
+          "example": "Khách có quyền nhận lại xe đã sửa theo thỏa thuận và phải trả tiền công. Tiệm sửa xe có nghĩa vụ giao xe đúng hẹn và có quyền nhận khoản tiền đó."
+        },
+        {
+          "id": "2.3.1.1",
+          "toc_number": "2.3.1.1",
+          "title": "Khái niệm quan hệ pháp luật",
+          "start_pdf": 62,
+          "end_pdf": 64,
+          "study": "Quan hệ pháp luật là quan hệ xã hội được quy phạm pháp luật điều chỉnh, trong đó các bên có quyền và nghĩa vụ pháp lý. Việc xác định một quan hệ cụ thể cần căn cứ vào quy tắc áp dụng, chủ thể và sự kiện pháp lý đã xảy ra.",
+          "example": "Một cuộc trò chuyện về giá máy in có thể là trao đổi sơ bộ. Muốn kết luận đã phát sinh quyền đòi giao máy, hãy xem các bên đã xác lập giao dịch hay chưa."
+        },
+        {
+          "id": "2.3.1.2",
+          "toc_number": "2.3.1.2",
+          "title": "Chủ thể quan hệ pháp luật",
+          "start_pdf": 64,
+          "end_pdf": 68,
+          "study": "Chủ thể quan hệ pháp luật có thể là cá nhân hoặc tổ chức theo điều kiện của lĩnh vực tương ứng. Năng lực pháp luật liên quan khả năng có quyền và nghĩa vụ, còn năng lực hành vi liên quan khả năng tự xác lập hoặc thực hiện chúng bằng hành vi của mình.",
+          "example": "Một em nhỏ nhận quà từ người thân rồi muốn bán món quà. Hãy tách khả năng có quyền đối với tài sản khỏi điều kiện để tự mình giao kết hợp đồng bán."
+        },
+        {
+          "id": "2.3.1.3",
+          "toc_number": "2.3.1.3",
+          "title": "Nội dung quan hệ pháp luật",
+          "start_pdf": 68,
+          "end_pdf": 69,
+          "study": "Nội dung quan hệ pháp luật gồm quyền chủ thể và nghĩa vụ pháp lý của các bên. Với mỗi quyền, hãy nêu bên được quyền làm gì hoặc yêu cầu gì, rồi xác định cách xử sự mà bên có nghĩa vụ phải thực hiện.",
+          "example": "Người thuê đã trả tiền đúng ngày. Hãy đối chiếu quyền sử dụng căn hộ của người thuê với nghĩa vụ giao căn hộ theo thời điểm đã thỏa thuận."
+        },
+        {
+          "id": "2.3.1.4",
+          "toc_number": "2.3.1.4",
+          "title": "Khách thể quan hệ pháp luật",
+          "start_pdf": 69,
+          "end_pdf": 69,
+          "study": "Khách thể là lợi ích mà các bên hướng tới khi tham gia quan hệ pháp luật. Để làm rõ khách thể, hãy xem bên tham gia muốn có tài sản, kết quả dịch vụ hoặc giá trị nhân thân nào thông qua quyền và nghĩa vụ của mình.",
+          "example": "Một người đặt cửa hàng in bản vẽ kỹ thuật. Lợi ích cần xác định là sản phẩm in đúng kích thước và chất lượng đã giao hẹn."
+        },
+        {
+          "id": "2.3.1.5",
+          "toc_number": "2.3.1.5",
+          "title": "Sự kiện pháp lý",
+          "start_pdf": 69,
+          "end_pdf": 70,
+          "study": "Sự kiện pháp lý là tình tiết thực tế mà quy phạm gắn với việc phát sinh, thay đổi hoặc chấm dứt quan hệ pháp luật. Hãy phân biệt hành vi gắn với ý chí của con người và sự biến có ý nghĩa pháp lý theo quy tắc áp dụng.",
+          "example": "Một người qua đời để lại tài sản. Thời điểm người ấy chết là mốc mở thừa kế, dù gia đình có thể đợi nhiều tháng sau mới họp để chia di sản."
+        },
+        {
+          "id": "2.3.2",
+          "toc_number": "2.3.2",
+          "title": "Thực hiện pháp luật",
+          "start_pdf": 70,
+          "end_pdf": 71,
+          "study": "Phân loại thực hiện pháp luật theo cách xử sự. Tuân thủ là kiềm chế điều cấm, thi hành là thực hiện nghĩa vụ, sử dụng là thực hiện quyền và áp dụng là chủ thể có thẩm quyền giải quyết trường hợp cụ thể theo pháp luật.",
+          "example": "Người dân nộp hồ sơ để thực hiện quyền yêu cầu cấp giấy tờ. Khi cơ quan có thẩm quyền xem xét hồ sơ và ra quyết định cá biệt, cơ quan thực hiện hoạt động áp dụng pháp luật."
+        },
+        {
+          "id": "2.4",
+          "toc_number": "2.4",
+          "title": "Vi phạm pháp luật và trách nhiệm pháp lý",
+          "start_pdf": 71,
+          "end_pdf": 80,
+          "study": "Khi phân tích vi phạm pháp luật và trách nhiệm pháp lý, hãy kiểm tra hành vi và các dấu hiệu vi phạm trước. Sau khi có căn cứ, xác định loại trách nhiệm, điều kiện áp dụng, chủ thể có thẩm quyền và hậu quả pháp lý có thể phát sinh.",
+          "example": "Một đơn sửa chữa bị giao muộn. Hãy kiểm tra hạn đã cam kết, nguyên nhân chậm, khả năng miễn trách nhiệm và yêu cầu cụ thể của khách."
+        },
+        {
+          "id": "2.4.1",
+          "toc_number": "2.4.1",
+          "title": "Vi phạm pháp luật",
+          "start_pdf": 71,
+          "end_pdf": 77,
+          "study": "Phân tích vi phạm theo ba bước gồm nhận diện dấu hiệu, kiểm tra bốn mặt cấu thành và xác định loại vi phạm. Mỗi bước cần dữ kiện riêng, đặc biệt là hành vi cụ thể, lỗi, năng lực chịu trách nhiệm và quan hệ xã hội bị xâm hại.",
+          "example": "Một người dùng tài khoản mượn của bạn để đổi thông tin hồ sơ. Trước khi phân loại, làm rõ người đó làm gì, có quyền làm vậy hay không và biết gì khi thực hiện."
+        },
+        {
+          "id": "2.4.1.1",
+          "toc_number": "2.4.1.1",
+          "title": "Khái niệm vi phạm pháp luật",
+          "start_pdf": 71,
+          "end_pdf": 73,
+          "study": "Để xác định vi phạm, trước hết phải chỉ ra người đó đã làm điều bị cấm hay bỏ qua việc phải làm và quan hệ xã hội nào bị xâm hại. Sau đó kiểm tra lỗi và khả năng chịu trách nhiệm của chủ thể theo ngành luật tương ứng.",
+          "example": "Một nhân viên quên trả chìa khóa. Cần xác định rõ nghĩa vụ bàn giao, khả năng thực hiện và lý do chậm trả trước khi kết luận người đó vi phạm."
+        },
+        {
+          "id": "2.4.1.2",
+          "toc_number": "2.4.1.2",
+          "title": "Cấu thành của vi phạm pháp luật",
+          "start_pdf": 74,
+          "end_pdf": 75,
+          "study": "Mặt khách quan gồm hành vi và các dấu hiệu bên ngoài mà quy phạm yêu cầu. Mặt chủ quan xét lỗi qua lý trí và ý chí. Cần chỉ rõ ai là chủ thể, họ có đủ năng lực chịu trách nhiệm không và quan hệ xã hội nào là khách thể bị xâm hại.",
+          "example": "Một nhân viên thấy trước nguy cơ lộ dữ liệu mà vẫn gửi tệp. Phải phân biệt thái độ chấp nhận hậu quả với niềm tin rằng biện pháp bảo mật sẽ ngăn hậu quả xảy ra."
+        },
+        {
+          "id": "2.4.1.3",
+          "toc_number": "2.4.1.3",
+          "title": "Phân loại vi phạm pháp luật",
+          "start_pdf": 75,
+          "end_pdf": 77,
+          "study": "Phân loại vi phạm theo quan hệ được bảo vệ, quy phạm bị vi phạm và điều kiện áp dụng của từng ngành luật. Hình sự, hành chính, dân sự và kỷ luật có dấu hiệu và hậu quả riêng, vì vậy cần đối chiếu từng căn cứ khi một sự việc liên quan nhiều nghĩa vụ.",
+          "example": "Một nhân viên tự ý nghỉ ca đã đăng ký. Xác định quy định kỷ luật có hiệu lực với người đó, sau đó xem các nghĩa vụ khác chỉ khi có căn cứ độc lập."
+        },
+        {
+          "id": "2.4.2",
+          "toc_number": "2.4.2",
+          "title": "Trách nhiệm pháp lý",
+          "start_pdf": 77,
+          "end_pdf": 80,
+          "study": "Khi tìm hiểu trách nhiệm pháp lý do vi phạm, hãy làm rõ cơ sở phát sinh, chủ thể chịu trách nhiệm và biện pháp pháp luật quy định. Cùng một tình huống có thể cần kiểm tra nhiều căn cứ trước khi xác định biện pháp nào được áp dụng hợp pháp.",
+          "example": "Một người gây hư hỏng tài sản thuê. Hãy đối chiếu điều khoản về bồi thường và các quy định có liên quan trước khi tính khoản phải trả."
+        },
+        {
+          "id": "2.4.2.1",
+          "toc_number": "2.4.2.1",
+          "title": "Khái niệm trách nhiệm pháp lý",
+          "start_pdf": 77,
+          "end_pdf": 78,
+          "study": "Trách nhiệm pháp lý trong phần này là hậu quả pháp lý bất lợi mà chủ thể vi phạm có thể phải gánh chịu theo căn cứ luật định. Hãy phân biệt nghĩa vụ ban đầu trong quan hệ pháp luật với hậu quả phát sinh khi có căn cứ xác định nghĩa vụ bị vi phạm.",
+          "example": "Bên bán có nghĩa vụ giao đúng hàng đã thỏa thuận. Nếu giao sai, hãy xác định căn cứ và điều kiện của yêu cầu đổi hàng hoặc bồi thường thiệt hại."
+        },
+        {
+          "id": "2.4.2.2",
+          "toc_number": "2.4.2.2",
+          "title": "Phân loại trách nhiệm pháp lý",
+          "start_pdf": 78,
+          "end_pdf": 80,
+          "study": "Trách nhiệm hình sự, hành chính, dân sự và kỷ luật khác nhau về căn cứ, chủ thể có thẩm quyền và biện pháp áp dụng. Khi giải bài, ghép từng hậu quả với loại trách nhiệm tương ứng và chỉ ra dữ kiện đủ để kiểm tra điều kiện của hậu quả đó.",
+          "example": "Một người nghỉ việc không báo trước. Cần xác định có nghĩa vụ báo trước hay trường hợp được miễn, rồi mới xem trách nhiệm phát sinh theo pháp luật lao động."
+        }
+      ],
+      "overview": "Nhận diện bản chất, thuộc tính và hình thức của pháp luật, rồi vận dụng cấu trúc quy phạm để đọc tình huống. Sau chương này, sinh viên có thể giải thích quyền và nghĩa vụ của các bên, phân tích bốn mặt cấu thành vi phạm và xác định căn cứ của trách nhiệm pháp lý."
+    },
+    {
+      "number": 3,
+      "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT HÌNH SỰ",
+      "sections": [
+        {
+          "id": "3",
+          "toc_number": "3",
+          "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT HÌNH SỰ",
+          "start_pdf": 82,
+          "end_pdf": 143,
+          "study": "Khi giải một tình huống hình sự, hãy xác định điều luật có thể áp dụng rồi kiểm tra hành vi, lỗi, người hoặc pháp nhân liên quan và lợi ích bị xâm hại. Chỉ sau bước định tội và kiểm tra căn cứ loại trừ mới chuyển sang vấn đề hình phạt.",
+          "example": "Đề bài đặt câu hỏi về người giữ tài sản của đơn vị sau khi hết nhiệm vụ. Sinh viên lập danh sách dữ kiện cần xác minh về quyền quản lý, thời điểm phải trả và ý định của người giữ."
+        },
+        {
+          "id": "3.1",
+          "toc_number": "3.1",
+          "title": "Khái niệm, đối tượng và phương pháp điều chỉnh",
+          "start_pdf": 82,
+          "end_pdf": 83,
+          "study": "Ba câu hỏi mở đầu là luật hình sự quy định những gì, điều chỉnh quan hệ nào và sử dụng cách thức điều chỉnh nào. Đọc chúng cùng nhau giúp nhận ra vai trò của Nhà nước khi xem xét trách nhiệm về một hành vi có dấu hiệu tội phạm.",
+          "example": "Một khách hàng gửi thư đòi cửa hàng hoàn lại tiền. Hãy xác định quan hệ phát sinh từ hợp đồng và nêu dữ kiện bổ sung cần có trước khi xem xét trách nhiệm hình sự."
+        },
+        {
+          "id": "3.1.1",
+          "toc_number": "3.1.1",
+          "title": "Khái niệm",
+          "start_pdf": 82,
+          "end_pdf": 82,
+          "study": "Luật hình sự xác định hành vi nào là tội phạm, quy định hình phạt và một số vấn đề khác về trách nhiệm hình sự. Để xem xét một hành vi cụ thể, cần đọc cùng phần quy định chung và điều khoản về tội danh tương ứng trong Bộ luật Hình sự.",
+          "example": "Một đề bài cho sẵn điều về hành vi liên quan đến tài sản. Hãy đánh dấu điều kiện trong điều đó rồi tra phần chung để kiểm tra tuổi chịu trách nhiệm của người được nêu."
+        },
+        {
+          "id": "3.1.2",
+          "toc_number": "3.1.2",
+          "title": "Đối tượng điều chỉnh",
+          "start_pdf": 82,
+          "end_pdf": 83,
+          "study": "Khi có hành vi phạm tội, luật hình sự điều chỉnh quan hệ giữa Nhà nước và chủ thể phải chịu trách nhiệm hình sự. Chủ thể có thể là cá nhân hoặc, đối với các tội và điều kiện luật định, pháp nhân thương mại.",
+          "example": "Một tranh chấp có liên quan đến hoạt động của công ty. Sinh viên cần nhận diện ai thực hiện hành vi và tra xem tội đang xét có thuộc phạm vi trách nhiệm của pháp nhân thương mại hay không."
+        },
+        {
+          "id": "3.1.3",
+          "toc_number": "3.1.3",
+          "title": "Phương pháp điều chỉnh",
+          "start_pdf": 83,
+          "end_pdf": 83,
+          "study": "Phương pháp quyền uy thể hiện ở việc Nhà nước áp dụng các quy định hình sự theo thẩm quyền, trình tự và điều kiện do luật đặt ra. Mong muốn của các bên có thể được xem xét trong phạm vi pháp luật cho phép ở từng giai đoạn giải quyết.",
+          "example": "Hai bên đã thỏa thuận hoàn trả tài sản sau một vụ việc đang được xác minh. Hãy phân biệt hiệu lực của thỏa thuận với việc cơ quan có thẩm quyền tiếp tục giải quyết theo các quy định áp dụng."
+        },
+        {
+          "id": "3.2",
+          "toc_number": "3.2",
+          "title": "Tội phạm",
+          "start_pdf": 83,
+          "end_pdf": 127,
+          "study": "Phân tích tội phạm gồm nhận diện dấu hiệu, kiểm tra đầy đủ cấu thành và xếp loại theo khung hình phạt áp dụng. Sau đó, tùy dữ kiện, cần xem giai đoạn thực hiện, khả năng đồng phạm và các căn cứ loại trừ trách nhiệm hình sự.",
+          "example": "Một hồ sơ giả định có hai người và hành vi bị dừng giữa chừng. Lập hai dòng thời gian riêng, rồi đối chiếu hành vi đã thực hiện và ý định được chứng minh của từng người."
+        },
+        {
+          "id": "3.2.1",
+          "toc_number": "3.2.1",
+          "title": "Khái niệm tội phạm",
+          "start_pdf": 83,
+          "end_pdf": 84,
+          "study": "Khái niệm tội phạm gắn hành vi nguy hiểm cho xã hội với quy định cụ thể trong Bộ luật Hình sự và việc thực hiện có lỗi. Khi đọc Điều 8, cần chú ý chủ thể có thể chịu trách nhiệm và quy tắc xử lý hành vi có tính nguy hiểm không đáng kể.",
+          "example": "Một người làm thất lạc món đồ được giao trong thời gian ngắn và đã báo ngay. Hãy liệt kê dữ kiện về nghĩa vụ, lỗi và ảnh hưởng thực tế còn thiếu trước khi áp dụng điều khoản hình sự."
+        },
+        {
+          "id": "3.2.2",
+          "toc_number": "3.2.2",
+          "title": "Những dấu hiệu cơ bản của tội phạm",
+          "start_pdf": 84,
+          "end_pdf": 89,
+          "study": "Khi học các dấu hiệu của tội phạm, hãy tìm căn cứ cho tính nguy hiểm đối với xã hội, tính có lỗi, tính trái pháp luật hình sự và khả năng bị áp dụng hình phạt theo luật. Mỗi dấu hiệu cần được chứng minh bằng dữ kiện và quy định phù hợp.",
+          "example": "Một người nhận nhầm tài liệu của đơn vị khác rồi chủ động trả lại. Hãy dùng thông tin về thời điểm biết sự nhầm lẫn và hành vi sau đó để thảo luận về lỗi."
+        },
+        {
+          "id": "3.2.3",
+          "toc_number": "3.2.3",
+          "title": "Phân loại tội phạm",
+          "start_pdf": 89,
+          "end_pdf": 90,
+          "study": "Điều 9 phân tội phạm thành bốn loại theo mức cao nhất của khung hình phạt áp dụng cho hành vi. Hãy tìm đúng khoản của điều luật trước khi xếp loại, vì các khoản trong cùng một điều có thể có khung hình phạt khác nhau.",
+          "example": "Nếu khung hình phạt áp dụng có mức cao nhất là 5 năm tù, vụ việc thuộc loại tội phạm nghiêm trọng theo Điều 9. Mức án cụ thể có thể thấp hơn mốc này."
+        },
+        {
+          "id": "3.2.4",
+          "toc_number": "3.2.4",
+          "title": "Cấu thành tội phạm",
+          "start_pdf": 90,
+          "end_pdf": 103,
+          "study": "Phân tích cấu thành qua khách thể, mặt khách quan, chủ thể và mặt chủ quan, sau đó đối chiếu dấu hiệu của từng mặt với điều khoản cụ thể. Nếu điều khoản đòi hậu quả, cần kiểm tra hậu quả đó và mối liên hệ nhân quả với hành vi.",
+          "example": "Một chiếc xe đạp bị lấy khỏi sân. Cần làm rõ quyền sở hữu bị xâm phạm, hành vi đã xảy ra, tuổi và năng lực của người thực hiện cùng ý định của họ khi lấy xe."
+        },
+        {
+          "id": "3.2.5",
+          "toc_number": "3.2.5",
+          "title": "Các giai đoạn thực hiện tội phạm",
+          "start_pdf": 103,
+          "end_pdf": 109,
+          "study": "Phân biệt chuẩn bị phạm tội, phạm tội chưa đạt và tội phạm hoàn thành bằng mốc bắt đầu thực hiện hành vi và thời điểm hội đủ dấu hiệu luật định. Trách nhiệm ở giai đoạn chuẩn bị phụ thuộc phạm vi luật quy định, còn phạm tội chưa đạt đòi nguyên nhân dừng ngoài ý muốn.",
+          "example": "Đề giả định người thực hiện đã bắt đầu hành vi được mô tả trong điều luật nhưng bị cơ quan chức năng can thiệp. Hãy kiểm tra những dấu hiệu còn thiếu để phân biệt chưa đạt với hoàn thành."
+        },
+        {
+          "id": "3.2.6",
+          "toc_number": "3.2.6",
+          "title": "Đồng phạm",
+          "start_pdf": 109,
+          "end_pdf": 117,
+          "study": "Đồng phạm đòi hỏi nhiều người cố ý cùng thực hiện một tội phạm. Khi phân tích, cần làm rõ phần đóng góp và nhận thức của mỗi người về việc cùng tham gia, rồi xem xét trách nhiệm theo vai trò và phạm vi hành vi mà họ cùng hướng tới.",
+          "example": "Đề kể về ba người cùng có mặt trong một giao dịch và chỉ mô tả việc của hai người. Hãy xác định chứng cứ cần thêm để đánh giá người thứ ba có cố ý tham gia hay chỉ hiện diện."
+        },
+        {
+          "id": "3.2.6.1",
+          "toc_number": "3.2.6.1",
+          "title": "Khái niệm và những dấu hiệu pháp lý của đồng phạm",
+          "start_pdf": 109,
+          "end_pdf": 112,
+          "study": "Xét cả phần khách quan là sự tham gia của từ hai người trở lên và phần chủ quan là ý chí cùng thực hiện tội phạm. Từng người được xem xét theo điều kiện chủ thể, hành vi đóng góp và nhận thức của họ về việc tham gia chung.",
+          "example": "Người giao hồ sơ theo quy trình văn thư không biết đồng nghiệp định dùng nó để gian dối. Chỉ dựa vào việc giao hồ sơ thì chưa chứng minh được hai người cùng cố ý."
+        },
+        {
+          "id": "3.2.6.2",
+          "toc_number": "3.2.6.2",
+          "title": "Các loại người đồng phạm",
+          "start_pdf": 112,
+          "end_pdf": 116,
+          "study": "Điều 17 phân vai thành người tổ chức, người thực hành, người xúi giục và người giúp sức. Hãy căn cứ vào việc chủ thể thực tế chỉ huy, trực tiếp thực hiện, tác động để người khác thực hiện, hoặc cố ý hỗ trợ về tinh thần hay vật chất.",
+          "example": "Đề giả định một người điều hành toàn bộ việc đã thống nhất, hai người khác lần lượt trực tiếp thực hiện và cố ý hỗ trợ. Hãy giải thích vai nào phù hợp với từng phần việc đã được chứng minh."
+        },
+        {
+          "id": "3.2.6.3",
+          "toc_number": "3.2.6.3",
+          "title": "Trách nhiệm hình sự trong đồng phạm",
+          "start_pdf": 117,
+          "end_pdf": 117,
+          "study": "Khi quyết định hình phạt trong đồng phạm, cần xét tính chất của việc cùng phạm tội và mức độ tham gia của từng người. Tình tiết gắn với cá nhân được xem xét cho chính người đó và các bên còn lại không phải chịu trách nhiệm về hành vi vượt quá của người thực hành.",
+          "example": "Hai người thống nhất tham gia một hành vi, sau đó một người tự thực hiện thêm hành vi khác. Hãy xác định ranh giới thỏa thuận và chứng cứ cho thấy ai biết hoặc cùng hướng tới phần phát sinh."
+        },
+        {
+          "id": "3.2.7",
+          "toc_number": "3.2.7",
+          "title": "Những trường hợp loại trừ trách nhiệm hình sự",
+          "start_pdf": 117,
+          "end_pdf": 127,
+          "study": "Bộ luật Hình sự quy định các hoàn cảnh trong đó hành vi gây thiệt hại có thể thuộc trường hợp loại trừ trách nhiệm hình sự. Hãy đối chiếu từng điều kiện với thời điểm, phương án sẵn có, khả năng nhận thức hoặc nghĩa vụ cụ thể của người thực hiện.",
+          "example": "Trong tình huống thiệt hại phát sinh khi xử lý một sự cố, hãy xác định ai tạo ra nguy cơ, khi nào nguy cơ xuất hiện và còn phương án xử lý ít thiệt hại hơn hay không."
+        },
+        {
+          "id": "3.2.7.1",
+          "toc_number": "3.2.7.1",
+          "title": "Phòng vệ chính đáng",
+          "start_pdf": 117,
+          "end_pdf": 121,
+          "study": "Phòng vệ chính đáng là việc chống trả cần thiết người đang xâm phạm để bảo vệ quyền và lợi ích hợp pháp. Việc đánh giá tập trung vào hành vi xâm phạm đang diễn ra, mục đích phòng vệ và sự cần thiết của mức chống trả trong hoàn cảnh đó.",
+          "example": "Một người can thiệp khi thấy hành khách khác đang bị giật túi rồi dừng khi sự việc chấm dứt. Hãy xác định thời điểm can thiệp và dữ kiện cần có để đánh giá mức độ cần thiết."
+        },
+        {
+          "id": "3.2.7.2",
+          "toc_number": "3.2.7.2",
+          "title": "Tình thế cấp thiết",
+          "start_pdf": 121,
+          "end_pdf": 122,
+          "study": "Tình thế cấp thiết đặt ra khi có nguy cơ đe dọa lợi ích được pháp luật bảo vệ và không còn cách nào khác ngoài việc gây thiệt hại nhỏ hơn thiệt hại cần ngăn ngừa. Bài giải cần giải thích cả việc cân nhắc phương án khác lẫn tương quan thiệt hại.",
+          "example": "Nhân viên làm hỏng khóa của kho để mở van ngăn nước tràn vào phòng thiết bị. Hãy kiểm tra khả năng tiếp cận chìa khóa và so sánh thiệt hại của hai phương án tại thời điểm xảy ra sự cố."
+        },
+        {
+          "id": "3.2.7.3",
+          "toc_number": "3.2.7.3",
+          "title": "Sự kiện bất ngờ",
+          "start_pdf": 122,
+          "end_pdf": 123,
+          "study": "Sự kiện bất ngờ được xem xét khi người thực hiện không thể thấy trước hoặc không buộc phải thấy trước hậu quả. Để đánh giá, hãy dùng thông tin và nghĩa vụ mà người đó có tại thời điểm hành động, kể cả tình trạng thiết bị và cảnh báo đã nhận.",
+          "example": "Một thiết bị vừa kiểm tra theo quy trình gặp lỗi ẩn trong ca trực. Hãy xác định cảnh báo nào có thể nhận biết và người trực có nghĩa vụ kiểm tra thêm dấu hiệu nào trước khi vận hành."
+        },
+        {
+          "id": "3.2.7.4",
+          "toc_number": "3.2.7.4",
+          "title": "Gây thiệt hại khi bắt giữ người phạm tội",
+          "start_pdf": 123,
+          "end_pdf": 124,
+          "study": "Khi gây thiệt hại để bắt giữ người thực hiện hành vi phạm tội, căn cứ loại trừ đòi hỏi không còn cách nào khác và mức vũ lực sử dụng là cần thiết. Hãy phân tích phương án có sẵn, mục đích bắt giữ và thời điểm hành động.",
+          "example": "Một nhân viên làm hỏng cổng tự động trong lúc tìm cách giữ người bị phát hiện đang thực hiện hành vi phạm tội. Hãy xác định có thể gọi người hỗ trợ hoặc dùng phương án khác kịp thời hay không."
+        },
+        {
+          "id": "3.2.7.5",
+          "toc_number": "3.2.7.5",
+          "title": "Rủi ro trong nghiên cứu, thử nghiệm, áp dụng tiến bộ khoa học, kỹ thuật và công nghệ",
+          "start_pdf": 124,
+          "end_pdf": 125,
+          "study": "Rủi ro trong nghiên cứu, thử nghiệm hoặc áp dụng tiến bộ khoa học và công nghệ có thể loại trừ trách nhiệm khi đã tuân thủ đúng quy trình, quy phạm và áp dụng đầy đủ biện pháp phòng ngừa. Cần kiểm tra việc tuân thủ qua hồ sơ và hành động thực tế.",
+          "example": "Một phép thử thiết bị tại phòng thí nghiệm gây hỏng máy đo dự phòng. Hãy đối chiếu quy trình được phê duyệt, nhật ký chạy thử và biện pháp bảo vệ có thật trước khi đánh giá rủi ro."
+        },
+        {
+          "id": "3.2.7.6",
+          "toc_number": "3.2.7.6",
+          "title": "Thi hành mệnh lệnh của người chỉ huy hoặc của cấp trên",
+          "start_pdf": 125,
+          "end_pdf": 126,
+          "study": "Điều 26 Bộ luật Hình sự giới hạn trường hợp này ở nhiệm vụ quốc phòng, an ninh trong lực lượng vũ trang nhân dân. Phải làm rõ quy trình báo cáo, việc người ra lệnh vẫn yêu cầu chấp hành và các ngoại lệ mà Điều 26 nêu.",
+          "example": "Một kế toán làm theo chỉ thị của trưởng phòng trong công ty thương mại. Quan hệ cấp trên và cấp dưới ở doanh nghiệp này không thuộc phạm vi nhiệm vụ mà Điều 26 điều chỉnh."
+        },
+        {
+          "id": "3.2.7.7",
+          "toc_number": "3.2.7.7",
+          "title": "Tình trạng không có năng lực trách nhiệm hình sự",
+          "start_pdf": 126,
+          "end_pdf": 127,
+          "study": "Tình trạng không có năng lực trách nhiệm hình sự được xem xét tại thời điểm thực hiện hành vi, khi bệnh làm mất khả năng nhận thức hoặc khả năng điều khiển hành vi. Hồ sơ chuyên môn cần làm rõ mức độ ảnh hưởng, thời điểm và mối liên hệ với hành vi đang xét.",
+          "example": "Hồ sơ ghi nhận bệnh sau sự việc ba tháng. Cần chứng cứ chuyên môn về tình trạng lúc xảy ra hành vi, vì ngày chẩn đoán chưa cho biết người đó có mất khả năng nhận thức khi ấy hay không."
+        },
+        {
+          "id": "3.3",
+          "toc_number": "3.3",
+          "title": "Hình phạt",
+          "start_pdf": 127,
+          "end_pdf": 143,
+          "study": "Khi đã đủ căn cứ xem xét trách nhiệm hình sự, hãy đọc quy định về hình phạt áp dụng cho chủ thể và tội phạm cụ thể. Cần phân biệt hình phạt chính, hình phạt bổ sung và căn cứ quyết định hình phạt trong dữ kiện của bài.",
+          "example": "Đề liệt kê phạt tiền, cấm đảm nhiệm chức vụ và tịch thu tài sản trong một tình huống giả định. Hãy tra điều khoản áp dụng trước khi gắn nhãn cho từng biện pháp."
+        },
+        {
+          "id": "3.3.1",
+          "toc_number": "3.3.1",
+          "title": "Khái niệm hình phạt",
+          "start_pdf": 127,
+          "end_pdf": 127,
+          "study": "Hình phạt là biện pháp cưỡng chế nghiêm khắc do Bộ luật Hình sự quy định và Tòa án quyết định đối với người hoặc pháp nhân thương mại phạm tội. Khi phân tích mục đích, cần xét tác dụng trừng trị, giáo dục và phòng ngừa theo quy định của luật.",
+          "example": "Một quyết định của cơ quan quản lý và một bản án đều yêu cầu nộp tiền. Hãy xác định cơ quan ban hành và căn cứ pháp lý của mỗi văn bản để gọi đúng tên biện pháp."
+        },
+        {
+          "id": "3.3.2",
+          "toc_number": "3.3.2",
+          "title": "Đặc điểm",
+          "start_pdf": 127,
+          "end_pdf": 129,
+          "study": "Hình phạt có căn cứ trong Bộ luật Hình sự và phải do Tòa án quyết định đối với chủ thể thực hiện tội phạm. Phạm vi của nó có thể tác động đến tự do, tài sản hoặc quyền thực hiện một số hoạt động tùy loại hình phạt và đối tượng áp dụng.",
+          "example": "Một đơn vị chuyển công tác người lao động sau khi phát hiện vi phạm nội quy. Hãy xác định căn cứ của quyết định và đối chiếu với thẩm quyền tuyên hình phạt."
+        },
+        {
+          "id": "3.3.3",
+          "toc_number": "3.3.3",
+          "title": "Hệ thống hình phạt",
+          "start_pdf": 129,
+          "end_pdf": 143,
+          "study": "Hệ thống hình phạt dành cho cá nhân và pháp nhân thương mại có sự khác biệt. Khi quyết định hình phạt cho một tội, Tòa án chỉ áp dụng một hình phạt chính và có thể kèm một hoặc nhiều hình phạt bổ sung nếu đủ căn cứ.",
+          "example": "Với pháp nhân thương mại, phạt tiền có thể là hình phạt chính. Khi đã dùng tiền phạt làm hình phạt chính cho tội ấy, Tòa án không đồng thời phạt tiền bổ sung cho cùng tội."
+        }
+      ],
+      "overview": "Chương này giúp sinh viên xác định dấu hiệu tội phạm, phân tích vai trò của từng người và nhận diện các trường hợp loại trừ trách nhiệm hình sự. Khi làm bài, hãy phân tích dữ kiện theo Bộ luật Hình sự được dùng trong ấn bản 2023 và kiểm tra quy định áp dụng tại thời điểm của tình huống."
+    },
+    {
+      "number": 4,
+      "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT DÂN SỰ",
+      "sections": [
+        {
+          "id": "4",
+          "toc_number": "4",
+          "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT DÂN SỰ",
+          "start_pdf": 144,
+          "end_pdf": 188,
+          "study": "Luật dân sự đặt ra quy tắc chung cho các quan hệ nhân thân và tài sản dựa trên sự bình đẳng, tự do ý chí và tự chịu trách nhiệm. Khi giải bài, xác định chủ thể, sự kiện phát sinh quyền hoặc nghĩa vụ, rồi mới chọn quy định áp dụng.",
+          "example": "Mai cho Bình mượn máy ảnh để chụp đồ án. Hãy xác định ai có quyền sở hữu, ai được sử dụng máy và khi nào nghĩa vụ trả máy phát sinh."
+        },
+        {
+          "id": "4.1",
+          "toc_number": "4.1",
+          "title": "Khái niệm, đối tượng điều chỉnh, phương pháp điều chỉnh, chủ thể của Luật Dân sự",
+          "start_pdf": 144,
+          "end_pdf": 151,
+          "study": "Hãy tách phạm vi quan hệ mà luật dân sự điều chỉnh khỏi phương pháp luật dùng để điều chỉnh quan hệ đó. Sau khi nhận diện quan hệ tài sản hoặc nhân thân, kiểm tra ai thực sự có quyền, nghĩa vụ và ai đại diện khi giao dịch.",
+          "example": "Một công ty thuê xe của An. Xét quan hệ thuê tài sản rồi xác định chữ ký của nhân viên ký hợp đồng có ràng buộc công ty hay cần kiểm tra ủy quyền."
+        },
+        {
+          "id": "4.1.1",
+          "toc_number": "4.1.1",
+          "title": "Khái niệm",
+          "start_pdf": 144,
+          "end_pdf": 144,
+          "study": "Luật dân sự là nền tảng điều chỉnh các quan hệ tư giữa các chủ thể độc lập, bao gồm quyền đối với tài sản và những lợi ích gắn với cá nhân. Khi có luật chuyên ngành, xem phạm vi của quy tắc riêng rồi đối chiếu các nguyên tắc dân sự chung.",
+          "example": "Lan thỏa thuận mua một bàn học đã qua sử dụng. Từ dữ kiện hiện có, nhận diện quan hệ mua bán tài sản và các nghĩa vụ giao bàn, trả tiền."
+        },
+        {
+          "id": "4.1.2",
+          "toc_number": "4.1.2",
+          "title": "Đối tượng điều chỉnh của Luật Dân sự",
+          "start_pdf": 144,
+          "end_pdf": 146,
+          "study": "Quan hệ tài sản gắn với lợi ích có thể xác định về kinh tế, chẳng hạn việc sở hữu, chuyển giao hoặc hoàn trả tài sản. Quan hệ nhân thân gắn với giá trị cá nhân như họ tên, danh dự hoặc hình ảnh, đôi khi kéo theo yêu cầu bồi thường.",
+          "example": "Một trang tin dùng sai tên và ảnh của Thảo rồi từ chối đính chính. Hãy nhận diện quyền về họ tên và hình ảnh trước khi xem xét yêu cầu tài sản."
+        },
+        {
+          "id": "4.1.3",
+          "toc_number": "4.1.3",
+          "title": "Phương pháp điều chỉnh của Luật Dân sự",
+          "start_pdf": 146,
+          "end_pdf": 147,
+          "study": "Chủ thể dân sự tham gia với địa vị pháp lý bình đẳng và có thể xác lập quyền, nghĩa vụ bằng thỏa thuận trong giới hạn pháp luật. Khi thỏa thuận bị vi phạm, xác định nghĩa vụ đã cam kết và biện pháp bảo vệ quyền có thể yêu cầu.",
+          "example": "Hai người thỏa thuận đổi đồ nội thất và một bên giao chậm. Hãy đọc điều khoản về hạn giao và kiểm tra các phương án xử lý mà bên còn lại có thể yêu cầu."
+        },
+        {
+          "id": "4.1.4",
+          "toc_number": "4.1.4",
+          "title": "Chủ thể của Luật Dân sự",
+          "start_pdf": 147,
+          "end_pdf": 151,
+          "study": "Xác định đúng chủ thể giúp biết ai có quyền giao dịch, ai gánh nghĩa vụ và ai có thể yêu cầu bảo vệ quyền. Hãy kiểm tra tư cách cá nhân, pháp nhân, người đại diện hoặc từng thành viên khi một nhóm cùng tham gia quan hệ.",
+          "example": "Biên bản thuê phòng ghi tên một nhóm tình nguyện. Kiểm tra thành viên nào đứng tên và giấy ủy quyền của người ký để tìm chủ thể phải trả tiền thuê."
+        },
+        {
+          "id": "4.1.4.1",
+          "toc_number": "4.1.4.1",
+          "title": "Cá nhân",
+          "start_pdf": 147,
+          "end_pdf": 149,
+          "study": "Năng lực pháp luật dân sự là khả năng có quyền và nghĩa vụ, còn năng lực hành vi liên quan đến khả năng tự xác lập và thực hiện chúng. Một giao dịch của người chưa thành niên cần xem độ tuổi, tính chất giao dịch và vai trò của người đại diện.",
+          "example": "Huy 12 tuổi tự mua một cuốn vở và muốn bán chiếc xe đạp có giá trị lớn. Đối chiếu riêng tính chất của hai giao dịch để xác định giao dịch nào cần sự đồng ý của người đại diện."
+        },
+        {
+          "id": "4.1.4.2",
+          "toc_number": "4.1.4.2",
+          "title": "Pháp nhân",
+          "start_pdf": 149,
+          "end_pdf": 151,
+          "study": "Pháp nhân cần có cơ cấu tổ chức, tài sản độc lập, khả năng tự chịu trách nhiệm và tham gia quan hệ pháp luật nhân danh mình, cùng điều kiện thành lập hợp pháp. Khi đọc hợp đồng, kiểm tra tư cách pháp nhân và thẩm quyền của người ký.",
+          "example": "Nhà cung cấp giao giấy theo hợp đồng ký với một công ty. Kiểm tra chữ ký của giám đốc hoặc người được ủy quyền và ghi công ty là bên có nghĩa vụ thanh toán."
+        },
+        {
+          "id": "4.1.4.3",
+          "toc_number": "4.1.4.3",
+          "title": "Các chủ thể khác",
+          "start_pdf": 151,
+          "end_pdf": 151,
+          "study": "Với hộ gia đình, tổ hợp tác hoặc tổ chức thiếu tư cách pháp nhân, hãy xác định thành viên nào là chủ thể và có thể giao dịch thông qua ai. Phạm vi đại diện và việc dùng tài sản chung là hai dữ kiện cần kiểm tra trước khi quy trách nhiệm.",
+          "example": "Ba thành viên của một tổ hợp tác thuê máy bơm. Hãy đọc danh sách thành viên, văn bản ủy quyền và thỏa thuận tài sản chung để xác định người có nghĩa vụ."
+        },
+        {
+          "id": "4.2",
+          "toc_number": "4.2",
+          "title": "Quyền nhân thân",
+          "start_pdf": 152,
+          "end_pdf": 160,
+          "study": "Quyền nhân thân bảo vệ các giá trị gắn với cá nhân như tên, hình ảnh, đời tư và danh dự. Khi giải tình huống, chọn đúng quyền bị tác động, xem sự đồng ý hoặc ngoại lệ theo luật rồi xác định yêu cầu bảo vệ phù hợp.",
+          "example": "Bài đăng nhầm ảnh Linh vào một câu chuyện bất lợi với lời chú thích sai. Hãy xem quyền đối với hình ảnh và danh dự, sau đó cân nhắc yêu cầu gỡ và cải chính."
+        },
+        {
+          "id": "4.2.1",
+          "toc_number": "4.2.1",
+          "title": "Khái niệm, đặc điểm quyền nhân thân",
+          "start_pdf": 152,
+          "end_pdf": 152,
+          "study": "Quyền nhân thân về nguyên tắc gắn với người có quyền và chỉ chuyển giao trong trường hợp luật có quy định khác. Xâm phạm quyền nhân thân có thể dẫn đến yêu cầu chấm dứt hành vi, khôi phục quyền và bồi thường khi đủ căn cứ.",
+          "example": "Một người cho phép dùng ảnh của mình trên thư mời sự kiện. Nếu ảnh xuất hiện trong nội dung quảng cáo khác, hãy xác minh phạm vi đồng ý ban đầu."
+        },
+        {
+          "id": "4.2.2",
+          "toc_number": "4.2.2",
+          "title": "Các quyền nhân thân trong Luật Dân sự",
+          "start_pdf": 152,
+          "end_pdf": 160,
+          "study": "Mỗi quyền nhân thân có đối tượng và điều kiện bảo vệ riêng, từ họ tên và hình ảnh đến bí mật đời tư và sự an toàn thân thể. Hãy gọi tên quyền cụ thể, xác định hành vi tác động và xem biện pháp nào có thể khắc phục.",
+          "example": "Một diễn đàn đăng thông tin khám sức khỏe của Vân. Kiểm tra việc sử dụng thông tin riêng tư đã được đồng ý hay có căn cứ theo luật trước khi chọn yêu cầu."
+        },
+        {
+          "id": "4.3",
+          "toc_number": "4.3",
+          "title": "Tài sản và quyền sở hữu",
+          "start_pdf": 160,
+          "end_pdf": 170,
+          "study": "Tài sản có thể là vật, tiền, giấy tờ có giá hoặc quyền tài sản. Khi phân tích tranh chấp, xác định loại tài sản và ai có quyền gì đối với nó, rồi xem xét căn cứ phát sinh, thay đổi hoặc chấm dứt quyền đó.",
+          "example": "Trang nhận giữ hộ chiếc đàn của một người bạn. Phân biệt quyền sử dụng mà hai bên thỏa thuận với tình trạng Trang đang nắm giữ đàn và quyền sở hữu của bạn ấy."
+        },
+        {
+          "id": "4.3.1",
+          "toc_number": "4.3.1",
+          "title": "Tài sản",
+          "start_pdf": 160,
+          "end_pdf": 162,
+          "study": "Phân loại tài sản theo đối tượng và đặc điểm pháp lý giúp xác định hình thức giao dịch, cách chuyển giao và nghĩa vụ đăng ký tương ứng. Khi tài sản hình thành trong tương lai, cần kiểm tra mô tả, điều kiện giao tài sản và thời điểm xác lập quyền.",
+          "example": "Minh đặt mua một chiếc tủ sẽ được sản xuất theo số đo. Hãy nhận diện tài sản hình thành trong tương lai và ghi rõ đặc điểm để kiểm tra khi nhận."
+        },
+        {
+          "id": "4.3.2",
+          "toc_number": "4.3.2",
+          "title": "Quyền sở hữu tài sản",
+          "start_pdf": 162,
+          "end_pdf": 168,
+          "study": "Quyền sở hữu cho phép chủ sở hữu kiểm soát tài sản trong phạm vi pháp luật cho phép. Khi có tranh chấp, xem căn cứ xác lập quyền, phạm vi chiếm hữu, sử dụng, định đoạt và các sự kiện có thể làm chấm dứt quyền.",
+          "example": "Hai người cùng góp tiền mua máy in. Xem thỏa thuận và chứng từ mua để biết đây có phải tài sản chung và ai có quyền quyết định việc bán."
+        },
+        {
+          "id": "4.3.2.1",
+          "toc_number": "4.3.2.1",
+          "title": "Nội dung quyền sở hữu",
+          "start_pdf": 162,
+          "end_pdf": 163,
+          "study": "Chiếm hữu liên quan đến việc nắm giữ và chi phối tài sản, sử dụng liên quan đến việc khai thác công dụng hoặc hưởng lợi, định đoạt liên quan đến số phận pháp lý của tài sản. Chủ sở hữu có thể giao một số quyền cho người khác theo thỏa thuận.",
+          "example": "Mai giữ chiếc máy ảnh của mình, dùng máy để chụp rồi bán cho bạn. Ba hành động lần lượt minh họa quyền chiếm hữu, sử dụng và định đoạt."
+        },
+        {
+          "id": "4.3.2.2",
+          "toc_number": "4.3.2.2",
+          "title": "Xác lập quyền sở hữu",
+          "start_pdf": 163,
+          "end_pdf": 167,
+          "study": "Quyền sở hữu có thể xác lập từ nhiều căn cứ, như chuyển giao hợp pháp, thừa kế hoặc tạo lập tài sản theo điều kiện luật định. Xác định căn cứ cụ thể và kiểm tra thời điểm phát sinh quyền, đặc biệt khi tài sản có thủ tục đăng ký.",
+          "example": "Ngọc mua bàn làm việc qua thỏa thuận và nhận bàn vào hôm sau. Kiểm tra thời điểm chuyển quyền theo thỏa thuận và quy định tương ứng với loại tài sản."
+        },
+        {
+          "id": "4.3.2.3",
+          "toc_number": "4.3.2.3",
+          "title": "Chấm dứt quyền sở hữu",
+          "start_pdf": 168,
+          "end_pdf": 168,
+          "study": "Quyền sở hữu có thể chấm dứt do chuyển quyền, tài sản bị tiêu hủy, chủ sở hữu từ bỏ quyền hoặc căn cứ khác do luật quy định. Cần xác định sự kiện làm chấm dứt quyền và thời điểm sự kiện có hiệu lực.",
+          "example": "Hà giao xe đạp cho bên mua theo thỏa thuận. Hãy đối chiếu giấy nhận và điều khoản chuyển quyền để xác định khi nào quyền sở hữu của Hà chấm dứt."
+        },
+        {
+          "id": "4.3.3",
+          "toc_number": "4.3.3",
+          "title": "Chiếm hữu tài sản",
+          "start_pdf": 168,
+          "end_pdf": 170,
+          "study": "Chiếm hữu là tình trạng một chủ thể nắm giữ, chi phối tài sản trực tiếp hoặc gián tiếp. Khi đánh giá hậu quả pháp lý, cần xem căn cứ chiếm hữu, sự ngay tình và các điều kiện khác có ý nghĩa trong từng tranh chấp.",
+          "example": "Sinh viên cầm chiếc máy tính đã mượn hợp lệ của thư viện. Em đang chiếm hữu theo thỏa thuận mượn, còn quyền sở hữu máy vẫn thuộc bên cho mượn nếu đó là chủ sở hữu."
+        },
+        {
+          "id": "4.4",
+          "toc_number": "4.4",
+          "title": "Nghĩa vụ dân sự và hợp đồng dân sự",
+          "start_pdf": 170,
+          "end_pdf": 179,
+          "study": "Nghĩa vụ dân sự có thể phát sinh từ hợp đồng hoặc từ căn cứ khác do luật quy định. Hãy xác định bên có quyền, bên có nghĩa vụ, nội dung phải thực hiện và thời hạn trước khi phân tích trách nhiệm do vi phạm.",
+          "example": "Chủ tiệm nhận tiền sửa máy nhưng chưa giao máy đúng hẹn. Tìm nội dung đã cam kết, hạn giao và biện pháp xử lý mà khách hàng có thể yêu cầu."
+        },
+        {
+          "id": "4.4.1",
+          "toc_number": "4.4.1",
+          "title": "Nghĩa vụ dân sự",
+          "start_pdf": 170,
+          "end_pdf": 176,
+          "study": "Để mô tả một nghĩa vụ dân sự, xác định ai được yêu cầu, ai phải thực hiện và đối tượng của việc thực hiện. Tiếp đó, xác minh căn cứ phát sinh, thời hạn, địa điểm và biện pháp bảo đảm nếu các bên có sử dụng.",
+          "example": "Phúc hứa giao bốn ghế cho Hạnh theo hợp đồng. Ghi từng dữ kiện về số lượng, ngày giao và khoản tiền phải trả để phân biệt hai nghĩa vụ tương ứng."
+        },
+        {
+          "id": "4.4.1.1",
+          "toc_number": "4.4.1.1",
+          "title": "Khái niệm",
+          "start_pdf": 170,
+          "end_pdf": 170,
+          "study": "Nghĩa vụ dân sự đặt một bên vào vị trí phải chuyển giao tài sản, trả tiền, thực hiện hoặc kiềm chế một hành vi vì lợi ích của bên có quyền. Mô tả nghĩa vụ qua chủ thể và đối tượng cụ thể để có thể kiểm tra việc thực hiện.",
+          "example": "Yến gửi máy ảnh tại cửa hàng có phiếu giữ đồ. Xác định cửa hàng là bên có nghĩa vụ bảo quản và hoàn trả máy theo phạm vi đã nhận."
+        },
+        {
+          "id": "4.4.1.2",
+          "toc_number": "4.4.1.2",
+          "title": "Căn cứ phát sinh nghĩa vụ dân sự",
+          "start_pdf": 170,
+          "end_pdf": 172,
+          "study": "Có thể truy nguồn nghĩa vụ từ cam kết, hành vi gây thiệt hại, việc nhận lợi ích thiếu căn cứ hoặc sự kiện khác do luật quy định. Mỗi căn cứ kéo theo điều kiện riêng, nên hãy tìm sự kiện trước khi quyết định nội dung nghĩa vụ.",
+          "example": "Một người nhận nhầm khoản chuyển tiền từ tài khoản bạn. Kiểm tra chứng từ và căn cứ nhận tiền để xem có phát sinh nghĩa vụ hoàn trả hay không."
+        },
+        {
+          "id": "4.4.1.3",
+          "toc_number": "4.4.1.3",
+          "title": "Thực hiện nghĩa vụ dân sự",
+          "start_pdf": 172,
+          "end_pdf": 173,
+          "study": "Đánh giá việc thực hiện nghĩa vụ bằng cách so sánh việc đã làm với đối tượng, thời hạn, địa điểm và phương thức phải thực hiện. Nếu nhiều người cùng có nghĩa vụ, xem cam kết hoặc quy định pháp luật để biết nghĩa vụ riêng rẽ hay liên đới.",
+          "example": "Bên bán giao hàng đúng ngày nhưng sai kích thước. Hãy kiểm tra đúng mẫu ghi trong đơn hàng trước khi xác định giao hàng đã hoàn tất đúng nghĩa vụ hay chưa."
+        },
+        {
+          "id": "4.4.1.4",
+          "toc_number": "4.4.1.4",
+          "title": "Các biện pháp đảm bảo thực hiện nghĩa vụ dân sự",
+          "start_pdf": 173,
+          "end_pdf": 176,
+          "study": "Biện pháp bảo đảm giúp tăng khả năng thực hiện một nghĩa vụ và có thể gắn với tài sản hoặc cam kết của người khác. Hãy nhận dạng biện pháp từ cách giao tài sản, quyền của các bên và sự kiện cho phép xử lý bảo đảm.",
+          "example": "Cửa hàng nhận giữ chiếc đồng hồ làm bảo đảm cho một khoản vay. Xem thỏa thuận, việc đã giao vật và điều kiện xử lý để nhận diện biện pháp cầm cố."
+        },
+        {
+          "id": "4.4.2",
+          "toc_number": "4.4.2",
+          "title": "Hợp đồng dân sự",
+          "start_pdf": 176,
+          "end_pdf": 179,
+          "study": "Hợp đồng thể hiện sự thỏa thuận nhằm xác lập, thay đổi hoặc chấm dứt quyền và nghĩa vụ dân sự. Hãy đọc đồng thời ý chí các bên, hình thức, nội dung và điều kiện hiệu lực trước khi dùng hợp đồng làm căn cứ giải quyết tranh chấp.",
+          "example": "Quán cà phê thuê thiết bị qua tin nhắn và hai bên đã giao nhận. Xác định điều khoản đã thống nhất và kiểm tra yêu cầu hình thức đối với giao dịch cụ thể."
+        },
+        {
+          "id": "4.4.2.1",
+          "toc_number": "4.4.2.1",
+          "title": "Khái niệm và phân loại",
+          "start_pdf": 176,
+          "end_pdf": 177,
+          "study": "Hãy xác định loại hợp đồng từ thỏa thuận thực tế và quyền, nghĩa vụ mà các bên xác lập. Một số cách phân loại dựa trên nghĩa vụ của các bên, mối liên hệ giữa các hợp đồng hoặc vai trò của điều kiện đối với việc thực hiện.",
+          "example": "Khi đọc hợp đồng mua kệ sách, chỉ ra nghĩa vụ chuyển giao kệ và nghĩa vụ trả tiền. Hai nghĩa vụ đối ứng là căn cứ nhận diện hợp đồng song vụ."
+        },
+        {
+          "id": "4.4.2.2",
+          "toc_number": "4.4.2.2",
+          "title": "Hình thức và nội dung hợp đồng",
+          "start_pdf": 177,
+          "end_pdf": 178,
+          "study": "Hình thức hợp đồng có thể là lời nói, văn bản hoặc hành vi cụ thể, tùy quy định của giao dịch. Khi soạn hay đọc hợp đồng, tìm các điều khoản về đối tượng, giá, cách giao nhận, thời hạn và phương án giải quyết vi phạm.",
+          "example": "An thuê phòng theo hợp đồng viết. Hãy kiểm tra thời gian thuê, số tiền, ngày trả tiền, tiền đặt cọc và nghĩa vụ khi bàn giao lại phòng."
+        },
+        {
+          "id": "4.4.2.3",
+          "toc_number": "4.4.2.3",
+          "title": "Điều kiện có hiệu lực của hợp đồng và hợp đồng vô hiệu",
+          "start_pdf": 178,
+          "end_pdf": 179,
+          "study": "Để kiểm tra hiệu lực, xem năng lực phù hợp của chủ thể, ý chí tự nguyện, mục đích và nội dung, cùng hình thức nếu luật đặt đó là điều kiện. Khi nghi có vô hiệu, xác định đúng căn cứ và hậu quả phù hợp với dữ kiện.",
+          "example": "Người mua ký hợp đồng do bị lừa về đặc tính quyết định của món hàng. Cần xem chứng cứ về sự lừa dối và thời hiệu yêu cầu Tòa án tuyên giao dịch vô hiệu."
+        },
+        {
+          "id": "4.5",
+          "toc_number": "4.5",
+          "title": "Thừa kế",
+          "start_pdf": 179,
+          "end_pdf": 187,
+          "study": "Bài thừa kế bắt đầu từ sự kiện mở thừa kế, phạm vi di sản và các nghĩa vụ tài sản. Sau đó kiểm tra di chúc, người được bảo vệ phần di sản, phần phải chia theo pháp luật và người có quyền hưởng theo từng căn cứ.",
+          "example": "Một người qua đời để lại tiền gửi, khoản nợ và di chúc chỉ định một người. Hãy lập thứ tự kiểm tra di sản ròng, hiệu lực di chúc và quyền của những người liên quan."
+        },
+        {
+          "id": "4.5.1",
+          "toc_number": "4.5.1",
+          "title": "Khái quát về thừa kế",
+          "start_pdf": 179,
+          "end_pdf": 181,
+          "study": "Thời điểm mở thừa kế giúp xác định người có thể hưởng và quyền, nghĩa vụ liên quan đến di sản. Khi lập danh sách di sản, lấy tài sản riêng và phần của người chết trong tài sản chung rồi xác định các nghĩa vụ phải thanh toán.",
+          "example": "Hai vợ chồng có tài khoản chung và một người qua đời. Xác định phần quyền của người chết trong số dư trước khi xem khoản nào thuộc di sản."
+        },
+        {
+          "id": "4.5.2",
+          "toc_number": "4.5.2",
+          "title": "Thừa kế theo di chúc",
+          "start_pdf": 181,
+          "end_pdf": 184,
+          "study": "Sau khi xác định di chúc có hiệu lực, hãy kiểm tra Điều 644 Bộ luật Dân sự. Cha, mẹ, vợ hoặc chồng, con chưa thành niên và con thành niên không có khả năng lao động có thể được bảo đảm phần hưởng tối thiểu, trừ trường hợp luật loại trừ.",
+          "example": "Di chúc dành toàn bộ tài sản cho bạn thân. Với con chưa thành niên đủ điều kiện, cần tính mức hai phần ba suất theo pháp luật trước khi xác định phần người bạn được nhận."
+        },
+        {
+          "id": "4.5.3",
+          "toc_number": "4.5.3",
+          "title": "Thừa kế theo pháp luật",
+          "start_pdf": 184,
+          "end_pdf": 185,
+          "study": "Thừa kế theo pháp luật áp dụng trong những trường hợp luật định, kể cả khi thiếu di chúc hoặc có phần tài sản chưa được định đoạt hợp lệ. Hãy xác định hàng hưởng, điều kiện chuyển sang hàng sau và khả năng phát sinh thừa kế thế vị.",
+          "example": "Ông mất không để lại di chúc. Con gái ông đã mất trước ông và để lại một con trai. Nếu đủ điều kiện thế vị, người cháu được hưởng phần mà mẹ mình đáng lẽ được hưởng nếu còn sống."
+        },
+        {
+          "id": "4.5.4",
+          "toc_number": "4.5.4",
+          "title": "Thanh toán và phân chia di sản",
+          "start_pdf": 185,
+          "end_pdf": 187,
+          "study": "Xác định và thanh toán các nghĩa vụ từ di sản theo thứ tự luật định trước khi phân chia phần còn lại. Sau đó xác định phần chia theo từng căn cứ và xem việc giao tài sản bằng hiện vật hoặc giá trị có phù hợp với quyền của mọi người.",
+          "example": "Căn nhà là tài sản chung của vợ chồng. Khi một người qua đời, trước hết tách phần của người còn sống, rồi xác định nghĩa vụ cần thanh toán từ phần thuộc người đã mất."
+        }
+      ],
+      "overview": "Vận dụng các khái niệm chủ thể, quyền nhân thân, tài sản, nghĩa vụ và hợp đồng để đọc tình huống dân sự. Khi giải bài thừa kế, hãy xác định tài sản thuộc người chết, nghĩa vụ phải thanh toán, người hưởng và căn cứ chia theo đúng thứ tự."
+    },
+    {
+      "number": 5,
+      "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT LAO ĐỘNG",
+      "sections": [
+        {
+          "id": "5",
+          "toc_number": "5",
+          "title": "MỘT SỐ VẤN ĐỀ CƠ BẢN VỀ LUẬT LAO ĐỘNG",
+          "start_pdf": 189,
+          "end_pdf": 231,
+          "study": "Pháp luật lao động điều chỉnh quá trình thuê, sử dụng và bảo vệ người lao động. Khi đọc một tình huống, hãy xác định loại quan hệ, nghĩa vụ hai bên và thời điểm phát sinh tranh chấp trước khi tra quy định về lương, thời giờ, kỷ luật hoặc chấm dứt hợp đồng.",
+          "example": "Một nhân viên xưởng nhận lương theo ca rồi bị yêu cầu làm thêm. Hãy tách vấn đề nhận diện hợp đồng, điều kiện huy động làm thêm và cách tính tiền lương cho số giờ đó."
+        },
+        {
+          "id": "5.1",
+          "toc_number": "5.1",
+          "title": "Khái niệm, đối tượng điều chỉnh, phương pháp điều chỉnh của Luật Lao động",
+          "start_pdf": 189,
+          "end_pdf": 195,
+          "study": "Để nhận diện phạm vi Luật Lao động, xét công việc được thực hiện cho ai, được trả công thế nào và ai có quyền điều hành. Thỏa thuận của hai bên vận hành trong các giới hạn pháp luật, còn tổ chức đại diện tham gia ở những vấn đề tập thể.",
+          "example": "Một xưởng tuyển người làm ca cố định và tổ chức đại diện người lao động góp ý lịch nghỉ. Tách quan hệ việc làm của từng người với xưởng khỏi hoạt động đại diện tại nơi làm việc."
+        },
+        {
+          "id": "5.1.1",
+          "toc_number": "5.1.1",
+          "title": "Khái niệm Luật Lao động",
+          "start_pdf": 189,
+          "end_pdf": 192,
+          "study": "Luật Lao động đặt ra quyền, nghĩa vụ và chuẩn mực cho quan hệ giữa người làm việc hưởng lương với bên sử dụng lao động, cùng các quan hệ gắn trực tiếp với việc làm. Nội dung thường gặp là giao kết hợp đồng, tiền lương, an toàn và cơ chế giải quyết tranh chấp.",
+          "example": "Một siêu thị tuyển thu ngân hưởng lương và phân công ca. Việc phân ca, trả lương và bảo đảm nghỉ ngơi của người đó là các vấn đề cần xem theo pháp luật lao động."
+        },
+        {
+          "id": "5.1.2",
+          "toc_number": "5.1.2",
+          "title": "Đối tượng điều chỉnh",
+          "start_pdf": 192,
+          "end_pdf": 193,
+          "study": "Phạm vi điều chỉnh bao gồm quan hệ lao động cá nhân, quan hệ lao động tập thể và các quan hệ liên quan trực tiếp. Khi phân loại, tìm dấu hiệu chung như tuyển dụng, học nghề để làm việc, đối thoại tại nơi làm việc hoặc giải quyết tranh chấp phát sinh từ việc sử dụng lao động.",
+          "example": "Một cửa hàng hướng dẫn một người học thao tác bán hàng để sau khóa học vào làm và đồng thời tuyển một thu ngân hưởng lương. Xác định riêng việc học nghề để làm việc và quan hệ lao động đã hình thành."
+        },
+        {
+          "id": "5.1.3",
+          "toc_number": "5.1.3",
+          "title": "Phương pháp điều chỉnh",
+          "start_pdf": 194,
+          "end_pdf": 195,
+          "study": "Hai bên thỏa thuận công việc, tiền lương và điều kiện làm việc theo luật. Người sử dụng lao động điều hành theo thẩm quyền, còn đối thoại, thương lượng và đại diện tạo điều kiện để người lao động tham gia bảo vệ lợi ích.",
+          "example": "Một công ty và nhân viên thống nhất mức lương qua thương lượng, sau đó quản lý phân ca theo hợp đồng. Nếu lịch làm thay đổi với nhiều người, hãy xem thêm quy định áp dụng cho việc trao đổi tại nơi làm việc."
+        },
+        {
+          "id": "5.2",
+          "toc_number": "5.2",
+          "title": "Hợp đồng lao động",
+          "start_pdf": 195,
+          "end_pdf": 216,
+          "study": "Hợp đồng lao động xác lập các cam kết về việc làm, tiền lương và điều kiện làm việc. Khi giải quyết bài tập, lần lượt kiểm tra bản chất việc làm, người ký, hình thức, loại hợp đồng và căn cứ sửa đổi hoặc chấm dứt đã được áp dụng trên thực tế.",
+          "example": "Một doanh nghiệp ký hợp đồng một năm với kế toán rồi chuyển người này sang vị trí khác. Hãy đọc cả điều khoản chức danh và hồ sơ điều chuyển trước khi đánh giá."
+        },
+        {
+          "id": "5.2.1",
+          "toc_number": "5.2.1",
+          "title": "Khái niệm, phân loại hợp đồng lao động",
+          "start_pdf": 195,
+          "end_pdf": 200,
+          "study": "Việc phân loại bắt đầu từ câu hỏi thỏa thuận có thực chất đặt người làm việc hưởng lương dưới sự quản lý và giám sát của bên thuê hay không. Khi đã nhận diện hợp đồng lao động, xem hai bên có ấn định thời điểm chấm dứt để xác định loại hợp đồng.",
+          "example": "Văn bản tên là cộng tác viên ghi lịch trực, người giám sát và lương tháng trong 12 tháng. Phân tích cả bản chất lao động và thời hạn mà hai bên đã ghi."
+        },
+        {
+          "id": "5.2.1.1",
+          "toc_number": "5.2.1.1",
+          "title": "Khái niệm, đặc điểm hợp đồng lao động",
+          "start_pdf": 195,
+          "end_pdf": 198,
+          "study": "Hợp đồng lao động gắn việc làm có trả công, tiền lương với quyền quản lý, điều hành, giám sát của một bên. Khi văn bản có tên gọi khác, hãy đối chiếu công việc thực tế, cách thanh toán và quyền phân công để xác định quan hệ và các quyền đi kèm.",
+          "example": "Một quán gọi nhân viên pha chế là cộng tác viên nhưng ấn định ca và quy trình, trả lương theo giờ. Các chi tiết đó là căn cứ để nhận diện dấu hiệu hợp đồng lao động."
+        },
+        {
+          "id": "5.2.1.2",
+          "toc_number": "5.1.1.2",
+          "title": "Các loại hợp đồng lao động",
+          "start_pdf": 198,
+          "end_pdf": 200,
+          "study": "Bộ luật Lao động 2019 chia hợp đồng thành hai loại là xác định thời hạn và không xác định thời hạn. Hợp đồng xác định thời hạn kéo dài tối đa 36 tháng kể từ ngày có hiệu lực, còn việc tiếp tục làm việc sau khi hết hạn cần xét thời điểm ký lại và các ngoại lệ.",
+          "example": "Sau ngày hợp đồng hết hạn, một nhân viên vẫn làm việc hơn 30 ngày mà hai bên chưa ký hợp đồng mới. Theo quy tắc chung của Điều 20 Bộ luật Lao động 2019, hợp đồng cũ chuyển thành hợp đồng không xác định thời hạn."
+        },
+        {
+          "id": "5.2.2",
+          "toc_number": "5.2.2",
+          "title": "Thẩm quyền giao kết hợp đồng lao động",
+          "start_pdf": 200,
+          "end_pdf": 201,
+          "study": "Khi giao kết, xác minh người ký phía doanh nghiệp là người đại diện có thẩm quyền hoặc người được ủy quyền phù hợp. Phía người lao động thường tự giao kết, còn người chưa thành niên và trường hợp một nhóm ủy quyền cùng làm việc cần đối chiếu điều kiện riêng.",
+          "example": "Cửa hàng tuyển một người 16 tuổi và giao cho quản lý ký. Hãy kiểm tra thẩm quyền của quản lý và sự đồng ý bằng văn bản của người đại diện theo pháp luật của người 16 tuổi."
+        },
+        {
+          "id": "5.2.3",
+          "toc_number": "5.2.3",
+          "title": "Hình thức và nội dung của hợp đồng lao động",
+          "start_pdf": 201,
+          "end_pdf": 204,
+          "study": "Hợp đồng lao động thường lập bằng văn bản và có thể lập dưới dạng thông điệp dữ liệu theo luật giao dịch điện tử. Đọc đủ công việc, địa điểm, thời hạn, lương, thời giờ và bảo hiểm, rồi kiểm tra điều kiện hẹp cho phép giao kết bằng lời nói khi hợp đồng dưới một tháng.",
+          "example": "Một gia đình thuê người giúp việc trong 20 ngày. Dù thời hạn dưới một tháng, hợp đồng với người giúp việc gia đình vẫn phải lập bằng văn bản theo Điều 162 Bộ luật Lao động 2019."
+        },
+        {
+          "id": "5.2.4",
+          "toc_number": "5.2.4",
+          "title": "Thử việc",
+          "start_pdf": 204,
+          "end_pdf": 206,
+          "study": "Thử việc nhằm kiểm tra khả năng đáp ứng công việc và chỉ thực hiện một lần đối với một công việc. Thời gian phụ thuộc nhóm việc, tiền lương ít nhất bằng 85 phần trăm mức lương của việc đó và hợp đồng dưới một tháng thuộc trường hợp không áp dụng thử việc.",
+          "example": "Công việc hỗ trợ kỹ thuật đòi hỏi trình độ cao đẳng, không thuộc nhóm quản lý doanh nghiệp. Đề nghị thử việc 90 ngày vượt mức 60 ngày ở nhóm này theo Điều 25 Bộ luật Lao động 2019."
+        },
+        {
+          "id": "5.2.5",
+          "toc_number": "5.2.5",
+          "title": "Thực hiện hợp đồng lao động",
+          "start_pdf": 206,
+          "end_pdf": 208,
+          "study": "Trong quá trình thực hiện, các bên làm theo nhiệm vụ và điều kiện đã cam kết. Khi phân công tạm thời sang việc khác, xem căn cứ, thời gian, thông báo và tiền lương, còn thay đổi lâu dài thường cần hai bên thống nhất sửa đổi hoặc ký lại hợp đồng.",
+          "example": "Do nhu cầu sản xuất, xưởng chuyển nhân viên bảo trì sang công việc khác nhiều đợt trong năm. Cộng số ngày làm việc đã điều chuyển và kiểm tra sự đồng ý bằng văn bản nếu vượt giới hạn luật định."
+        },
+        {
+          "id": "5.2.6",
+          "toc_number": "5.2.6",
+          "title": "Chấm dứt hợp đồng lao động",
+          "start_pdf": 208,
+          "end_pdf": 216,
+          "study": "Hợp đồng có thể kết thúc theo thời hạn, thỏa thuận, đơn phương chấm dứt hoặc căn cứ khác do luật quy định. Khi giải bài, xác định ai chấm dứt, căn cứ, thời hạn báo trước, trường hợp đặc biệt và các khoản cần thanh toán sau khi quan hệ lao động kết thúc.",
+          "example": "Một nhân viên xin nghỉ trước hạn vì chậm lương. Xác minh lý do chậm trả và trường hợp luật cho nghỉ không báo trước, rồi tính các khoản còn phải thanh toán theo hồ sơ."
+        },
+        {
+          "id": "5.3",
+          "toc_number": "5.3",
+          "title": "Tiền lương, thời gian làm việc, thời gian nghỉ ngơi",
+          "start_pdf": 216,
+          "end_pdf": 227,
+          "study": "Việc kiểm tra điều kiện lao động cần ghép lịch làm việc thực tế với dữ liệu chấm công, bảng lương và các đợt nghỉ. Tách giờ bình thường, giờ vượt lịch và thời gian nghỉ để nhận diện đúng từng quyền trước khi đối chiếu mức lương hoặc giới hạn thời giờ.",
+          "example": "Một cửa hàng thay đổi ca vào tuần có ngày lễ. Đánh dấu giờ thường, giờ làm vào ngày lễ và ngày nghỉ của từng người trước khi rà bảng lương."
+        },
+        {
+          "id": "5.3.1",
+          "toc_number": "5.3.1",
+          "title": "Tiền lương",
+          "start_pdf": 216,
+          "end_pdf": 222,
+          "study": "Tiền lương trả cho công việc đã thỏa thuận có thể gồm mức theo công việc hoặc chức danh, phụ cấp và khoản bổ sung. Khi rà bảng lương, kiểm tra chuẩn tối thiểu thích hợp, giờ làm thêm, giờ đêm, kỳ hạn, căn cứ và mức của các khoản khấu trừ.",
+          "example": "Nhân viên làm thêm hai giờ ban ngày vào ngày làm việc bình thường. Theo Điều 98 Bộ luật Lao động 2019, mỗi giờ đó được tính ít nhất bằng 150% đơn giá hoặc tiền lương giờ thực trả tương ứng."
+        },
+        {
+          "id": "5.3.2",
+          "toc_number": "5.3.2",
+          "title": "Thời gian làm việc",
+          "start_pdf": 222,
+          "end_pdf": 224,
+          "study": "Thời giờ làm việc bình thường được bố trí theo ngày hoặc tuần trong các giới hạn tương ứng. Giờ làm thêm cần được nhận diện theo lịch áp dụng và đối chiếu sự đồng ý, giới hạn thời lượng cùng các trường hợp huy động đặc biệt do luật quy định.",
+          "example": "Lịch của xưởng có ngày 10 giờ và những ngày ngắn hơn. Trước khi phân loại giờ làm thêm, hãy kiểm tra xưởng đã áp dụng chế độ theo tuần, thông báo lịch và giữ đúng giới hạn tuần hay chưa."
+        },
+        {
+          "id": "5.3.3",
+          "toc_number": "5.3.3",
+          "title": "Thời giờ nghỉ ngơi",
+          "start_pdf": 224,
+          "end_pdf": 227,
+          "study": "Xác định quyền nghỉ theo từng khoảng, gồm nghỉ giữa giờ, nghỉ chuyển ca, nghỉ hằng tuần, nghỉ lễ và nghỉ hằng năm. Dữ kiện về độ dài ca, lịch chuyển ca, loại công việc và thời gian đã làm việc giúp xác định chế độ nghỉ tương ứng.",
+          "example": "Một người kết thúc ca tối rồi được bố trí vào ca sáng. Đối chiếu giờ kết thúc và giờ bắt đầu để kiểm tra có đủ thời gian nghỉ trước khi chuyển ca hay không."
+        },
+        {
+          "id": "5.4",
+          "toc_number": "5.4",
+          "title": "Kỷ luật lao động và trách nhiệm vật chất",
+          "start_pdf": 227,
+          "end_pdf": 231,
+          "study": "Kỷ luật lao động xử lý hành vi vi phạm nghĩa vụ tại nơi làm việc, còn trách nhiệm vật chất xem xét thiệt hại và nghĩa vụ bồi thường. Một vụ việc có thể đặt ra cả hai vấn đề, vì vậy phải kiểm tra căn cứ và điều kiện của từng quyết định.",
+          "example": "Một nhân viên giao nhận để thất lạc thiết bị đã bàn giao. Xác minh việc tuân thủ quy trình để xem xét kỷ luật và kiểm tra lỗi, giá trị thiệt hại cùng hồ sơ bàn giao khi xem xét bồi thường."
+        },
+        {
+          "id": "5.4.1",
+          "toc_number": "5.4.1",
+          "title": "Kỷ luật lao động",
+          "start_pdf": 227,
+          "end_pdf": 230,
+          "study": "Khi xem xét xử lý kỷ luật, xác định quy tắc bị vi phạm, lỗi, thẩm quyền, thời hiệu và trình tự. Người lao động có quyền tự bào chữa hoặc nhờ người hỗ trợ theo luật, còn người sử dụng lao động phải chứng minh lỗi và áp dụng đúng hình thức được phép.",
+          "example": "Cửa hàng thông báo phạt tiền vì đi làm muộn. Dù có nội quy về giờ đến, chủ cửa hàng không được dùng phạt tiền hoặc cắt lương thay cho xử lý kỷ luật lao động."
+        },
+        {
+          "id": "5.4.2",
+          "toc_number": "5.4.2",
+          "title": "Trách nhiệm vật chất",
+          "start_pdf": 230,
+          "end_pdf": 231,
+          "study": "Trách nhiệm vật chất liên quan đến thiệt hại đối với dụng cụ, thiết bị và tài sản của người sử dụng lao động. Khi tính bồi thường, xét lỗi, thiệt hại thực tế, hoàn cảnh, trường hợp được miễn và giới hạn theo luật, rồi kiểm tra riêng cách khấu trừ lương.",
+          "example": "Một nhân viên sơ ý làm hỏng máy quét kho. Xác minh thiệt hại thực tế và quy tắc cho trường hợp sơ suất trước khi quyết định mức bồi thường hoặc mức trừ từng kỳ lương."
+        }
+      ],
+      "overview": "Chương này giúp người học nhận diện quan hệ lao động và đọc hợp đồng theo từng bước từ giao kết đến chấm dứt. Sau khi học, người đọc có thể kiểm tra tiền lương, thời giờ, kỷ luật và bồi thường trong các tình huống mô phỏng theo khung pháp luật được trình bày ở ấn bản 2023."
+    },
+    {
+      "number": 6,
+      "title": "LUẬT HÔN NHÂN VÀ GIA ĐÌNH",
+      "sections": [
+        {
+          "id": "6",
+          "toc_number": "6",
+          "title": "LUẬT HÔN NHÂN VÀ GIA ĐÌNH",
+          "start_pdf": 232,
+          "end_pdf": 263,
+          "study": "Học cách xác định sự kiện làm phát sinh, thay đổi hoặc chấm dứt quan hệ hôn nhân và gia đình. Khi giải một tình huống, hãy ghi rõ ai có quyền yêu cầu, cơ quan nào giải quyết và phần việc nào liên quan đến nhân thân, tài sản hoặc con chung.",
+          "example": "Sau khi vợ chồng nộp đơn ly hôn, hãy lập ba nhóm dữ kiện về quan hệ vợ chồng, việc chăm sóc con và tài sản để xử lý từng vấn đề."
+        },
+        {
+          "id": "6.1",
+          "toc_number": "6.1",
+          "title": "Khái niệm, đối tượng điều chỉnh, phương pháp điều chỉnh, nguyên tắc của Luật Hôn nhân và gia đình",
+          "start_pdf": 232,
+          "end_pdf": 236,
+          "study": "Luật Hôn nhân và gia đình điều chỉnh các quan hệ giữa thành viên gia đình và đặt giới hạn cho thỏa thuận của họ. Để áp dụng, hãy xác định quan hệ thuộc phạm vi điều chỉnh nào rồi chọn nguyên tắc phù hợp với quyền và lợi ích đang được xem xét.",
+          "example": "Hai vợ chồng thỏa thuận một người tự quyết mọi khoản chi của gia đình. Khi phân tích, hãy xem nội dung thỏa thuận ảnh hưởng ra sao tới bình đẳng giữa vợ chồng và nhu cầu thiết yếu của gia đình."
+        },
+        {
+          "id": "6.1.1",
+          "toc_number": "6.1.1",
+          "title": "Khái niệm",
+          "start_pdf": 232,
+          "end_pdf": 232,
+          "study": "Ngành Luật Hôn nhân và gia đình tập hợp các quy phạm về việc xác lập và chấm dứt hôn nhân, quyền và nghĩa vụ giữa các thành viên gia đình. Khi xác định phạm vi của ngành luật, hãy xét cả quan hệ cá nhân và hệ quả tài sản phát sinh từ quan hệ ấy.",
+          "example": "Sau khi việc nuôi con nuôi được đăng ký, câu hỏi về nghĩa vụ chăm sóc trẻ thuộc phạm vi Luật Hôn nhân và gia đình."
+        },
+        {
+          "id": "6.1.2",
+          "toc_number": "6.1.2",
+          "title": "Đối tượng điều chỉnh",
+          "start_pdf": 232,
+          "end_pdf": 233,
+          "study": "Đối tượng điều chỉnh gồm các quan hệ nhân thân và tài sản phát sinh từ hôn nhân, huyết thống, nuôi dưỡng và các căn cứ gia đình khác do luật quy định. Hãy xác định quan hệ cụ thể trước khi chọn quy định hôn nhân và gia đình hoặc quy định dân sự liên quan.",
+          "example": "Một người góp tiền cùng em họ để mở quán. Hãy xác định tranh chấp đang liên quan đến thỏa thuận góp vốn hay phát sinh từ một quyền gia đình do luật quy định."
+        },
+        {
+          "id": "6.1.3",
+          "toc_number": "6.1.3",
+          "title": "Phương pháp điều chỉnh",
+          "start_pdf": 233,
+          "end_pdf": 233,
+          "study": "Phương pháp điều chỉnh kết hợp việc để thành viên gia đình thỏa thuận với các quy tắc bắt buộc bảo vệ bình đẳng, trẻ em và những người cần được bảo vệ. Khi gặp thỏa thuận, hãy kiểm tra điều khoản nào thuộc quyền tự quyết và điều khoản nào chịu giới hạn pháp luật.",
+          "example": "Cha mẹ thống nhất lịch đón con sau ly hôn. Hãy xem lịch đó có phù hợp với sinh hoạt của trẻ và việc chăm sóc, thăm nom của hai bên hay không."
+        },
+        {
+          "id": "6.1.4",
+          "toc_number": "6.1.4",
+          "title": "Các nguyên tắc của Luật Hôn nhân và gia đình",
+          "start_pdf": 233,
+          "end_pdf": 236,
+          "study": "Khi vận dụng các nguyên tắc, hãy đặt sự tự nguyện, một vợ một chồng và bình đẳng ở trung tâm việc phân tích quan hệ hôn nhân. Với quyết định ảnh hưởng đến trẻ em hoặc thành viên cần được bảo vệ, hãy chỉ rõ lợi ích cụ thể phải được tính đến.",
+          "example": "Hai người đã đủ tuổi nhưng một người bị gia đình ép đăng ký. Hãy kiểm tra ý chí của chính người đó theo nguyên tắc tự nguyện."
+        },
+        {
+          "id": "6.2",
+          "toc_number": "6.2",
+          "title": "Kết hôn",
+          "start_pdf": 236,
+          "end_pdf": 244,
+          "study": "Khi xem xét việc kết hôn, cần kiểm tra cả điều kiện của hai bên và việc đăng ký tại cơ quan có thẩm quyền. Nếu có sai sót, hãy xác định đó là vấn đề về điều kiện kết hôn hay về đăng ký để chọn cách phân tích sự việc.",
+          "example": "Hai người tổ chức lễ cưới và đã sống chung. Hãy hỏi họ đã đăng ký kết hôn ở đâu, vào ngày nào và có giấy tờ hộ tịch gì."
+        },
+        {
+          "id": "6.2.1",
+          "toc_number": "6.2.1",
+          "title": "Khái niệm kết hôn",
+          "start_pdf": 236,
+          "end_pdf": 237,
+          "study": "Kết hôn là việc nam và nữ xác lập quan hệ vợ chồng theo các điều kiện và thủ tục luật định. Để nhận diện sự kiện pháp lý này trong bài tập, hãy kiểm tra ý chí của hai bên, thời điểm đăng ký và cơ quan ghi nhận việc kết hôn.",
+          "example": "Lan và Sơn có ảnh lễ cưới và giấy chứng nhận kết hôn cấp sau đó. Hãy dùng hồ sơ đăng ký để xác định thời điểm xác lập quan hệ vợ chồng."
+        },
+        {
+          "id": "6.2.2",
+          "toc_number": "6.2.2",
+          "title": "Điều kiện kết hôn",
+          "start_pdf": 237,
+          "end_pdf": 241,
+          "study": "Khi đăng ký kết hôn, nam phải đủ 20 tuổi và nữ phải đủ 18 tuổi. Hai bên phải tự nguyện, không bị mất năng lực hành vi dân sự và không thuộc trường hợp bị cấm kết hôn theo luật.",
+          "example": "Ngày dự định đăng ký còn cách sinh nhật lần thứ 20 của người nam bốn ngày. Anh chưa đủ tuổi kết hôn ở thời điểm đó dù đã bước sang năm thứ hai mươi."
+        },
+        {
+          "id": "6.2.3",
+          "toc_number": "6.2.3",
+          "title": "Đăng ký kết hôn",
+          "start_pdf": 241,
+          "end_pdf": 242,
+          "study": "Đăng ký kết hôn là thủ tục hộ tịch do cơ quan có thẩm quyền thực hiện để ghi nhận quan hệ vợ chồng. Khi phân tích hồ sơ, hãy kiểm tra thời điểm, nơi tiếp nhận và yếu tố nước ngoài nếu có để xác định đúng thẩm quyền theo quy định áp dụng.",
+          "example": "Một bên cư trú ở Việt Nam và một bên có quốc tịch nước ngoài. Hãy xác định thủ tục đăng ký tương ứng với tình trạng của hai người trước khi chọn nơi nộp hồ sơ."
+        },
+        {
+          "id": "6.2.4",
+          "toc_number": "6.2.4",
+          "title": "Kết hôn trái pháp luật",
+          "start_pdf": 242,
+          "end_pdf": 244,
+          "study": "Khi phân tích kết hôn trái pháp luật, hãy xác định việc đăng ký, điều kiện bị vi phạm và thời điểm vi phạm. Sau đó xác định ai có quyền yêu cầu và dữ kiện nào Tòa án cần xem xét trước khi giải quyết quan hệ của hai bên.",
+          "example": "Sau khi đăng ký, người vợ cho biết mình bị cưỡng ép. Hãy ghi lại dữ kiện về ý chí lúc đăng ký và xác định con đường yêu cầu xử lý."
+        },
+        {
+          "id": "6.2.4.1",
+          "toc_number": "6.2.4.1",
+          "title": "Khái niệm kết hôn trái pháp luật",
+          "start_pdf": 242,
+          "end_pdf": 242,
+          "study": "Kết hôn trái pháp luật có việc đăng ký tại cơ quan có thẩm quyền và có vi phạm điều kiện kết hôn. Khi đọc đề, hãy ghi điều kiện nào bị vi phạm ngay tại thời điểm đăng ký, rồi kiểm tra hồ sơ và mốc thời gian tương ứng.",
+          "example": "Một người đang có vợ đăng ký kết hôn lần nữa. Hãy kiểm tra tình trạng pháp lý của hôn nhân trước tại ngày đăng ký sau."
+        },
+        {
+          "id": "6.2.4.2",
+          "toc_number": "6.2.4.2",
+          "title": "Người có quyền yêu cầu hủy việc kết hôn trái pháp luật",
+          "start_pdf": 242,
+          "end_pdf": 242,
+          "study": "Quyền yêu cầu hủy việc kết hôn trái pháp luật phụ thuộc vào căn cứ vi phạm và tư cách người yêu cầu. Người bị cưỡng ép hoặc lừa dối có quyền tự yêu cầu, còn với các vi phạm khác cần đối chiếu đúng nhóm cá nhân, cơ quan hoặc tổ chức được luật liệt kê.",
+          "example": "Một người quen muốn yêu cầu hủy vì một bên chưa đủ tuổi lúc đăng ký. Hãy kiểm tra họ có tư cách yêu cầu trực tiếp hay có thể đề nghị một chủ thể có quyền."
+        },
+        {
+          "id": "6.2.4.3",
+          "toc_number": "6.2.4.3",
+          "title": "Xử lý việc kết hôn trái pháp luật",
+          "start_pdf": 242,
+          "end_pdf": 244,
+          "study": "Tòa án xem xét điều kiện kết hôn và yêu cầu của hai bên tại thời điểm giải quyết. Khi cả hai đã đủ điều kiện và cùng yêu cầu công nhận, thời điểm xác lập quan hệ được tính từ lúc họ cùng đáp ứng đủ điều kiện theo luật.",
+          "example": "Hai người từng vi phạm điều kiện về tuổi. Khi Tòa án giải quyết và cả hai cùng yêu cầu công nhận, hãy xác định ngày họ cùng đủ các điều kiện và kiểm tra những dữ kiện còn thiếu."
+        },
+        {
+          "id": "6.2.4.4",
+          "toc_number": "6.2.4.4",
+          "title": "Hậu quả của việc hủy kết hôn trái pháp luật",
+          "start_pdf": 244,
+          "end_pdf": 244,
+          "study": "Sau khi việc kết hôn trái pháp luật bị hủy, hai bên phải chấm dứt quan hệ như vợ chồng. Quyền và nghĩa vụ với con được xem xét theo quy định tương ứng, còn tài sản, nghĩa vụ và hợp đồng cần được giải quyết theo căn cứ áp dụng cho từng vấn đề.",
+          "example": "Sau quyết định hủy, hai bên có con nhỏ và một khoản vay để sửa nhà. Hãy xem riêng nghĩa vụ chăm sóc, cấp dưỡng và căn cứ ràng buộc hai người với khoản vay."
+        },
+        {
+          "id": "6.3",
+          "toc_number": "6.3",
+          "title": "Quan hệ giữa vợ chồng theo Luật Hôn nhân và gia đình",
+          "start_pdf": 244,
+          "end_pdf": 251,
+          "study": "Quan hệ vợ chồng có các quyền và nghĩa vụ về nhân thân, đại diện và tài sản. Khi giải một bài tập, hãy xác định việc đang tranh chấp thuộc nhóm nào, vì cùng một sự việc có thể cần kiểm tra đồng thời sự thỏa thuận, quyền đại diện và quyền định đoạt.",
+          "example": "Một người thay mặt cả hai ký hợp đồng cho thuê căn nhà. Hãy kiểm tra nguồn gốc căn nhà và phạm vi đại diện của người ký."
+        },
+        {
+          "id": "6.3.1",
+          "toc_number": "6.3.1",
+          "title": "Quan hệ nhân thân giữa vợ và chồng",
+          "start_pdf": 244,
+          "end_pdf": 245,
+          "study": "Quyền và nghĩa vụ nhân thân của vợ chồng gắn với sự bình đẳng, việc tôn trọng nhân phẩm, lựa chọn nơi cư trú và giúp đỡ nhau. Khi xem xét một yêu cầu của một bên, hãy xác định quyền cá nhân nào đang được thực hiện hoặc bị cản trở.",
+          "example": "Một người muốn cấm vợ đi học vì việc học làm thay đổi lịch chăm sóc gia đình. Hãy xem quyền học tập và cách hai bên phân công việc gia đình."
+        },
+        {
+          "id": "6.3.2",
+          "toc_number": "6.3.2",
+          "title": "Đại diện giữa vợ và chồng",
+          "start_pdf": 245,
+          "end_pdf": 246,
+          "study": "Trong giao dịch do một người thực hiện thay người kia, hãy tìm căn cứ đại diện theo pháp luật hoặc theo ủy quyền và xác định giới hạn cụ thể. Tiếp đó, đối chiếu hành vi thực tế với phạm vi đại diện và quy tắc áp dụng cho giao dịch.",
+          "example": "Vợ ủy quyền cho chồng ký hợp đồng thuê kho trong sáu tháng. Nếu người chồng ký thêm hợp đồng mua thiết bị, hãy kiểm tra nội dung ủy quyền và các căn cứ đại diện khác."
+        },
+        {
+          "id": "6.3.3",
+          "toc_number": "6.3.3",
+          "title": "Quan hệ tài sản của vợ và chồng",
+          "start_pdf": 246,
+          "end_pdf": 251,
+          "study": "Để phân tích quan hệ tài sản, hãy xác định chế độ tài sản áp dụng, thời điểm và nguồn gốc hình thành từng tài sản, cùng chứng cứ của hai bên. Với giao dịch có người thứ ba, cần kiểm tra thêm quyền định đoạt và nghĩa vụ bảo vệ người có liên quan.",
+          "example": "Hai vợ chồng tranh luận về số tiền bán xe mua trong thời kỳ hôn nhân. Hãy tìm chứng từ mua, nguồn tiền và thỏa thuận về chế độ tài sản."
+        },
+        {
+          "id": "6.3.3.1",
+          "toc_number": "6.3.3.1",
+          "title": "Chế độ tài sản theo thỏa thuận",
+          "start_pdf": 246,
+          "end_pdf": 247,
+          "study": "Hai người muốn chọn chế độ tài sản theo thỏa thuận cần lập văn bản trước khi kết hôn và tuân thủ yêu cầu công chứng hoặc chứng thực. Khi áp dụng, hãy kiểm tra thời điểm có hiệu lực, nội dung đã thỏa thuận và quy tắc bắt buộc bảo vệ gia đình.",
+          "example": "Hai người chỉ trao đổi thư điện tử về cách chia tiền tiết kiệm sau khi kết hôn. Những thư đó chưa đáp ứng yêu cầu về công chứng hoặc chứng thực của thỏa thuận xác lập chế độ tài sản."
+        },
+        {
+          "id": "6.3.3.2",
+          "toc_number": "6.3.3.2",
+          "title": "Chế độ tài sản theo luật định",
+          "start_pdf": 247,
+          "end_pdf": 251,
+          "study": "Trong chế độ luật định, cần xác định tài sản chung và tài sản riêng dựa trên thời điểm, nguồn hình thành, thỏa thuận và chứng cứ. Khi tranh chấp mà chưa chứng minh được tài sản đang xét là của riêng, hãy áp dụng quy tắc suy đoán tài sản chung theo luật.",
+          "example": "Một người đứng tên trên giấy đăng ký xe mua trong thời kỳ hôn nhân. Hãy kiểm tra tiền mua xe và chứng cứ để xác định quyền đối với xe."
+        },
+        {
+          "id": "6.4",
+          "toc_number": "6.4",
+          "title": "Quan hệ giữa cha mẹ và con",
+          "start_pdf": 251,
+          "end_pdf": 255,
+          "study": "Quan hệ cha mẹ và con đặt trọng tâm vào việc xác định tư cách cha mẹ, bảo đảm chăm sóc trẻ và thực hiện đúng nghĩa vụ giữa các thế hệ. Hãy ghi rõ quan hệ được xác lập theo việc sinh con, nhận con nuôi hay căn cứ pháp lý khác.",
+          "example": "Một trẻ sống với người thân lâu năm. Hãy tìm hiểu có đăng ký nuôi con nuôi hay quyết định có liên quan trước khi xác định tư cách cha mẹ."
+        },
+        {
+          "id": "6.4.1",
+          "toc_number": "6.4.1",
+          "title": "Căn cứ làm phát sinh quan hệ giữa cha mẹ đẻ và con đẻ",
+          "start_pdf": 251,
+          "end_pdf": 253,
+          "study": "Việc xác định cha hoặc mẹ đẻ có thể dựa trên quy tắc suy đoán của luật, hồ sơ hộ tịch, thủ tục nhận cha mẹ con hoặc quyết định của Tòa án khi có tranh chấp. Hãy kiểm tra hoàn cảnh sinh con và tình trạng hôn nhân ở thời điểm liên quan.",
+          "example": "Giấy khai sinh còn thiếu thông tin về người cha. Khi giải tình huống, hãy xem người nhận con và người còn lại có tranh chấp hay không để xác định thủ tục phù hợp."
+        },
+        {
+          "id": "6.4.2",
+          "toc_number": "6.4.2",
+          "title": "Quan hệ giữa cha mẹ nuôi và con nuôi",
+          "start_pdf": 253,
+          "end_pdf": 253,
+          "study": "Việc nuôi con nuôi hợp pháp làm phát sinh các quyền và nghĩa vụ giữa cha mẹ nuôi và con nuôi theo luật. Khi xem xét một trường hợp, hãy kiểm tra việc đăng ký, thời điểm giao nhận và các thỏa thuận có liên quan đến quyền, nghĩa vụ của cha mẹ đẻ.",
+          "example": "Vợ chồng Mai đã được cấp giấy chứng nhận nuôi con nuôi. Hãy xác định từ hồ sơ thời điểm quyền và nghĩa vụ chăm sóc của họ phát sinh."
+        },
+        {
+          "id": "6.4.3",
+          "toc_number": "6.4.3",
+          "title": "Quyền và nghĩa vụ của cha mẹ, con",
+          "start_pdf": 253,
+          "end_pdf": 255,
+          "study": "Quyền và nghĩa vụ cha mẹ, con có thể gắn với chăm sóc, giáo dục, đại diện, cấp dưỡng hoặc tài sản. Khi làm bài, hãy kiểm tra độ tuổi, tình trạng và hoàn cảnh sinh sống của người con để xác định ai thực hiện nghĩa vụ và thực hiện theo cách nào.",
+          "example": "Cha mẹ sống riêng khi con đang học tiểu học. Hãy xác định việc trông nom, chi phí nuôi dưỡng và cách mỗi người tham gia chăm sóc trẻ."
+        },
+        {
+          "id": "6.4.3.1",
+          "toc_number": "6.4.3.1",
+          "title": "Quan hệ nhân thân",
+          "start_pdf": 253,
+          "end_pdf": 254,
+          "study": "Quan hệ nhân thân giữa cha mẹ và con gồm các quyền và nghĩa vụ về chăm sóc, bảo vệ, giáo dục và tôn trọng lẫn nhau. Hãy xem xét độ tuổi, khả năng bày tỏ ý kiến và lợi ích của người con khi một quyết định ảnh hưởng trực tiếp đến trẻ.",
+          "example": "Cha mẹ dự định đổi nơi học của con giữa năm. Hãy tìm hiểu tác động tới việc học, sinh hoạt và ý kiến của con theo độ tuổi."
+        },
+        {
+          "id": "6.4.3.2",
+          "toc_number": "6.4.3.2",
+          "title": "Quan hệ tài sản",
+          "start_pdf": 254,
+          "end_pdf": 255,
+          "study": "Để phân tích quan hệ tài sản giữa cha mẹ và con, cần xác định tài sản riêng của con, người có quyền quản lý hoặc định đoạt và nghĩa vụ cấp dưỡng. Với tài sản của người chưa thành niên, hãy kiểm tra độ tuổi và mục đích của giao dịch cụ thể.",
+          "example": "Một trẻ được tặng một khoản tiết kiệm riêng. Khi cha mẹ muốn sử dụng khoản này, hãy xác định ai có quyền quản lý và việc sử dụng phục vụ lợi ích nào."
+        },
+        {
+          "id": "6.5",
+          "toc_number": "6.5",
+          "title": "Ly hôn",
+          "start_pdf": 255,
+          "end_pdf": 262,
+          "study": "Khi giải bài về ly hôn, hãy xác định chủ thể yêu cầu, sự đồng thuận hoặc căn cứ yêu cầu của một bên và thời điểm chấm dứt hôn nhân. Sau đó xem xét con chung, tài sản và nghĩa vụ còn lại theo phần dữ kiện tương ứng.",
+          "example": "Một người đã chuyển ra ở riêng và muốn bán tài sản mua cùng vợ. Hãy kiểm tra tình trạng hôn nhân, nguồn gốc tài sản và quyền định đoạt tại ngày bán."
+        },
+        {
+          "id": "6.5.1",
+          "toc_number": "6.5.1",
+          "title": "Khái niệm",
+          "start_pdf": 255,
+          "end_pdf": 256,
+          "study": "Để xác định ngày kết thúc hôn nhân do ly hôn, hãy xem khi nào phán quyết cho ly hôn của Tòa án có hiệu lực. Việc dọn ra ở riêng hoặc gửi đơn đến Tòa án chưa làm chấm dứt quan hệ vợ chồng.",
+          "example": "Hai người sống riêng từ tháng Ba. Nếu quyết định công nhận thuận tình ly hôn có hiệu lực vào tháng Sáu thì mốc cần ghi trong bài là ngày quyết định có hiệu lực trong tháng Sáu."
+        },
+        {
+          "id": "6.5.2",
+          "toc_number": "6.5.2",
+          "title": "Quyền yêu cầu giải quyết ly hôn",
+          "start_pdf": 256,
+          "end_pdf": 256,
+          "study": "Vợ, chồng hoặc cả hai có thể yêu cầu Tòa án giải quyết ly hôn trong phạm vi luật định. Cha, mẹ hoặc người thân thích khác chỉ có quyền yêu cầu nếu đủ điều kiện riêng, và quyền yêu cầu của người chồng có giới hạn theo tình trạng của người vợ.",
+          "example": "Khi vợ đang mang thai, chồng không có quyền yêu cầu ly hôn theo khoản 3 Điều 51 Luật Hôn nhân và gia đình 2014. Giới hạn này không tước quyền yêu cầu của người vợ."
+        },
+        {
+          "id": "6.5.3",
+          "toc_number": "6.5.3",
+          "title": "Các trường hợp ly hôn",
+          "start_pdf": 256,
+          "end_pdf": 259,
+          "study": "Tòa án giải quyết ly hôn theo hai trường hợp chính là thuận tình hoặc theo yêu cầu của một bên. Hãy xác định ai thực sự muốn ly hôn, còn điểm nào tranh chấp và căn cứ pháp lý nào cần được xem xét theo tình huống.",
+          "example": "Vợ chồng cùng muốn chấm dứt hôn nhân nhưng chưa thống nhất việc trực tiếp nuôi con. Hãy xác định những nội dung Tòa án phải xem xét trước khi công nhận."
+        },
+        {
+          "id": "6.5.3.1",
+          "toc_number": "6.5.3.1",
+          "title": "Thuận tình ly hôn",
+          "start_pdf": 256,
+          "end_pdf": 257,
+          "study": "Thuận tình ly hôn đòi hỏi sự tự nguyện thực sự của cả hai. Thỏa thuận về tài sản và việc chăm sóc con cần bảo đảm quyền lợi chính đáng của vợ và con, vì vậy Tòa án còn phải xem xét nội dung thỏa thuận trước khi công nhận.",
+          "example": "Hai bên ký thỏa thuận đổi lịch chăm sóc con mỗi ngày dù ở cách xa trường của trẻ. Hãy đánh giá ảnh hưởng của lịch đó tới việc học và sinh hoạt của con."
+        },
+        {
+          "id": "6.5.3.2",
+          "toc_number": "6.5.3.2",
+          "title": "Ly hôn theo yêu cầu của một bên",
+          "start_pdf": 257,
+          "end_pdf": 259,
+          "study": "Khi một bên yêu cầu ly hôn, Tòa án xem xét căn cứ tương ứng với tình huống, như hành vi bạo lực gia đình hoặc vi phạm nghiêm trọng quyền, nghĩa vụ vợ chồng dẫn đến tình trạng luật định. Hãy chỉ ra chứng cứ liên quan và kiểm tra quy định về hòa giải.",
+          "example": "Một bên chỉ trình bày rằng họ sống riêng đã lâu. Hãy hỏi thêm về tình trạng chung sống và dữ kiện liên quan trước khi nhận định căn cứ ly hôn."
+        },
+        {
+          "id": "6.5.4",
+          "toc_number": "6.5.4",
+          "title": "Hậu quả pháp lý của việc ly hôn",
+          "start_pdf": 259,
+          "end_pdf": 262,
+          "study": "Sau ly hôn cần xác định việc trực tiếp nuôi con, cấp dưỡng, thăm nom, phân chia tài sản và thực hiện nghĩa vụ với người thứ ba. Quyết định về một vấn đề không tự giải quyết các vấn đề còn lại, vì mỗi phần cần căn cứ và chứng cứ riêng.",
+          "example": "Tòa án giao con cho mẹ trực tiếp nuôi. Hãy tiếp tục xác định nghĩa vụ cấp dưỡng, việc thăm nom và trách nhiệm với khoản vay chung."
+        }
+      ],
+      "overview": "Sau chương này, người học có thể xác định điều kiện kết hôn, quyền và nghĩa vụ giữa các thành viên gia đình, cùng căn cứ giải quyết ly hôn. Các tình huống luyện cách đọc hồ sơ, lập mốc thời gian và nhận diện quyền cần được bảo vệ theo từng quan hệ."
+    },
+    {
+      "number": 7,
+      "title": "PHÁP LUẬT PHÒNG, CHỐNG THAM NHŨNG",
+      "sections": [
+        {
+          "id": "7",
+          "toc_number": "7",
+          "title": "PHÁP LUẬT PHÒNG, CHỐNG THAM NHŨNG",
+          "start_pdf": 264,
+          "end_pdf": 296,
+          "study": "Rà một tình huống từ quyền hạn được giao, quyết định có dấu hiệu lệch quy trình đến lợi ích mà người liên quan có thể nhận. Dựa trên dữ kiện đó, xác định điểm cần kiểm soát trước khi xảy ra vụ việc và giấy tờ có thể dùng để kiểm chứng sau khi phát sinh nghi vấn.",
+          "example": "Một gói mua thiết bị chỉ có một nhà cung cấp đáp ứng tiêu chí bất thường. Sinh viên thử đề xuất cách công khai tiêu chí, kiểm tra hồ sơ và tiếp nhận phản ánh."
+        },
+        {
+          "id": "7.1",
+          "toc_number": "7.1",
+          "title": "Khái quát về tham nhũng",
+          "start_pdf": 264,
+          "end_pdf": 278,
+          "study": "Để nhận diện tham nhũng, hãy xác định ai có quyền quyết định hoặc tác động đến quyết định, quyền đó bị sử dụng ra sao và lợi ích nào được nhắm tới. Sau đó, phân loại tình huống theo quy mô hoặc lĩnh vực để giải thích nguyên nhân và tác hại phù hợp.",
+          "example": "Một vị trí tiếp nhận hồ sơ được ưu tiên xét duyệt cho người quen. Hãy tìm quyền hạn thực tế và dữ kiện về lợi ích trước khi đánh giá tính chất vụ việc."
+        },
+        {
+          "id": "7.1.1",
+          "toc_number": "7.1.1",
+          "title": "Định nghĩa, đặc điểm của tham nhũng",
+          "start_pdf": 264,
+          "end_pdf": 266,
+          "study": "Phân tích tham nhũng qua ba yếu tố liên kết gồm người có chức vụ hoặc quyền hạn, việc lợi dụng quyền đó và mục đích vụ lợi. Lợi ích được nhắm tới có thể là tiền, tài sản hoặc lợi ích phi vật chất, nên cần xác định cụ thể người hưởng lợi và hoàn cảnh phát sinh.",
+          "example": "Một người có quyền xếp lịch nhận quà rồi đưa hồ sơ lên trước. Đây là dấu hiệu cần xác minh. Cần làm rõ thẩm quyền, lý do ưu tiên và mối liên hệ giữa món quà với quyết định."
+        },
+        {
+          "id": "7.1.2",
+          "toc_number": "7.1.2",
+          "title": "Phân loại hành vi tham nhũng",
+          "start_pdf": 266,
+          "end_pdf": 267,
+          "study": "Xét theo quy mô và ảnh hưởng, có thể mô tả tham nhũng lớn hoặc nhỏ. Khi phân tích theo lĩnh vực, xem quyền lực bị sử dụng chủ yếu vào quyết định chính trị, quản lý hành chính hay hoạt động kinh tế, rồi dùng căn cứ pháp luật riêng để đánh giá hành vi cụ thể.",
+          "example": "So sánh khoản tiền lẻ để được xếp đầu hàng với lợi ích lớn để tác động một gói đầu tư. Thử xếp mỗi tình huống theo hai tiêu chí."
+        },
+        {
+          "id": "7.1.3",
+          "toc_number": "7.1.3",
+          "title": "Các hành vi tham nhũng và tội phạm tham nhũng",
+          "start_pdf": 267,
+          "end_pdf": 273,
+          "study": "Đối chiếu nhóm hành vi trong Luật Phòng, chống tham nhũng theo khu vực và chủ thể liên quan. Khi bài tập hỏi về tội phạm tham nhũng, kiểm tra thêm các dấu hiệu cấu thành theo Bộ luật Hình sự, gồm vai trò, hành vi, lỗi và những điều kiện riêng của tội danh được xét.",
+          "example": "Số dư quỹ thấp hơn sổ và một nhân viên giữ quỹ có quyền chi. Xem chứng từ, người thực nhận tiền và mục đích trước khi xem xét tội danh."
+        },
+        {
+          "id": "7.1.4",
+          "toc_number": "7.1.4",
+          "title": "Nguyên nhân và tác hại của tham nhũng",
+          "start_pdf": 273,
+          "end_pdf": 278,
+          "study": "Tách yếu tố tạo cơ hội cho tham nhũng khỏi hệ quả mà hành vi gây ra. Một bài phân tích cần chỉ ra khâu quyền lực thiếu kiểm soát, động cơ hoặc lợi ích tác động đến quyết định, rồi giải thích hệ quả cụ thể đối với nguồn lực, người dân hoặc tổ chức.",
+          "example": "Một dự án liên tục phát sinh chi phí sau các lần duyệt kín. Ghi việc thiếu giám sát vào nhóm nguy cơ và phần ngân sách mất đi vào nhóm tác hại."
+        },
+        {
+          "id": "7.1.4.1",
+          "toc_number": "7.1.4.1",
+          "title": "Nguyên nhân tham nhũng",
+          "start_pdf": 273,
+          "end_pdf": 276,
+          "study": "Rà cả nguyên nhân từ cơ chế và từ người thực thi. Quy trình thiếu minh bạch, quyền quyết định tập trung và giám sát yếu có thể làm cơ hội vụ lợi tăng lên, còn động cơ cá nhân và cách thực hiện trách nhiệm giúp giải thích vì sao cơ hội ấy bị lợi dụng.",
+          "example": "Cùng một người đề xuất, duyệt và nghiệm thu hàng mua. Hãy đề xuất khâu kiểm tra độc lập và giải thích rủi ro mà nó giảm."
+        },
+        {
+          "id": "7.1.4.2",
+          "toc_number": "7.1.4.2",
+          "title": "Tác hại của tham nhũng",
+          "start_pdf": 276,
+          "end_pdf": 278,
+          "study": "Đánh giá tác hại bằng các hệ quả quan sát được như hao hụt tài sản, giảm chất lượng dịch vụ, bất bình đẳng trong tiếp cận và suy giảm niềm tin. Giải thích đường dẫn từ quyết định bị bóp méo tới từng hệ quả, kể cả thiệt hại kéo dài sau khi hành vi đã dừng.",
+          "example": "Hồ sơ đạt điều kiện bị xếp sau vì có người trả tiền để được ưu tiên. Phân tích thời gian chờ phát sinh và ảnh hưởng lên niềm tin vào quy trình."
+        },
+        {
+          "id": "7.2",
+          "toc_number": "7.2",
+          "title": "Các giải pháp phòng, chống tham nhũng",
+          "start_pdf": 278,
+          "end_pdf": 294,
+          "study": "Xem phòng ngừa, phát hiện và xử lý như các bước có mục tiêu riêng trong cùng một quy trình. Từ rủi ro cụ thể, chọn cách kiểm soát trước quyết định, cách phát hiện theo dữ liệu sẵn có và biện pháp xử lý phù hợp sau khi hành vi được xác minh.",
+          "example": "Với nghi vấn chi sai quỹ bảo trì, hãy đề xuất kiểm duyệt kép, đối chiếu hằng kỳ và cách chuyển hồ sơ cho người có thẩm quyền."
+        },
+        {
+          "id": "7.2.1",
+          "toc_number": "7.2.1",
+          "title": "Cơ sở pháp lý của việc phòng, chống tham nhũng",
+          "start_pdf": 278,
+          "end_pdf": 281,
+          "study": "Khi chọn căn cứ, phân biệt cam kết quốc tế với quy tắc trong văn bản pháp luật Việt Nam áp dụng cho hành vi cụ thể. Xác định mục tiêu cần giải quyết như phòng ngừa, xác minh hay thu hồi tài sản, rồi tìm văn bản và phiên bản phù hợp với thời điểm vụ việc.",
+          "example": "Một vụ giả định có tài sản ở hai nước. Hãy tìm cơ chế hợp tác trước, sau đó tìm quy định trong nước về thủ tục xử lý tài sản."
+        },
+        {
+          "id": "7.2.1.1",
+          "toc_number": "7.2.1.1",
+          "title": "Công ước của Liên hợp quốc về chống tham nhũng",
+          "start_pdf": 278,
+          "end_pdf": 279,
+          "study": "Công ước Liên hợp quốc đặt ra các yêu cầu từ giảm cơ hội tham nhũng, quy định và xử lý tội phạm đến phối hợp giữa các nước để thu hồi tài sản. Với vụ việc xuyên biên giới, xác định bên cần phối hợp và nội dung cần hỗ trợ.",
+          "example": "Cơ quan xác minh nghi một tài sản liên quan đang ở nước khác. Phân biệt yêu cầu hỗ trợ xác minh với bước yêu cầu thu hồi tài sản."
+        },
+        {
+          "id": "7.2.1.2",
+          "toc_number": "7.2.1.2",
+          "title": "Luật phòng, chống tham nhũng tại Việt Nam",
+          "start_pdf": 279,
+          "end_pdf": 281,
+          "study": "Theo khung pháp luật của ấn bản 2023, Luật Phòng, chống tham nhũng 2018 là điểm tra cứu chính cho hành vi, phòng ngừa, phát hiện, xử lý và trách nhiệm của các bên. Tra thêm văn bản chuyên ngành khi cần xác định thủ tục hoặc trách nhiệm cụ thể.",
+          "example": "Khi phân tích việc nhận quà của người phụ trách một hợp đồng, hãy tìm quy định về nhận quà và xung đột lợi ích áp dụng cho vị trí đó."
+        },
+        {
+          "id": "7.2.2",
+          "toc_number": "7.2.2",
+          "title": "Các giải pháp phòng, chống tham nhũng",
+          "start_pdf": 282,
+          "end_pdf": 294,
+          "study": "Chọn phối hợp các giải pháp theo điểm yếu của quy trình và giai đoạn của vụ việc. Công khai tiêu chí giảm khoảng trống cho quyết định tùy tiện, kiểm tra hoặc tiếp nhận phản ánh giúp phát hiện dấu hiệu, còn biện pháp xử lý cần có kết quả xác minh và đúng thẩm quyền.",
+          "example": "Một mức phí bị thu khác niêm yết. Lập phương án công khai lại mức phí, kiểm tra biên nhận và xử lý theo kết quả xác minh."
+        },
+        {
+          "id": "7.2.2.1",
+          "toc_number": "7.2.2.1",
+          "title": "Các giải pháp phòng ngừa tham nhũng",
+          "start_pdf": 282,
+          "end_pdf": 290,
+          "study": "Phòng ngừa bắt đầu bằng công khai, minh bạch, các quy tắc ứng xử và kiểm soát xung đột lợi ích trước khi quyết định. Tùy đối tượng và rủi ro, xem thêm định mức chi, chuyển đổi vị trí công tác, kiểm soát tài sản và thu nhập, cùng trách nhiệm tổ chức thực hiện.",
+          "example": "Một thành viên tổ xét chọn có người thân tham gia dự tuyển. Báo cáo mối quan hệ để người có thẩm quyền xử lý xung đột lợi ích giúp giảm nguy cơ thiên vị ngay từ đầu."
+        },
+        {
+          "id": "7.2.2.2",
+          "toc_number": "7.2.2.2",
+          "title": "Các giải pháp phát hiện tham nhũng",
+          "start_pdf": 290,
+          "end_pdf": 293,
+          "study": "Thông tin về dấu hiệu tham nhũng có thể xuất phát từ tự kiểm tra, giám sát, thanh tra, kiểm toán hoặc phản ánh, tố cáo. Xác định cơ chế phù hợp với nguồn và nội dung thông tin, giữ hồ sơ có thể kiểm chứng và chuyển đến đúng chủ thể có thẩm quyền.",
+          "example": "Khi phát hiện tiền thanh toán trùng với hóa đơn đã quyết toán, hãy giữ mã chứng từ, ngày giao dịch và gửi thông tin qua kênh tiếp nhận phù hợp."
+        },
+        {
+          "id": "7.2.2.3",
+          "toc_number": "7.2.2.3",
+          "title": "Xử lý người có hành vi tham nhũng và tài sản tham nhũng",
+          "start_pdf": 293,
+          "end_pdf": 294,
+          "study": "Xử lý người vi phạm và thu hồi tài sản có căn cứ riêng. Tùy tính chất hành vi và kết quả xác minh, xem xét kỷ luật, xử phạt hành chính hoặc trách nhiệm hình sự khi đủ điều kiện, đồng thời xác định biện pháp thu hồi tài sản và khắc phục thiệt hại.",
+          "example": "Có kết luận xác minh về khoản chi bị chiếm đoạt. Xác định căn cứ xử lý người thực hiện và hồ sơ cần đối chiếu để truy tìm, thu hồi tài sản."
+        },
+        {
+          "id": "7.3",
+          "toc_number": "7.3",
+          "title": "Trách nhiệm của xã hội trong phòng chống tham nhũng",
+          "start_pdf": 294,
+          "end_pdf": 295,
+          "study": "Công dân, báo chí, Mặt trận Tổ quốc và các tổ chức thành viên tham gia phòng, chống tham nhũng theo vai trò của mình. Khi giám sát hay phản ánh, hãy mô tả sự việc kiểm chứng được và chọn kênh phù hợp để bảo vệ quyền của người liên quan.",
+          "example": "Một nhóm cư dân thấy số tiền quyết toán công trình cao hơn số liệu đã công khai. Nhóm đối chiếu tài liệu và gửi phản ánh có chứng cứ qua kênh giám sát phù hợp."
+        }
+      ],
+      "overview": "Học xong chương này, bạn có thể nhận diện dấu hiệu lợi dụng chức vụ, quyền hạn vì vụ lợi và giải thích tác hại của tham nhũng. Bạn cũng sẽ biết cách chọn biện pháp phòng ngừa, đề xuất kênh phát hiện và phân tích việc xử lý người vi phạm, tài sản theo từng căn cứ."
+    }
+  ]
+}

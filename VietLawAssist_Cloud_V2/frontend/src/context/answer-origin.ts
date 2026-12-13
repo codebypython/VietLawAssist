@@ -21,6 +21,24 @@ export function modelUse(info: ModelUse) {
   };
 }
 
+export function sourceMismatch(t: Turn) {
+  const left = t.telemetry?.answer_source;
+  const right = t.provenance?.answer_source;
+  return Boolean(left && right && left !== right);
+}
+
+// A completed request may deliver a reading list without a solution.
+export function evidenceOnly(t: Turn) {
+  const outcome = t.telemetry?.outcome;
+  return (
+    t.state === "done" &&
+    !!t.answer &&
+    (!outcome || outcome === "answer" || outcome === "fallback") &&
+    !sourceMismatch(t) &&
+    (t.telemetry?.answer_source || t.provenance?.answer_source) === "evidence_only"
+  );
+}
+
 // A model may have been asked for a draft that was discarded. Attribute only the delivered text.
 export function answerOrigin(turn: Turn): string | undefined {
   const m = turn.telemetry;
@@ -32,6 +50,14 @@ export function answerOrigin(turn: Turn): string | undefined {
   )
     return;
   const source = m?.answer_source || p?.answer_source;
+  const unknown = "Chưa rõ nguồn lời giải";
+  if (sourceMismatch(turn)) return unknown;
+  if (evidenceOnly(turn)) {
+    const attached = [p?.statutory_hits, p?.expanded_evidence, p?.textbook_hits].some((hits) =>
+      hits?.some((h) => h.title || h.article_number || h.content?.trim()),
+    );
+    return attached ? "Chỉ có căn cứ tham khảo" : "Chưa có lời giải";
+  }
   if (
     [
       "scope_abstain",
@@ -43,20 +69,16 @@ export function answerOrigin(turn: Turn): string | undefined {
     ].includes(source ?? "")
   )
     return;
-  const unknown = "Chưa rõ nguồn lời giải";
   const fallback =
     m?.model_fallback === true || p?.model_fallback === true || m?.outcome === "fallback";
   const rules = source === "symbolic" || source === "evidence_rule";
-  const conflict = m?.answer_source && p?.answer_source && m.answer_source !== p.answer_source;
   if (fallback) {
     const code = m?.model_fallback_reason ?? p?.model_fallback_reason;
     const note = code && Object.prototype.hasOwnProperty.call(reasons, code) ? reasons[code] : "";
-    const label = rules && !conflict ? "Dự phòng từ bộ giải theo quy tắc" : "Lời giải dự phòng";
+    const label = rules ? "Dự phòng từ bộ giải theo quy tắc" : "Lời giải dự phòng";
     return note ? label + ". " + note : label;
   }
-  if (conflict) return unknown;
   if (rules) return "Bộ giải theo quy tắc";
-  if (source === "evidence_only") return "Trích từ tài liệu";
   if (m?.raw_llm_used === false || m?.model_attempted === false || p?.model_attempted === false)
     return unknown;
   if (source === "llm") return "Mô hình soạn lời giải";

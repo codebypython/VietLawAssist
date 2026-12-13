@@ -8,7 +8,7 @@ import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Turn } from "@/context/history";
 import { PracticeDownload } from "@/components/PracticeDownload";
 import { AnswerActions } from "@/components/AnswerActions";
-import { answerOrigin } from "@/context/answer-origin";
+import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
 import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
@@ -24,6 +24,7 @@ const outcomes: Record<string, string> = {
 };
 function Actions({ turn: t }: { turn: Turn }) {
   const { rate, features } = useWorkspaceSessions();
+  const report = evidenceOnly(t) ? "Báo lỗi phản hồi" : "Báo lỗi lời giải";
   const [notice, set] = useState("");
   const [note, edit] = useState<string | null>(null);
   const [busy, wait] = useState(false);
@@ -63,8 +64,8 @@ function Actions({ turn: t }: { turn: Turn }) {
             <button
               disabled={busy}
               className="icon"
-              aria-label="Báo lỗi lời giải"
-              title="Báo lỗi lời giải"
+              aria-label={report}
+              title={report}
               onClick={() => edit("")}
             >
               <ThumbsDown />
@@ -95,7 +96,7 @@ function Actions({ turn: t }: { turn: Turn }) {
           {features.account_history && (
             <label>
               <input type="checkbox" checked={share} onChange={(e) => consent(e.target.checked)} />{" "}
-              Chia sẻ riêng câu hỏi và lời giải của lượt này với quản trị viên
+              Chia sẻ riêng câu hỏi và nội dung trả về của lượt này với quản trị viên
             </label>
           )}
           <button className="primary" disabled={busy}>
@@ -264,6 +265,23 @@ function FailedTurn({ turn: t, open, latest }: AnswerProps) {
   );
 }
 
+function EditQuestion({ query }: { query: string }) {
+  const { active, patch } = useWorkspaceSessions();
+  return (
+    <button
+      type="button"
+      className="soft"
+      data-no-export
+      onClick={() => {
+        if (!active.draft) patch({ draft: query });
+        focusEditor();
+      }}
+    >
+      {active.draft ? "Tiếp tục soạn" : "Chỉnh lại câu hỏi"}
+    </button>
+  );
+}
+
 function Clarify({ mode }: { mode: string }) {
   const { patch, features } = useWorkspaceSessions();
   return (
@@ -298,16 +316,19 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
   const origin = answerOrigin(t);
+  const references = evidenceOnly(t);
   const missing = [
     ...new Set([
       ...(t.telemetry?.extraction_missing_fields ?? []),
       ...(t.provenance?.extraction_missing_fields ?? []),
     ]),
   ];
-  const scopeOnly = ["scope_abstain", "model_identity", "scope_greeting"].includes(
-    t.telemetry?.answer_source || t.provenance?.answer_source || "",
-  );
-  const caution = scopeOnly
+  const scopeOnly =
+    !sourceMismatch(t) &&
+    ["scope_abstain", "model_identity", "scope_greeting"].includes(
+      t.telemetry?.answer_source || t.provenance?.answer_source || "",
+    );
+  const caution = scopeOnly || references
     ? null
     : outcomes[outcome] ||
       (t.provenance?.abstain?.should_abstain
@@ -328,18 +349,47 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
-        {origin && <p className="answer-origin sub">{origin}</p>}
+        {!references && origin && <p className="answer-origin sub">{origin}</p>}
         {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
-        {t.answer && reasons.length > 0 && (
+        {t.answer && (references || reasons.length > 0) && (
           <aside className="callout review-note" role="status">
-            <strong>Câu trả lời có thể chưa chính xác</strong>
+            {references && (
+              <p>
+                <strong className="answer-origin">{origin}</strong> · Chưa có kết luận
+              </p>
+            )}
+            {!!reasons.length && <p><strong>Câu trả lời có thể chưa chính xác</strong></p>}
             {[...new Set(reasons)].map((reason) => (
               <p key={reason}>{reason}</p>
             ))}
-            {gaps.length ? (
+            {references ? (
+              <>
+                {!!missing.length && <p>{[...new Set(missing.map(displayField))].join(" · ")}</p>}
+                <div className="actions flex-wrap mt-2" data-no-export>
+                  {!!evidence.sources.length && (
+                    <button
+                      type="button"
+                      className="soft"
+                      onClick={() => {
+                        const heading = document
+                          .getElementById(rootId)
+                          ?.querySelector<HTMLElement>(".sources h3");
+                        heading?.focus({ preventScroll: true });
+                        heading?.scrollIntoView({ block: "start" });
+                      }}
+                    >
+                      Xem căn cứ ({evidence.sources.length})
+                    </button>
+                  )}
+                  {latest && t.query && !t.expired && <EditQuestion query={t.query} />}
+                </div>
+              </>
+            ) : gaps.length ? (
               <QuestionSources turn={t} open={open} missing={gaps} />
-            ) : (
+            ) : evidence.sources.length ? (
               <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
+            ) : (
+              <p>Kiểm tra lại dữ kiện và đối chiếu với văn bản chính thức trước khi sử dụng.</p>
             )}
           </aside>
         )}
@@ -352,9 +402,9 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             )}
           </div>
         )}
-        {t.state === "done" && (
+        {t.state === "done" && !references && (
           <span role="status" className="sr-only">
-            Đã nhận lời giải.
+            Đã nhận phản hồi.
           </span>
         )}
         {t.answer && (
@@ -368,7 +418,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         )}
         {t.state !== "waiting" && t.answer && !scopeOnly && (
           <>
-            {(law || math || statement || reasons.length > 0) && (
+            {!references && (law || math || statement || reasons.length > 0) && (
               <div className="scope-line">
                 {law && (
                   <span>
@@ -403,7 +453,14 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       </div>
       {t.state !== "waiting" && t.answer && (
         <>
-          <AnswerActions rootId={rootId} title={t.query.slice(0, 100) || "Lời giải VietLaw"} />
+          <AnswerActions
+            rootId={rootId}
+            title={
+              references
+                ? [origin, t.query.slice(0, 100)].filter(Boolean).join(" · ")
+                : t.query.slice(0, 100) || "Lời giải VietLaw"
+            }
+          />
           <Actions turn={t} />
         </>
       )}

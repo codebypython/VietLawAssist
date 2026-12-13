@@ -1,6 +1,7 @@
 """Saved replies survive an offline interval without ever repeating the chat POST."""
 
 import argparse
+import json
 import secrets
 import sys
 import tempfile
@@ -57,7 +58,9 @@ def exercise(browser, site, scenario):
         )
         reads.append(stage)
         assert route.request.method == "GET"
-        if scenario == "transient" and reads.count(stage) == 1:
+        if scenario == "lag" and stage == "list" and reads.count(stage) < 3:
+            route.fulfill(json={"items": []})
+        elif scenario == "transient" and reads.count(stage) == 1:
             if stage == "list":
                 route.abort("connectionreset")
             else:
@@ -133,7 +136,13 @@ def exercise(browser, site, scenario):
         assert reads == [
             s
             for s in ("status", "list", "detail")
-            for _ in range(2 if scenario == "transient" else 1)
+            for _ in range(
+                3
+                if scenario == "lag" and s == "list"
+                else 2
+                if scenario == "transient"
+                else 1
+            )
         ], reads
     assert posts == [QUERY]
     cache = page.evaluate("JSON.stringify([localStorage, sessionStorage])")
@@ -141,10 +150,174 @@ def exercise(browser, site, scenario):
     print("PASS", scenario, "chat POST", len(posts), "recovery GET", len(reads))
 
 
+def retry_followup(browser, site, reload_before, credentials):
+    # A first follow-up never reached Portal. Its explicit retry was saved,
+    # but the connection broke before the browser saw the final event.
+    page = client(
+        browser,
+        site,
+        credentials,
+        register=not reload_before,
+    )
+    errors, posts, held, confirms = [], [], [], []
+    page.on("pageerror", lambda e: errors.append(e.name))
+    expect(page.locator(".overview")).to_be_visible()
+    page.get_by_role("button", name="Giải đề mới").click()
+    editor = page.locator(".composer textarea")
+    answers = page.locator(".answer-body .legal")
+    editor.fill(QUERY)
+    page.locator(".send").click()
+    page.wait_for_url("**/solve?review=*")
+    if reload_before:
+        page.reload()
+    expect(answers).to_have_count(1)
+    first = answers.first.inner_text()
+    question = "Mô hình mà VietLaw đang sử dụng là gì?"
+
+    def intercept(route):
+        posts.append(route.request.post_data_json["query"])
+        if len(posts) == 1:
+            route.fulfill(status=429, json={})
+        else:
+            response = route.fetch()
+            assert response.status == 200 and b"[DONE]" in response.body()
+            events = [
+                json.loads(line[5:])
+                for line in response.text().splitlines()
+                if line.startswith("data:") and line[5:].strip() != "[DONE]"
+            ]
+            (answer,) = [item["content"] for item in events if item["type"] == "answer"]
+            assert answer.strip() and answer.strip() != first
+            held.append((route, answer))
+
+    def confirm(dialog):
+        confirms.append(dialog.type)
+        dialog.accept()
+
+    page.on("dialog", confirm)
+    page.route("**/api/v1/chat", intercept)
+    editor.fill(question)
+    page.locator(".send").click()
+    retry = page.get_by_role("button", name="Thử lại", exact=True)
+    expect(retry).to_be_visible()
+    if not reload_before:
+        expect(retry).to_be_disabled()
+        page.get_by_role("button", name="Kiểm tra lượt trên máy chủ").click()
+    expect(retry).to_be_enabled()
+    retry.click()
+    expect(page.locator(".waiting")).to_be_visible()
+    editor.fill(DRAFT)
+    for _ in range(150):
+        if held:
+            break
+        page.wait_for_timeout(40)
+    assert len(held) == 1 and confirms == ["confirm"]
+    route, expected = held[0]
+    route.abort("connectionreset")
+    print(
+        "Follow-up retry saved, browser interrupted, reloaded",
+        reload_before,
+        flush=True,
+    )
+    expect(answers).to_have_count(2, timeout=9000)
+    expect(answers.first).to_have_text(first, use_inner_text=True)
+    expect(answers.last).to_have_text(expected, use_inner_text=True)
+    expect(page.locator(".question")).to_have_count(2)
+    expect(page.locator(".question").last).to_have_text(question)
+    expect(editor).to_have_value(DRAFT)
+    expect(retry).to_have_count(0)
+    assert posts == [question, question] and not errors
+    print(
+        "PASS recovered explicit retry, one saved follow-up, draft intact, no third POST",
+        flush=True,
+    )
+    page.context.close()
+
+
+def delayed_visibility(browser, site, scenario):
+    """Keep real Portal writes, but hold back the newly committed turn on GET."""
+    page = client(
+        browser, site, ("Late" + scenario, secrets.token_urlsafe(24)), register=True
+    )
+    expect(page.locator(".overview")).to_be_visible()
+    page.get_by_role("button", name="Giải đề mới").click()
+    editor = page.locator(".composer textarea")
+    answers = page.locator(".answer-body .legal")
+    editor.fill(QUERY)
+    page.locator(".send").click()
+    page.wait_for_url("**/solve?review=*")
+    if scenario in ("detail", "cancel"):
+        page.reload()
+    expect(answers).to_have_count(1)
+    first = answers.first.inner_text()
+    url = page.url
+    record = url.split("review=")[-1]
+    previous = page.request.get(site + "/api/v1/conversations/" + record).json()
+    assert len(previous["turns"]) == 1
+    question = "Mô hình mà VietLaw đang sử dụng là gì?"
+    posts, reads, errors, expected = [], [], [], []
+    page.on("pageerror", lambda error: errors.append(error.name))
+
+    def cut(route):
+        posts.append(route.request.post_data_json["query"])
+        response = route.fetch()
+        assert response.status == 200 and b"[DONE]" in response.body()
+        for line in response.text().splitlines():
+            if line.startswith("data:") and line[5:].strip() != "[DONE]":
+                item = json.loads(line[5:])
+                if item["type"] == "answer":
+                    expected.append(item["content"])
+        route.abort("connectionreset")
+
+    def stale(route):
+        assert route.request.method == "GET"
+        stage = "status" if route.request.url.endswith("/status") else "detail"
+        reads.append(stage)
+        response = route.fetch()
+        assert response.status == 200
+        data = response.json()
+        if stage == "detail":
+            assert len(data["turns"]) == 2
+            assert data["turns"][-1]["answer"] == expected[0]
+            if scenario in ("detail", "cancel") and reads.count(stage) <= 4:
+                data = previous
+        elif reads.count(stage) <= 2:
+            assert data["state"] == "complete"
+            data["last_turn_id"] = previous["last_turn_id"]
+        route.fulfill(response=response, json=data)
+
+    page.route("**/api/v1/chat", cut)
+    page.route("**/api/v1/chat/session/*/status", stale)
+    page.route("**/api/v1/conversations/*", stale)
+    editor.fill(question)
+    page.locator(".send").click()
+    expect(page.locator(".waiting")).to_be_visible()
+    editor.fill(DRAFT)
+    if scenario == "cancel":
+        page.locator(".stop").click()
+        expect(page.locator(".callout").last).to_contain_text("Đã ngắt nhận")
+        count = len(reads)
+        page.wait_for_timeout(1200)
+        assert count == len(reads)
+        expect(answers).to_have_count(1)
+    else:
+        expect(answers).to_have_count(2, timeout=10500)
+        expect(answers.last).to_have_text(expected[0], use_inner_text=True)
+        expect(page.locator(".question").last).to_have_text(question)
+        assert reads == (["detail"] * 5 if scenario == "detail" else ["status"] * 3 + ["detail"])
+    expect(answers.first).to_have_text(first, use_inner_text=True)
+    expect(editor).to_have_value(DRAFT)
+    assert len(expected) == 1 and posts == [question] and not errors and page.url == url
+    print("PASS delayed", scenario, "one POST", reads, flush=True)
+    page.context.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine-root", type=Path, required=True)
-    engine = parser.parse_args().engine_root.resolve(strict=True)
+    parser.add_argument("--delayed", choices=("detail", "status", "cancel"))
+    args = parser.parse_args()
+    engine = args.engine_root.resolve(strict=True)
     sys.path.insert(0, str(engine))
     with (
         tempfile.TemporaryDirectory(dir=FRONT / "tests") as folder,
@@ -161,8 +334,15 @@ if __name__ == "__main__":
         ) as site:
             browser = launch(driver)
             try:
+                if args.delayed:
+                    delayed_visibility(browser, site, args.delayed)
+                    sys.exit(0)
+                credentials = ("RetryFollowup", secrets.token_urlsafe(24))
+                for reload_before in (False, True):
+                    retry_followup(browser, site, reload_before, credentials)
                 for scenario in (
                     "resume",
+                    "lag",
                     "background",
                     "transient",
                     "gateway",

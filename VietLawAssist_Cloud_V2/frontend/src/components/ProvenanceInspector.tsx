@@ -1,4 +1,4 @@
-import { answerOrigin } from "@/context/answer-origin";
+import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
 import { isStatement, verifiedRule } from "@/context/evidence";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
@@ -48,7 +48,7 @@ const labels: Record<string, string> = {
   OTHER_WILL_BENEFICIARY: "Người hưởng theo di chúc",
   retrieval_abstain: "Chưa đủ căn cứ",
   unavailable: "Chưa có lời đáp",
-  answer: "Đã nhận lời giải",
+  answer: "Đã nhận phản hồi",
   error: "Lỗi xử lý",
   fallback: "Cần đối chiếu",
   clarification: "Cần thêm dữ kiện",
@@ -160,7 +160,13 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
               </>
             )}
             <dt>Trạng thái</dt>
-            <dd>{labels[m.outcome || ""] || "Chưa rõ"}</dd>
+            <dd>
+              {evidenceOnly(t)
+                ? "Chưa có kết luận"
+                : sourceMismatch(t)
+                  ? "Cần đối chiếu"
+                  : labels[m.outcome || ""] || "Chưa rõ"}
+            </dd>
             <dt>{isStatement(t) ? "Kiểm tra nhận định" : "Phép tính"}</dt>
             <dd>
               {uncertain

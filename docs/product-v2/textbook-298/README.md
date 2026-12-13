@@ -1,8 +1,16 @@
 # Bàn giao cho phiên C · Giáo trình Pháp luật đại cương 298 trang
 
-**Bản đối chiếu ngày 13/12/2026** · VietLaw sinh viên v12 đang phục vụ. C có thể làm việc độc lập. Chỉ tiếp nhận gói kiểm thử riêng. Chưa đưa giáo trình, OCR, chỉ mục hoặc dữ liệu học thuật mới lên production. Giữ nguyên Qwen và cách tạo lời giải.
+**Bản thử giao diện 4088cb0** · [Điều hướng, PDF cá nhân, Admin và thử tải](READING.md) · [Mở trên máy Kiên, Qwen tắt](C:/Users/kien1/.codex/vietlaw-coordination/cloud-v2/product/textbook-298/review-4088cb0/Xem-Giao-Trinh.cmd). Giữ nguyên web v14.
+
+**Kết quả sau bàn giao** · [Xem bản thử](REVIEW.html) · [Biên bản chính thức của đợt thử](TRIAL.md) · [Hợp đồng và quay lui](INTEGRATION.md). Mốc ghép 12d7f5a được giữ riêng. Nội dung bên dưới ghi lại nhiệm vụ ban đầu.
+
+**Bản đối chiếu ngày 13/12/2026** · VietLaw sinh viên v14 đang phục vụ, bản ghép 25 `340406d95155c9a1fc5f5fb68d347a56b8f1a796`, A `5b20e8e9b9eb789d085424b38fa877947d414fae`, B `1029875c6987768d0c2d80a0c4aec98473daf2c1`. [Biên bản](../PILOT-2026-12-13.md). Backend và hợp đồng đọc giáo trình giữ nguyên từ v12. C có thể làm việc độc lập. Chỉ tiếp nhận gói kiểm thử riêng. Chưa đưa giáo trình, OCR, chỉ mục hoặc dữ liệu học thuật mới lên production. Giữ nguyên Qwen và cách tạo lời giải.
 
 ## 1. Mốc ổn định
+
+**Bàn giao đã nhận lúc 19h10.** [Hồ sơ C](C:/Users/kien1/.codex/vietlaw-coordination/cloud-v2/textbook-c/README.md) và [hợp đồng](C:/Users/kien1/.codex/vietlaw-coordination/cloud-v2/textbook-c/CONTRACT.md). C dùng nền riêng bên dưới. B đối chiếu commit `707599977ad9e9c6b716aaf758f05a796848c87b`, mã băm manifest và 20 tệp phát hành. SQLite `textbook-c/1.0` SHA-256 `89c1b3a598aa4243989600525a2c3f1b4f85af6139305c1792bf0095494e3cd7`. Đọc chỉ đọc, kiểm nhanh và khóa ngoại đạt, 298 trang, 7 chương, 1.348 đoạn, 1.323 chờ rà, không có điều luật trong kho này. Chưa có giấy phép phân phối số. Không đưa PDF, OCR hay toàn văn vào Git, web, tệp xuất hoặc dịch vụ bên ngoài. Phiên thử riêng chỉ xử lý tối thiểu ở máy cục bộ. Không nâng trạng thái xác minh trang.
+
+**Nền công việc độc lập của C**
 
 | Thành phần | Git SHA |
 |---|---|

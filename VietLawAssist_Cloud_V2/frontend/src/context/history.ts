@@ -7,7 +7,8 @@ import type {
   Telemetry,
 } from "../api/types";
 
-import { modelUse } from "./answer-origin.ts";
+import { evidenceOnly, modelUse, sourceMismatch } from "./answer-origin.ts";
+import { bookTrace } from "./textbook.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
 export const currentKey =
@@ -237,6 +238,9 @@ export function publicTurn(t: Turn): Turn {
       missing_citations: list(p.missing_citations),
       statutory_hits: hits(p.statutory_hits),
       textbook_hits: hits(p.textbook_hits),
+      ...(p.textbook298 && {
+        textbook298: bookTrace(p.textbook298, t.state === "done" && !/<\{?think\b/i.test(t.answer || "") ? t.answer : undefined),
+      }),
       expanded_evidence: hits(p.expanded_evidence),
       extraction_missing_fields: list(p.extraction_missing_fields),
       abstain: { should_abstain: p.abstain?.should_abstain === true },
@@ -265,6 +269,16 @@ export function finishTurn(t: Turn, result: ChatResult): Turn {
           : undefined,
   });
 }
+// A locally failed POST has no row in the account history. Keep failures
+// with server IDs (and partial replies) in the sequence we must verify.
+export function localFailure(turn: Turn) {
+  return turn.state === "failed" && turn.telemetry?.turn_id == null && !turn.answer;
+}
+
+export function historyPrefix(turns: Turn[]) {
+  return turns.filter((turn) => !localFailure(turn));
+}
+
 // Recover only a direct successor. A repeated question can have multiple
 // answers and a late read from another tab must not replace the current one.
 export function savedReply(
@@ -273,6 +287,7 @@ export function savedReply(
   query: string,
   lastId?: number,
 ): Turn | undefined {
+  const prefix = historyPrefix(previous.turns);
   if (
     !previous.serverId ||
     stored.serverId !== previous.serverId ||
@@ -280,10 +295,10 @@ export function savedReply(
     !Number.isSafeInteger(lastId) ||
     !lastId ||
     lastId < 1 ||
-    stored.turns.length !== previous.turns.length + 1
+    stored.turns.length !== prefix.length + 1
   )
     return;
-  for (const [index, earlier] of previous.turns.entries()) {
+  for (const [index, earlier] of prefix.entries()) {
     const id = earlier.telemetry?.turn_id;
     const row = stored.turns[index];
     if (!id || id >= lastId || id !== row.telemetry?.turn_id || earlier.query !== row.query) return;
@@ -302,7 +317,14 @@ export function savedReply(
 
 export function priorHistory(session: Session) {
   return session.turns
-    .filter((t) => t.state === "done" && t.answer && t.telemetry?.outcome !== "fallback")
+    .filter(
+      (t) =>
+        t.state === "done" &&
+        t.answer &&
+        t.telemetry?.outcome !== "fallback" &&
+        !evidenceOnly(t) &&
+        !sourceMismatch(t),
+    )
     .slice(-4)
     .flatMap((t) => [
       { role: "user", content: t.query },
@@ -367,13 +389,16 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
   if (latest?.state === "waiting") return local;
   let draft = local.draft;
   if (latest?.state === "failed") {
-    const previous = { ...local, turns: local.turns.slice(0, -1) };
+    const previous = { ...local, turns: historyPrefix(local.turns.slice(0, -1)) };
     const priorId = previous.turns[previous.turns.length - 1]?.telemetry?.turn_id;
     // A delayed read must not discard the failed turn, its message or retry controls.
-    if (incoming.turns.length < local.turns.length &&
-        (remoteId == null || priorId == null || remoteId <= priorId)) return local;
-    if (draft === latest.query && savedReply(incoming, previous, latest.query, remoteId))
-      draft = "";
+    const recovered = savedReply(incoming, previous, latest.query, remoteId);
+    if (
+      !recovered &&
+      incoming.turns.length < local.turns.length &&
+      (remoteId == null || priorId == null || remoteId <= priorId)
+    ) return local;
+    if (draft === latest.query && recovered) draft = "";
   }
   if (
     latest?.state === "done" &&

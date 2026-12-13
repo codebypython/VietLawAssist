@@ -2,11 +2,23 @@ import { lazy, Suspense, useState } from "react";
 import { Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import { courseUrl } from "@/context/evidence";
+import type { BookCitation } from "@/context/textbook";
 import type { Unit } from "@/api/types";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { useResource } from "./useResource";
+const BookReader = lazy(() => import("./BookReader"));
 const OpenReader = lazy(() => import("./OpenReader"));
-export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
+export default function CurriculumHub({
+  ask,
+  user,
+  ...reader
+}: {
+  ask: (q: string) => void;
+  user?: string;
+  active: boolean;
+  source?: BookCitation;
+  returnToAnswer: () => void;
+}) {
   const [q, search] = useState("");
   const [text, set] = useState("");
   const [index, select] = useState(0);
@@ -16,6 +28,21 @@ export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
     () => (q ? apiClient.searchCurriculum(q, 20) : Promise.resolve({ results: [] })),
     q,
   );
+  if (data?.textbook298) {
+    return (
+      <div className="library">
+        <Suspense fallback={<p role="status">Đang mở mục lục…</p>}>
+          <BookReader
+            {...reader}
+            user={user}
+            catalog={data.textbook298}
+            chapters={data.chapters}
+            ask={ask}
+          />
+        </Suspense>
+      </div>
+    );
+  }
   const chapter = data?.chapters[index];
   const items = q
     ? (matched.data?.results ?? [])
@@ -27,6 +54,14 @@ export default function CurriculumHub({ ask }: { ask: (q: string) => void }) {
   return (
     <div className="library">
       <h1>Giáo trình</h1>
+      {reader.source && (
+        <div className="callout" role="status">
+          {data && "Ấn bản này chưa được bật trong thư viện. "}
+          <button className="quiet" onClick={reader.returnToAnswer}>
+            Trở về lời giải
+          </button>
+        </div>
+      )}
       <p className="lead">Đọc theo chương hoặc ôn lại một khái niệm.</p>
       {data?.chapters.length === 0 ? (
         <Suspense fallback={<p role="status">Đang mở tập ôn…</p>}>
