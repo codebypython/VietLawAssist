@@ -22,7 +22,15 @@ import {
   type Turn,
 } from "./history";
 
-import { gatewayError, readHistoryWhileSaving, readWithReconnect, waitForStatus, withSavedReply } from "./reconnect";
+import {
+  gatewayError,
+  priorSnapshot,
+  readHistoryWhileSaving,
+  readWithReconnect,
+  snapshotDelays,
+  waitForStatus,
+  withSavedReply,
+} from "./reconnect";
 
 async function readSavedReply(
   previous: Session,
@@ -37,19 +45,32 @@ async function readSavedReply(
   // Keep the extra reads sparse while the original stream is still active.
   const initialDelay = background ? 5000 : 1000;
   const maxDelay = background ? 10000 : 6000;
+  const prefix = historyPrefix(previous.turns);
+  const priorId = prefix[prefix.length - 1]?.telemetry?.turn_id;
+  let staleReads = 0;
+  async function waitForPublication() {
+    const delay = snapshotDelays[staleReads++];
+    if (delay === undefined) return false;
+    notify("Đang chờ lịch sử cập nhật. Bạn không cần gửi lại đề");
+    await waitForStatus(delay, signal);
+    return true;
+  }
   let expected = confirmedId;
   if (expected === undefined && hasProof(sid)) {
     const inspect = () => read(() => checkSession(sid, signal));
     let status = await inspect();
-    for (
-      let delay = initialDelay;
-      status?.pending && status.state === "pending";
-      delay = Math.min(delay * 2, maxDelay)
-    ) {
-      await waitForStatus(delay, signal);
+    let delay = initialDelay;
+    while (status) {
+      if (status.pending && status.state === "pending") {
+        await waitForStatus(delay, signal);
+        delay = Math.min(delay * 2, maxDelay);
+      } else if (!priorSnapshot(status, priorId) || !(await waitForPublication())) {
+        break;
+      }
       status = await inspect();
     }
     if (!status || status.pending || status.state !== "complete" || !status.last_turn_id) return;
+    if (priorId && status.last_turn_id <= priorId) return;
     expected = status.last_turn_id;
   }
   const historyRead = <T,>(get: () => Promise<T>) =>
@@ -57,23 +78,24 @@ async function readSavedReply(
   const recordId = previous.recordId ??
     (await readPendingRecord(sid, () => historyRead(() => accounts.recent(signal)), signal, notify))?.id;
   if (!recordId) return;
-  const prefix = historyPrefix(previous.turns);
-  const priorId = prefix[prefix.length - 1]?.telemetry?.turn_id;
-  for(let attempt=0; ; attempt++) {
+  for (;;) {
     const data: Detail = await historyRead<Detail>(() => accounts.detail(recordId, signal));
     signal.throwIfAborted();
-    if(data.session_id!==sid || data.id!==recordId) return;
-    // After reload the session proof is gone. Allow a brief lag for the new
-    // turn to appear, only when the response matches the previous snapshot.
-    if(attempt<3 && priorId && data.last_turn_id===priorId &&
-       data.turns.length===prefix.length && (expected===undefined || expected>priorId)){
-      await waitForStatus(500 * 2 ** attempt, signal);
-      continue;
-    }
-    if(expected!==undefined && expected!==data.last_turn_id) return;
-    const stored=fromServer(data);
-    const reply=savedReply(stored,previous,query,data.last_turn_id);
-    if(reply) return {reply,recordId,expiresAt:stored.expiresAt};
+    if (data.session_id !== sid || data.id !== recordId) return;
+    if (
+      priorId &&
+      data.last_turn_id === priorId &&
+      data.turns.length === prefix.length &&
+      (expected === undefined || expected > priorId) &&
+      data.turns.every((row, i) =>
+        row.telemetry?.turn_id === prefix[i].telemetry?.turn_id && row.query === prefix[i].query
+      ) &&
+      await waitForPublication()
+    ) continue;
+    if (expected !== undefined && expected !== data.last_turn_id) return;
+    const stored = fromServer(data);
+    const reply = savedReply(stored, previous, query, data.last_turn_id);
+    if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
     return;
   }
 }

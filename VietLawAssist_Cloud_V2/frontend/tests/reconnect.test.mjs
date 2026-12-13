@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readWithReconnect, waitForStatus, gatewayError, withSavedReply, readHistoryWhileSaving } from "../src/context/reconnect.ts";
+import { priorSnapshot, snapshotDelays, readWithReconnect, waitForStatus, gatewayError, withSavedReply, readHistoryWhileSaving } from "../src/context/reconnect.ts";
+
+test("late history waits only for missing or exactly the previous completed ID", () => {
+  const complete = { pending: false, state: "complete", last_turn_id: 11 };
+  assert.equal(priorSnapshot(complete, 11), true);
+  assert.equal(priorSnapshot({ pending: false, state: "missing", last_turn_id: null }), true);
+  for (const id of [undefined, 0, 10, 12]) assert.equal(priorSnapshot(complete, id), false);
+  for (const state of ["pending", "interrupted", "error", "missing"])
+    assert.equal(priorSnapshot({ ...complete, state }, 11), false);
+  assert.equal(priorSnapshot({ ...complete, pending: true }, 11), false);
+  assert.equal(snapshotDelays.reduce((sum, n) => sum + n, 0), 7500);
+});
 
 test("only transient read failures receive another attempt", async () => {
   const signal = AbortSignal.timeout(2500);

@@ -20,6 +20,19 @@ export function waitForStatus(ms: number, signal: AbortSignal, untilOnline = fal
   });
 }
 
+// A GET may still describe the last completed turn immediately after a
+// disconnect. Spend a short, bounded retry budget only on that snapshot.
+export function priorSnapshot(
+  status: { pending: boolean; state: string; last_turn_id: number | null },
+  priorId?: number,
+) {
+  if (status.pending !== false) return false;
+  if (status.state === "missing") return status.last_turn_id === null;
+  return status.state === "complete" && !!priorId && status.last_turn_id === priorId;
+}
+
+export const snapshotDelays = [500, 1000, 2000, 4000] as const;
+
 // Only the signed-in Portal's conversation GETs use 409 for a busy writer.
 // Keep failed mutations and other status codes out of this retry path.
 export async function readHistoryWhileSaving<T>(
