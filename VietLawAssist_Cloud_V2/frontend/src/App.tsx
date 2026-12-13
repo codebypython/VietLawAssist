@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
 import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { apiClient, serviceState } from "@/api/client";
+import { firstTurnHint, sessionHint } from "@/context/navigation";
 import type { StatuteRequest } from "@/api/types";
 import AppSidebar, { routes } from "@/components/AppSidebar";
 import CommandPalette from "@/components/CommandPalette";
@@ -41,7 +42,12 @@ function Shell() {
     retryConnection,
   } = useWorkspaceSessions();
   const exampleSet = useExampleSet();
-  const [path, setPath] = useState(locationPath);
+  const [resume] = useState(() =>
+    portal && location.pathname === "/solve" && !location.search && !location.hash
+      ? firstTurnHint(history.state)
+      : undefined,
+  );
+  const [path, setPath] = useState(() => resume ? "/resume" : locationPath());
   const [visited, visit] = useState(new Set([path]));
   const [menu, showMenu] = useState(false);
   const [folded, fold] = useState(false);
@@ -150,11 +156,19 @@ function Shell() {
       removeEventListener("keydown", key);
     };
   }, [go, navigate, profile]);
+  const firstTurn = !active.recordId && active.turns.length && active.turns[0].state !== "failed"
+    ? sessionHint(active.serverId)
+    : undefined;
   useEffect(() => {
     if (profile?.role !== "student" || path !== "/" || !portal) return;
     const desired = active.recordId ? "/solve?review=" + active.recordId : "/solve";
-    if (location.pathname + location.search !== desired) history.replaceState(null, "", desired);
-  }, [profile, path, portal, active.recordId, active.id]);
+    if (location.pathname + location.search === desired && firstTurnHint(history.state) === firstTurn) return;
+    try {
+      history.replaceState(firstTurn ? { pendingVietLaw: firstTurn } : null, "", desired);
+    } catch {
+      // Browsers can limit history mutations. Leave the active stream alone.
+    }
+  }, [profile, path, portal, active.recordId, active.id, firstTurn]);
   if (portal && connection !== "online") {
     return (
       <main className="library" id="content">
@@ -187,7 +201,7 @@ function Shell() {
       </ErrorBoundary>
     );
   const overview = path === "/overview" && profile;
-  const review = path.startsWith("/review/") && profile;
+  const review = (path.startsWith("/review/") || path === "/resume") && profile;
   function ask(text: string) {
     if (active.draft.trim()) create(text);
     else patch({ draft: text, mode: "AUTO", action: "auto" });
@@ -298,7 +312,7 @@ function Shell() {
             <div className="page">
               <ErrorBoundary>
                 <ReviewLoader
-                  id={Number(path.slice(8))}
+                  id={path === "/resume" && resume ? resume : Number(path.slice(8))}
                   back={() => go("/overview")}
                   done={() => navigate("/")}
                 />

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { accounts, type Detail, type Profile } from "@/api/account";
 import { fromServer } from "./remote";
+import { findAccountRecord } from "./navigation";
 import { apiClient, describeError } from "@/api/client";
 import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
 import type { ApiError, Features } from "@/api/types";
@@ -213,9 +214,26 @@ function useNotebook() {
     ]);
     select(next.id);
   }
-  async function openSaved(id: number, signal: AbortSignal, report: (message: string) => void) {
-    const data = await readHistoryWhileSaving(() => accounts.detail(id, signal), signal, report);
+  async function openSaved(id: number | string, signal: AbortSignal, report: (message: string) => void) {
+    const unavailable = () =>
+      Error("Chưa tìm thấy lượt vừa gửi trong tài khoản. Hãy xem Tổng quan trước khi gửi lại.");
+    const read = <T,>(get: () => Promise<T>) =>
+      readHistoryWhileSaving(() => readWithReconnect(get, signal, report), signal, report);
+    let recordId: number;
+    let expected: string | undefined;
+    if (typeof id === "string") {
+      // A reload during the first turn can precede the saved URL. Only read
+      // the account's own index. Never guess by title, order or another tab.
+      const match = findAccountRecord(id, await read(() => accounts.recent(signal)));
+      if (!match) throw unavailable();
+      recordId = match.id;
+      expected = match.session_id;
+    } else {
+      recordId = id;
+    }
+    const data = await read(() => accounts.detail(recordId, signal));
     signal.throwIfAborted();
+    if (expected && data.session_id !== expected) throw unavailable();
     const incoming = fromServer(data);
     const existing = sessions.find((s) => s.serverId === data.session_id);
     if (existing && (requests.current.has(existing.id) || deleting.current.has(existing.id)))

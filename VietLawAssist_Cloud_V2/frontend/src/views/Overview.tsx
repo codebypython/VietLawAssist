@@ -15,13 +15,13 @@ export function ReviewLoader({
   back,
   done,
 }: {
-  id: number;
+  id: number | string;
   back: () => void;
   done: () => void;
 }) {
   const { openSaved } = useWorkspaceSessions();
   const { error, status } = useResource(async (signal, report) => {
-    report("Đang mở bài đã lưu");
+    report(typeof id === "string" ? "Đang tìm lại lượt vừa gửi" : "Đang mở bài đã lưu");
     await openSaved(id, signal, report);
     if (!signal.aborted) done();
   }, String(id));
