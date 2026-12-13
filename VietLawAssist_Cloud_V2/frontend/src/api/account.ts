@@ -36,6 +36,7 @@ interface AdminData {
   accounts: { id: string; username: string; locked: boolean }[];
   stats: {
     requests: number;
+    evidence_only?: number;
     errors: number;
     warnings: number;
     p95_ms: number | null;

@@ -34,7 +34,50 @@ LABEL = "Chỉ có căn cứ tham khảo"
 REJECTED = "Bản nháp mô phỏng theo Điều 9999 BLDS 2015."
 
 
+def admin_summary(browser, site, admin):
+    page = client(browser, site, admin)
+    expect(page.locator(".admin-page .measurements")).to_be_visible()
+    overview = page.request.get(site + "/api/v1/admin/overview").json()
+    assert overview["stats"]["requests"] == 2 and not overview["reports"]
+    assert QUESTION not in str(overview) and REJECTED not in str(overview)
+    assert page.request.get(site + "/api/v1/conversations").status == 403
+    counter = page.locator(".source-only-count")
+    if "evidence_only" in overview["stats"]:
+        assert overview["stats"]["evidence_only"] == 2
+        expect(counter).to_have_text("2 lượt chỉ có căn cứ tham khảo")
+        page.reload()
+        expect(counter).to_have_text("2 lượt chỉ có căn cứ tham khảo")
+        print("PASS live local Portal counters for two stored reference lists")
+    else:
+        expect(counter).to_have_count(0)
+        print("PASS legacy Portal omits optional counter")
+    check_width(page)
+    audit(page, "reference count admin")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(color_scheme="dark")
+    data = dict(overview, stats=dict(overview["stats"], requests=3, evidence_only=1))
+    page.route("**/api/v1/admin/overview", lambda route: route.fulfill(json=data))
+    refresh = page.get_by_role("button", name="Làm mới")
+    refresh.click()
+    expect(counter).to_have_text("1 lượt chỉ có căn cứ tham khảo")
+    check_width(page)
+    audit(page, "reference count mobile")
+    data["stats"]["evidence_only"] = 0
+    refresh.click()
+    expect(counter).to_have_text("0 lượt chỉ có căn cứ tham khảo")
+    data["stats"].update(requests=4, evidence_only=5)
+    refresh.click()
+    expect(
+        page.locator(".measurements dt").get_by_text("Lượt hỏi", exact=True)
+    ).to_be_visible()
+    expect(page.locator(".measurements dd").first).to_have_text("4")
+    expect(counter).to_have_count(0)
+    page.context.close()
+    print("PASS simulated optional counts, zero and inconsistent totals")
+
+
 def exercise(browser, root, shots):
+    admin = ("AdminDemo", secrets.token_urlsafe(22))
     attempts, posts, errors = [], [], []
 
     async def invalid(_):
@@ -44,7 +87,7 @@ def exercise(browser, root, shots):
     with local_server(
         root,
         Backing(),
-        ("AdminDemo", secrets.token_urlsafe(22)),
+        admin,
         generate=invalid,
         loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
     ) as site:
@@ -217,6 +260,7 @@ def exercise(browser, root, shots):
         print(
             "PASS source-only recovery, one POST and one history detail GET, draft intact"
         )
+        admin_summary(browser, site, admin)
     print(
         "PASS source-only SSE, saved turn, 2 screen sizes, source focus, exports, draft, one POST"
     )

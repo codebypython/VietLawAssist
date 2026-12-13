@@ -3,6 +3,7 @@ import { bookTrace, isBook, locator, type Catalog } from "@/context/textbook";
 import { accounts, localDate, type Operation } from "@/api/account";
 import { describeError } from "@/api/client";
 import { useResource } from "./useResource";
+import { sourceOnlyCount } from "./admin-stats";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 const actions = { lock: "Khóa", unlock: "Mở khóa", revoke: "Thu hồi phiên" };
 const results = { lock: "Đã khóa", unlock: "Đã mở khóa", revoke: "Đã thu hồi phiên của" };
@@ -128,6 +129,7 @@ export default function Admin() {
     }
   }
   const s = data?.stats;
+  const references = s && sourceOnlyCount(s);
   const book = data?.textbook298;
   return (
     <main className="admin-page page" id="content">
@@ -155,8 +157,16 @@ export default function Admin() {
               <a href="#reports">Phản hồi đã chia sẻ ({data.reports.length})</a>
             </nav>
             <dl className="measurements">
+              <div>
+                <dt className="sub">Lượt hỏi</dt>
+                <dd>{s.requests}</dd>
+                {references !== undefined && (
+                  <dd className="source-only-count sub">
+                    {references.toLocaleString("vi-VN")} lượt chỉ có căn cứ tham khảo
+                  </dd>
+                )}
+              </div>
               {Object.entries({
-                "Lượt hỏi": s.requests,
                 "Tỷ lệ lỗi": s.requests
                   ? ((100 * s.errors) / s.requests).toLocaleString("vi-VN", {
                       maximumFractionDigits: 1,
