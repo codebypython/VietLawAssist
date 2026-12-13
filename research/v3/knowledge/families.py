@@ -118,6 +118,9 @@ def allocate(designs):
 def validate_history(previous, current):
     by_id = {row["family_id"]: row for row in current}
     require(len(by_id) == len(current) and not check_split(current), "duplicate or cross split")
+    for group in components(current):
+        require(len({by_id[ident]["split"] for ident in group}) == 1,
+                "normalized component crosses splits")
     for row in previous:
         require(by_id.get(row["family_id"]) == row, "immutable assignment changed")
 

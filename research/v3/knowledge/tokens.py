@@ -200,6 +200,7 @@ def pad_example(example: MaskedExample, *, pad_token: int, size: int, side: str)
         return replace(
             example, input_ids=ids + example.input_ids, labels=labels + example.labels,
             attention_mask=attention + example.attention_mask, eos_index=count + example.eos_index,
+            prefix_tokens=count + example.prefix_tokens,
         )
     return replace(
         example, input_ids=example.input_ids + ids, labels=example.labels + labels,

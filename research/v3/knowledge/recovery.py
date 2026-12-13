@@ -4,6 +4,7 @@ This command is deliberately read-only. Unknown release or event state requires
 explicit reconciliation, never an automatic reissue or a new checkout.
 """
 import hashlib
+import math
 import json
 import os
 import re
@@ -42,11 +43,17 @@ def unique(pairs):
     return result
 
 
+def finite(text):
+    number = float(text)
+    require(math.isfinite(number), "nonfinite number")
+    return number
+
+
 def load_json(path):
     no_links(path)
     raw = path.read_bytes()
     require(b"\r" not in raw, "non-LF JSON")
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_float=finite,
                       parse_constant=lambda _: require(False, "nonfinite number"))
 
 
@@ -118,6 +125,27 @@ def git(root, *args):
                                    text=True).strip()
 
 
+def check_git_paths(paths):
+    for p in paths:
+        require(p.startswith(("research/v3/knowledge/", "engine/tests/v3_knowledge/"))
+                and "\\" not in p and not set(p.split("/")) & {"", ".", ".."}, "ownership drift")
+
+
+def check_environment(folder):
+    meta = load_json(folder / "environment.json")
+    req = checked_path(folder, "requirements.txt")
+    require(digest(req) == meta["requirements_sha256"], "lock changed")
+    entries = [line for line in req.read_text("utf-8").splitlines()
+               if line.strip() and not line.startswith("#")]
+    expected = ["{name}=={version} --hash=sha256:{sha256}".format(**wheel)
+                for wheel in meta["wheels"]]
+    require(entries and entries == expected, "wheel list mismatch")
+    wheels = folder / "wheels"
+    no_links(wheels)
+    require(len(os.listdir(wheels)) == len(entries), "wheel inventory")
+    check_files(wheels, [dict(r, path=r["filename"]) for r in meta["wheels"]])
+
+
 def verify(workspace, base):
     plan = base / "02-planning"
     verify_plan(plan)
@@ -126,6 +154,12 @@ def verify(workspace, base):
     require(workspace.resolve() == Path(branch["worktree"]) and
             git(workspace, "branch", "--show-current") == branch["ref"] and
             git(workspace, "merge-base", BASE, "HEAD") == BASE, "wrong checkout")
+    for command in (("diff", "--no-renames", "--name-only", "-z", BASE, "HEAD"),
+                    ("diff", "--no-renames", "--name-only", "-z", "HEAD"),
+                    ("diff", "--cached", "--no-renames", "--name-only", "-z", "HEAD"),
+                    ("ls-files", "--others", "--exclude-standard", "-z")):
+        result = subprocess.check_output(["git", "--no-optional-locks", "-C", workspace, *command])
+        check_git_paths(result.decode("utf-8").split("\0")[:-1])
     audit = base / "01-foundation"
     manifest = checked_path(audit, "MANIFEST.json")
     require(digest(manifest) == AUDIT, "audit changed")
@@ -177,6 +211,9 @@ def verify(workspace, base):
                             hashlib.sha256(blob).hexdigest() == entry["sha256"], "git evidence")
         for cmd in r["commands"]:
             require(digest(checked_path(base, cmd["log"])) == cmd["log_sha256"], "log changed")
+    if known["K05"]["state"] == "PASS":
+        for profile in ("data", "scorer", "tokenizer-cpu"):
+            check_environment(out / "locks" / profile)
     index = load_json(out / "RELEASE-INDEX.json")
     events = [base / "coordination" / actor / "events" for actor in ("03", "04")]
     require(not any(list(root.glob("*/*.json")) for root in events) and not index["releases"]

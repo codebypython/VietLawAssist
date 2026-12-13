@@ -59,6 +59,10 @@ def authorize(rights: dict, actions: tuple[str, ...], scope: str,
         try:
             expiry = decision.get('valid_until_exclusive')
             starts = decision.get('valid_from')
+            for boundary in (starts, expiry):
+                if boundary is not None and (not isinstance(boundary, str) or
+                        date.fromisoformat(boundary).isoformat() != boundary):
+                    return False
             if (expiry and on_date >= date.fromisoformat(expiry)) or (
                 starts and on_date < date.fromisoformat(starts)
             ):
