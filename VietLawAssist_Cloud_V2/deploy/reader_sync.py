@@ -5,6 +5,8 @@ writes to that student's snapshot. The persisted revision survives a clear.
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import closing, nullcontext
 import hashlib
 import json
 import sqlite3
@@ -80,7 +82,11 @@ def _parse(body):
 
 
 def _state(repo, update):
-    with repo.connection() as db:
+    # A chat may be writing turns on a different connection. Never create a
+    # table, acquire a write transaction or wait for the writer on a GET.
+    connection = (repo.connection() if update is not None else
+                  closing(sqlite3.connect(repo.path.as_uri() + "?mode=ro", uri=True, timeout=0)))
+    with connection as db:
         if update is not None:
             db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS reader_state(
@@ -131,7 +137,11 @@ async def handle(portal, req, user, token, body, fail):
 
     lock = portal.history_locks[user]
     if lock.locked():
-        return fail(409)
+        if writing or user not in portal.saving_chat or user in portal.unsynced:
+            return fail(409)
+        # Only the last committed reader state is visible during generation.
+        # No suspension or snapshot mutation on this path.
+        lock = nullcontext()
     async with lock:
         if user in portal.unsynced and not await portal.sync_history(user):
             return uncertain()
@@ -143,8 +153,13 @@ async def handle(portal, req, user, token, body, fail):
             return uncertain()
         if state is None:
             return fail(409)
-        if writing and not await portal.sync_history(user):
-            return uncertain()
+        if writing:
+            portal.reader_writes[user] = asyncio.Event()
+            try:
+                if not await portal.sync_history(user):
+                    return uncertain()
+            finally:
+                portal.reader_writes.pop(user).set()
         if portal.store.resolve(token, int(time.time())) != user:
             return fail(401)
         return JSONResponse(state, headers={HEADER: epoch})

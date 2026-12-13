@@ -40,6 +40,7 @@ ERRORS = {
 
 
 SNAPSHOT_TIMEOUT = 2.0
+READER_WAIT_SECONDS = 2.0
 SYNC_WARNING = "Chưa xác nhận được lịch sử trên máy chủ. Hãy kiểm tra lại trong Tổng quan trước khi gửi lại bài."
 SYNC_ERROR = {"type": "error", "code": "HISTORY_UNCONFIRMED", "message": SYNC_WARNING, "retryable": False}
 
@@ -140,6 +141,8 @@ class Portal:
         self.history_locks={user:asyncio.Lock() for user in USERS}
         self.unsynced = set()
         self.saving_chat = set()
+        self.reader_writes: dict[str, asyncio.Event] = {}
+        self.waiting_chats: set[str] = set()
         self.auth_uncertain = False
         self.attempts=deque()
         self.apps={}
@@ -628,6 +631,29 @@ class Portal:
                 if not await self.reconcile_accounts():
                     return await fail(503)
         user=self.store.resolve(token,int(time.time()))
+        if self.reader_sync and user in USERS and method == "POST" and path == "/api/v1/chat":
+            # Reserve a single submission, only behind a reader snapshot already in flight.
+            # Never queue behind a previous chat or retry a model call.
+            if user in self.waiting_chats:
+                return await fail(429)
+            pending = self.reader_writes.get(user)
+            if pending is not None:
+                self.waiting_chats.add(user)
+                try:
+                    async with asyncio.timeout(READER_WAIT_SECONDS):
+                        await pending.wait()
+                except TimeoutError:
+                    return await fail(429)
+                finally:
+                    self.waiting_chats.discard(user)
+                if self.unavailable_now():
+                    return await finish(self.expired_response())
+                if self.auth_uncertain or "accounts" in self.unsynced:
+                    return await finish(unavailable())
+                if self.store.resolve(token, int(time.time())) != user:
+                    return await fail(401)
+                if user in self.unsynced:
+                    return await finish(unavailable())
         # Status is read by FastAPI while its active-chat tracker is still
         # set. Never wait behind a running generation or block unrelated reads.
         history_route = path == "/dashboard" or path.startswith(("/review/", "/api/v1/chat"))
