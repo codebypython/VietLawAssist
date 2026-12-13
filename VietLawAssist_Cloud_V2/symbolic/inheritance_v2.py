@@ -379,10 +379,10 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         order_desc = "Không còn người thừa kế theo pháp luật ở cả 3 hàng (N = 0)"
 
     statutory_share = f" Một suất theo luật bằng {E / N} đ trước khi làm tròn." if N else ""
-    steps.append(
-        f"Bước 2 (Hàng thừa kế & Thế vị): {order_desc} "
-        f"(thế vị Điều 652: {'Có' if rep_used else 'Không'}).{statutory_share}"
+    representation = (
+        "Có thừa kế thế vị theo Điều 652 BLDS 2015." if rep_used else "Không áp dụng thừa kế thế vị."
     )
+    steps.append(f"Bước 2 (Hàng thừa kế & Thế vị): {order_desc}. {representation}{statutory_share}")
 
     # Trivial zero-estate fast path
     if net_estate_vnd == 0:
