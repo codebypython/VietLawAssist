@@ -582,7 +582,7 @@ def _root_child_names(query: str, owner: str | None) -> set[str]:
 
 _JOINT_MATRIMONIAL_PROPERTY = re.compile(
     rf"{_PERSON_TITLE}(?P<first>{_PERSON})\s+(?i:và)\s+{_PERSON_TITLE}(?P<second>{_PERSON})"
-    r"\s+(?i:có tài sản chung hợp nhất)\b"
+    r"\s+(?i:có tài sản chung\b(?: hợp nhất\b|(?=\s+(?:(?:là|trị giá)\s+)?\d)))"
 )
 
 
@@ -1033,10 +1033,13 @@ _ESTATE_CASH_LABEL = (
 _ESTATE_AMOUNT_FIRST_ITEM = re.compile(
     rf"{_NET_MONEY}\s+(?P<label>{_ESTATE_CASH_LABEL})", re.IGNORECASE,
 )
-_ESTATE_LABEL_FIRST_ITEM = re.compile(_MONEY_RE_TEMPLATE.format(label=_ESTATE_CASH_LABEL), re.IGNORECASE)
+_ESTATE_LABEL_FIRST_ITEM = re.compile(
+    _MONEY_RE_TEMPLATE.format(label=_ESTATE_CASH_LABEL) + r"(?:\s+đồng)?", re.IGNORECASE,
+)
 _ESTATE_CASH_CLAUSE = re.compile(
     rf"^(?P<prefix>\s*(?:{_PERSON_TITLE}(?P<owner>{_PERSON})\s+"
-    rf"(?:(?i:{_BACKGROUND_DEATH})\s*,?\s+)?(?i:có|để lại|phải trả)\s+)?)"
+    rf"(?:(?i:{_BACKGROUND_DEATH}(?:\s+không\s+(?:có|lập|để lại)\s+di chúc)?)"
+    r"\s*,?\s+)?(?i:có|để lại|phải trả)\s+)?)"
     rf"(?P<items>(?=\d|(?i:{_ESTATE_CASH_LABEL})\b).+)$",
 )
 _ESTATE_CASH_SEPARATOR = re.compile(r"(?<!\d),\s*(?:và\s+)?|\s+và\s+", re.IGNORECASE)
@@ -1707,7 +1710,7 @@ _COUNT_ONLY_CHILDREN = re.compile(
     rf"(?P<count>{_COUNT_ONLY_NUMBER})\s+(?:người\s+)?con"
     rf"(?:\s+(?:{_CHILD_QUALIFIER}|ruột))*\s*(?P<separator>[.,;])?\s*"
     rf"(?:(?:cả\s+(?P<echo>{_COUNT_ONLY_NUMBER})|(?P<all>tất cả))\s+)?"
-    r"(?:đều\s+)?đủ điều kiện\s+(?:nhận|hưởng)\s+(?:di sản|thừa kế)(?=\s*(?:[.;!]|$))",
+    r"(?:đều\s+)?đủ điều kiện\s+(?:(?:nhận|hưởng)\s+(?:di sản|thừa kế)|hưởng)(?=\s*(?:[.;!]|$))",
     re.IGNORECASE,
 )
 _COUNT_ONLY_WORDS = {**_CHILD_COUNT, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
@@ -1832,8 +1835,8 @@ def extract_inheritance_state_from_query(
     second_order_absence = first_order_absence and first_order_absence["second"]
     spouse = _spouse_from_query(clean_q)
     joint_mentions = re.findall(r"\btài sản chung hợp nhất\b", low)
-    if stated_net is None and joint_mentions:
-        holders = list(_JOINT_MATRIMONIAL_PROPERTY.finditer(clean_q))
+    holders = list(_JOINT_MATRIMONIAL_PROPERTY.finditer(clean_q))
+    if stated_net is None and (joint_mentions or holders):
         declared = {
             match["name"].casefold()
             for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", clean_q))
@@ -1844,7 +1847,8 @@ def extract_inheritance_state_from_query(
             for match in holders
         ]
         if (
-            owner is None or spouse is None or len(holders) != len(joint_mentions)
+            owner is None or spouse is None
+            or sum(m[0].casefold().endswith("hợp nhất") for m in holders) != len(joint_mentions)
             or any(pair != {owner, spouse.casefold()} for pair in holder_pairs)
         ):
             raise IncompleteLegalFacts("tài sản chung hợp nhất có thuộc người để lại di sản và người phối ngẫu hay không")

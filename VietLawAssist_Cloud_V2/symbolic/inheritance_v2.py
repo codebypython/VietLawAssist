@@ -281,7 +281,7 @@ def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, step
     else:
         joint_note = (
             f"({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) "
-            "(độc thân/ly hôn, không chia đôi tài sản chung)"
+            "(không có thông tin về người phối ngẫu trong phép tính này)"
         )
     steps.append(
         f"Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [{joint_note}] "

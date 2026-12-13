@@ -87,3 +87,61 @@ def test_conflicting_label_first_and_amount_first_values_remain_unverified():
 def test_does_not_attach_other_or_hypothetical_property_to_estate(amount):
     with pytest.raises(IncompleteLegalFacts, match="số tiền"):
         extract_inheritance_state_from_query(f"{OPENING} {amount} {HEIRS}")
+
+
+def _inheritance_with_debt(label):
+    return (
+        f"Bà Hoa mất không có di chúc, để lại 500 triệu đồng tài sản riêng, {label} 50 triệu đồng. "
+        "Hàng thừa kế thứ nhất chỉ có hai con đã thành niên đủ điều kiện hưởng. "
+        "Hãy chia thừa kế theo pháp luật."
+    )
+
+
+def test_mixed_cash_list_does_not_ask_for_an_already_stated_amount():
+    with pytest.raises(IncompleteLegalFacts) as exc:
+        extract_inheritance_state_from_query(_inheritance_with_debt("khoản nợ"))
+    assert exc.value.fields == ("khoản nợ là nợ chung hay nghĩa vụ riêng",)
+
+
+@pytest.mark.parametrize("death", ["mất không có di chúc", "qua đời không lập di chúc", "chết không để lại di chúc"])
+def test_mixed_cash_list_in_intestate_opening(death):
+    query = _inheritance_with_debt("khoản nợ riêng").replace("mất không có di chúc", death)
+    state = extract_inheritance_state_from_query(query)
+    assert state.tai_san_rieng_vnd == 500_000_000
+    assert state.no_rieng_vnd == 50_000_000
+    assert state.compute_net_estate_fraction() == 450_000_000
+
+
+def test_intestate_opening_does_not_capture_property_of_another_person():
+    with pytest.raises(IncompleteLegalFacts):
+        extract_inheritance_state_from_query(
+            f"{OPENING} Bà Mai mất không có di chúc, để lại 300 triệu đồng tài sản riêng, "
+            f"nợ riêng 20 triệu đồng. {HEIRS}"
+        )
+
+
+def test_joint_declaration_is_not_a_second_estate():
+    state = extract_inheritance_state_from_query(
+        "Ông Khôi và bà An có tài sản chung là 1,2 tỷ đồng. Ông Khôi chết không để lại di chúc. "
+        "Hàng thừa kế thứ nhất còn vợ là bà An, 2 con thành niên (C1, C2) và mẹ đẻ của ông Khôi là bà M. "
+        "Hãy chia di sản thừa kế."
+    )
+    assert state.compute_net_estate_fraction() == 600_000_000
+
+
+def test_joint_declaration_with_a_third_party_is_not_marital_property():
+    with pytest.raises(IncompleteLegalFacts):
+        extract_inheritance_state_from_query(
+            "Ông Khôi và bà Lan có tài sản chung là 1,2 tỷ đồng. Ông Khôi chết không để lại di chúc. "
+            "Hàng thừa kế thứ nhất còn vợ là bà An, 2 con thành niên (C1, C2) và mẹ đẻ của ông Khôi là bà M. "
+            "Hãy chia di sản thừa kế."
+        )
+
+
+def test_a_closed_list_of_children_does_not_prove_divorce_or_single_status():
+    from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import solve_inheritance
+
+    state = extract_inheritance_state_from_query(_inheritance_with_debt("nợ riêng"))
+    result = solve_inheritance(state)
+    assert "độc thân" not in str(result)
+    assert "ly hôn" not in str(result)
