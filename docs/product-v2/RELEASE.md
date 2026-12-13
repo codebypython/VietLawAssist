@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # VietLaw Cloud V2 · Bản bàn giao phiên B
 
 Nhánh `codex/vl-product-v2` từ `94383308ef3ac013dd3dbd4b6e34759b78b92e14`. Mã đã thử tại `18d7caa2d583ec2c19bc5778c669d3ada7302d92`. Commit tài liệu nằm sau mốc này. Lấy SHA cuối từ `git rev-parse HEAD` trong worktree B hoặc `product/STATUS.json` ngoài Git. Chỉ có thay đổi giao diện, kiểm thử sản phẩm và hồ sơ.

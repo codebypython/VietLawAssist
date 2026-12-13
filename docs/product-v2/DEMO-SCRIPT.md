@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # Kịch bản bảo vệ DUT · Khoảng 6 phút
 
 **Chuẩn bị.** Mở màn hình 1366 × 768 ở mức thu phóng 100%. Dùng hồ sơ trình duyệt mới. Xem [cách khởi động](RELEASE.md). Chỉ chọn bản ghép thật khi A đã kiểm đúng cặp SHA. Nếu dùng mock, chỉ ngay nhãn **Mô phỏng** và nói “Các lời đáp và điều luật ở đây là dữ liệu minh họa cố định. Phần này trình diễn cách sinh viên sử dụng giao diện.” Không dùng đề kín hay thông tin cá nhân.

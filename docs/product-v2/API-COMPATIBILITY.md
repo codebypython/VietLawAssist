@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # Tương thích API
 
 Bản nền `94383308ef3ac013dd3dbd4b6e34759b78b92e14` dùng hợp đồng 1.0.0. B hỗ trợ các phần mở rộng tùy chọn 1.1.0 từ `2dd6473`. Phiên bản dịch vụ trên /health độc lập với phiên bản hợp đồng. Tham chiếu [client](../../VietLawAssist_Cloud_V2/frontend/src/api/client.ts), [kiểu dữ liệu](../../VietLawAssist_Cloud_V2/frontend/src/api/types.ts) và [phiên](../../VietLawAssist_Cloud_V2/frontend/src/api/session.ts).

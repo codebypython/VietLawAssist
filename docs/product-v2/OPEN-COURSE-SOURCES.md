@@ -28,3 +28,9 @@ Chỉ dùng các đoạn khái niệm đã được rà soát làm nguồn học
 ## Kết quả tìm bản PDF
 
 Tìm theo tiêu đề trên VOER và Internet Archive. Có các bản PDF của [Nguyễn Thị Hồng Vân](https://archive.org/details/phapluatdaicuong_nthv_2nd), [Khoa Luật ĐHQG Hà Nội](https://archive.org/details/giaotrinhnhanuocvaphapluatdaicuong), [Trần Quang Hiển](https://archive.org/details/gtrpldc_tqh_2017) và [Nguyễn Hợp Toàn](https://archive.org/details/gtr.phapluatdaicuong). Hồ sơ công khai của cả bốn bản không có trường giấy phép hoặc tuyên bố quyền tái sử dụng. Chưa đủ căn cứ để nhập những bản đó vào corpus hoặc gán số trang cho các mô-đun VOER. Tra cứu tại các thư viện ĐHĐN, VNU, VKU và Quốc hội chưa có kết quả kiểm chứng được do kết nối không hoàn tất hoặc máy chủ từ chối truy cập.
+
+### Rà soát bổ sung ngày 13/12/2026
+
+- [Bài 3, ĐH Mở TP.HCM](https://thuvien.ou.edu.vn/module/chi-tiet-sach?RecordID=62612) thuộc bộ sưu tập LMS của TS Nguyễn Vương Quốc. Hồ sơ ghi 32 trang. Truy cập công khai tệp báo lỗi. Chưa thấy quyền tái sử dụng. [Hướng dẫn thư viện](https://thuvien.ou.edu.vn/pdfFiles/Huongdantracuutailieusomoi.pdf#page=1).
+- [Quan hệ pháp luật, Hà My](https://zenodo.org/records/17958985) có giấy phép CC BY 4.0. Tệp DOCX không xác định cơ sở đào tạo hay số trang ấn bản. Chưa dùng làm giáo trình đại học.
+- Phiếu tám bài dùng số trang PDF của văn bản do Cổng Thông tin điện tử Chính phủ công bố. Bản BLDS tách thành [phần một](https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91.signed.pdf) và [phần hai](https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/91_.pdf). [Bản hợp nhất BLHS 135/VBHN-VPQH](https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/135-vbhn-vpqh.pdf) có Điều 9 ở trang 5, Điều 12 ở trang 6 và Điều 173 ở trang 72. Các trang này thuộc văn bản pháp luật, tách biệt với tập ôn và giáo trình.

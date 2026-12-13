@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # VietLaw Cloud V2 · Phiên B
 
 Bắt đầu 21:42:10 ngày 12/12/2026 GMT+7. Dừng muộn nhất 05:42:10 ngày 13/12. Từ 05:12:10 chỉ kiểm thử và bàn giao nếu còn chạy. Tối đa hai vị trí gồm B và một người kiểm hợp đồng, không tạo agent con.

@@ -51,11 +51,11 @@ def prepare(root,engine):
     (root/"cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 @contextmanager
-def local_server(root,backing,admin):
+def local_server(root,backing,admin,*,generate=None):
     from VietLawAssist_Cloud_V2.deploy.dashboard import Portal
     async def fixture(_):
         yield "## Kiểm thử học tập\n\n| Cột | Nội dung |\n| --- | --- |\n| A | Dữ liệu thử nghiệm |"
-    worker=SimpleNamespace(generate=SimpleNamespace(remote_gen=SimpleNamespace(aio=fixture)))
+    worker=SimpleNamespace(generate=SimpleNamespace(remote_gen=SimpleNamespace(aio=generate or fixture)))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0))
         origin="https://127.0.0.1:"+str(sock.getsockname()[1])
@@ -173,8 +173,12 @@ def exercise(browser,root):
         staff.on("dialog",lambda d:d.accept())
         staff.locator(".admin-row").filter(has_text=student[0]).get_by_role("button",name="Thu hồi phiên").click()
         expect(staff.locator(".admin-page .callout")).to_contain_text("Đã thu hồi")
-        page.reload()
-        page.wait_for_url("**/login")
+        # Clearing the login epoch may replace an in-flight navigation. Verify the
+        # server-side revocation first, then wait for the final document and form.
+        assert page.request.get(site + "/api/v1/me").status == 401
+        page.evaluate("() => { setTimeout(() => location.reload(), 0) }")
+        expect(page).to_have_url(site + "/login")
+        expect(page.locator("form input[name=password]")).to_be_visible()
         assert prompt not in page.locator("body").inner_text()
         page.context.close()
         staff.context.close()

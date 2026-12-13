@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # Nghiệm thu sản phẩm B · 12/12/2026
 
 **Kết luận.** Đủ điều kiện chuyển sang ghép thử. Mã giao diện và kiểm thử tại `18d7caa2d583ec2c19bc5778c669d3ada7302d92`. Bằng chứng từ lần cài sạch 22:24–22:26 và lần chạy lại mock lúc 22:27–22:28 GMT+7 trong [verification.txt](verification.txt). Đây là kết quả của nhánh sản phẩm. Chưa có cặp SHA đã nghiệm thu với mô hình thật tại thời điểm lập hồ sơ.

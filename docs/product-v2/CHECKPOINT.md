@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # Điểm tiếp tục của B
 
 Bắt đầu 21:42:10 ngày 12/12/2026 GMT+7, dừng muộn nhất 05:42:10 ngày 13/12/2026. Worktree riêng tại `C:/Users/kien1/.codex/worktrees/vl-product-v2/PBL6_VietLawAssist_Unified`, nhánh `codex/vl-product-v2`. Giữ nguyên repo gốc và nhánh A.

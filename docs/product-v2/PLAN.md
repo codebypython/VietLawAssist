@@ -1,3 +1,5 @@
+> Cập nhật ngày 13/12/2026. Xem [bản dùng thử và quyết định phát hành](PILOT-2026-12-13.md) cho ứng viên 05 và web v4. Phần dưới ghi lại mốc phát triển trước đó.
+
 # Kế hoạch nghiệm thu
 
 | Lựa chọn | Chi phí dự kiến | Phạm vi | Điều kiện |
