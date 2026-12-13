@@ -5,7 +5,9 @@ import asyncio
 from collections import deque
 from contextlib import closing
 import hashlib
+import json
 import re
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -13,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 import zlib
 
+from anyio import CancelScope
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request, ClientDisconnect
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -32,6 +35,15 @@ ERRORS = {
     "taken":"Tên này đã được dùng. Hãy đăng nhập hoặc chọn tên khác.",
     "full":"Nhóm dùng thử đã đủ 4 tài khoản.",
 }
+
+
+SNAPSHOT_TIMEOUT = 2.0
+SYNC_WARNING = "Chưa xác nhận được lịch sử trên máy chủ. Hãy kiểm tra lại trong Tổng quan trước khi gửi lại bài."
+SYNC_ERROR = {"type": "error", "code": "HISTORY_UNCONFIRMED", "message": SYNC_WARNING, "retryable": False}
+
+
+def unavailable(message=SYNC_WARNING):
+    return JSONResponse({"detail": message}, status_code=503, headers={"retry-after": "3"})
 
 
 class Snapshots:
@@ -112,6 +124,9 @@ class Portal:
         self.backing=backing
         self.lock=asyncio.Lock()
         self.history_locks={user:asyncio.Lock() for user in USERS}
+        self.unsynced = set()
+        self.saving_chat = set()
+        self.auth_uncertain = False
         self.attempts=deque()
         self.apps={}
         self.suspended=False
@@ -141,15 +156,124 @@ class Portal:
             raise KeyError(key)
         return self.home/(key+".db")
 
-    async def save(self,key):
-        body=await asyncio.to_thread(snapshot,self.path(key))
-        await self.backing.put(key,body)
+    async def save(self, key, source=None):
+        """Write one immutable SQLite snapshot. Retry only that write, never the model call."""
+        try:
+            blob = await asyncio.to_thread(snapshot, source or self.path(key))
+        except (OSError, sqlite3.Error):
+            return False
+        # The web handler has a 150 s limit, with at most 135 s for inference.
+        # A lost acknowledgement can follow a successful write.
+        for _ in range(2):
+            try:
+                async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+                    await self.backing.put(key, blob)
+                return True
+            except Exception:
+                pass
+        try:
+            async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+                return await self.backing.get(key) == blob
+        except Exception:
+            return False
+
+    async def sync_history(self, user):
+        # Called with the per-user mutation lock held. Dirty remains set if
+        # cancellation or a storage outage prevents a confirmed write.
+        self.unsynced.add(user)
+        with CancelScope(shield=True):
+            if await self.save(user):
+                self.unsynced.discard(user)
+                return True
+        return False
+
+    async def reconcile_accounts(self):
+        if not self.auth_uncertain:
+            return True
+        try:
+            async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+                value = await self.backing.get("accounts")
+            if value is not None:
+                # This store uses rollback journaling and no long-lived handles.
+                target = self.path("accounts")
+                staged = target.with_suffix(".restore")
+                staged.write_bytes(zlib.decompress(value))
+                AccountStore(staged)
+                staged.replace(target)
+            elif self.store.count():
+                return False
+        except Exception:
+            return False
+        self.auth_uncertain = False
+        return True
+
+    async def mutate_history(self, scope, receive, send, user):
+        """Keep status requests independent while serializing chat and delete per user."""
+        lock = self.history_locks[user]
+        if lock.locked():
+            status = 429 if scope["method"] == "POST" else 409
+            return await JSONResponse({"detail": "Đang lưu lượt trước."}, status)(scope, receive, send)
+
+        streaming = attempted = replaced = False
+
+        async def before_delivery(event):
+            nonlocal streaming, attempted, replaced
+            if replaced:
+                return
+            if event["type"] == "http.response.start":
+                content_type = dict(event.get("headers", ())).get(b"content-type", b"")
+                streaming = content_type.startswith(b"text/event-stream")
+                if not streaming and (event["status"] < 300 or event["status"] == 503):
+                    attempted = True
+                    if not await self.sync_history(user):
+                        replaced = True
+                        return await unavailable()(scope, receive, send)
+            elif streaming and not attempted and event["type"] == "http.response.body":
+                # At this in-process boundary Starlette sends one ASGI body per
+                # yield of backend.app.event_stream, before network chunking.
+                chunk = event.get("body", b"")
+                if chunk.startswith(b"data: {"):
+                    kind = json.loads(chunk[6:]).get("type")
+                    if kind in ("answer", "error"):
+                        attempted = True
+                        if not await self.sync_history(user) and kind != "error":
+                            warning = "data: " + json.dumps(SYNC_ERROR, ensure_ascii=False) + "\n\n"
+                            await send(dict(event, body=warning.encode("utf8"), more_body=True))
+            await send(event)
+
+        async with lock:
+            if scope["method"] == "POST":
+                self.saving_chat.add(user)
+            try:
+                await self.inner(scope, receive, before_delivery)
+            finally:
+                self.saving_chat.discard(user)
+                # A disconnect may leave only the user turn. Preserve it for
+                # recovery even when no terminal response reached the browser.
+                if not attempted:
+                    await self.sync_history(user)
+
+    @staticmethod
+    def auth_failure(action):
+        if action == "/auth/logout":
+            out = pages.entry(False, "Đã xóa phiên trên thiết bị. Máy chủ chưa xác nhận đăng xuất.", 503)
+            out.headers["clear-site-data"] = CLEAR
+            out.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+            out.delete_cookie("__Host-vietlaw-pilot", secure=True, httponly=True, samesite="strict")
+            return out
+        return pages.entry(action == "/auth/register", "Chưa xác nhận được tài khoản. Hãy thử đăng nhập lại sau.", 503)
 
     async def auth(self,action,token,body):
         async with self.lock:
+            if not await self.reconcile_accounts():
+                return self.auth_failure(action)
             if action=="/auth/logout":
                 self.store.logout(token)
-                await self.save("accounts")
+                self.unsynced.add("accounts")
+                with CancelScope(shield=True):
+                    if not await self.save("accounts"):
+                        return self.auth_failure(action)
+                self.unsynced.discard("accounts")
                 return back_to_login()
             if self.store.resolve(token,int(time.time())):
                 return RedirectResponse("/dashboard",303)
@@ -168,19 +292,30 @@ class Portal:
                 return pages.entry(reg,"Biểu mẫu không hợp lệ.",422)
             name=fields.get("username",[""])[0]
             password=fields.get("password",[""])[0]
+            # One auth lock, no shared connection. Do not consume a slot or
+            # publish a session until the candidate has a durable acknowledgement.
+            target = self.path("accounts")
+            staged = target.with_suffix(".candidate")
+            shutil.copyfile(target, staged)
+            candidate = AccountStore(staged)
             if reg:
                 if password!=fields.get("confirm",[None])[0]:
                     return pages.entry(True,"Hai mật khẩu chưa khớp.",422,name)
                 try:
-                    uid=await asyncio.to_thread(self.store.register,name,password)
+                    uid=await asyncio.to_thread(candidate.register,name,password)
                 except AccountError as e:
                     return pages.entry(True,ERRORS[e.code],409 if e.code in ("taken","full") else 422,name)
             else:
-                uid=await asyncio.to_thread(self.store.authenticate,name,password)
+                uid=await asyncio.to_thread(candidate.authenticate,name,password)
                 if not uid:
                     return pages.entry(False,"Tên đăng nhập hoặc mật khẩu chưa đúng.",401,name)
-            cookie=self.store.new_session(uid,self.expires)
-            await self.save("accounts")
+            cookie=candidate.new_session(uid,self.expires)
+            self.auth_uncertain = True
+            with CancelScope(shield=True):
+                if not await self.save("accounts", staged):
+                    return self.auth_failure(action)
+                staged.replace(target)
+                self.auth_uncertain = False
             out=RedirectResponse("/dashboard",303)
             out.headers["clear-site-data"]=CLEAR
             out.set_cookie(COOKIE,cookie,max_age=max(1,int(self.expires-time.time())),
@@ -228,6 +363,14 @@ class Portal:
                     body.extend(chunk)
             except ClientDisconnect:
                 return
+        if "accounts" in self.unsynced:
+            async with self.lock:
+                if "accounts" in self.unsynced:
+                    if not await self.save("accounts"):
+                        if path.startswith("/auth/"):
+                            return await finish(self.auth_failure(path))
+                        return await fail(503)
+                    self.unsynced.discard("accounts")
         if path in ("/auth/login","/auth/register","/auth/logout"):
             if method!="POST":
                 return await fail(405)
@@ -237,6 +380,21 @@ class Portal:
         if path in ("/pilot/login","/pilot/logout"):
             return await fail(410)
         user=self.store.resolve(token,int(time.time()))
+        # Status is read by FastAPI while its active-chat tracker is still
+        # set. Never wait behind a running generation or block unrelated reads.
+        history_route = path == "/dashboard" or path.startswith(("/review/", "/api/v1/chat"))
+        checking_active = user in self.saving_chat and path.endswith("/status")
+        if user in self.unsynced and history_route and not checking_active:
+            lock = self.history_locks[user]
+            if lock.locked():
+                if method in ("POST", "DELETE"):
+                    return await fail(429 if method == "POST" else 409)
+                return await finish(unavailable())
+            async with lock:
+                if user in self.unsynced and not await self.sync_history(user):
+                    return await finish(unavailable())
+            if self.store.resolve(token, int(time.time())) != user:
+                return await fail(401)
         if path in ("/","/pilot","/login","/register","/dashboard",*WORK) or path.startswith("/review/"):
             if method not in ("GET","HEAD"):
                 return await fail(405)
@@ -281,9 +439,9 @@ class Portal:
                     event=dict(event,body=b"")
             await output(event)
 
-        try:
-            await self.inner(dict(scope,headers=headers),replay if method in ("POST","DELETE") else receive,guarded)
-        finally:
-            if (method=="POST" and path=="/api/v1/chat") or (method=="DELETE" and path.startswith("/api/v1/chat/session/")):
-                async with self.history_locks[user]:
-                    await self.save(user)
+        inner_scope = dict(scope, headers=headers)
+        if (method == "POST" and path == "/api/v1/chat") or (
+            method == "DELETE" and path.startswith("/api/v1/chat/session/")
+        ):
+            return await self.mutate_history(inner_scope, replay, guarded, user)
+        await self.inner(inner_scope, replay if method in ("POST", "DELETE") else receive, guarded)
