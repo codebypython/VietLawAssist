@@ -3,6 +3,7 @@ import type { Turn } from "./history";
 import {
   articleNumbers,
   listedArticles,
+  qualifiedArticles,
   readAhead,
   sharedClauses,
   locationLabel,
@@ -170,7 +171,7 @@ export function annotate(turn: Turn) {
         }
         return found;
       });
-      for (const match of part.matchAll(cite)) {
+      for (const match of qualifiedArticles(part, cite)) {
         const [text, rawPoint, firstClause, no, lastClause, name, year] = match;
         const rawClause = firstClause || lastClause;
         const offset = match.index!;

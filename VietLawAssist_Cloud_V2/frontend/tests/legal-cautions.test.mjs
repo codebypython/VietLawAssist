@@ -95,6 +95,80 @@ function turn(fields = {}, evidence = {}, sentence = "Theo khoản 1 Điều 119
   });
 }
 
+test("a shared trailing code qualifies each explicit clause in a comparison", () => {
+  const original = turn();
+  for (const [query, missing] of [
+    ["So sánh khoản 1 Điều 117 và khoản 1 Điều 119 BLDS 2015", [[117, 1, undefined]]],
+    [
+      "Điểm đ khoản 2 Điều 117, khoản 1 Điều 118 và khoản 1 Điều 119 Bộ luật Dân sự",
+      [
+        [117, 2, "đ"],
+        [118, 1, undefined],
+      ],
+    ],
+    ["Khoản 2 Điều 117 với khoản 1 Điều 119 BLDS 2015", [[117, 2, undefined]]],
+    ["Điều 117. Khoản 1 Điều 119 BLDS 2015", []],
+    ["Khoản 1 Điều 117 và khoản 1 Điều 119 BLDS 2005", []],
+    ["Khoản 1 Điều 117 BLHS và khoản 1 Điều 119 BLDS 2015", [[117, 1, undefined]]],
+  ]) {
+    for (const t of [{ ...original, query }, publicTurn({ ...original, query })]) {
+      const actual = assess(t);
+      assert.deepEqual(
+        actual.gaps.map((x) => [x.articleNumber, x.clause, x.point]),
+        missing,
+        query,
+      );
+      assert.equal(actual.law, !missing.length, query);
+    }
+  }
+});
+
+test("explicit scope omissions do not apply to negated conclusions or later requests", () => {
+  const h = { ...article, article_id: "BLDS2015_D651", article_number: 651 };
+  const t = turn(
+    {},
+    { statutory_hits: [h], verified_parts: { source_ids: [h.article_id] } },
+    "Theo Điều 651 BLDS 2015.",
+  );
+  for (const [query, expected] of [
+    ["Không xét Điều 644 BLDS 2015. Chỉ xác định hàng thừa kế theo Điều 651 BLDS 2015", true],
+    ["Bỏ qua khoản 1 Điều 644 BLDS. Xét Điều 651 BLDS.", true],
+    ["Không xét Điều 644 BLDS. Vậy Điều 644 BLDS quy định gì?", false],
+    ["Vì sao không xét Điều 644 BLDS?", false],
+    ["Không xét Điều 644 BLDS có đúng không?", false],
+    ["Không xét Điều 644 BLDS và Điều 650 BLDS. So sánh Điều 650 BLDS và Điều 651 BLDS.", false],
+    ["Không áp dụng Điều 644 BLDS 2015 là đúng hay sai?", false],
+    ["Đề không xét Điều 644 BLDS nhưng em muốn kiểm tra.", false],
+  ]) {
+    assert.equal(assess(publicTurn({ ...t, query })).law, expected, query);
+  }
+});
+
+test("the last law in a clause comparison cannot bind an earlier clause to another code", () => {
+  const other = {
+    ...article,
+    article_id: "BLHS2015_D117",
+    law_code: "BLHS2015",
+    article_number: 117,
+  };
+  const t = turn(
+    {},
+    { statutory_hits: [article, other], verified_parts: { source_ids: [id, other.article_id] } },
+    "So sánh khoản 1 Điều 117 và khoản 1 Điều 119 BLDS.",
+  );
+  assert.equal(assess(t).law, false);
+  const civil = { ...other, article_id: "BLDS2015_D117", law_code: "BLDS2015" };
+  const ok = turn(
+    {},
+    {
+      statutory_hits: [article, civil, other],
+      verified_parts: { source_ids: [id, civil.article_id] },
+    },
+    t.answer,
+  );
+  assert.equal(assess(ok).law, true);
+});
+
 test("an official source for another article must not certify the requested provision", () => {
   const wrong = { ...article, article_id: "BLDS2015_D129", article_number: 129 };
   const t = turn(

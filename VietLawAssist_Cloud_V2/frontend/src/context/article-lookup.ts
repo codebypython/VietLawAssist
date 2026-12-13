@@ -67,10 +67,40 @@ export function sharedClauses(part: string, articleOffset: number) {
   return [...new Set(Array.from(match[0].matchAll(/\d+/g), (m) => Number(m[0])))];
 }
 
+// Carry a trailing law name back across an uninterrupted list only.
+// Preserve offsets so answer markers remain bound to the original clauses.
+export function qualifiedArticles(text: string, pattern: RegExp) {
+  const matches = [...text.matchAll(pattern)];
+  for (let i = matches.length - 2; i >= 0; i--) {
+    const current = matches[i];
+    const next = matches[i + 1];
+    if (current[5] || !next[5]) continue;
+    const join = text.slice(current.index! + current[0].length, next.index!);
+    if (/^[ \t]*,?[ \t]*(?:và|hoặc|với|so với)[ \t]+$|^[ \t]*,[ \t]*$/iu.test(join)) {
+      current[5] = next[5];
+      current[6] = next[6];
+    }
+  }
+  return matches;
+}
+
+function excluded(input: string, match: RegExpMatchArray) {
+  // Only standalone scope directions qualify. A question about why a rule
+  // was excluded, a negated assertion, or a later mention still needs proof.
+  const start = match.index!;
+  const before = input.slice(Math.max(0, start - 64), start);
+  const after = input.slice(start + match[0].length);
+  return (
+    /(?:^|[.!?;] *)(?:không xét|bỏ qua|không xem xét) (?:các )?$/iu.test(before) &&
+    /^(?:[.;!]|$)/u.test(after)
+  );
+}
+
 export function readAhead(text: string, limit = 4) {
   const refs = new Map<string, Location>();
   const input = normalize(text);
-  for (const m of input.matchAll(within)) {
+  for (const m of qualifiedArticles(input, within)) {
+    if (excluded(input, m)) continue;
     const numbers = listedArticles(m[3]);
     if (!numbers.length || (numbers.length > 1 && (m[1] || m[2] || m[4]))) continue;
     const ref = position([m[0], m[1], m[2], numbers[0], m[4], m[5], m[6]]);
