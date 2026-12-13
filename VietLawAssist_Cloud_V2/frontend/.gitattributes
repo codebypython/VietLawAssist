@@ -1,0 +1,4 @@
+# Vite copies the entry page and embeds the study sheet in the JavaScript bundle.
+index.html text eol=lf
+public/homepage.html text eol=lf
+src/VietLaw-8-bai.html text eol=lf

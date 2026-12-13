@@ -1,270 +1,412 @@
-import React from "react";
-import { AlertTriangle, Copy, Eye, FileDown, Lock, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
-import type { ChatMessage, HighlightedEvidence, StatuteRequest } from "@/api/types";
-import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
-import { Badge } from "@/components/ui/badge";
-import { CardSkeleton } from "@/components/ui/skeleton";
-import { CitationPanel } from "@/views/reasoning/CitationPanel";
-import { PipelineTracePanel } from "@/views/reasoning/PipelineTracePanel";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Check, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
+import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
+import ProvenanceInspector from "@/components/ProvenanceInspector";
+import { Recovery } from "./Recovery";
+import { describeError } from "@/api/client";
+import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import type { Turn } from "@/context/history";
+import { PracticeDownload } from "@/components/PracticeDownload";
+import { AnswerActions } from "@/components/AnswerActions";
+import { answerOrigin } from "@/context/answer-origin";
+import { annotate, assess } from "@/context/evidence";
+import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
+import { focusEditor, modes } from "./constants";
+import { readAhead, locationLabel } from "@/context/article-lookup";
 
-export interface AnswerDisplayProps {
-  message: ChatMessage;
-  pairedUserQuery: string;
-  isInspected: boolean;
-  isThinkOpen: boolean;
-  isDiffOpen: boolean;
-  isStreamingGlobal: boolean;
-  actionFeedback?: string;
-  highlightedEvidence: HighlightedEvidence | null;
-  onToggleThink: () => void;
-  onToggleDiff: () => void;
-  onCopyAnswer: () => void;
-  onExportAuditMarkdown: () => void;
-  onRerunQuery: () => void;
-  onInspectXray: () => void;
-  onSubmitFeedback?: (rating: 1 | -1) => void;
-  onOpenStatute: (req: StatuteRequest) => void;
-  onHighlightEvidence: (ev: HighlightedEvidence) => void;
-  onClearHighlight: () => void;
-  onSelectEvidence: (ev: HighlightedEvidence, req: StatuteRequest) => void;
+const outcomes: Record<string, string> = {
+  clarification: "Cần bổ sung dữ kiện",
+  abstain: "Chưa đủ căn cứ hoặc ngoài phạm vi",
+  fallback: "Nội dung dự phòng, cần kiểm tra lại",
+  error: "Lỗi xử lý",
+  truncated: "Lời đáp chưa đầy đủ",
+  empty: "Chưa có lời đáp",
+};
+function Actions({ turn: t }: { turn: Turn }) {
+  const { rate, features } = useWorkspaceSessions();
+  const [notice, set] = useState("");
+  const [note, edit] = useState<string | null>(null);
+  const [busy, wait] = useState(false);
+  const [share, consent] = useState(false);
+  async function vote(r: 1 | -1) {
+    wait(true);
+    try {
+      await rate(t, r, note?.trim(), r === -1 && share);
+      edit(null);
+      set("");
+    } catch (e) {
+      set(describeError(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="actions">
+      {t.rating ? (
+        <span className="good">
+          <Check /> Đã phản hồi
+        </span>
+      ) : (
+        features.feedback === true &&
+        t.telemetry?.turn_id != null &&
+        t.query && (
+          <>
+            <button
+              disabled={busy}
+              className="icon"
+              aria-label="Hữu ích"
+              title="Hữu ích"
+              onClick={() => vote(1)}
+            >
+              <ThumbsUp />
+            </button>
+            <button
+              disabled={busy}
+              className="icon"
+              aria-label="Báo lỗi lời giải"
+              title="Báo lỗi lời giải"
+              onClick={() => edit("")}
+            >
+              <ThumbsDown />
+            </button>
+          </>
+        )
+      )}
+      <span role="status" className="sub">
+        {notice}
+      </span>
+      {note !== null && (
+        <form
+          className="feedback"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void vote(-1);
+          }}
+        >
+          <textarea
+            autoFocus
+            maxLength={1500}
+            className="field"
+            aria-label="Ghi chú phản hồi"
+            placeholder="Điểm cần xem lại (không bắt buộc)"
+            value={note}
+            onChange={(e) => edit(e.target.value)}
+          />
+          {features.account_history && (
+            <label>
+              <input type="checkbox" checked={share} onChange={(e) => consent(e.target.checked)} />{" "}
+              Chia sẻ riêng câu hỏi và lời giải của lượt này với quản trị viên
+            </label>
+          )}
+          <button className="primary" disabled={busy}>
+            Gửi phản hồi
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              consent(false);
+              edit(null);
+            }}
+          >
+            Đóng
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+function QuestionSources({
+  turn,
+  open,
+  missing,
+}: {
+  turn: Turn;
+  open: OpenSource;
+  missing?: ReturnType<typeof readAhead>;
+}) {
+  const refs = useMemo(() => missing ?? readAhead(turn.query), [turn.query, missing]);
+  if (!refs.length || turn.expired) return null;
+  return (
+    <div className="query-sources" data-no-export>
+      <p className="sub">Tra cứu điều luật trong đề</p>
+      <div className="actions">
+        {refs.map((ref) => {
+          const label = locationLabel(ref);
+          return (
+            <button
+              key={label}
+              className="soft"
+              type="button"
+              onClick={() =>
+                open({
+                  preview: true,
+                  articleNumber: ref.articleNumber,
+                  lawCode: ref.lawCode,
+                  clauses: ref.clause ? [ref.clause] : [],
+                  point: ref.point,
+                  context: label,
+                })
+              }
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
+  const { notice } = turn;
+  const [start] = useState(() => turn.startedAt ?? Date.now());
+  const [seconds, tick] = useState(() => Math.max(0, Math.floor((Date.now() - start) / 1000)));
+  useEffect(() => {
+    prepareMarkdown();
+    const timer = setInterval(
+      () => tick(Math.max(0, Math.floor((Date.now() - start) / 1000))),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="waiting">
+      <LoaderCircle className="animate-spin" />
+      <div>
+        <span role="status">{notice}…</span> <span className="sub">{seconds} giây</span>
+        {seconds >= 8 && !notice?.startsWith("Mất kết nối") && (
+          <p className="sub">
+            {seconds >= 90
+              ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
+              : seconds >= 30
+                ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
+                : "Mô hình có thể đang khởi động hoặc chờ đến lượt. Bạn có thể tra cứu trong lúc chờ."}
+          </p>
+        )}
+        <QuestionSources turn={turn} open={open} />
+        {seconds >= 30 && <PracticeDownload />}
+      </div>
+    </div>
+  );
 }
 
-export function AnswerDisplay({
-  message,
-  pairedUserQuery,
-  isInspected,
-  isThinkOpen,
-  isDiffOpen,
-  isStreamingGlobal,
-  actionFeedback,
-  highlightedEvidence,
-  onToggleThink,
-  onToggleDiff,
-  onCopyAnswer,
-  onExportAuditMarkdown,
-  onRerunQuery,
-  onInspectXray,
-  onSubmitFeedback,
-  onOpenStatute,
-  onHighlightEvidence,
-  onClearHighlight,
-  onSelectEvidence,
-}: AnswerDisplayProps) {
-  const telem = message.telemetry;
-  const prov = message.provenance || telem?.provenance;
-  const anchor = message.symbolicAnchor;
-  const tables = anchor?.scenarios ?? [
-    { condition: "", structured_table: anchor?.structured_table ?? [] },
-  ];
-  const streamError = message.streamError;
-
+const fields: Record<string, string> = {
+  heirs: "Người thừa kế",
+  age: "Độ tuổi",
+  age_years: "Tuổi khi thực hiện hành vi",
+  offense: "Tội danh",
+  offense_name: "Tội danh",
+  offense_article_blhs: "Điều luật về tội danh",
+  max_penalty_years: "Mức cao nhất của khung hình phạt",
+  severity: "Loại tội phạm",
+  date_of_birth: "Ngày sinh",
+  offense_date: "Ngày thực hiện hành vi",
+  net_estate_vnd: "Giá trị di sản ròng",
+  tai_san_chung_vnd: "Tài sản chung",
+  tai_san_rieng_vnd: "Tài sản riêng",
+  deceased_name: "Người để lại di sản",
+  is_intentional: "Hình thức lỗi",
+  has_valid_will: "Tình trạng di chúc",
+};
+function displayField(value: string) {
   return (
-    <article
-      className={`fm-glow-card space-y-3.5 rounded-2xl transition-all ${
-        isInspected
-          ? "border-l-2 border-frost-accent bg-frost-surface/40 pl-3.5 sm:pl-4 pr-3 py-3 ring-1 ring-frost-accent/20"
-          : "p-1"
-      }`}
-    >
-      {message.id !== "welcome" && (
-        <PipelineTracePanel
-          message={message}
-          isThinkOpen={isThinkOpen}
-          onToggleThink={onToggleThink}
+    fields[value] || (/^[a-z_0-9.]+$/i.test(value) ? "Cần làm rõ thêm dữ kiện trong đề" : value)
+  );
+}
+type AnswerProps = {
+  turn: Turn;
+  open: OpenSource;
+  latest: boolean;
+};
+
+function FailedTurn({ turn: t, open, latest }: AnswerProps) {
+  const { submit, create, active, features, cannotSend, blockTurn, recoverTurn } =
+    useWorkspaceSessions();
+  return (
+    <div className="callout" role="alert">
+      <p>{t.notice}</p>
+      {latest && <QuestionSources turn={t} open={open} />}
+      {latest && !t.expired && <PracticeDownload />}
+      {latest && features.session_status === true && active.serverId && (
+        <Recovery
+          block={(value) => blockTurn(t.id, value)}
+          id={active.serverId}
+          recover={(turnId) => recoverTurn(t, turnId)}
+          known={
+            t.telemetry?.turn_id ??
+            active.turns
+              .slice(0, -1)
+              .reverse()
+              .find((v) => v.telemetry?.turn_id)?.telemetry?.turn_id
+          }
         />
       )}
-
-      {/* Optimistic Symbolic Anchor (locked before first LLM token) */}
-      {anchor && (
-        <div
-          aria-label="Symbolic Anchor tất định"
-          className="rounded-xl border border-frost-accent/35 bg-frost-accent/5 p-3.5 space-y-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Lock className="h-3.5 w-3.5 stroke-[1.5] text-frost-accent" aria-hidden="true" />
-              <span className="text-xs font-semibold text-frost-primary">
-                Symbolic Anchor (Đã khóa trước suy luận LLM)
-              </span>
-            </div>
-            <Badge variant="accent">{anchor.mode}</Badge>
-          </div>
-          <div className="text-xs font-medium text-frost-primary">{anchor.verdict}</div>
-          {anchor.scenarios?.length && anchor.assumptions?.length ? (
-            <div className="text-xs text-frost-secondary">
-              Giả định chung: {anchor.assumptions.join(", ")}.
-            </div>
-          ) : null}
-          {tables.map(({ condition, structured_table: rows }) => rows.length > 0 && (
-            <div key={condition} className="overflow-x-auto space-y-1.5">
-              {condition && (
-                <p className="text-xs font-medium text-frost-primary">{condition}</p>
-              )}
-              <table className="w-full text-[11px] font-mono border-collapse">
-                <thead>
-                  <tr className="border-b border-frost-border text-frost-muted text-left">
-                    {Object.keys(rows[0]).map((col) => (
-                      <th key={col} className="py-1 pr-3 font-medium">
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, idx) => (
-                    <tr key={idx} className="border-b border-frost-border/40 text-frost-secondary">
-                      {Object.values(row).map((val, cIdx) => (
-                        <td key={cIdx} className="py-1 pr-3 tabular-nums">
-                          {typeof val === "number" ? val.toLocaleString("vi-VN") : String(val)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
-          {anchor.citations?.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {anchor.citations.map((cit) => (
-                <Badge key={cit} variant="muted">
-                  {cit}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {streamError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-frost-danger/40 bg-frost-danger/10 p-3 flex items-start gap-2.5 text-xs text-frost-danger"
-        >
-          <AlertTriangle className="h-4 w-4 stroke-[1.5] shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="space-y-0.5">
-            <div className="font-semibold">
-              [{streamError.code}] {streamError.retryable ? "Lỗi tạm thời" : "Lỗi luồng suy luận"}
-            </div>
-            <div className="text-frost-secondary">{streamError.message}</div>
-          </div>
-        </div>
-      )}
-
-      {message.id !== "welcome" && (
-        <CitationPanel
-          message={message}
-          isInspected={isInspected}
-          highlightedEvidence={highlightedEvidence}
-          isDiffOpen={isDiffOpen}
-          onToggleDiff={onToggleDiff}
-          onClearHighlight={onClearHighlight}
-          onSelectEvidence={onSelectEvidence}
-          onOpenStatute={onOpenStatute}
-        />
-      )}
-
-      {message.answer ? (
-        <LegalMarkdownRenderer
-          content={message.answer}
-          onOpenStatute={onOpenStatute}
-          highlightedEvidence={isInspected ? highlightedEvidence : null}
-          onHighlightEvidence={onHighlightEvidence}
-        />
-      ) : message.isStreaming ? (
-        <CardSkeleton lines={4} />
-      ) : null}
-
-      {message.id !== "welcome" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-frost-border/60">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(prov?.mode || prov?.routing?.archetype) && (
-              <Badge variant="accent">{prov?.mode || prov?.routing?.archetype}</Badge>
-            )}
-            {(anchor || prov?.symbolic_proof) && (
-              <Badge variant="success">Symbolic Anchor</Badge>
-            )}
-            {actionFeedback && <Badge variant="accent">{actionFeedback}</Badge>}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {!message.isStreaming && message.answer && (
-              <>
-                {onSubmitFeedback && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onSubmitFeedback(1)}
-                      aria-label="Đánh giá hữu ích"
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
-                        message.feedbackSubmitted === 1
-                          ? "bg-frost-success/15 text-frost-success"
-                          : "text-frost-muted hover:text-frost-primary hover:bg-frost-elevated"
-                      }`}
-                    >
-                      <ThumbsUp className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSubmitFeedback(-1)}
-                      aria-label="Báo lỗi câu trả lời"
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
-                        message.feedbackSubmitted === -1
-                          ? "bg-frost-danger/15 text-frost-danger"
-                          : "text-frost-muted hover:text-frost-primary hover:bg-frost-elevated"
-                      }`}
-                    >
-                      <ThumbsDown className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={onCopyAnswer}
-                  aria-label="Sao chép bài giải"
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-frost-muted hover:text-frost-primary hover:bg-frost-elevated active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Sao chép</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onExportAuditMarkdown}
-                  aria-label="Xuất hồ sơ kiểm toán Markdown"
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-frost-muted hover:text-frost-primary hover:bg-frost-elevated active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <FileDown className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Xuất .md</span>
-                </button>
-                {pairedUserQuery && (
-                  <button
-                    type="button"
-                    disabled={isStreamingGlobal}
-                    onClick={onRerunQuery}
-                    aria-label="Chạy lại truy vấn"
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-frost-muted hover:text-frost-primary hover:bg-frost-elevated active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    <span>Chạy lại</span>
-                  </button>
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              onClick={onInspectXray}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium active:scale-[0.98] transition-all cursor-pointer ${
-                isInspected
-                  ? "bg-frost-accent/15 text-frost-accent"
-                  : "text-frost-muted hover:text-frost-primary hover:bg-frost-elevated"
-              }`}
-            >
-              <Eye className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-              <span>{isInspected ? "Đang xem X-Ray" : "Xem X-Ray"}</span>
+      {latest && (
+        <div className="actions">
+          {!t.expired && (
+            <button className="soft" disabled={cannotSend} onClick={() => submit(t)}>
+              <RefreshCw />
+              Thử lại
             </button>
-          </div>
+          )}
+          <button
+            className="quiet"
+            onClick={() => {
+              create(t.query);
+              focusEditor();
+            }}
+          >
+            Mở ở bài mới
+          </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+function Clarify({ mode }: { mode: string }) {
+  const { patch, features } = useWorkspaceSessions();
+  return (
+    <button
+      className="quiet"
+      onClick={() => {
+        if (mode === "CIVIL_INHERIT" && features.inheritance_follow_up !== false)
+          patch({ action: "continue" });
+        focusEditor();
+      }}
+    >
+      Bổ sung dữ kiện
+    </button>
+  );
+}
+
+// Draft changes update the workspace context. Keep that subscription in the
+// controls that need it, so a keystroke doesn't rebuild each table and source.
+export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest }: AnswerProps) {
+  const evidence = useMemo(() => annotate(t), [t]);
+  const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
+    () => assess(t, evidence),
+    [t, evidence],
+  );
+  const asOf = t.provenance?.as_of;
+  const showReference = useCallback((href: string) => {
+    const link = evidence.links.find((l) => l.href === href);
+    if (!link) return false;
+    showCitation(evidence, link, open, asOf);
+    return true;
+  }, [evidence, open, asOf]);
+  const rootId = "answer-" + t.id;
+  const outcome = t.telemetry?.outcome ?? "";
+  const origin = answerOrigin(t);
+  const missing = [
+    ...new Set([
+      ...(t.telemetry?.extraction_missing_fields ?? []),
+      ...(t.provenance?.extraction_missing_fields ?? []),
+    ]),
+  ];
+  const scopeOnly = ["scope_abstain", "model_identity", "scope_greeting"].includes(
+    t.telemetry?.answer_source || t.provenance?.answer_source || "",
+  );
+  const caution = scopeOnly
+    ? null
+    : outcomes[outcome] ||
+      (t.provenance?.abstain?.should_abstain
+        ? "Chưa đủ căn cứ"
+        : missing.length
+          ? "Cần kiểm tra dữ kiện"
+          : null);
+  const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
+  return (
+    <article className="turn">
+      {t.query && <div className="question">{t.query}</div>}
+      <div className="reply-head">
+        <span className="mini-logo">V</span> VietLaw{" "}
+        <span className="sub">{modes[mode] || "Pháp luật đại cương"}</span>
+      </div>
+      {t.state === "waiting" && <Waiting turn={t} open={open} />}
+      {t.state === "failed" && (
+        <FailedTurn turn={t} open={open} latest={latest} />
+      )}
+      <div id={rootId} className="document-body">
+        {origin && <p className="answer-origin sub">{origin}</p>}
+        {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
+        {t.answer && reasons.length > 0 && (
+          <aside className="callout review-note" role="status">
+            <strong>Câu trả lời có thể chưa chính xác</strong>
+            {[...new Set(reasons)].map((reason) => (
+              <p key={reason}>{reason}</p>
+            ))}
+            {gaps.length ? (
+              <QuestionSources turn={t} open={open} missing={gaps} />
+            ) : (
+              <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
+            )}
+          </aside>
+        )}
+        {caution && (
+          <div className="callout" role="status">
+            <strong>{caution}</strong>
+            {!!missing.length && <p>{[...new Set(missing.map(displayField))].join(" · ")}</p>}
+            {outcome === "clarification" && latest && (
+              <Clarify mode={mode} />
+            )}
+          </div>
+        )}
+        {t.state === "done" && (
+          <span role="status" className="sr-only">
+            Đã nhận lời giải.
+          </span>
+        )}
+        {t.answer && (
+          <div className="answer-body">
+            <LegalMarkdownRenderer
+              content={evidence.markdown}
+              preview={evidence.preview}
+              onCitationClick={showReference}
+            />
+          </div>
+        )}
+        {t.state !== "waiting" && t.answer && !scopeOnly && (
+          <>
+            {(law || math || statement || reasons.length > 0) && (
+              <div className="scope-line">
+                {law && (
+                  <span>
+                    {articleOnly
+                      ? "Nguồn đã đối chiếu ở cấp điều luật. Kiểm tra riêng từng khoản và điểm."
+                      : "Nguồn đã đối chiếu ở cấp trích dẫn"}
+                  </span>
+                )}
+                {statement && <span>Đã kiểm tra nhận định theo quy tắc</span>}
+                {math && (
+                  <span>
+                    {mode === "CRIMINAL_AGE"
+                      ? "Đã kiểm tra điều kiện tuổi"
+                      : "Phép tính đã kiểm chứng"}
+                  </span>
+                )}
+                <span>Kết luận cần xem xét</span>
+                {t.provenance?.as_of && (
+                  <span>Ngày đối chiếu {t.provenance.as_of.slice(0, 10)}</span>
+                )}
+              </div>
+            )}
+            <ProvenanceInspector turn={t} />
+            <CitationPanel
+              evidence={evidence}
+              clauses={t.telemetry?.guardrail?.citations}
+              p={t.provenance}
+              open={open}
+            />
+          </>
+        )}
+      </div>
+      {t.state !== "waiting" && t.answer && (
+        <>
+          <AnswerActions rootId={rootId} title={t.query.slice(0, 100) || "Lời giải VietLaw"} />
+          <Actions turn={t} />
+        </>
       )}
     </article>
   );
-}
+});
