@@ -80,6 +80,36 @@ Chỉ phục hồi thử bằng dữ liệu giả. Không chứa corpus, đề, 
     return box
 
 
+
+def progress_003(root):
+    folder = root / "drafts/review-003"
+    if not (folder / "worklist.json").exists():
+        return ""
+    book = load_json(folder / "worklist.json")
+    require(book["counts"] == dict(units=70, links=85, evidence_rows=8, family=3)
+            and book["citations_allowed"] == 0, "003 inventory")
+    body = """<h2>Đợt 003 · Vị trí từng khoản và điểm</h2>
+<p><a href="drafts/review-003/REVIEW.html">Tra ngoại lệ và mã phiếu</a> ·
+<a href="drafts/review-003/README.md">Hướng dẫn kiểm chéo</a></p>
+<p>So 2.280 đơn vị thuộc 714 điều P18 với bản công khai. Có 2.210 khớp sau chuẩn hóa,
+53 khác vị trí dấu, 15 khác nội dung và 2 không khớp vị trí trong bản so đầu.
+Rà trước nhãn d và đ Điều 174 BLHS và bản sửa đổi Điều 54 theo Luật 87/2025.
+Đã định vị 27 khoản trong 85 liên kết, 23 khớp tất cả ứng viên. Chưa duyệt trích dẫn.</p>
+<p>5 bài K02 có 82 lượt dẫn đến 27 điều. Đã ghim thêm vị trí 3 điều ngoài sổ 882 khóa,
+mỗi bên nhận thêm một phiếu. Hai tình huống cần xác minh dữ kiện.
+Lô thử 16 mục vẫn riêng. Chưa có chữ ký xác thực.</p>"""
+    file = root / "evidence/backup-003/readback.json"
+    if file.exists():
+        record = load_json(file)
+        require(record["archive"] == "local-003" and record["acl_ok"] and record["full_readback"]
+                and not record["release_eligible"] and digest(root/"backups/local-003/checkpoint.dpapi")
+                == record["sha256"], "archive 003")
+        body += f"""<p><a href="evidence/backup-003/readback.json">Sao lưu kỹ thuật 003</a> ·
+Đã đọc lại {record['files']} tệp, cùng tài khoản và máy. Chưa đạt 3-2-1.
+Bản 002 dưới đây là mốc trước.</p>"""
+    return body
+
+
 def render(root):
     def get(name):
         return load_json(root / name)
@@ -168,6 +198,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_003(root)}
 {progress_002(root)}
 <h2>Kiểm tra pháp luật</h2>
 <p>P18 có 714 điều, 2.280 hàng khoản hoặc điểm. F có 882 khóa thuộc 17 văn bản.
