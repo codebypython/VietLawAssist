@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import { useBook } from "@/context/LocalBook";
 import { pdfDigest, sha256, type Span } from "@/context/textbook";
 import { overlay } from "@/context/study";
@@ -19,10 +19,9 @@ export default function OriginalBook({
   spans?: Span[];
   dimensions?: Record<string, [number, number]>;
 }) {
-  const { file, setFile } = useBook();
+  const { doc, setDoc } = useBook();
   const [error, warn] = useState("");
   const [busy, checking] = useState(false);
-  const [doc, ready] = useState<PDFDocumentProxy>();
   const [zoom, resize] = useState(1);
   const [typed, type] = useState(String(page));
   const [width, measure] = useState(0);
@@ -30,12 +29,12 @@ export default function OriginalBook({
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
-  // Give PDF.js the same verified bytes once. Its worker can take ownership
-  // of the buffer, so reopening the viewer reads from the local File again.
-  const initial = useRef<{ file: File; bytes: ArrayBuffer }>();
+  const pending = useRef<PDFDocumentLoadingTask>();
   useEffect(
     () => () => {
       revision.current++;
+      void pending.current?.destroy().catch(() => {});
+      pending.current = undefined;
     },
     [],
   );
@@ -46,49 +45,10 @@ export default function OriginalBook({
     const obs = new ResizeObserver(([r]) => measure(Math.floor(r.contentRect.width)));
     obs.observe(el);
     return () => obs.disconnect();
-  }, [file]);
-  useEffect(() => {
-    if (!file) return;
-    let active = true,
-      dispose = () => {};
-    ready(undefined);
-    paint(0);
-    (async () => {
-      const checked = initial.current;
-      initial.current = undefined;
-      const [lib, worker, buffer] = await Promise.all([
-        import("pdfjs-dist"),
-        import("pdfjs-dist/build/pdf.worker.min.mjs?worker&url"),
-        checked?.file === file ? checked.bytes : file.arrayBuffer(),
-      ]);
-      if (!active) return;
-      lib.GlobalWorkerOptions.workerSrc = worker.default;
-      const task = lib.getDocument({
-        data: new Uint8Array(buffer),
-        useWasm: false,
-        enableXfa: false,
-        disableAutoFetch: true,
-        disableStream: true,
-        disableFontFace: true,
-      });
-      dispose = () => {
-        void task.destroy().catch(() => {});
-      };
-      const pdf = await task.promise;
-      if (!active) return;
-      if (pdf.numPages !== 298) throw Error();
-      ready(pdf);
-    })().catch(() => {
-      if (active) warn("Không mở được bản PDF này. Vui lòng chọn lại tài liệu.");
-    });
-    return () => {
-      active = false;
-      dispose();
-    };
-  }, [file]);
+  }, [doc]);
   useEffect(() => {
     const holder = canvas.current;
-    if (!holder || !width || !doc || !file) return;
+    if (!holder || !width || !doc) return;
     let active = true,
       render: RenderTask | undefined;
     paint(0);
@@ -121,7 +81,7 @@ export default function OriginalBook({
       el.width = 0;
       el.height = 0;
     };
-  }, [doc, page, width, zoom, file]);
+  }, [doc, page, width, zoom]);
   const boxes = spans
     .filter((s) => s.pdf === page)
     .map((s) => overlay(s, dimensions?.[page]))
@@ -139,7 +99,7 @@ export default function OriginalBook({
     else change(n);
   }
   async function choose(f?: File) {
-    if (!f) return;
+    if (!f || busy) return;
     const version = ++revision.current;
     warn("");
     checking(true);
@@ -150,19 +110,41 @@ export default function OriginalBook({
           warn("Tệp khác bản 298 trang đã đối chiếu. Không thể gắn đúng vị trí trích dẫn.");
         return;
       }
-      if (revision.current === version) {
-        initial.current = { file: f, bytes };
-        setFile(f);
-      }
+      if (revision.current !== version) return;
+      const [lib, worker] = await Promise.all([
+        import("pdfjs-dist"),
+        import("pdfjs-dist/build/pdf.worker.min.mjs?worker&url"),
+      ]);
+      if (revision.current !== version) return;
+      lib.GlobalWorkerOptions.workerSrc = worker.default;
+      const task = lib.getDocument({
+        data: new Uint8Array(bytes),
+        useWasm: false,
+        enableXfa: false,
+        disableAutoFetch: true,
+        disableStream: true,
+        disableFontFace: true,
+      });
+      pending.current = task;
+      const pdf = await task.promise;
+      if (revision.current !== version) return;
+      if (pdf.numPages !== 298) throw Error();
+      // Ownership passes to LocalBook only after the document is usable.
+      pending.current = undefined;
+      setDoc(pdf);
     } catch {
-      if (revision.current === version) warn("Chưa đọc được tệp trên thiết bị này.");
+      if (revision.current === version) warn("Không mở được PDF trên thiết bị này. Hãy chọn lại tệp.");
     } finally {
-      if (revision.current === version) checking(false);
+      if (revision.current === version) {
+        void pending.current?.destroy().catch(() => {});
+        pending.current = undefined;
+        checking(false);
+      }
     }
   }
   return (
     <section className="pdf-local" aria-label="Đọc giáo trình nguyên bản">
-      {!file ? (
+      {!doc ? (
         <div className="local-pick">
           <h3>Mở bản PDF của bạn</h3>
           <p className="sub">
@@ -227,8 +209,8 @@ export default function OriginalBook({
             <button
               onClick={() => {
                 warn("");
-                ready(undefined);
-                setFile(undefined);
+                paint(0);
+                setDoc(undefined);
               }}
             >
               Đóng tệp

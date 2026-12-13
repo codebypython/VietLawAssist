@@ -1523,6 +1523,31 @@ body #account-strip :is(a, button) {
   margin-top: 30px;
   scroll-margin-top: 20px;
 }
+.admin-catalog {
+  margin-top: 16px;
+  padding: 16px 18px;
+  scroll-margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  line-height: 1.65;
+}
+.admin-catalog h2 {
+  margin: 0 0 6px;
+}
+.admin-catalog summary {
+  color: var(--blue);
+  cursor: pointer;
+  margin-top: 6px;
+  font-weight: 550;
+}
+.admin-catalog details p {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.admin-page .study-list {
+  margin-top: 12px;
+}
 .admin-sections {
   display: flex;
   flex-wrap: wrap;

@@ -316,6 +316,28 @@ def run(b, root, book, pdf, shots):
         inline.click()
         panel.get_by_role("button", name="Mở PDF cạnh lời giải").click()
         expect(panel.locator("input[type=file]")).to_be_visible()
+        # Count full-file reads and PDF workers across the drawer, the lesson
+        # and both view switches. Track counts only, never document bytes.
+        p.evaluate("""() => {
+            window.readerCounts = {reads: 0, opens: 0, closes: 0};
+            const read = File.prototype.arrayBuffer;
+            File.prototype.arrayBuffer = function(...args) {
+                if (this.size === 32555958) window.readerCounts.reads++;
+                return read.apply(this,args);
+            };
+            const WorkerBase = window.Worker;
+            window.Worker = class extends WorkerBase {
+                constructor(...args) {
+                    super(...args);
+                    this.pdf = String(args[0]).includes("pdf.worker");
+                    if (this.pdf) window.readerCounts.opens++;
+                }
+                terminate() {
+                    if (this.pdf) window.readerCounts.closes++;
+                    return super.terminate();
+                }
+            };
+        }""")
         panel.locator("input[type=file]").set_input_files(pdf)
         expect(panel.locator(".pdf-focus").first).to_be_visible(timeout=18000)
         audit(p, "saved citation")
@@ -345,6 +367,14 @@ def run(b, root, book, pdf, shots):
         print(
             "PASS exact PDF page and same highlight via sidebar, lesson link and mode switch"
         )
+        counts = p.evaluate("window.readerCounts")
+        print("Reader session after view switches", counts, flush=True)
+        assert counts == {"reads": 1, "opens": 1, "closes": 0}
+        card.get_by_role("button", name="Đóng tệp").click()
+        expect(card.locator("input[type=file]")).to_be_visible()
+        expect(card.locator("canvas")).to_have_count(0)
+        p.wait_for_function("window.readerCounts.closes===1")
+        print("PASS close unloads PDF and releases worker")
         p.get_by_role("button", name="Trở về lời giải", exact=True).click()
         expect(inline).to_be_focused()
         assert len(post) == 1 and not errors

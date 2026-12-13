@@ -251,17 +251,99 @@ def exercise(b, root, book, shots):
             assert len(posts) == 1 and not errors
             print("PASS synthetic saved source after reload, no duplicate POST")
         p.context.close()
+        # Only the student client above has mocked the catalog. The second
+        # browser sees the real Admin API with or without the 2023 database.
+        staff = client(b, site, admin)
+        overview = staff.request.get(site + "/api/v1/admin/overview").json()
+        assert staff.request.get(site + "/api/v1/conversations").status == 403
+        metric = staff.locator(".measurements div").filter(
+            has_text="Đoạn học liệu trong kho cơ sở"
+        )
+        expect(metric.locator("dd")).to_have_text(str(overview["stats"]["textbooks"]))
+        source = staff.get_by_role("region", name="Nguồn giáo trình")
+        staff.get_by_role("link", name="Giáo trình", exact=True).click()
+        expect(source).to_be_in_viewport()
+        expect(staff.locator(".study-list")).to_contain_text("Đã tích hợp")
+        expect(staff.locator(".study-list")).not_to_contain_text("Đang chạy")
         if book is not None:
-            staff = client(b, site, admin)
-            expect(staff.locator('[aria-label="Nguồn giáo trình"]')).to_contain_text(
-                "7 chương"
+            assert overview["textbook298"]["mode"] == "catalog"
+            for text in (
+                "7 chương",
+                "298 trang",
+                "1.348 đoạn",
+                "1.323 chờ rà",
+                "Chưa bật giáo trình cho AI",
+            ):
+                expect(source).to_contain_text(text)
+            source.locator("summary").click()
+            expect(source).to_contain_text(EXPECTED)
+        else:
+            assert "textbook298" not in overview
+            expect(source).to_contain_text(
+                "Máy chủ chưa báo cáo trạng thái giáo trình 2023"
             )
-            assert staff.request.get(site + "/api/v1/conversations").status == 403
+            expect(source).not_to_contain_text("Chưa bật")
+        check_width(staff)
+        audit(staff, "catalog admin" if book else "legacy admin")
+        if shots:
+            staff.screenshot(path=shots / "staff.png")
+        staff.set_viewport_size({"width": 390, "height": 844})
+        staff.emulate_media(color_scheme="dark")
+        check_width(staff)
+        audit(staff, "admin dark mobile")
+        if not book:
+            # Synthetic shared report, with one exact match and one tampered
+            # hash. Never inspect any real student's question or answer.
+            report = dict(
+                id=1,
+                created_at="2026-12-13T12:00:00Z",
+                message="Mẫu tự soạn",
+                query="Câu mẫu",
+                answer=ANSWER,
+                textbook298=trace(),
+            )
+            invalid = trace()
+            invalid["citations"][0]["match_sha256"] = "0" * 64
+
+            def simulate(route):
+                route.fulfill(
+                    json=dict(
+                        overview,
+                        textbook298=dict(SUMMARY, pending=71),
+                        reports=[
+                            report,
+                            dict(report, id=2, textbook298=invalid),
+                            dict(
+                                id=3,
+                                created_at=report["created_at"],
+                                message="Không kèm bài",
+                            ),
+                        ],
+                    )
+                )
+
+            staff.route("**/api/v1/admin/overview", simulate)
+            staff.get_by_role("button", name="Làm mới").click()
+            expect(source).to_contain_text("Chưa thể xác nhận số liệu")
+            expect(source).not_to_contain_text("71 chờ rà")
+            reports = staff.locator(".report")
+            expect(reports).to_have_count(3)
+            for i in range(3):
+                reports.nth(i).locator("summary").click()
+            expect(reports.first).to_contain_text(
+                "Đầu vào mô hình có 1 đoạn kèm mã đối chiếu"
+            )
+            expect(reports.first).to_contain_text("1 trích dẫn khớp")
+            expect(reports.first).to_contain_text("Trang in 4 · PDF 5")
+            expect(reports.first).to_contain_text("Chưa xác minh trang")
+            expect(reports.nth(1)).to_contain_text("0 trích dẫn khớp")
+            expect(reports.nth(1)).not_to_contain_text("Trang in")
+            expect(reports.last).to_contain_text("Không chia sẻ nội dung bài")
+            expect(reports.last).not_to_contain_text("Câu mẫu")
             check_width(staff)
-            audit(staff, "catalog admin")
-            if shots:
-                staff.screenshot(path=shots / "staff.png")
-            staff.context.close()
+            audit(staff, "synthetic reports")
+        staff.context.close()
+        print("PASS admin source separation and permissions")
         print(
             "PASS",
             "real catalog" if book is not None else "fixture",
