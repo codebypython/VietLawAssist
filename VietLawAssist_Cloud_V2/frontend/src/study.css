@@ -420,6 +420,15 @@ kbd {
   line-height: 1.6;
   max-height: 32dvh;
 }
+@supports (field-sizing: content) {
+  .composer textarea {
+    field-sizing: content;
+    min-height: min(3lh, 32dvh);
+  }
+  .dock textarea {
+    min-height: min(2lh, 24dvh);
+  }
+}
 .composer textarea::placeholder,
 .field::placeholder {
   color: var(--sub);

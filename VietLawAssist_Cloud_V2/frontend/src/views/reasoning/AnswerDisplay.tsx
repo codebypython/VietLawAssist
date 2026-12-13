@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Check, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
 import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
@@ -213,16 +213,76 @@ function displayField(value: string) {
     fields[value] || (/^[a-z_0-9.]+$/i.test(value) ? "Cần làm rõ thêm dữ kiện trong đề" : value)
   );
 }
-export function AnswerDisplay({
-  turn: t,
-  open,
-  latest,
-}: {
+type AnswerProps = {
   turn: Turn;
   open: OpenSource;
   latest: boolean;
-}) {
-  const { submit, create, patch, active, features, cannotSend, blockTurn, recoverTurn } = useWorkspaceSessions();
+};
+
+function FailedTurn({ turn: t, open, latest }: AnswerProps) {
+  const { submit, create, active, features, cannotSend, blockTurn, recoverTurn } =
+    useWorkspaceSessions();
+  return (
+    <div className="callout" role="alert">
+      <p>{t.notice}</p>
+      {latest && <QuestionSources turn={t} open={open} />}
+      {latest && !t.expired && <PracticeDownload />}
+      {latest && features.session_status === true && active.serverId && (
+        <Recovery
+          block={(value) => blockTurn(t.id, value)}
+          id={active.serverId}
+          recover={(turnId) => recoverTurn(t, turnId)}
+          known={
+            t.telemetry?.turn_id ??
+            active.turns
+              .slice(0, -1)
+              .reverse()
+              .find((v) => v.telemetry?.turn_id)?.telemetry?.turn_id
+          }
+        />
+      )}
+      {latest && (
+        <div className="actions">
+          {!t.expired && (
+            <button className="soft" disabled={cannotSend} onClick={() => submit(t)}>
+              <RefreshCw />
+              Thử lại
+            </button>
+          )}
+          <button
+            className="quiet"
+            onClick={() => {
+              create(t.query);
+              focusEditor();
+            }}
+          >
+            Mở ở bài mới
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Clarify({ mode }: { mode: string }) {
+  const { patch, features } = useWorkspaceSessions();
+  return (
+    <button
+      className="quiet"
+      onClick={() => {
+        if (mode === "CIVIL_INHERIT" && features.inheritance_follow_up !== false)
+          patch({ action: "continue" });
+        focusEditor();
+      }}
+    >
+      Bổ sung dữ kiện
+    </button>
+  );
+}
+
+// Draft changes update the workspace context. Keep that subscription in the
+// controls that need it, so a keystroke doesn't rebuild each table and source.
+export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest }: AnswerProps) {
   const evidence = useMemo(() => annotate(t), [t]);
   const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
     () => assess(t, evidence),
@@ -265,44 +325,7 @@ export function AnswerDisplay({
       </div>
       {t.state === "waiting" && <Waiting turn={t} open={open} />}
       {t.state === "failed" && (
-        <div className="callout" role="alert">
-          <p>{t.notice}</p>
-          {latest && <QuestionSources turn={t} open={open} />}
-          {latest && !t.expired && <PracticeDownload />}
-          {latest && features.session_status === true && active.serverId && (
-            <Recovery
-              block={(value) => blockTurn(t.id, value)}
-              id={active.serverId}
-              recover={(turnId) => recoverTurn(t, turnId)}
-              known={
-                t.telemetry?.turn_id ??
-                active.turns
-                  .slice(0, -1)
-                  .reverse()
-                  .find((v) => v.telemetry?.turn_id)?.telemetry?.turn_id
-              }
-            />
-          )}
-          {latest && (
-            <div className="actions">
-              {!t.expired && (
-                <button className="soft" disabled={cannotSend} onClick={() => submit(t)}>
-                  <RefreshCw />
-                  Thử lại
-                </button>
-              )}
-              <button
-                className="quiet"
-                onClick={() => {
-                  create(t.query);
-                  focusEditor();
-                }}
-              >
-                Mở ở bài mới
-              </button>
-            </div>
-          )}
-        </div>
+        <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
         {origin && <p className="answer-origin sub">{origin}</p>}
@@ -325,16 +348,7 @@ export function AnswerDisplay({
             <strong>{caution}</strong>
             {!!missing.length && <p>{[...new Set(missing.map(displayField))].join(" · ")}</p>}
             {outcome === "clarification" && latest && (
-              <button
-                className="quiet"
-                onClick={() => {
-                  if (mode === "CIVIL_INHERIT" && features.inheritance_follow_up !== false)
-                    patch({ action: "continue" });
-                  focusEditor();
-                }}
-              >
-                Bổ sung dữ kiện
-              </button>
+              <Clarify mode={mode} />
             )}
           </div>
         )}
@@ -394,4 +408,4 @@ export function AnswerDisplay({
       )}
     </article>
   );
-}
+});

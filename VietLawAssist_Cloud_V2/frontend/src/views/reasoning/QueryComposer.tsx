@@ -12,6 +12,8 @@ export function QueryComposer() {
   const busy = last?.state === "waiting";
   const inheritance = active.mode === "CIVIL_INHERIT" || last?.telemetry?.mode === "CIVIL_INHERIT";
   useLayoutEffect(() => {
+    // Older browsers still need an explicit height for multiline input.
+    if (CSS.supports("field-sizing: content")) return;
     const input = ref.current!;
     input.style.height = "auto";
     input.style.height = input.scrollHeight + "px";
