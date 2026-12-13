@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+from functools import lru_cache
+import gzip
 import re
 import time
 from urllib.parse import urlsplit
@@ -14,6 +16,75 @@ from .pilot_gateway import HEADERS
 
 
 _CACHEABLE = re.compile(r"/assets/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|webp|png)")
+
+
+_SCRIPT_TYPES = {"text/css", "text/javascript", "application/javascript"}
+_QUALITY = re.compile(r"q\s*=\s*(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)")
+
+
+def _accepts_gzip(headers):
+    """Explicit gzip preferences override the wildcard, including q=0."""
+    weights = {}
+    for line in headers.getlist("accept-encoding"):
+        for item in line.lower().split(","):
+            coding, sep, params = item.strip().partition(";")
+            coding = coding.strip()
+            if coding not in ("gzip", "identity", "*"):
+                continue
+            match = _QUALITY.fullmatch(params.strip())
+            weight = float(match[1]) if match else (0 if sep else 1)
+            weights[coding] = min(weights.get(coding, 1), weight)
+    weight = weights.get("gzip", weights.get("*", 0))
+    return weight > 0 and weight >= weights.get("identity", 0)
+
+
+@lru_cache(maxsize=10)
+def _compress(data):
+    # Cache only immutable build bytes. The gateway authorizes every request.
+    return gzip.compress(data, compresslevel=6, mtime=0)
+
+
+def _asset_sender(req, send):
+    """Buffer only bounded, successful static responses, never an API stream."""
+    start = None
+    chunks = []
+
+    async def output(event):
+        nonlocal start
+        if event["type"] == "http.response.start":
+            headers = MutableHeaders(scope=event)
+            mime = headers.get("content-type", "").split(";")[0].lower()
+            if event["status"] == 304:
+                headers.add_vary_header("Accept-Encoding")
+            if (event["status"] == 200 and mime in _SCRIPT_TYPES and "set-cookie" not in headers
+                    and "content-range" not in headers and "content-encoding" not in headers):
+                headers.add_vary_header("Accept-Encoding")
+                length = headers.get("content-length", "")
+                if (length.isdigit() and 512 <= int(length) <= 2_000_000
+                        and "range" not in req.headers and _accepts_gzip(req.headers)):
+                    start = event
+                    return
+        elif start is not None and event["type"] == "http.response.body":
+            chunks.append(event.get("body", b""))
+            if event.get("more_body"):
+                return
+            headers = MutableHeaders(scope=start)
+            headers["content-encoding"] = "gzip"
+            if "accept-ranges" in headers:
+                del headers["accept-ranges"]
+            if headers.get("etag", "").startswith('"'):
+                headers["etag"] = "W/" + headers["etag"]
+            if req.method == "HEAD":
+                del headers["content-length"]
+                data = b""
+            else:
+                data = await asyncio.to_thread(_compress, b"".join(chunks))
+                headers["content-length"] = str(len(data))
+            await send(start)
+            return await send({"type": "http.response.body", "body": data})
+        await send(event)
+
+    return output
 
 
 class StudentWeb:
@@ -104,4 +175,10 @@ class StudentWeb:
             user = portal.store.resolve(req.cookies.get("__Host-vietlaw-user", ""), int(time.time()))
             if not user and not portal.auth_uncertain:
                 return await HTMLResponse(self.homepage, headers=self.headers)(scope, receive, send)
+        if req.method in ("GET", "HEAD") and _CACHEABLE.fullmatch(path) and path.endswith((".js", ".css")):
+            # A FileResponse must send ordinary body chunks for gzip negotiation.
+            extensions = dict(scope.get("extensions", {}))
+            extensions.pop("http.response.pathsend", None)
+            scope = dict(scope, extensions=extensions)
+            return await portal(scope, receive, _asset_sender(req, output))
         return await portal(scope, receive, output)
