@@ -151,14 +151,27 @@ _ALIAS_PATTERNS = [
 #   "khoản 2 Điều 12"
 #   "Điều 12 khoản 2"
 #   "Điều 644, 651 và 652"
+#   "Điều 494–496"
 #   "dieu 417"
-_NUMBER_LIST = r"\d{1,4}(?:\s*(?:,|;|và|va)\s*\d{1,4})*"
+_LIST_SEPARATOR = r"\s*(?:,|;|và|va)\s*"
+_NUMBER_LIST = rf"\d{{1,4}}(?:{_LIST_SEPARATOR}\d{{1,4}})*"
+_ARTICLE_MARKER = r"(?:điều|dieu)"
+_RANGE_SEPARATOR = rf"\s*[-‐‑‒–—−]\s*(?:{_ARTICLE_MARKER}\s+)?"
+_ARTICLE_ENTRY = rf"\d{{1,4}}\b(?:{_RANGE_SEPARATOR}\d+\b)*"
+_ARTICLE_LIST = rf"{_ARTICLE_ENTRY}(?:{_LIST_SEPARATOR}{_ARTICLE_ENTRY})*"
+_ARTICLE_ENTRY_RE = re.compile(_ARTICLE_ENTRY, flags=re.IGNORECASE)
+_NON_ARTICLE_UNIT_RE = re.compile(
+    r"\s+(?:tuổi|tuoi|năm|nam|tháng|thang|triệu|trieu|tỷ|ty|tỉ|ti|nghìn|nghin|"
+    r"ngàn|ngan|đồng(?!\s+thời)|dong(?!\s+thoi)|vnđ|vnd)\b",
+    flags=re.IGNORECASE,
+)
+_MAX_ARTICLE_RANGE_SIZE = 10
 _CLAUSE_BEFORE_ART_RE = re.compile(
-    rf"\b(?:khoản|khoan)\s+({_NUMBER_LIST})\s+(?:điều|dieu)\s+(\d{{1,4}})\b",
+    rf"\b(?:khoản|khoan)\s+({_NUMBER_LIST})\s+{_ARTICLE_MARKER}\s+({_ARTICLE_LIST})",
     flags=re.IGNORECASE,
 )
 _ART_BLOCK_RE = re.compile(
-    rf"\b(?:điều|dieu)\s+({_NUMBER_LIST})\b"
+    rf"\b{_ARTICLE_MARKER}\s+({_ARTICLE_LIST})"
     rf"(?:\s+(?:khoản|khoan)\s+({_NUMBER_LIST})\b)?",
     flags=re.IGNORECASE,
 )
@@ -247,6 +260,27 @@ def _find_out_of_corpus_law(ascii_text: str) -> Optional[str]:
     return None
 
 
+def _article_numbers(match: re.Match[str], group: int) -> List[int]:
+    raw_articles = match.group(group)
+    ends_with_unit = _NON_ARTICLE_UNIT_RE.match(match.string, match.end(group)) is not None
+    numbers: List[int] = []
+    for entry in _ARTICLE_ENTRY_RE.finditer(raw_articles):
+        endpoints = re.findall(r"\d+", entry.group())
+        first = int(endpoints[0])
+        if len(endpoints) == 1:
+            numbers.append(first)
+            continue
+        # Consume an invalid range as a whole so an isolated endpoint is not cited.
+        if len(endpoints) != 2 or len(endpoints[1]) > 4:
+            continue
+        if ends_with_unit and entry.end() == len(raw_articles):
+            continue
+        last = int(endpoints[1])
+        if 0 < first <= last < first + _MAX_ARTICLE_RANGE_SIZE:
+            numbers.extend(range(first, last + 1))
+    return numbers
+
+
 def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) -> List[CitationRef]:
     seg_ascii = normalize_for_search(segment_nfc)
     seg_hist, _ = _extract_historical_laws(seg_ascii)
@@ -266,29 +300,28 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     # Track spans consumed by "khoản X Điều Y"
     consumed_spans: List[Tuple[int, int]] = []
     for m in _CLAUSE_BEFORE_ART_RE.finditer(segment_nfc):
-        art_num = int(m.group(2))
         consumed_spans.append(m.span())
-        for clause in re.findall(r"\d+", m.group(1)):
-            clause_num = int(clause)
-            key = (scoped_law, art_num, clause_num)
-            if key not in seen_pairs:
-                seen_pairs.add(key)
-                refs.append(
-                    CitationRef(
-                        law_code=scoped_law,
-                        article_number=art_num,
-                        clause_number=clause_num,
-                        raw_match=m.group(0),
+        clause_nums = [int(n) for n in re.findall(r"\d+", m.group(1))]
+        for art_num in _article_numbers(m, 2):
+            for clause_num in clause_nums:
+                key = (scoped_law, art_num, clause_num)
+                if key not in seen_pairs:
+                    seen_pairs.add(key)
+                    refs.append(
+                        CitationRef(
+                            law_code=scoped_law,
+                            article_number=art_num,
+                            clause_number=clause_num,
+                            raw_match=m.group(0),
+                        )
                     )
-                )
 
     for m in _ART_BLOCK_RE.finditer(segment_nfc):
         start, end = m.span()
         if any(cs <= start and end <= ce or (cs <= start < ce) for cs, ce in consumed_spans):
             continue
-        nums = [int(n) for n in re.findall(r"\d{1,4}", m.group(1))]
         clause_nums = [int(n) for n in re.findall(r"\d+", m.group(2))] if m.group(2) else [None]
-        for art_num in nums:
+        for art_num in _article_numbers(m, 1):
             for clause_num in clause_nums:
                 key = (scoped_law, art_num, clause_num)
                 if key not in seen_pairs:
