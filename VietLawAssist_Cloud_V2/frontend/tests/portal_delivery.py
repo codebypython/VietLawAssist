@@ -47,7 +47,10 @@ def exercise(browser, root):
             body=(stream + "data: [DONE]\n\n").encode(),
         )
 
-    with local_server(root, Backing(), admin) as site:
+    # Exercise the same compressed asset path as the deployed student site.
+    with local_server(
+        root, Backing(), admin, student_web=True, loop="asyncio:SelectorEventLoop"
+    ) as site:
         p = client(
             browser, site, ("BrowserTest", secrets.token_urlsafe(20)), register=True
         )
@@ -92,6 +95,8 @@ def exercise(browser, root):
         assert body.inner_text().count("Nội dung dài.") == 250
         assert len(sent) == 1
         assert len(scripts) == 1
+        assert not p.locator("[data-document-pending]").count()
+        assert body.inner_text().rstrip().endswith("Kết thúc lượt thử.")
         print(
             "PASS one POST, renderer loaded while waiting, complete 250 segments, next draft intact"
         )
