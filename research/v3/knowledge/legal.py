@@ -58,8 +58,8 @@ TRANSITION_CANDIDATES = (
 )
 TOKENIZER = "unicode61 remove_diacritics 0"
 DATE_POLICY = "civil Asia/Ho_Chi_Minh, [valid_from, valid_until_exclusive), no default as-of day"
-CLAUSE = re.compile(r"(?m)^[ \t]*(\d+[a-z]?)\.(?=[ \t])")
-POINT = re.compile(r"(?m)^[ \t]*([a-zđ])\)(?=[ \t])")
+CLAUSE = re.compile(r"(?m)^[ \t\u00a0\u202f]*(\d+[a-z]?)\.(?=[ \t\u00a0\u202f])")
+POINT = re.compile(r"(?m)^[ \t\u00a0\u202f]*([a-zđ])\)(?=[ \t\u00a0\u202f])")
 LABEL = re.compile(r"[0-9]+[a-z]?", re.ASCII | re.IGNORECASE)
 DIACRITIC_TONES = frozenset("\u0300\u0301\u0303\u0309\u0323")
 
@@ -338,6 +338,8 @@ def align_unit(raw, spans, value, law, number, clause, point):
     if not chunk:
         return "EMPTY_UNIT", []
     parent = next((s for s in spans if s.kind == "clause" and s.clause == clause), None)
+    if parent is None and (clause != "1" or any(s.kind == "clause" for s in spans)):
+        return "CLAUSE_NOT_LOCATED", []
     points = [s for s in spans if s.kind == "point" and
               s.clause == (clause if parent is not None else None)]
     lead = None

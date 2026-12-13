@@ -244,6 +244,8 @@ def compare(reference, candidate):
         # Compare corresponding Vietnamese word tokens and retain punctuation.
         tokens = lambda text: re.findall(r"\w+|[^\w\s]", text)
         left, right = tokens(value), tokens(actual)
+        if left == right:
+            return {"comparison": "DIFF_SPACING", "sha256": evidence_hash(actual)}
         tone_only = len(left) == len(right) and all(x == y or same_vowel_tone(x, y)
                                                     for x, y in zip(left, right))
         verdict = "DIFF_TONE_PLACEMENT_ONLY" if tone_only else "DIFF_CONTENT"
