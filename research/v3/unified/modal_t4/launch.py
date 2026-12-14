@@ -63,7 +63,7 @@ def start(args):
     ctl.require(before["status"] == "admitted", "Billing refused")
     launcher = dict(
         owner_tag=tag, prerequisite_sha256=args.pin, runner_sha256=ctl.RUNNER_PIN,
-        mirror_sha256=ctl.file_sha(ctl.ROOT / "checkpoint_mirror.py"),
+        component_pins=ctl.component_pins(), mirror_sha256=ctl.file_sha(ctl.ROOT / "checkpoint_mirror.py"),
         controller_sha256=ctl.file_sha(Path(ctl.__file__)), launch_sha256=ctl.file_sha(Path(__file__)),
         git=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ctl.ROOT, text=True).strip(),
     )
@@ -123,7 +123,8 @@ def retrieve(target):
     volume = modal.Volume.from_name(ctl.VOLUME, environment_name=ctl.ENVIRONMENT)
     volume.hydrate()
     ctl.require(volume.object_id == app["volume"], "Different volume")
-    prefix = f"{job['owner_tag']}/{job['run_id']}/{target.name}"
+    task = ctl.attempt_prefix(reply, job, local["component_pins"]) if "component_pins" in local else ""
+    prefix = f"{job['owner_tag']}/{task}{job['run_id']}/{target.name}"
     destination = target / "result"
     ctl.download(volume, prefix, destination, reply["files"])
     name = "gpu-probe.json" if job["phase"] == "probe" else "run-receipt.json"

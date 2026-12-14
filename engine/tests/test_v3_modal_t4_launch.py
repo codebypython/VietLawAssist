@@ -108,9 +108,13 @@ def test_launch_reads_back_and_can_retrieve_same_closed_app(tmp_path, monkeypatc
         artifact = dict(job_sha256=job_pin, provider="modal", owner_tag=owner,
                         started_unix=1770004001, finished_unix=1770004010)
         raw_artifact = ctl.canonical_json(artifact)
-        store[f"{owner}/{run_id}/C3-train/run-receipt.json"] = raw_artifact
+        store[f"{owner}/{task_id}/{run_id}/C3-train/run-receipt.json"] = raw_artifact
         reply = dict(job_sha256=job_pin, app_id=app_id, runner_sha256=runner_pin, success=True,
                      owner_tag=owner, task_id=task_id, files={"run-receipt.json": ctl.digest(raw_artifact)})
+        attempt = dict(job_sha256=job_pin, owner_tag=owner, app_id=app_id, task_id=task_id,
+                       runner_sha256=runner_pin, component_pins=ctl.component_pins(), started_unix=job["issued_unix"])
+        reply.update(attempt, attempts=[attempt], output_task=task_id, initial_start_unix=job["issued_unix"],
+                     finished_unix=job["issued_unix"]+10, exit_code=0)
         assert job["arm"] == "C3"
         return SimpleNamespace(object_id="fc-0123456789abcde", get=lambda **options: reply)
 

@@ -45,3 +45,11 @@ Bộ kiểm thử dùng mẫu tổng hợp, có tùy chọn đọc đúng gói V
 $tests = Get-ChildItem engine/tests -Filter 'test_v3_modal_t4_*.py' -File | ForEach-Object FullName
 python -B -m pytest -q @tests
 ~~~
+
+## Khi Modal thu hồi máy
+
+Ứng dụng lưu mỗi mốc validation sang Volume kèm đủ nhật ký thời gian, gradient và VRAM đến bước đó. Mã băm từng nhật ký cùng manifest và mã băm mốc trước được ghi vào tệp restart sau cùng. Nếu Modal phát lại cùng đầu vào trên máy khác, bộ điều phối xác minh đúng ứng dụng, chủ phiên, thành phần đã tải, job và thời hạn ban đầu. Giới hạn là ba tác vụ trong một lượt kể cả tác vụ đầu. Thời hạn vẫn tính từ lần cấp ban đầu.
+
+Worker tiếp theo khôi phục vào thư mục tạm riêng, đọc mọi tệp và xác minh SHA-256. Bộ huấn luyện nhận thư mục đầu ra trống và điểm khôi phục đã kiểm tra. Những bước sau checkpoint chưa lưu trọn vẹn có thể phải chạy lại. Nếu đã có mốc cuối, bộ đọc đối chiếu trạng thái và nhật ký thực để hoàn tất biên nhận. Khi ứng dụng đã hoàn tất, tải lại theo đúng tác vụ cuối cùng trong RPC. Đối chiếu danh sách tác vụ trong RPC và mã băm thành phần trong local.json trước khi xuất shortlist.
+
+Một lượt đã đóng vì lỗi cần giữ nguyên hồ sơ. Tuyệt đối không gán mã lượt mới cho checkpoint mất nhật ký, ước lượng tốc độ từng bước từ thời gian phiên hoặc cấp lại lượt khi chưa đối soát lần trước.

@@ -154,6 +154,35 @@ def download(volume, prefix, target, files):
                 "Unexpected existing result")
 
 
+COMPONENTS = ("task_process.py", "restart_store.py", "resume_train.py")
+
+
+def component_pins():
+    return {name: file_sha(ROOT / name) for name in COMPONENTS}
+
+
+def attempt_prefix(reply, job, components):
+    attempts = reply.get("attempts")
+    require(isinstance(attempts, list) and 1 <= len(attempts) <= 3
+            and reply["exit_code"] == 0 and reply["success"] is True
+            and reply["output_task"] == reply["task_id"] == attempts[-1]["task_id"]
+            and [r["started_unix"] for r in attempts] == sorted(r["started_unix"] for r in attempts)
+            and reply["component_pins"] == components
+            and len({r["task_id"] for r in attempts}) == len(attempts),
+            "Invalid task history")
+    for record in attempts:
+        require(all(record[k] == reply[k] for k in ("owner_tag", "app_id", "job_sha256",
+                                                     "runner_sha256", "component_pins"))
+                and re.fullmatch("ta-[a-zA-Z0-9_-]{8,64}", record["task_id"])
+                and job["issued_unix"] <= record["started_unix"] <= reply["finished_unix"] <= job["deadline_unix"],
+                "Unverified task restart")
+    require(min(r["started_unix"] for r in attempts) == reply["initial_start_unix"] < job["issued_unix"] + 1800
+            and max(r["started_unix"] for r in attempts) == reply["started_unix"]
+            and any(r["started_unix"] == reply["started_unix"] and r["task_id"] == reply["task_id"]
+                    for r in attempts), "Result is not from the final task")
+    return reply["output_task"] + "/"
+
+
 def resources(modal, owner, seconds, *, bundle, wheel_lock):
     volume = modal.Volume.from_name(VOLUME, environment_name=ENVIRONMENT, create_if_missing=True)
     app = modal.App(f"vla-train-{owner}", include_source=False, tags={"vla-owner": owner})
@@ -184,6 +213,10 @@ def resources(modal, owner, seconds, *, bundle, wheel_lock):
         .add_local_file(ROOT / "checkpoint_mirror.py", "/opt/vla/checkpoint_mirror.py")
     )
 
+    components = component_pins()
+    for name in components:
+        image = image.add_local_file(ROOT / name, "/opt/vla/" + name)
+
     @app.function(
         image=image, name="train_one", gpu="T4", cpu=(2, 2), memory=(12288, 12288),
         min_containers=0, max_containers=1, scaledown_window=5, serialized=True,
@@ -195,9 +228,7 @@ def resources(modal, owner, seconds, *, bundle, wheel_lock):
         import json
         import os
         from pathlib import Path
-        import subprocess
         import sys
-        import tempfile
         import time
 
         def file_pin(path):
@@ -208,6 +239,7 @@ def resources(modal, owner, seconds, *, bundle, wheel_lock):
         path = Path("/opt/vla")
         if (hashlib.sha256(job_bytes).hexdigest() != job_pin or owner != job["owner_tag"]
                 or file_pin(path / "modal_train.py") != runner_pin
+                or any(file_pin(path / name) != pin for name, pin in components.items())
                 or file_pin(path / "checkpoint_mirror.py") != mirror_pin
                 or os.environ.get("MODAL_APP_ID", expected_app) != expected_app
                 or not os.environ.get("MODAL_TASK_ID")):
@@ -215,53 +247,10 @@ def resources(modal, owner, seconds, *, bundle, wheel_lock):
         if job["deadline_unix"] - time.time() - 35 < 300:
             raise TimeoutError("Insufficient time left")
         sys.path.insert(0, str(path))
-        from checkpoint_mirror import publish as copy_finished
+        from task_process import execute
 
         meta = dict(job_sha256=job_pin, owner_tag=owner, app_id=expected_app, task_id=os.environ["MODAL_TASK_ID"],
-                    runner_sha256=runner_pin, started_unix=int(time.time()))
-        job_file = Path("/tmp/vla-job.json")
-        with job_file.open("xb") as stream:
-            stream.write(job_bytes)
-        prefix = Path("/results") / owner
-        prefix.mkdir()
-        (prefix / "start.json").write_text(json.dumps(meta), encoding="utf8")
-        volume.commit()
-        location = Path(job["run_id"]) / f"{job['arm']}-{job['phase']}"
-        mirror = prefix / location
-        scratch = Path(tempfile.mkdtemp(prefix="training-", dir="/tmp")).resolve(strict=True)
-        destination = scratch / location
-        destination.parent.mkdir()
-        env = {key: value for key, value in os.environ.items() if key in (
-            "LANG", "PATH", "LD_LIBRARY_PATH", "NVIDIA_DRIVER_CAPABILITIES", "NVIDIA_VISIBLE_DEVICES", "HOME",
-        )}
-        env.update(CUDA_VISIBLE_DEVICES="0", WORLD_SIZE="1", PYTHONUTF8="1", OMP_NUM_THREADS="2",
-                   HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
-        args = ["/opt/train/bin/python", "-I", "-B", str(path / "modal_train.py"), "--job", str(job_file),
-                "--job-sha", job_pin, "--base", "/opt/qwen", "--output", str(destination)]
-        files = {}
-        with subprocess.Popen(args, env=env, cwd=path) as process:
-            try:
-                while process.poll() is None:
-                    remaining = job["deadline_unix"] - time.time() - 35
-                    if remaining < 1:
-                        raise TimeoutError("End of T4 reservation")
-                    try:
-                        process.wait(timeout=min(remaining, 35))
-                    except subprocess.TimeoutExpired:
-                        prior = len(files)
-                        copy_finished(destination, mirror, files, final=False)
-                        if prior < len(files):
-                            volume.commit()
-                            print("Checkpoint files committed", len(files), flush=True)
-            finally:
-                if process.poll() is None:
-                    process.kill()
-                    process.wait()
-        files = copy_finished(destination, mirror, files)
-        meta.update(success=process.returncode == 0, exit_code=process.returncode, files=files,
-                    finished_unix=int(time.time()))
-        (prefix / "finished.json").write_text(json.dumps(meta), encoding="utf8")
-        volume.commit()
-        return meta
+                    runner_sha256=runner_pin, component_pins=components, started_unix=int(time.time()))
+        return execute(job, job_bytes, meta, volume)
 
     return app, train_one, volume
