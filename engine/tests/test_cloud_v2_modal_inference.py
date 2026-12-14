@@ -207,3 +207,22 @@ def test_done_after_cutoff_is_not_a_complete_answer():
         with pytest.raises(RuntimeError, match="ended early"):
             collect(['data: '+json.dumps({"choices":[{"delta":{"content":"abc"},"finish_reason":reason}]}),
                      "data: [DONE]"])
+
+
+@pytest.mark.parametrize("window", (10, 60, 120))
+@pytest.mark.parametrize("mode", ["bounded", "on_demand"])
+def test_retention_registration_uses_chosen_window_without_idle_gpu(window, mode):
+    until = int(time.time()) + 300 if mode == "bounded" else mode
+    app = SimpleNamespace(cls=lambda **kw: lambda worker: (kw, worker))
+    spec, worker = inference.register(app, make_fake_modal(), until, scaledown_seconds=window)
+    assert spec["scaledown_window"] == window
+    assert spec["min_containers"] == spec["buffer_containers"] == 0
+    assert spec["max_containers"] == 1 and spec["retries"] == 0
+    assert worker.concurrent_options == {"max_inputs": 4}
+    assert spec["env"] == {"VIETLAW_INFERENCE_EXPIRES_AT": str(until)}
+
+
+@pytest.mark.parametrize("window", (0, 30, 121, -1, 10.0, True, "60", None, []))
+def test_unsupported_retention_is_rejected_before_image_work(window):
+    with pytest.raises(ValueError, match="idle window"):
+        inference.register(None, None, "on_demand", scaledown_seconds=window)

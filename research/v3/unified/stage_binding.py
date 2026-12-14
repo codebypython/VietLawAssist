@@ -97,6 +97,19 @@ def verify(path, runtime_sha256, **inputs):
     return expected, linux
 
 
+def register_verified_worker(app, modal, expires_at, path, runtime_sha256, **inputs):
+    """Register the private AWQ class using the same retention choice as the measured runtime."""
+    from VietLawAssist_Cloud_V2.deploy import modal_inference as gpu
+
+    binding, _ = verify(path, runtime_sha256, **inputs)
+    worker = binding["worker"]
+    local = Path(gpu.__file__).read_bytes().replace(b"\r\n", b"\n")
+    if ((gpu.MODEL, gpu.MODEL_REVISION, gpu.VLLM_IMAGE) != (worker["model"], worker["revision"], worker["image"])
+            or sha256(local).hexdigest() != worker["worker_sha256"]):
+        raise ValueError("Local AWQ worker differs from the verified runtime")
+    return gpu.register(app, modal, expires_at, scaledown_seconds=binding["scaledown_seconds"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("package", "lock", "requirements", "retention", "out"):

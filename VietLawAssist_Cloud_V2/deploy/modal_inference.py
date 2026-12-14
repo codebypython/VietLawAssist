@@ -323,7 +323,7 @@ except ImportError:
 VietLawInferenceWorker = _modal_worker(_sdk) if _sdk is not None else None
 
 
-def register(app, modal, expires_at: int | Literal["on_demand"]):
+def register(app, modal, expires_at: int | Literal["on_demand"], *, scaledown_seconds: int = 10):
     """Register a private Modal class with a pilot expiry or on-demand scaling."""
     if type(expires_at) is int:
         now = time.time()
@@ -332,12 +332,14 @@ def register(app, modal, expires_at: int | Literal["on_demand"]):
     elif type(expires_at) is not str or expires_at != ON_DEMAND:
         raise ValueError("Expected an absolute pilot expiry or on_demand.")
 
+    if type(scaledown_seconds) is not int or scaledown_seconds not in (10, 60, 120):
+        raise ValueError("Expected a measured idle window of 10, 60 or 120 seconds.")
     image = inference_image(modal)
     raw_worker = VietLawInferenceWorker if modal is _sdk else _modal_worker(modal)
     worker = modal.concurrent(max_inputs=4)(raw_worker)
     return app.cls(
         image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
-        min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=10, retries=0,
+        min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=scaledown_seconds, retries=0,
         timeout=150, startup_timeout=240,
         env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires_at)},
     )(worker)

@@ -37,7 +37,7 @@ Tệp khóa dùng cấu trúc sau. Thay phần ký hiệu trong ngoặc nhọn b
     "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
     "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
     "image": "vllm/vllm-openai@sha256:8672d9356d4f4474695fd69ef56531d9e482517da3b31feb9c975689332a4fb0",
-    "worker_sha256": "bc59d0c43d66628079273ccd5c714bb1850a77cbde26c4cabe19bb2bd4721791",
+    "worker_sha256": "db7c806a41068a96ec74ad68e800442b0237e1cc280464701ea8cea02a26c6f6",
     "adapter_id": null
   }
 }

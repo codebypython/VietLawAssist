@@ -89,3 +89,36 @@ def test_observer_checks_new_binding_before_opening_a_provider_app(monkeypatch, 
     with pytest.raises(ValueError, match="wrong runtime binding"):
         observer.launch(args)
     assert not args.out.exists()
+
+
+@pytest.mark.parametrize("window", (10, 60, 120))
+def test_verified_worker_registers_only_the_bound_window(args, tmp_path, monkeypatch, window):
+    from VietLawAssist_Cloud_V2.deploy import modal_inference as gpu
+
+    inputs, _, _ = args
+    monkeypatch.setattr(retention, "selected_window", lambda *pos: window)
+    path = tmp_path / "runtime.json"
+    pin = binding.prepare(path, **inputs)
+    calls = []
+    def register(*pos, **kw):
+        calls.append((pos, kw))
+        return "registered"
+    monkeypatch.setattr(gpu, "register", register)
+    assert binding.register_verified_worker("app", "sdk", "on_demand", path, pin, **inputs) == "registered"
+    assert calls == [(("app", "sdk", "on_demand"), {"scaledown_seconds": window})]
+    monkeypatch.setattr(retention, "selected_window", lambda *pos: 10 if window != 10 else 120)
+    with pytest.raises(ValueError, match="Runtime binding"):
+        binding.register_verified_worker("app", "sdk", "on_demand", path, pin, **inputs)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("attribute", ("MODEL", "MODEL_REVISION", "VLLM_IMAGE", "__file__"))
+def test_verified_worker_rejects_different_local_source_or_model(args, tmp_path, monkeypatch, attribute):
+    from VietLawAssist_Cloud_V2.deploy import modal_inference as gpu
+
+    inputs, _, _ = args
+    path = tmp_path / "runtime.json"
+    pin = binding.prepare(path, **inputs)
+    monkeypatch.setattr(gpu, attribute, str(path))
+    with pytest.raises(ValueError, match="Local AWQ worker"):
+        binding.register_verified_worker(None, None, "on_demand", path, pin, **inputs)

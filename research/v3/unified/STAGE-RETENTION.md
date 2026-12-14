@@ -27,6 +27,12 @@ Dùng giá trị số dư mới và thư mục đầu ra riêng cho 60 giây và
 
 Báo cáo so sánh trung vị độ trễ, độ trễ lạnh cao nhất, số lượt lạnh và tái sử dụng cùng thời gian tồn tại worker. Chỉ xét cấu hình hoàn thành cả chín lượt, trung vị không quá 30 giây và lượt lạnh không quá 90 giây. Trong các cấu hình đạt, chọn tổng thời gian tồn tại worker thấp nhất, sau đó ưu tiên trung vị thấp hơn và mức scale-down ngắn hơn. Mã thoát 3 nghĩa là chưa có cấu hình phù hợp. Lưu SHA-256 của báo cáo cùng biên nhận. Dùng báo cáo đã khóa để chạy đủ 20 lượt lạnh, 20 lượt ấm và 5 × 10 tài khoản qua Portal theo [quy trình thử tải](STAGE-LOAD.md). Muốn áp dụng cho runtime có model hoặc adapter khác cần đo lại đúng cấu hình đó.
 
+## Dùng cấu hình đã đo
+
+Khi đăng ký worker AWQ cho ứng viên C2, gọi `stage_binding.register_verified_worker(app, modal, expires_at, path, runtime_sha256, **inputs)` với chính các tệp đã dùng cho `stage_binding.verify`. Hàm đối chiếu mô hình, image và mã nguồn cục bộ với hồ sơ đã khóa trước khi truyền mức 10, 60 hoặc 120 giây cho Modal. Nếu hàm báo sai khác, dừng đăng ký và đối chiếu lại bản dựng. Các lượt thử cũ gọi trực tiếp `modal_inference.register` vẫn mặc định 10 giây.
+
+Hàm chỉ đăng ký lớp GPU riêng. Việc chuyển lưu lượng vẫn cần đủ bằng chứng nghiệm thu và xác nhận của Kiên.
+
 ## Xác nhận kết thúc trên Modal
 
 Mỗi lượt thử giữ worker cần hơn 2.075 giây sau khi gắn app, gồm 60 giây dự phòng để dừng và kiểm tra nhà cung cấp. Các phần đo tải với cửa sổ 120 giây cần hơn 2.175 giây cho mỗi phần cặp và hơn 1.065 giây cho phần tải. Cả hai quy trình kiểm thời hạn một lần nữa trước khi gửi yêu cầu đầu tiên. Tổng thời hạn mỗi app tối đa 2.400 giây.
