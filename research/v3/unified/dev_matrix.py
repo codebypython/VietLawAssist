@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 from datetime import datetime
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from . import p18_baseline
 from .comparison import compare_arms
 from .comparison_contract import ArmScores, Grade, ResearchInput
 from .dev_release import json_bytes
-from .judge_schema import Case, MODES, NUMERIC_MODES, Prediction, strict_json
+from .judge_schema import Case, MODES, Prediction, strict_json
 
 ARMS = ("P18", "C0", "C1", "C2", "C3", "C4")
 STAGES = ("draft", "repair", "final")
@@ -89,8 +90,87 @@ def roster(dispatched: bytes, scoring: bytes) -> dict[str, Case]:
     return cases
 
 
+def _grade_evidence_matches(case: Case, prediction: Prediction, grade: Grade, evidence: dict, rubric) -> bool:
+    from .judge_checks import Deterministic, WRONG_EDITION, _check_arithmetic
+    from .judge_remote import JudgeFailure, validate_grade
+    from .judge_sources import CitationResult, canonical
+
+    deterministic = evidence.get("deterministic")
+    independent_raw = evidence.get("independent")
+    if not isinstance(deterministic, dict) or not isinstance(independent_raw, dict):
+        return False
+    failures = deterministic.get("failures")
+    source_status = deterministic.get("source_status")
+    settled_statuses = {"verified", "unknown", *WRONG_EDITION}
+    if (
+        not isinstance(failures, list) or not all(isinstance(failure, str) for failure in failures)
+        or deterministic.get("unresolved") != []
+        or not isinstance(source_status, dict)
+        or not all(isinstance(status, str) and status in settled_statuses
+                   for status in source_status.values())
+        or grade.arithmetic != _check_arithmetic(case, prediction)
+        or grade.arithmetic == "unverifiable"
+    ):
+        return False
+
+    required = {canonical(source) for source in case.required_sources}
+    verified = {source for source, status in source_status.items() if status == "verified"}
+    checks = Deterministic(
+        tuple(failures), (), grade.arithmetic,
+        tuple(CitationResult(source, status) for source, status in source_status.items()),
+        len(required), len(required & verified),
+    )
+    # The source catalog is held by the judge. Reconcile its recorded check results
+    # with the independent response and replay the arithmetic check from the answer.
+    try:
+        raw = json.dumps(independent_raw, ensure_ascii=False, separators=(",", ":"))
+        independent = validate_grade(raw, case, rubric, checks)
+    except JudgeFailure:
+        return False
+    issue_codes = {issue.code for issue in independent.issues}
+    action_conflict = prediction.action is not None and independent.action != prediction.action
+    citation_conflict = (
+        bool({"FABRICATED_CITATION", "WRONG_VERSION"} & issue_codes)
+        and len(verified) == len(source_status)
+    )
+    if (independent.verdict == "insufficient_evidence" or action_conflict or citation_conflict
+            or (independent.verdict == "correct" and checks.critical)):
+        return False
+    critical = checks.critical or independent.critical
+    correct = (independent.verdict == "correct" and not critical
+               and grade.arithmetic in {"pass", "not_applicable"}
+               and not {"wrong_mode", "empty_answer"} & set(failures))
+    status = "auto_verified" if correct and not failures else "auto_reviewed_failed"
+    expected_failures = {
+        "empty_answer": not prediction.answer.strip(),
+        "wrong_mode": prediction.mode is not None and prediction.mode != case.mode,
+        "wrong_action": prediction.action is not None and prediction.action != case.oracle.action,
+        "wrong_application_date": case.as_of is not None and prediction.as_of is not None
+        and case.as_of != prediction.as_of,
+        "numeric_mismatch": grade.arithmetic == "fail",
+        "unverified_or_invented_citation": "unknown" in source_status.values(),
+        "wrong_edition_or_quote": bool(WRONG_EDITION.intersection(source_status.values())),
+        "missing_required_citation": bool(required - verified),
+    }
+    return (
+        all((key in failures) is present for key, present in expected_failures.items())
+        and grade.verification_status == status and grade.rubric_score == independent.rubric_score
+        and grade.correct is correct and grade.critical is critical
+        and evidence.get("observed_action") == independent.action
+        and grade.false_refusal is (case.oracle.action == "answer" and independent.action in {"refuse", "limit"})
+        and grade.citations_required == checks.required and grade.citations_emitted == len(source_status)
+        and grade.citations_valid == checks.valid_citations
+        and grade.citations_fabricated == sum(status == "unknown" for status in source_status.values())
+        and grade.citations_applicable == len(independent.applicable_sources)
+        and grade.citations_recalled == len(required.intersection(map(canonical, independent.applicable_sources)))
+        and evidence.get("citations_recalled_deterministic") == checks.recalled
+    )
+
+
 def _stage(root: Path, stage: str, files: dict, expected: set[str], cases: dict[str, Case],
            cohort: str, judge: dict, revision: str) -> tuple[list[Grade], str, dict]:
+    from .judge_remote import Rubric
+
     require(set(files) == {"predictions", "summary", "grades"}, f"{stage}: incomplete evidence paths")
     raw = read(root, f"{stage}.predictions.jsonl", files["predictions"])
     predictions = table(raw, context=stage)
@@ -107,36 +187,31 @@ def _stage(root: Path, stage: str, files: dict, expected: set[str], cases: dict[
         and summary.get("case_sha256") == cohort and summary.get("predictions_sha256") == files["predictions"]
         and summary.get("corpus_sha256") == judge["corpus_sha256"]
         and summary.get("judge_model_requested") == judge["requested_model"]
-        and summary.get("cases") == 80 and summary.get("prediction_missing") == len(absent)
+        and summary.get("cases") == len(cases) and summary.get("prediction_missing") == len(absent)
         and summary.get("statuses") == dict(count)
-        and (stage != "final" or summary.get("acceptance_evidence") is True),
+        and summary.get("acceptance_evidence") is (not count["needs_review"]),
         f"{stage}: grade summary or coverage mismatch",
     )
     require(all(grades_raw[name].get("judge_error") == "missing_prediction"
                 and grades_raw[name].get("verification_status") == "needs_review"
                 and grades_raw[name].get("independent") is None
                 for name in absent), f"{stage}: scored without a corresponding prediction")
+    rubric = Rubric.load()
     rows = []
     for name in sorted(expected):
         case = cases[name]
         grade = Grade.model_validate(grades_raw[name], strict=True)
         prediction = Prediction.model_validate(predictions[name])
         evidence = grades_raw[name]
-        numeric = bool(case.oracle.numeric) or (
-            case.oracle.numeric_required if case.oracle.numeric_required is not None
-            else case.mode in NUMERIC_MODES and case.oracle.action == "answer"
-        )
         require(
             prediction.model_revision == revision
             and (grade.predicted_mode, grade.model_eligible, grade.model_attempted, grade.answer_source)
             == (prediction.mode, prediction.model_eligible, prediction.model_attempted, prediction.answer_source)
-            and (grade.family_id, grade.mode, grade.expected_action, grade.citations_required,
-                 grade.arithmetic != "not_applicable")
-            == (case.family_id, case.mode, case.oracle.action, len(case.required_sources), numeric)
+            and (grade.family_id, grade.mode, grade.expected_action) == (case.family_id, case.mode, case.oracle.action)
             and grade.complete and evidence.get("judge_error") is None
-            and evidence.get("disagreement") is False and isinstance(evidence.get("independent"), dict)
-            and evidence["independent"].get("rubric_score") == grade.rubric_score
-            and evidence.get("judge_model_observed") == judge["observed_model"],
+            and evidence.get("disagreement") is False
+            and evidence.get("judge_model_observed") == judge["observed_model"]
+            and _grade_evidence_matches(case, prediction, grade, evidence, rubric),
             f"{stage}: unresolved, simulated or mismatched grade",
         )
         rows.append(grade)
@@ -373,8 +448,10 @@ def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
             and isinstance(judge["corpus_sha256"], list) and judge["corpus_sha256"]
             and all(PIN.fullmatch(str(pin)) for pin in judge["corpus_sha256"]),
             "Pinned judge source catalogs required")
-    ensure_independent(judge["requested_model"], REPOSITORY, None)
-    ensure_independent(judge["observed_model"], REPOSITORY, None)
+    requested, observed = judge["requested_model"], judge["observed_model"]
+    ensure_independent(requested, REPOSITORY, None)
+    ensure_independent(observed, REPOSITORY, None)
+    require(observed == requested or observed.startswith(requested + "-"), "Judge identity mismatch")
     judge = {**judge, "cohort_sha256": cohort}
     cases = roster(read(root, "d80.dispatch.jsonl", dispatch), read(root, "d80.scoring.jsonl", cohort))
     scores, runtimes, observations = {}, {}, {}

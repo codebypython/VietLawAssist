@@ -1,9 +1,14 @@
+from collections import Counter
 import json
 from pathlib import Path
 
 import pytest
 
 from research.v3.unified import dev_matrix as matrix
+from research.v3.unified import judge
+from research.v3.unified.judge_remote import Rubric, validate_grade
+from research.v3.unified.judge_schema import Case, Prediction
+from research.v3.unified.judge_sources import Source, SourceCatalog
 
 H = matrix.digest(b"test artifact")
 REV = "1" * 40
@@ -19,36 +24,48 @@ def put(path, value, *, lines=False):
     return matrix.digest(raw)
 
 
-def collect_stage(root, phase, predictions, cases, dispatch):
-    ids = {row["id"]: row for row in predictions}
-    grades = []
-    for case in cases:
-        key = case["id"]
-        prediction = ids.get(key)
-        if prediction is None:
-            grades.append({"id": key, "judge_error": "missing_prediction",
-                           "verification_status": "needs_review", "independent": None})
-            continue
-        grades.append({
-            "id": key, "family_id": case["family_id"], "mode": case["mode"],
-            "correct": True, "critical": False, "rubric_score": 9.0,
-            "verification_status": "auto_verified", "arithmetic": "not_applicable",
-            "citations_emitted": 0, "citations_valid": 0, "citations_required": 0, "citations_recalled": 0,
-            "expected_action": "greet", "false_refusal": False,
-            "predicted_mode": prediction["mode"], "model_attempted": prediction["model_attempted"],
-            "answer_source": prediction["answer_source"], "judge_model_observed": JUDGE,
-            "independent": {"rubric_score": 9.0}, "judge_error": None, "disagreement": False,
-        })
+class RecordedJudge:
+    """Produce the real isolated judge serialization without a network request."""
+
+    fixture = False
+
+    def grade(self, case, prediction, rubric, checks, catalog, as_of, *, authored):
+        wrong = prediction.answer == "Wrong answer"
+        criteria = {
+            row["id"]: {"score": row["max_points"], "reason": "A synthetic test criterion."}
+            for row in rubric.for_case(case)
+        }
+        criteria[next(iter(criteria))]["score"] -= 1
+        payload = {
+            "id": case.id,
+            "verdict": "incorrect" if wrong else "correct",
+            "action": prediction.action or case.oracle.action,
+            "criteria": criteria,
+            "issues": [{"code": "WRONG_CONCLUSION", "serious": True, "reason": "Wrong conclusion."}] if wrong else [],
+            "applicable_sources": [row.source_id for row in checks.citations if row.status == "verified"],
+            "reason": "A synthetic test assessment.",
+        }
+        result = validate_grade(json.dumps(payload), case, rubric, checks)
+        result._provider_model = JUDGE
+        return result
+
+
+def collect_stage(root, phase, predictions, cases, dispatch, *, catalog=None):
+    ids = {row["id"]: Prediction.model_validate(row) for row in predictions}
+    rubric = Rubric.load()
+    catalog = catalog or SourceCatalog()
+    grades = [
+        judge._record(Case.model_validate(case), ids.get(case["id"]), RecordedJudge(), rubric, catalog, None)
+        for case in cases
+    ]
     pred_pin = put(root / f"{phase}.predictions.jsonl", predictions, lines=True)
     count = len(cases) - len(ids)
-    statuses = {"auto_verified": len(ids)}
-    if count:
-        statuses["needs_review"] = count
+    statuses = dict(Counter(row["verification_status"] for row in grades))
     summary = {
         "dataset": "D80", "smoke": False, "graded_target": "candidate_predictions",
         "case_sha256": dispatch, "predictions_sha256": pred_pin, "corpus_sha256": [H],
-        "judge_model_requested": JUDGE, "cases": 80, "prediction_missing": count,
-        "acceptance_evidence": count == 0, "statuses": statuses,
+        "judge_model_requested": JUDGE, "cases": len(cases), "prediction_missing": count,
+        "acceptance_evidence": statuses.get("needs_review", 0) == 0, "statuses": statuses,
     }
     return {
         "predictions": pred_pin,
@@ -101,7 +118,7 @@ def collection(tmp_path, monkeypatch):
     observations = [
         {"id": row["id"], "mode": row["mode"], "answer": "Example",
          "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
-         "status": "complete", "history_saved": True, "model_attempted": i == 0,
+         "status": "complete", "history_saved": True,
          "rpc_calls": int(i == 0), "rpc_completed": int(i == 0)}
         for i, row in enumerate(cases)
     ]
@@ -265,4 +282,46 @@ def test_rejects_incomplete_matrix(collection):
     _, manifest = collection
     del manifest["arms"]["C3"]
     with pytest.raises(ValueError, match="all six arms"):
+        assemble(collection)
+
+
+def test_real_record_derives_rubric_score_and_canonical_citations(tmp_path):
+    case = {
+        "id": "d80-alias", "family_id": "family-alias", "mode": "GENERAL_THEORY",
+        "question": "What does this provision establish?", "gold": "An explanation.",
+        "required_sources": ["example:1", "example_d1"], "rubric": ["Apply provision."],
+        "as_of": "2026-12-14", "oracle": {"action": "answer"},
+    }
+    prediction = {"id": case["id"], "mode": case["mode"], "action": "answer", "answer": "Wrong answer",
+                  "model_revision": REV, "citations": ["EXAMPLE_D1"]}
+    catalog = SourceCatalog([Source("EXAMPLE_D1", "academic", "Reference.", None, None, True)])
+    mapping = {case["id"]: Case.model_validate(case)}
+    pins = collect_stage(tmp_path, "final", [prediction], [case], H, catalog=catalog)
+    record = json.loads((tmp_path / "final.grades.jsonl").read_text(encoding="utf8"))
+    assert "rubric_score" not in record["independent"]
+    assert record["rubric_score"] == 9 and record["citations_required"] == 1
+    config = {"corpus_sha256": [H], "requested_model": JUDGE, "observed_model": JUDGE}
+    grades, _, _ = matrix._stage(tmp_path, "final", pins, set(mapping), mapping, H, config, REV)
+    assert grades[0].critical and not grades[0].correct and grades[0].rubric_score == 9
+
+
+@pytest.mark.parametrize("tamper", [
+    {"correct": False},
+    {"critical": True},
+    {"rubric_score": 10.0},
+    {"citations_emitted": 3},
+    {"observed_action": "refuse"},
+    {"independent": {"rubric_score": 9.0}},
+])
+def test_grade_aggregate_matches_independent_and_deterministic_evidence(collection, tamper):
+    root, manifest = collection
+    manifest["arms"]["P18"]["final"]["grades"] = edit(root / "P18", "final.grades.jsonl", tamper)
+    with pytest.raises(ValueError, match="unresolved, simulated or mismatched grade"):
+        assemble(collection)
+
+
+def test_manifest_rejects_unrelated_observed_judge_model(collection):
+    _, manifest = collection
+    manifest["judge"]["observed_model"] = "unrelated-provider-model"
+    with pytest.raises(ValueError, match="Judge identity mismatch"):
         assemble(collection)

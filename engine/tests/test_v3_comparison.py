@@ -237,7 +237,7 @@ def test_release_proofs_bind_to_exact_runtime():
         ReleaseInput.model_validate(data)
 
 
-def test_cli_only_exits_zero_for_approved_release(tmp_path, monkeypatch):
+def test_cli_never_approves_without_observed_receipts(tmp_path, monkeypatch):
     import json
 
     from research.v3.unified.comparison import main
@@ -256,7 +256,10 @@ def test_cli_only_exits_zero_for_approved_release(tmp_path, monkeypatch):
     data["approval"] = {"actor": "kien", "runtime_sha256": digest("C2"), "approval_sha256": digest("decision")}
     payload.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["comparison", "release", str(payload), "--out", str(output)])
-    assert main() == 0
+    assert main() == 1
+    preview = json.loads(output.read_text(encoding="utf-8"))
+    assert preview["technical_pass"] and not preview["approved_for_public"]
+    assert preview["scope"] == "unverified_preview" and preview["approval_sha256"] is None
 
 
 def test_latency_uses_cold_limit_and_single_median():

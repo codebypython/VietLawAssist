@@ -243,10 +243,64 @@ def course_topics(parsed: ParsedQuery) -> list[str]:
     if parsed.mode == ArchetypeMode.QPPL_STRUCTURE:
         docs.extend(("TH_CH04_SEC01_QPPL_STRUCTURE", "TB_CH03_3.1.1_3.1.2", "TH_CH04_SEC02_QPPL_EXPRESSION"))
     elif parsed.mode == ArchetypeMode.QHPL_STRUCTURE:
-        docs.append("TH_CH04_SEC04_LEGAL_EVENTS" if _has(q, r"su (?:kien|bien) (?:phat sinh|phap ly)")
+        docs.append("TH_CH04_SEC04_LEGAL_EVENTS" if _has(q, _LEGAL_EVENT)
                     else "TH_CH04_SEC03_QHPL_ELEMENTS")
     elif parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
         docs.append("PR_GT_PLDC_VPPL_ELEMENTS")
     docs.extend(_selected(q, _THEORY_TOPICS))
     docs.extend(primary_study_topics(parsed))
     return list(dict.fromkeys(docs))
+
+
+# Stable section numbers from the authored VietLawAssist course outline. Keep
+# these independent of the textbook document and its printed page numbers.
+_AUTHORED_PREFIX = "F-LEARNING:section:"
+_LEGAL_EVENT = (
+    r"su kien (?:phap ly|phat sinh)|su bien phap ly"
+    r"|(?:su kien|can cu).{0,35}(?:lam |dan den |bat dau )?(?:phat sinh|thay doi|cham dut).{0,35}quan he"
+    r"|quan he.{0,45}(?:phat sinh|thay doi|cham dut).{0,35}(?:khi nao|tu khi|tu luc|tu moc)"
+)
+_THEORY_SECTIONS = {
+    "TH_CH01_SEC01_STATE_ORIGIN": ("1.1.1.1",),
+    "TH_CH01_SEC02_STATE_NATURE": ("1.1.1.2", "1.1.1"),
+    "TH_CH01_SEC03_STATE_CHARACTERISTICS": ("1.1.1.3", "1.1.1"),
+    "TH_CH01_SEC04_STATE_FUNCTIONS": ("1.1.2.1",),
+    "TH_CH01_SEC05_STATE_FORMS": ("1.1.2.2",),
+    "TH_CH03_SEC02_LAW_ATTRIBUTES": ("2.1.3",),
+    "TB_CH02_2.2.1_2.2.2": ("1.1.3",),
+    "TH_CH02_SEC01_APPARATUS_PRINCIPLES": ("1.1.3",),
+    "TB_CH02_2.3.4_2.3.5": ("2.2.2",),
+    "TB_CH03_3.2.1_3.2.2": ("2.3.2",),
+    "TH_CH04_SEC04_LEGAL_EVENTS": ("2.3.1.5",),
+    "TH_CH04_SEC01_QPPL_STRUCTURE": ("2.2.1",),
+    "TH_CH04_SEC03_QHPL_ELEMENTS": ("2.3.1",),
+    "PR_GT_PLDC_VPPL_ELEMENTS": ("2.4.1.2",),
+}
+
+
+def authored_study_topics(parsed: ParsedQuery) -> list[str]:
+    """Identify relevant authored course notes without using the statutory catalogue."""
+    mode = parsed.mode
+    q = parsed.normalized_ascii
+    if mode == ArchetypeMode.QPPL_STRUCTURE:
+        sections = ["2.2.1"]
+    elif mode == ArchetypeMode.QHPL_STRUCTURE:
+        sections = ["2.3.1.5" if _has(q, _LEGAL_EVENT) else "2.3.1"]
+    elif mode == ArchetypeMode.VPPL_ELEMENTS:
+        sections = ["2.4.1.2"]
+    elif mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT, ArchetypeMode.TRUE_FALSE}:
+        topics = course_topics(parsed)
+        if "TH_CH01_SEC01_STATE_ORIGIN" in topics and not _has(q, r"dac trung|phan biet|so sanh"):
+            # Public power may be part of an explanation of the origin of the
+            # state. Keep the specific note in that case.
+            topics = [topic for topic in topics if topic != "TH_CH01_SEC03_STATE_CHARACTERISTICS"]
+        sections = [section for topic in topics for section in _THEORY_SECTIONS.get(topic, ())]
+        if _has(q, r"bo may nha nuoc|cach to chuc bo may"):
+            sections.append("1.1.3")
+        if _has(q, r"vbqppl|van ban quy pham phap luat|hieu luc.{0,32}van ban|van ban.{0,32}hieu luc"):
+            sections.append("2.2.2")
+        if _has(q, _LEGAL_EVENT):
+            sections.append("2.3.1.5")
+    else:
+        return []
+    return [_AUTHORED_PREFIX + section for section in dict.fromkeys(sections)]

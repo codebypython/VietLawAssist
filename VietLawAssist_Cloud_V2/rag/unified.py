@@ -19,7 +19,9 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
-from VietLawAssist_Cloud_V2.rag.unified_topics import course_topics, governing_articles, guarantee_articles, primary_study_topics
+from VietLawAssist_Cloud_V2.rag.unified_topics import (
+    authored_study_topics, course_topics, governing_articles, guarantee_articles, primary_study_topics,
+)
 
 
 _THEORY = {
@@ -50,6 +52,8 @@ _DATE_FIRST = re.compile(rf"(?<!sinh )\bngay {_CALENDAR_DATE} (?:la ngay )?{_EVE
 
 class AcademicSearch(Protocol):
     def search(self, query: str, *, limit: int) -> Sequence[Mapping[str, object]]: ...
+
+    def get(self, doc_id: str, *, location_only: bool = False) -> Mapping[str, object] | None: ...
 
 
 class LegalEditions(Protocol):
@@ -451,6 +455,7 @@ class UnifiedRetriever:
         academic_start = perf_counter()
         academic_citations: dict[str, dict[str, object]] = {}
         academic_candidates: dict[str, RetrievedDoc] = {}
+        authored_candidates: dict[str, RetrievedDoc] = {}
         if (
             self.academic is not None
             and not missing
@@ -458,12 +463,40 @@ class UnifiedRetriever:
             and baseline.abstain.reason not in _HARD_ABSTAIN
             and mode in _COURSE_BALANCE
         ):
+            # Explicit and rubric-required sources already have their slots.
+            # In applied cases, reserve slots for the governing articles as well.
+            open_slots = top_k - len(selected) - sum(key not in selected for key in issue_articles)
+            if mode == ArchetypeMode.QHPL_STRUCTURE and "TH_CH04_SEC04_LEGAL_EVENTS" in course_candidates:
+                open_slots -= int("TH_CH04_SEC04_LEGAL_EVENTS" not in selected)
+            if sum(len(doc.content) for doc in course_candidates.values()) > self.max_context_chars:
+                # Detailed lesson passages already occupy the conceptual context.
+                # Another note on their topic could displace the full explanation.
+                open_slots = 0
+            lookup = getattr(self.academic, "get", None)
+            if lookup is not None and open_slots > 0:
+                for key in authored_study_topics(parsed)[:open_slots]:
+                    raw = lookup(key)
+                    if (raw and raw.get("doc_id") == key and raw.get("source_id") == "F-LEARNING"
+                            and raw.get("review_status") == "authored"
+                            and raw.get("section_id") == key.rpartition(":")[2]
+                            and raw.get("eligible") and raw.get("content")):
+                        authored_candidates[key] = _academic_doc(raw)
+                        academic_citations[key] = _academic_metadata(raw)
             for raw in self.academic.search(query, limit=5):
                 doc = _academic_doc(raw)
                 if _matches_academic(query, doc):
                     academic_candidates[doc.doc_id] = doc
                     academic_citations[doc.doc_id] = _academic_metadata(raw)
         academic_ms = (perf_counter() - academic_start) * 1000
+
+        if authored_candidates:
+            # Retain the issue-specific statutes and put them first so token
+            # packing considers them before approximate statutory matches.
+            for doc_id, doc in issue_articles.items():
+                selected.setdefault(doc_id, doc)
+        for doc_id, doc in authored_candidates.items():
+            selected.setdefault(doc_id, doc)
+            academic_candidates.pop(doc_id, None)
 
         # Leave a slot for a matching academic source without displacing laws
         # that the legal rules explicitly mark as required.
@@ -475,7 +508,9 @@ class UnifiedRetriever:
                 selected.setdefault(doc_id, course_candidates[doc_id])
 
         if academic_candidates and len(selected) < top_k and (
-            not course_candidates or (mode in _THEORY and not parsed.citations and not parsed.mentioned_laws)
+            (not course_candidates and not authored_candidates)
+            or (mode in _THEORY and not parsed.citations and not parsed.mentioned_laws
+                and len(selected) + len(issue_articles) < top_k)
         ):
             doc_id = next(iter(academic_candidates))
             selected[doc_id] = academic_candidates.pop(doc_id)

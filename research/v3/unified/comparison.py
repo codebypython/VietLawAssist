@@ -416,6 +416,9 @@ def main() -> int:
         document = json.loads(raw, object_pairs_hook=_json_object, parse_constant=_reject_constant)
         data = schema.model_validate(document)
         report = {"input_sha256": sha256(raw).hexdigest(), **compare(data)}
+        if args.command == "release":
+            # A standalone score file cannot establish provenance or supply its own authorization.
+            report.update(scope="unverified_preview", approved_for_public=False, approval_sha256=None)
         output = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
         if args.out:
             with args.out.open("x", encoding="utf-8", newline="\n") as handle:

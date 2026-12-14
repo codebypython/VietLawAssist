@@ -158,8 +158,9 @@ def workspace(root):
 
 class Portal:
     def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
-                 public_guide=False,reader_sync=False,account_security=False):
+                 public_guide=False,reader_sync=False,account_security=False,chat_observer=None):
         self.v3_accounts = _v3_accounts()
+        self.chat_observer = chat_observer
         self.replay_tasks: set[asyncio.Task] = set()
         self.account_security = bool(account_security and campus
                                      and getattr(pages, "security_available", lambda: False)())
@@ -830,6 +831,7 @@ class Portal:
             return await send({"type":"websocket.close","code":1008})
         req=Request(scope,receive)
         path,method=scope["path"],scope["method"]
+        observation = None
 
         async def output(event):
             if event["type"]=="http.response.start":
@@ -837,6 +839,8 @@ class Portal:
                 h.update(HEADERS)
                 h["x-robots-tag"]="noindex, nofollow"
             await send(event)
+            if observation is not None:
+                await observation.observe(event)
 
         async def finish(res):
             await res(scope,receive,output)
@@ -893,6 +897,9 @@ class Portal:
                 if not await self.reconcile_accounts():
                     return await fail(503)
         user=self._resolve_user(token)
+        if (self.chat_observer is not None and user in self.v3_accounts
+                and method == "POST" and path == "/api/v1/chat"):
+            observation = await self.chat_observer.start(user, body, req.headers.get("content-type", ""))
         if self.reader_sync and user in USERS and method == "POST" and path == "/api/v1/chat":
             # Reserve a single submission, only behind a reader snapshot already in flight.
             # Never queue behind a previous chat or retry a model call.

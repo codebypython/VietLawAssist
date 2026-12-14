@@ -53,6 +53,7 @@ BASIC = {"id", "family_id", "variant_root", "mode", "split", "as_of", "synthetic
          "gold", "rubric", "required_sources", "oracle"}
 CANARY = re.compile(r"VLA_[0-9A-F]{16}", re.I)
 SCHEMA = "vietlaw-evaluation-seal/1"
+PLAN3_PIN = "4407138474165c028b350751bbfd9727c3c0c9827824a4e4032571717df7e55f"
 
 
 def _require(ok, message):
@@ -225,13 +226,18 @@ def identity_bindings(dev, test, safety):
     }
 
 
-def verify_submission(home: Path, pin: str, submission: ReleaseInput) -> dict:
+def verify_submission(home: Path, pin: str, submission: ReleaseInput, *, serving=None) -> dict:
     """Check release evidence against the registered cohort without reading questions."""
     meta = verify_archive(home, pin)
     _require(meta.get("schema") == SCHEMA, "Unrecognized evaluation")
     lock = strict_json(_read(home / "consumed.json").decode())
-    _require(lock["manifest_sha256"] == pin and lock["arm"] == submission.arm
-             and lock["frozen_runtimes"][submission.arm] == submission.runtime_sha256, "candidate changed")
+    if serving is not None:
+        serving.verify_submission(pin, lock, submission)
+    else:
+        _require(pin != PLAN3_PIN and "serving_runtime_sha256" not in lock,
+                 "Serving evidence required for this evaluation")
+        _require(lock["manifest_sha256"] == pin and lock["arm"] == submission.arm
+                 and lock["frozen_runtimes"][submission.arm] == submission.runtime_sha256, "candidate changed")
     files = _manifest(home, pin)["files"]
     _require(meta["d80_cohort_sha256"] == submission.d80_cohort_sha256
              and files["T80"]["cohort_sha256"] == submission.t80_cohort_sha256
@@ -243,7 +249,10 @@ def verify_submission(home: Path, pin: str, submission: ReleaseInput) -> dict:
              "T80 identities or scoring coverage")
     _require(_binding((r.id, r.family_id, r.group) for r in submission.s32) == meta["s32_binding_sha256"],
              "S32 identities")
-    return assess_release(submission)
+    report = assess_release(submission)
+    # This checks the roster, not the external approval receipt or raw judge records.
+    report.update(approved_for_public=False, scope="cohort_verified")
+    return report
 
 
 def _decrypt(data, key, name, metadata):
@@ -305,7 +314,7 @@ def _read_verified(home: Path, pin: str, key: bytes) -> dict:
     return items
 
 
-def consume(home: Path, pin: str, key: bytes, development: dict, candidate: str, runtimes: dict):
+def consume(home: Path, pin: str, key: bytes, development: dict, candidate: str, runtimes: dict, *, serving=None):
     """Admit a single batch only. Do not reset consumed.json on failure."""
     if (home / "consumed.json").exists():
         raise FileExistsError("Evaluation already claimed")
@@ -322,10 +331,18 @@ def consume(home: Path, pin: str, key: bytes, development: dict, candidate: str,
     score = compare_arms(research)
     _require(score["all_d80_arms_graded"] and score["recommended_arm"] == candidate
              and candidate in runtimes, "candidate selection incomplete")
+    claim = dict(manifest_sha256=pin, arm=candidate, frozen_runtimes=runtimes,
+                 development_sha256=_hash(json_bytes(development)))
+    if serving is None:
+        _require(pin != PLAN3_PIN, "The registered evaluation requires a serving decision")
+    else:
+        _require(serving.development == development, "Serving choice was made on different D80 data")
+        bound = serving.lock(pin, selection=score)
+        _require(all(bound[k] == value for k, value in claim.items()), "Serving selection does not match D80")
+        claim = bound
     blobs = _read_verified(home, pin, key)
     with (home / "consumed.json").open("xb") as f:
-        f.write(json_bytes({"manifest_sha256": pin, "arm": candidate, "frozen_runtimes": runtimes,
-                            "development_sha256": _hash(json_bytes(development))}))
+        f.write(json_bytes(claim))
         f.flush()
         os.fsync(f.fileno())
     return blobs

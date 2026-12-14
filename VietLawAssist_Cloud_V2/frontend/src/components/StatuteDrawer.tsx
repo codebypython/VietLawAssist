@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { needsDateReview, articleUrl, sourceChanged } from "@/context/evidence";
+import { needsDateReview, articleUrl, sourceChanged, studySection } from "@/context/evidence";
 import type { ClauseNumber, StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
 import { useBook } from "@/context/LocalBook";
@@ -66,6 +66,7 @@ export default function StatuteDrawer(props: {
     });
     return () => cancelAnimationFrame(id);
   }, [u, request.returnHref, original]);
+  if (request.studyNote) return <StudyNoteDrawer request={request} close={close} />;
   if (!u) return <LawDrawer {...props} />;
   return (
     <Dialog open onOpenChange={(value) => !value && close()}>
@@ -155,6 +156,36 @@ export default function StatuteDrawer(props: {
         >
           Về nhận định
         </button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function StudyNoteDrawer({ request, close }: { request: StatuteRequest; close: () => void }) {
+  const note = request.studyNote;
+  const section = note && studySection(note);
+  if (!section || !note) return null;
+
+  function returnToReference() {
+    close();
+    requestAnimationFrame(() => {
+      const reference = [...document.querySelectorAll<HTMLAnchorElement>(".answer-body a")]
+        .find((anchor) => anchor.getAttribute("href") === request.returnHref);
+      reference?.focus({ preventScroll: true });
+      reference?.scrollIntoView({ block: "center" });
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className="statute book-side">
+        <DialogTitle>Học liệu F-LEARNING</DialogTitle>
+        <DialogDescription>Mục {section} · {note.title || "Pháp luật đại cương"}</DialogDescription>
+        <p className="prose-text" style={{ whiteSpace: "pre-line" }}>{note.content}</p>
+        <p className="sub">Học liệu dùng để giải thích lý luận.</p>
+        {request.returnHref && (
+          <button className="soft" onClick={returnToReference}>Về trích dẫn</button>
+        )}
       </DialogContent>
     </Dialog>
   );

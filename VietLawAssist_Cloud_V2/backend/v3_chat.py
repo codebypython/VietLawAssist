@@ -126,6 +126,30 @@ def references_applicable(docs, required_ids, as_of: date):
     return required_ids <= available
 
 
+_STUDY_REFERENCE = re.compile(r"(?<![\w:.-])F-LEARNING:section:[\w:.-]*", re.IGNORECASE)
+_STUDY_ID = re.compile(r"F-LEARNING:section:[0-9]+(?:\.[0-9]+)*")
+
+
+def check_study_references(text, sources):
+    """Match exact authored IDs against nonempty study passages given to the model."""
+    matches = list(_STUDY_REFERENCE.finditer(text))
+    if not matches:
+        return [], False
+    supplied = {
+        doc.doc_id.casefold(): doc.doc_id for doc in sources
+        if doc.doc_type == "textbook" and doc.content.strip() and _STUDY_ID.fullmatch(doc.doc_id)
+    }
+    cited = {}
+    unverified = False
+    for match in matches:
+        reference = match[0].rstrip(".").casefold()
+        if reference in supplied:
+            cited[supplied[reference]] = None
+        else:
+            unverified = True
+    return list(cited), unverified
+
+
 def check_passages(text, citations, sources):
     """A verified article ID alone cannot establish that a cited point was supplied."""
     docs = {doc.doc_id: doc for doc in sources if doc.doc_type == "article"}

@@ -1075,6 +1075,10 @@ def create_app(
                             reference=symbolic.answer, anchor=anchor,
                         )
                     if trace and not problem:
+                        _, unverified_study = v3_chat.check_study_references(text, model_bundle.evidence)
+                        if unverified_study:
+                            problem = "Chỉ dẫn mã mục F-LEARNING xuất hiện trong căn cứ đã cấp."
+                    if trace and not problem:
                         problem = v3_chat.check_passages(text, report["citations"], model_bundle.evidence)
                     if trace and not problem:
                         problem = v3_chat.rubric_issue(
@@ -1511,9 +1515,15 @@ def create_app(
                 if strict or anchor.get("status") == "CONDITIONAL":
                     final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
+            course_refs = []
             if course_id and status == "answer" and (answer_source == "evidence_rule" or compose):
-                # Course references are distinct from statutory citations.
-                final_provenance["verified_parts"]["textbook_ids"] = [course_id]
+                course_refs = [course_id]
+            if trace and status == "answer" and answer_source in {"llm", "llm_repaired"}:
+                # Only accepted references from the actual packed model input are study citations.
+                study_refs, _ = v3_chat.check_study_references(answer, model_bundle.evidence)
+                course_refs.extend(study_refs)
+            if course_refs:
+                final_provenance["verified_parts"]["textbook_ids"] = list(dict.fromkeys(course_refs))
             if expanded_docs:
                 expanded_hits = [
                     _doc_to_provenance_hit(d, idx, as_of)

@@ -228,6 +228,7 @@ export interface Chapter {
 
 export interface StatuteRequest {
   book?: import("../context/textbook").BookCitation;
+  studyNote?: Hit;
   fixture?: boolean;
   returnHref?: string;
   preview?:boolean;

@@ -91,6 +91,22 @@ def test_observation_counts_cited_ids_and_discards_uncited_retrieved_sources():
     assert result["answer_source"] == "llm" and result["model_eligible"] is True
 
 
+@pytest.mark.parametrize(("answer", "cited"), [
+    ("Theo F-LEARNING:section:2.3.1.", True),
+    ("Theo f-learning:section:2.3.1 và F-LEARNING:section:2.3.1.", True),
+    ("Theo F-LEARNING:section:2.3.10.", False),
+    ("Theo F-LEARNING:section:2.3.1.1.", False),
+    ("Theo F-LEARNING:section:2.3.1.signature.", False),
+    ("Theo khác:F-LEARNING:section:2.3.1.", False),
+])
+def test_observation_counts_study_notes_before_sentence_punctuation(answer, cited):
+    note_id = "F-LEARNING:section:2.3.1"
+    result = dev_trace.observation(CASE, "id", 200, {
+        "answer": answer, "provenance": {"verified_parts": {"textbook_ids": [note_id]}},
+    }, [], "", None)
+    assert result["citations"] == ([note_id] if cited else [])
+
+
 def test_package_environment_accepts_namespace_from_same_verified_package_only(tmp_path, monkeypatch):
     runtime = tmp_path / "package"
     # Other test modules import the checkout during collection. Isolate this module registry.

@@ -60,6 +60,12 @@ export function sourceId(h: Hit) {
 export function lawHit(h: Hit) {
   return h.doc_type === "article" || (!h.doc_type && Boolean(h.article_id));
 }
+const studyId = /^F-LEARNING:section:([0-9]+(?:\.[0-9]+)*)$/u;
+
+export function studySection(hit: Hit) {
+  if (hit.doc_type === "textbook" && hit.doc_id && hit.content?.trim())
+    return studyId.exec(hit.doc_id)?.[1];
+}
 
 const family: Record<string, string> = {
   "bộ luật dân sự": "BLDS",
@@ -159,13 +165,25 @@ export function annotate(turn: Turn) {
     answer === turn.answer && !interruptedTurn(turn)
       ? bookTrace(p?.textbook298, answer)?.citations
       : undefined;
+  const studyIndices = new Map<string, number>();
+  if (answer === turn.answer && !interruptedTurn(turn)) {
+    const verified = new Set(p?.verified_parts?.textbook_ids);
+    sources.forEach((source, index) => {
+      if (studySection(source) && verified.has(source.doc_id!))
+        studyIndices.set(source.doc_id!.toLowerCase(), index);
+    });
+  }
   let offset = 0;
   const markdown = answer
     .split(/(\x60{3}[\s\S]*?\x60{3}|~~~[\s\S]*?~~~|\x60[^\x60\n]*\x60|\[[^\]\n]*\]\([^)\n]*\))/g)
     .map((part, i) => {
       const base = offset;
       offset += part.length;
-      if (i % 2) return part;
+      if (i % 2) {
+        const id = part.startsWith("\x60") && part.endsWith("\x60") ? part.slice(1, -1) : "";
+        const index = studyIndices.get(id.toLowerCase());
+        return index === undefined ? part : part + marker({ text: id, index });
+      }
       const inserts = new Map<number, string>();
       const covered = new Set<number>();
       function add(pos: number, ref: Omit<Reference, "href">) {
@@ -288,7 +306,20 @@ export function annotate(turn: Turn) {
           quote: item.quote,
         });
       }
-      const math = books?.length ? [...part.matchAll(/\${2}[\s\S]*?\${2}|\$[^$\n]+\$/gu)] : [];
+      const math = books?.length || studyIndices.size
+        ? [...part.matchAll(/\${2}[\s\S]*?\${2}|\$[^$\n]+\$/gu)] : [];
+      if (studyIndices.size) {
+        const studyRefs = /(?<![\p{L}\p{M}\p{N}_:.-])F-LEARNING:section:[\p{L}\p{M}\p{N}_:.-]+/giu;
+        for (const match of part.matchAll(studyRefs)) {
+          const id = match[0].replace(/\.+$/u, "");
+          const end = match.index + id.length;
+          const index = studyIndices.get(id.toLowerCase());
+          if (index === undefined || math.some((m) => m.index < end && m.index + m[0].length > match.index))
+            continue;
+          const closingEmphasis = part.slice(end).match(/^(?:\*{1,3}|_{1,3})(?![\p{L}\p{N}])/u);
+          add(end + (closingEmphasis?.[0].length ?? 0), { text: id, index });
+        }
+      }
       for (const book of books ?? []) {
         const start = book.answer_start - base;
         const end = book.answer_end - base;

@@ -9,6 +9,7 @@ import {
   lawHit,
   articleUrl,
   sourceId,
+  studySection,
   type Evidence,
   type Reference,
 } from "@/context/evidence";
@@ -19,6 +20,10 @@ export function showCitation(e: Evidence, link: Reference, open: OpenSource, asO
   const hit = e.sources[link.index];
   if (hit.book) {
     open({ book: hit.book, fixture: hit.fixture, context: link.text, returnHref: link.href });
+    return;
+  }
+  if (studySection(hit)) {
+    open({ studyNote: hit, context: link.text, returnHref: link.href });
     return;
   }
   open({
@@ -58,6 +63,7 @@ export function CitationPanel({
       <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
       {sources.map((h, i) => {
         const id = sourceId(h);
+        const study = studySection(h);
         const article = lawHit(h) && id;
         const checked = article
           ? checkedArticle(h, p)
@@ -119,6 +125,7 @@ export function CitationPanel({
           ),
         ];
         const name = [
+          study && "Học liệu F-LEARNING · Mục " + study,
           h.law_name || h.law_code,
           h.article_number && "Điều " + h.article_number,
           checked && numbers.length ? "Khoản " + numbers.join(", ") : "",
@@ -161,7 +168,18 @@ export function CitationPanel({
                 id={link.href.slice(1)}
               />
             ))}
-            {article ? (
+            {study ? (
+              <button
+                className="source-row"
+                data-export-citation={i + 1 + ". " + name + " · " + note}
+                onClick={() => mentions.length
+                  ? showCitation(evidence, mentions[0], open)
+                  : open({ studyNote: h })}
+              >
+                {content}
+                <ChevronRight />
+              </button>
+            ) : article ? (
               <button
                 className="source-row"
                 data-export-citation={i + 1 + ". " + name + " · " + note}

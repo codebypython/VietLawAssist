@@ -150,12 +150,19 @@ def observation(case, request_id, http, payload, attempts, context, solver_resul
         if point is not None:
             source_id += f"_P{point}"
         identifiers.add(source_id)
-    identifiers.update(
-        value for value in verified.get("textbook_ids", [])
-        if isinstance(final, str) and re.search(
-            rf"(?<![\w.-]){re.escape(value)}(?![\w.-])", final, re.IGNORECASE
-        )
-    )
+    if isinstance(final, str):
+        for value in verified.get("textbook_ids", []):
+            if not isinstance(value, str) or not value:
+                continue
+            authored = re.fullmatch(r"F-LEARNING:section:[0-9]+(?:\.[0-9]+)*", value)
+            # A terminal period ends a sentence. Periods followed by another
+            # identifier character remain part of the cited ID or its suffix.
+            left, right = (
+                (r"(?<![\w:.-])", r"(?![\w:-]|\.+[\w:-])")
+                if authored else (r"(?<![\w.-])", r"(?![\w.-])")
+            )
+            if re.search(left + re.escape(value) + right, final, re.IGNORECASE):
+                identifiers.add(value)
     return {
         "id": case["id"], "family_id": case["family_id"], "mode": case["mode"],
         "as_of": case["as_of"], "predicted_mode": payload.get("mode"),
