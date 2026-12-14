@@ -186,6 +186,30 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_021(root):
+    scope=root/"evidence/originals-021"
+    if not (scope/"review.json").is_file():
+        return ""
+    counts=load_json(scope/"locations.json")["counts"]
+    require(counts["distinct_articles"]==66 and counts["missing_in_snapshot"]==35
+            and counts["approved"]==0 and load_json(scope/"refetch.json")["exit"]==0,"021 source")
+    body="""<h2>Đợt 021 · Vị trí bản ban hành trên cơ sở dữ liệu quốc gia</h2>
+<p>Đã tìm được 35 điều còn thiếu trong danh mục đợt 020. Tổng cộng 66 điều có định vị,
+gồm 31 điều lao động và 35 điều hôn nhân và gia đình. Đã kiểm lại 346 đoạn từ nguồn công khai.
+Chưa cập nhật kho trả lời hay xác nhận hiệu lực. Điều 112 BLLĐ tiếp tục cách ly.</p>
+<p><a href="drafts/originals-021/REVIEW.html">Đối chiếu 66 điều</a> ·
+<a href="evidence/originals-021/NOTES.md">Phạm vi và cách kiểm</a> ·
+<a href="evidence/originals-021/locations.json">Vị trí từng đoạn</a></p>"""
+    backup=root/"evidence/backup-021/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-021" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-021/checkpoint.dpapi")==meta["sha256"],"backup 021")
+        body+=f'<p><a href="evidence/backup-021/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_020(root):
     scope=root/"evidence/readiness-020"
     if not (scope/"review.json").is_file():
@@ -675,6 +699,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_021(root)}
 {progress_020(root)}
 {progress_019(root)}
 {progress_018(root)}
