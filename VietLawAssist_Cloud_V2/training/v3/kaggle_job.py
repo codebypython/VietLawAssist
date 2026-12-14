@@ -263,19 +263,61 @@ def run_cmd(args):
     print(json.dumps({"arm": args.arm, "run_id": result["run_id"], "best": result["best"]}))
 
 
+def _probe_cycle(data, plan, identity, output, authorize, fresh):
+    """Exercise the real optimizer, checkpoint reader and a second update on a separate probe schedule."""
+    from dataclasses import replace
+    import gc
+
+    qlora.require_live(authorize)
+    # Include both sources of high memory pressure. Keep the normal accumulation count.
+    indices = tuple(dict.fromkeys([
+        max(range(len(data.train)), key=lambda i: len(data.train[i].input_ids)),
+        max(range(len(data.train)), key=lambda i: data.train[i].supervised_tokens),
+        *plan[0].indices,
+    ]))[:len(plan[0].indices)]
+    first = replace(plan[0], indices=indices, validate=True)
+    probe_plan = (first, *plan[1:])
+    # This checkpoint must never be accepted by qlora.fit on the full schedule.
+    inputs = qlora.digest({"probe_only": True, "inputs": data.inputs_pin, "indices": indices})
+    engine = fresh()
+    stats = qlora._update(engine, [data.train[i] for i in indices], authorize)
+    longest = max(data.validation, key=lambda row: len(row.input_ids))
+    loss = qlora._validate(engine, (longest,), authorize)
+    qlora.require_live(authorize)
+    checkpoint = qlora._save(engine, output, identity, first, inputs,
+                             [{"step": first.step, "mean_nll": loss}],
+                             [{"step": first.step, "epoch": first.epoch, **stats}])
+    gpu = engine.device == "cuda"
+    del engine
+    gc.collect()
+    if gpu:
+        import torch
+        torch.cuda.empty_cache()
+    qlora.require_live(authorize)
+    engine = fresh()
+    qlora.require_live(authorize)
+    cursor, results, history = qlora._resume(engine, checkpoint, identity, probe_plan, inputs)
+    if (cursor != first.step or results != [{"step": first.step, "mean_nll": loss, "manifest_sha256": checkpoint[1]}]
+            or len(history) != 1 or history[0]["step"] != cursor
+            or history[0]["mean_nll"] != stats["mean_nll"]):
+        raise ValueError("probe checkpoint did not restore training state")
+    qlora.require_live(authorize)
+    resumed = qlora._update(engine, [data.train[i] for i in probe_plan[cursor].indices], authorize)
+    qlora.require_live(authorize)
+    return {"gpu_probe": gpu and engine.device == "cuda", "arm": identity["arm"], "update": stats,
+            "max_train_tokens": len(data.train[indices[0]].input_ids), "max_validation_tokens": len(longest.input_ids),
+            "smoke_nll": loss, "checkpoint_sha256": checkpoint[1], "resumed_update": resumed,
+            "resume_verified": True, "eligible_for_comparison": False}
+
+
 def _probe_gpu(args, frozen, pair, authorize):
     data = qlora.partition(frozen.pairs, args.arm, QWEN_EOS_ID)
     plan = qlora.schedule(len(data.train), frozen.recipe)
-    engine = qlora.load_fresh(args.base, frozen.recipe, len(plan), authorize)
-    # A single scheduled update at realistic token load, with a small validation pass.
-    # Use the real gradient accumulation schedule from the active arm.
-    first = plan[0]
-    stats = qlora._update(engine, [data.train[i] for i in first.indices], authorize)
-    loss = qlora._validate(engine, (max(data.validation, key=lambda row: len(row.input_ids)),), authorize)
-    qlora.require_live(authorize)
-    _, pin = qlora._save(engine, args.output, pair[args.arm], first, "gpu-probe-only", [], [])
-    proof = {"gpu_probe": True, "arm": args.arm, "update": stats, "smoke_nll": loss,
-             "checkpoint_sha256": pin, "eligible_for_comparison": False}
+    proof = _probe_cycle(data, plan, pair[args.arm], args.output, authorize,
+                         lambda: qlora.load_fresh(args.base, frozen.recipe, len(plan), authorize))
+    if not proof["gpu_probe"]:
+        raise RuntimeError("probe requires a CUDA engine")
+    proof.update(bundle_sha256=frozen.sha256, source_sha256=source_pin(), quota_sha256=args.quota_receipt_sha)
     with (args.output / "gpu-probe.json").open("xb") as stream:
         stream.write(canonical_json(proof))
     print(json.dumps(proof))
