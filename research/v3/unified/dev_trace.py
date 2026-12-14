@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
 from hashlib import sha256
@@ -65,13 +66,26 @@ def packed_data(messages):
 
 
 class TraceWorker:
-    def __init__(self, generate, fsm_type, max_tokens):
+    def __init__(self, generate, fsm_type, max_tokens, *, pool=None):
+        self.pool = pool
+        self.outstanding = []
         self.generate = generate
         self.fsm_type = fsm_type
         self.max_tokens = max_tokens
         self.begin(None)
 
+    def settle(self):
+        """Wait outside the Portal request for receipts already in flight.
+
+        A cancelled request keeps its timeout outcome. Never feed late model
+        text back to the Portal or reuse it as a draft or a repair.
+        """
+        while self.outstanding:
+            self.outstanding.pop(0).result()
+
     def begin(self, request_id):
+        if self.outstanding:
+            raise RuntimeError("Outstanding generation before next trace")
         self.request_id = request_id
         self.attempts = []
         self.context = ""
@@ -97,10 +111,22 @@ class TraceWorker:
                        "prompt_sha256": prompt_sha, "temperature": temperature,
                        "max_tokens": self.max_tokens}
             self.attempts.append(attempt)
-            raw, finish_reason = await asyncio.to_thread(
-                self.generate, self.request_id, ordinal,
-                [dict(message) for message in messages], self.max_tokens,
-            )
+            params = (self.request_id, ordinal, [dict(m) for m in messages], self.max_tokens)
+            if self.pool is None:
+                raw, finish_reason = await asyncio.to_thread(self.generate, *params)
+            else:
+                rpc = self.pool.submit(self.generate, *params)
+                self.outstanding.append(rpc)
+                try:
+                    raw, finish_reason = await asyncio.wrap_future(rpc)
+                except asyncio.CancelledError:
+                    # The gateway may cancel the waiter while the GPU still runs.
+                    raise
+                except Exception:
+                    self.outstanding.remove(rpc)
+                    raise
+                else:
+                    self.outstanding.remove(rpc)
             if not isinstance(raw, str) or finish_reason not in (None, "stop", "length"):
                 raise ValueError("Invalid worker text or finish reason")
             fsm = self.fsm_type()
@@ -216,7 +242,8 @@ def iter_traces(package: Path, pin: str, cases: list[dict], generate, *,
     runtime = package / "webroot"
     env = {key: str(runtime / value.removeprefix("/root/")) if value.startswith("/root/") else value
            for key, value in manifest["runtime"]["env"].items()}
-    with package_environment(runtime, env), TemporaryDirectory(prefix="vla-d80-trace-") as scratch:
+    with (package_environment(runtime, env), TemporaryDirectory(prefix="vla-d80-trace-") as scratch,
+          ThreadPoolExecutor(max_workers=1) as pool):
         from VietLawAssist_Cloud_V2.backend.app import create_app
         from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
         from VietLawAssist_Cloud_V2.backend.think_fsm import ThinkStreamFSM
@@ -230,7 +257,7 @@ def iter_traces(package: Path, pin: str, cases: list[dict], generate, *,
             v3_enabled=True, v3_model_revision=model_revision, v3_adapter_id=adapter_id,
             vllm_model=REPOSITORY, sessions_db_path=Path(scratch) / "cases.sqlite",
         )
-        worker = TraceWorker(generate, ThinkStreamFSM, CAMPUS_MAX_TOKENS)
+        worker = TraceWorker(generate, ThinkStreamFSM, CAMPUS_MAX_TOKENS, pool=pool)
         with TestClient(create_app(settings=cfg, llm_client=worker), raise_server_exceptions=False) as client:
             for case in cases:
                 request_id = str(uuid4())
@@ -239,6 +266,7 @@ def iter_traces(package: Path, pin: str, cases: list[dict], generate, *,
                     "request_id": request_id, "query": case["question"], "as_of": case["as_of"],
                     "archetype_mode": "AUTO", "stream": False,
                 })
+                worker.settle()
                 if worker.failure:
                     raise RuntimeError(f"Trace contract failed in {case['id']}") from worker.failure
                 try:

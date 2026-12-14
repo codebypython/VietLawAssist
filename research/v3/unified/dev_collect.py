@@ -227,7 +227,8 @@ def write_results(root, lock, cases, traces, session):
         calls = session.calls.get(rid, [])
         require(len(calls) == row["model_attempts"] and len(calls) <= (1 if lock["arm"] in DIRECT else 2)
                 and (not row["draft"] or calls) and (not row["repair"] or (row["draft"] and len(calls) == 2)),
-                "Unverified model attempt")
+                f"Unverified model attempt case={row['id']} calls={len(calls)} "
+                f"attempts={row['model_attempts']} draft={bool(row['draft'])} repair={bool(row['repair'])}")
         if "attempt_receipts" in row:
             require([r["prompt_sha256"] for r in row["attempt_receipts"]] == [c["prompt_sha256"] for c in calls],
                     "Trace and worker prompts differ")
@@ -468,7 +469,10 @@ def execute(args):
         else:
             rows = dev_trace.iter_traces(args.package, package_pin, cases, session.generate,
                                          model_revision=worker.REVISION, adapter_id=cfg["adapter_sha256"])
-        return write_results(args.output, cfg, cases, rows, session)
+        try:
+            return write_results(args.output, cfg, cases, rows, session)
+        finally:
+            rows.close()
 
     if args.action == "live":
         report = asyncio.run(live_run(args.output, args.inventory, args.seed, args.credits_left, adapter, collect))
