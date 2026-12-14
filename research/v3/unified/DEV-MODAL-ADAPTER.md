@@ -19,3 +19,20 @@ python -B -m research.v3.unified.dev_modal_adapter --artifact-root $download --j
 Lệnh in SHA-256 của $adapter/receipt.json. Dùng đường dẫn và mã băm này cho hai tham số --adapter-receipt và --adapter-pin trong dev_collect. Thư mục xuất cần mới và nằm ngoài dữ liệu tải về. Tiến trình D80 đọc và xác minh lại biên nhận cùng hai tệp phục vụ.
 
 Kiểm thử dùng dữ liệu mô phỏng và kích thước tensor nhỏ. Dữ liệu đó chỉ dùng cho kiểm tra cổng nhập.
+
+## Xuất hai checkpoint mỗi lượt
+
+Sau khi tải toàn bộ kết quả, dùng `dev_modal_pair.export_shortlist` từ Python 3.11. Đối số `directory` là thư mục `<run_id>/C3-train` hoặc `<run_id>/C4-train`, có đủ `job.json`, `readback.json`, `after.json`, `rpc.json` và thư mục `result`. Đối số `log` trỏ đến stdout nguyên vẹn của một lần chạy trình điều phối, gồm dòng `Lease` và `Readback`. Truyền `expected_job_pin` lấy từ mã băm đã lưu lúc cấp lượt và `app_id` đã đối chiếu với Modal. `bundle` là tệp V2 đã khóa. `output` cần là thư mục mới trong thư mục cha đã tồn tại.
+
+~~~python
+from research.v3.unified.dev_modal_pair import export_shortlist, check_sequence
+
+report, pin = export_shortlist(
+    directory=training_dir, log=controller_log, bundle=v2_bundle, output=shortlist_dir,
+    arm=arm, run_id=pair_id, app_id=observed_app_id, expected_job_pin=registered_job_sha256,
+)
+~~~
+
+`shortlist.json` giữ mã băm từng biên nhận adapter trong `candidates`, toàn bộ mốc validation và số tiền còn phải dự phòng trong `reserve_usd`. Công cụ đối chiếu mã chủ phiên, ID ứng dụng và tác vụ, trạng thái đóng, chi phí và từng manifest. Nếu một trong hai checkpoint lỗi, cả thư mục xuất chưa được công bố. Trước lượt mới cần đối chiếu trực tiếp ngân sách và danh sách ứng dụng trên Modal, cộng khoản dự phòng của lượt trước vào số chi được ghi nhận.
+
+Để kiểm cặp, gọi `check_sequence(c3_job, c4_job, stopped_unix=c3_report["stopped_unix"])` với hai đối tượng `job.json` đã xác minh. Hai nhánh phải cùng dữ liệu, mã nguồn, khóa wheel, seed và run ID. Mỗi nhánh có chủ phiên riêng. Hoàn tất huấn luyện chỉ cho phép đưa hai checkpoint của mỗi nhánh vào đánh giá D80.

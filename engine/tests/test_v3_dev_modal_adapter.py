@@ -179,3 +179,55 @@ def test_refuses_missing_or_inconsistent_evidence(packed, case):
     with pytest.raises(ValueError):
         submit(packed, **kwargs)
     assert not packed.args["output"].exists()
+
+
+@pytest.mark.parametrize("packed", ["C3","C4"], indirect=True)
+def test_modal_pair_exports_both_checkpoints_atomically(packed, tmp_path):
+    from research.v3.unified import dev_modal_pair as pair
+
+    scope = packed.args
+    identity = kaggle_job.identities(packed.frozen, run_id=packed.job["run_id"],
+                                     budget_sha256=scope["job_pin"])[packed.arm]
+    _, last_pin = write_checkpoint(packed.root, identity, step=112, epoch=2, state_files=packed.state)
+    packed.receipt["validation"][-1]["manifest_sha256"] = last_pin
+    packed.receipt["dev_candidates"] = registration.shortlist(packed.receipt["validation"])
+    directory = tmp_path / "run"
+    directory.mkdir()
+    packed.root.rename(directory / "result")
+    scope["job"].rename(directory / "job.json")
+    result_pin = write_json(directory / "result/run-receipt.json", packed.receipt)
+    packed.readback["run_receipt_sha256"] = result_pin
+    proof_pin = write_json(directory / "readback.json", packed.readback)
+    log = tmp_path / "controller.log"
+    log.write_text(f"Lease 100 1100 {scope['job_pin']}\nReadback {proof_pin} artifact {result_pin}\n")
+    app_id = packed.readback["app_id"]
+    after = dict(schema="vietlaw-modal-t4-funding/1", phase="after", purpose="train", status="closed",
+                 workspace=modal.WORKSPACE, environment=modal.ENVIRONMENT, active_apps=0, review=[],
+                 observed_unix=331, app=dict(app_id=app_id, description="vla-train-" + packed.job["owner_tag"],
+                                            state="stopped", tasks=0),
+                 budget=dict(metered_cost_usd="2.11919768", applied_credits_usd="2.11", billed_cost_usd="0",
+                             effective_spend_usd="2.81919768", hard_cap_usd="21.01", new_start_brake_usd="16.808",
+                             next_d80_usd="2.45", unmetered_reserve_usd="0.2", outstanding_reservation_usd="0.5"))
+    write_json(directory / "after.json", after)
+    files = {"run-receipt.json": result_pin, "step-000112/MANIFEST.json": last_pin}
+    rpc = dict(success=True, exit_code=0, job_sha256=scope["job_pin"], app_id=app_id, files=files,
+               owner_tag=packed.job["owner_tag"], task_id=packed.readback["task_id"])
+    write_json(directory / "rpc.json", rpc)
+    args = dict(directory=directory, log=log, output=scope["output"], bundle=scope["bundle"],
+                expected_job_pin=scope["job_pin"], arm=packed.arm, run_id=packed.job["run_id"], app_id=app_id)
+    with pytest.raises(ValueError, match="RPC checkpoint"):
+        pair.export_shortlist(**args)
+    assert not scope["output"].exists()
+    files["step-000084/MANIFEST.json"] = scope["checkpoint_pin"]
+    write_json(directory / "rpc.json", rpc)
+    report, pin = pair.export_shortlist(**args)
+    assert sha256((scope["output"] / "shortlist.json").read_bytes()).hexdigest() == pin
+    assert report["reserve_usd"] == "0.700000"
+    assert report["acceptance_evidence"] is False
+    assert [c["step"] for c in report["candidates"]] == [112, 84]
+    for c in report["candidates"]:
+        data = dev.verify_adapter_receipt(scope["output"] / c["receipt"], c["receipt_sha256"],
+                                          arm=packed.arm, seed=3407)
+        assert data["step"] == c["step"]
+    with pytest.raises(ValueError, match="separate"):
+        pair.export_shortlist(**args)
