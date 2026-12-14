@@ -34,6 +34,8 @@ class Finding:
     references: tuple[str, ...]
     explanation: str
 
+    dated_digests: dict[str, str] | None = None
+
     def render(self, evidence: Sequence[RetrievedDoc]) -> str | None:
         for doc_id in self.references:
             law, number = doc_id.split("_D")
@@ -45,7 +47,7 @@ class Finding:
             if (not doc.is_active or doc.law_code != law or doc.doc_type != "article"
                     or doc.article_number != int(number) or doc.effective_date != effective
                     or doc.verification_status not in {"curated_unverified", "verified_official"}
-                    or hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest() != digest):
+                    or hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest() not in {digest, (self.dated_digests or {}).get(doc_id)}):
                 return None
         return self.explanation
 
@@ -382,6 +384,12 @@ _POWER_GENERIC_EXAMPLE = (
 )
 
 
+# The dated official edition preserves a different placement of the grave
+# accent in "hòa". Each full text is verified independently.
+_POWER_EXAMPLE_DATED_DIGESTS = {
+    "HP2013_D69": "d3e2531f2b3e0f0ad737e6c9f41c8592d551328de2079ae09b784fce9516a4a3",
+    "HP2013_D102": "413ee674fff2c2b8bf7e06d97cfbd9e9e4d222971a345e804d9c4c305fd08f81",
+}
 _POWER_INSTITUTIONAL_EXAMPLE = Finding(
     ("HP2013_D69", "HP2013_D102"),
     "Ví dụ, Quốc hội thực hiện quyền lập hiến và quyền lập pháp theo Điều 69 Hiến pháp 2013. "
@@ -389,6 +397,25 @@ _POWER_INSTITUTIONAL_EXAMPLE = Finding(
     "Sự phân công này minh họa cách các cơ quan thực hiện những chức năng khác nhau "
     "trong một hệ thống quyền lực nhà nước thống nhất.",
 )
+
+
+def _institutional_example(evidence: Sequence[RetrievedDoc], as_of: date) -> Finding | None:
+    example = _POWER_INSTITUTIONAL_EXAMPLE
+    for article_id in example.references:
+        articles = [doc for doc in evidence if doc.doc_id == article_id]
+        if len(articles) != 1:
+            return None
+        doc = articles[0]
+        effective, raw_digest = _REVISIONS[article_id]
+        content_digest = hashlib.sha256(" ".join(doc.content.split()).encode()).hexdigest()
+        if (doc.doc_type != "article" or doc.law_code != "HP2013"
+                or f"HP2013_D{doc.article_number}" != article_id
+                or not doc.is_active or doc.effective_date != effective
+                or as_of < date.fromisoformat(effective)
+                or doc.verification_status != "verified_official" or not doc.verification_source
+                or content_digest not in {raw_digest, _POWER_EXAMPLE_DATED_DIGESTS[article_id]}):
+            return None
+    return example
 
 
 def constitutional_powers(query: str, *, as_of: date, evidence: Sequence[RetrievedDoc] = ()) -> Finding | None:
@@ -431,11 +458,8 @@ def constitutional_powers(query: str, *, as_of: date, evidence: Sequence[Retriev
     if reason:
         reason += "\n\n"
     reference = f"{verdict}.\n\n{reason}{_POWER_REFERENCE}\n\n"
-    example = _POWER_INSTITUTIONAL_EXAMPLE
-    if (all(doc.verification_status == "verified_official" and doc.verification_source
-            for doc in evidence if doc.doc_id in example.references)
-            and (verified_example := example.render(evidence))):
-        return Finding(("HP2013_D2", *example.references), reference + verified_example)
+    if example := _institutional_example(evidence, as_of):
+        return Finding(("HP2013_D2", *example.references), reference + example.explanation, _POWER_EXAMPLE_DATED_DIGESTS)
     return Finding(("HP2013_D2",), reference + _POWER_GENERIC_EXAMPLE)
 
 
