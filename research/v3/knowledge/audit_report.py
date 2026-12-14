@@ -186,6 +186,31 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_023(root):
+    scope=root/"evidence/statutes-023"
+    if not (scope/"review.json").is_file():
+        return ""
+    from .civil_scan import verify_local
+    counts=verify_local(root,load_json(scope/"scan.json"))
+    require(counts["located"]==678 and counts["gaps"]==11 and counts["priority_located"]==24
+            and load_json(scope/"review.json")["items"]==35,"023 review")
+    body="""<h2>Đợt 023 · Hai tệp Bộ luật Dân sự 2015</h2>
+<p>172 trang. Có 678 vị trí tiêu đề đọc được theo thứ tự và 11 vị trí do AI xem trên ảnh.
+OCR từng nhầm Điều 102 thành Điều 192. Mọi vị trí đều cần người đối chiếu trước khi trích.
+Phần thừa kế nằm ở tệp thứ hai, ngoài phạm vi chữ ký số đã kiểm trên tệp đầu.</p>
+<p><a href="drafts/statutes-023/REVIEW.html">Kiểm 35 mục và tải phiếu A/B</a> ·
+<a href="drafts/statutes-023/index.json">Tra vị trí 689 điều</a> ·
+<a href="evidence/statutes-023/NOTES.md">Phạm vi kiểm chữ ký và OCR</a></p>"""
+    backup=root/"evidence/backup-023/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-023" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-023/checkpoint.dpapi")==meta["sha256"],"backup 023")
+        body+=f'<p><a href="evidence/backup-023/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_022(root):
     scope=root/"evidence/meaning-022"
     if not (scope/"live.json").is_file():
@@ -730,6 +755,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_023(root)}
 {progress_022(root)}
 {progress_021(root)}
 {progress_020(root)}
