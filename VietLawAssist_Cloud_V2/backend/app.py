@@ -65,6 +65,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
     explain as public_explanation,
 )
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
+from VietLawAssist_Cloud_V2.backend.vppl_liability import liability_issue
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
     inspect_civil_application,
@@ -1093,6 +1094,9 @@ def create_app(
                         )
                     if problem and not report.get("grounding_issue"):
                         report["grounding_issue"] = problem
+                if expand and trace and review_mode == ArchetypeMode.VPPL_ELEMENTS:
+                    if issue := liability_issue(solving_query, text, audit_sources, as_of):
+                        result["guardrail"].setdefault("grounding_issue", issue)
                 if expand and cfg.prefer_verified_civil:
                     if conflict := delivery_conflict(route_query, text):
                         result["guardrail"]["grounding_issue"] = conflict

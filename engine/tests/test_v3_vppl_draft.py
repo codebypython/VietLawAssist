@@ -16,6 +16,8 @@ def test_first_draft_includes_distinct_fault_fields():
     assert "thấy trước" in text and "mong muốn" in text
     assert "cẩu thả" in text and "quá tự tin" in text
     assert "suy đoán" in text
+    assert "Xử phạt hành chính cần quy phạm xử phạt" in text
+    assert "Bồi thường ngoài hợp đồng cần thiệt hại thực tế và nhân quả" in text
     assert "nếu không đủ 4 dấu hiệu thì kết luận không phải" not in text
     assert "chưa thể kết luận" in text and "thiếu dữ kiện" in text
     assert "trái pháp luật" in text and "năng lực trách nhiệm" in text

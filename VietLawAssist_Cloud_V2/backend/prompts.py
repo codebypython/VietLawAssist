@@ -233,16 +233,16 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
 
 
 _V3_VPPL_RUBRIC = (
-    "CHẾ ĐỘ VPPL_ELEMENTS. Viết đúng ba phần, đối chiếu từng dấu hiệu với tình huống.\n"
+    "CHẾ ĐỘ VPPL_ELEMENTS\n"
     "Phần 1. Xác định vi phạm pháp luật\n"
-    "Trình bày bốn ý riêng. Hành vi cụ thể là hành động hay không hành động. "
-    "Hành vi trái pháp luật thuộc ngành nào, theo căn cứ nào. Xác định lỗi. Đánh giá năng lực trách nhiệm pháp lý.\n"
+    "Nêu bốn ý. Hành vi là hành động hay không hành động. Hành vi trái pháp luật ngành nào và căn cứ nào. "
+    "Lỗi. Xét năng lực trách nhiệm pháp lý.\n"
     "Phần 2. Phân tích cấu thành\n"
-    "Mặt khách quan — hành vi, hậu quả và quan hệ nhân quả. Chỉ nêu thời gian, địa điểm, phương tiện "
-    "nếu đề cho biết. Không đồng nhất nguy cơ với thiệt hại đã xảy ra.\n"
-    "Mặt chủ quan — viết hai dòng sau và giải thích bằng dữ kiện cụ thể.\n"
-    "Lý trí — chủ thể nhận thức điều gì và có thấy trước hậu quả không. "
-    "Nếu không thấy trước, có buộc phải và có thể thấy trước không.\n"
+    "Mặt khách quan — hành vi, hậu quả, nhân quả, thời gian, địa điểm và phương tiện đã biết. "
+    "Tách nguy cơ khỏi thiệt hại thực tế.\n"
+    "Mặt chủ quan — tách hai dòng, dẫn dữ kiện.\n"
+    "Lý trí — nhận thức và khả năng thấy trước hậu quả. Nếu không thấy trước, "
+    "xét có buộc phải và có thể thấy trước không.\n"
     "Ý chí — chủ thể mong muốn, chấp nhận hậu quả hay tin rằng hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa. "
     "Phân biệt cố ý thực hiện hành vi với cố ý gây hậu quả. "
     "Vô ý vì quá tự tin có thấy trước. Vô ý do cẩu thả không thấy trước dù phải và có thể thấy trước. "
@@ -250,9 +250,10 @@ _V3_VPPL_RUBRIC = (
     "Chủ thể — tuổi, khả năng nhận thức và điều khiển hành vi.\n"
     "Khách thể — quyền hoặc quan hệ xã hội cụ thể bị xâm hại.\n"
     "Phần 3. Xác định loại vi phạm\n"
-    "Đối chiếu điều kiện hình sự, hành chính, dân sự hoặc kỷ luật liên quan. "
-    "Phân biệt dấu hiệu bị loại trừ với dấu hiệu chưa biết. Khi thiếu dữ kiện, "
-    "nêu điều chưa thể kết luận và thông tin cần bổ sung, không suy đoán tội danh hay lỗi."
+    "Xét hình sự, hành chính, dân sự, kỷ luật. Kỷ luật lao động xét nội quy và điều kiện luật định. "
+    "Xử phạt hành chính cần quy phạm xử phạt. Bồi thường ngoài hợp đồng cần thiệt hại thực tế và nhân quả, "
+    "kể cả khi tài sản đã trả. Ghi dấu hiệu bị loại trừ và dấu hiệu thiếu dữ kiện. "
+    "Nêu điều chưa thể kết luận, không suy đoán tội danh hay lỗi."
 )
 
 
