@@ -2,7 +2,7 @@
 
 Dùng công cụ này sau khi thu kết quả D80 thật trên Modal L4 và chấm bằng mô hình độc lập. Mỗi lần đóng gói xử lý một seed. Công cụ đọc biên nhận từ sáu nhánh P18 và C0–C4. Kết quả Oracle dùng riêng cho chẩn đoán truy xuất.
 
-Truyền thư mục `results` do `modal_p18` tạo vào `--p18-results`. Thư mục `--variants` chứa các thư mục con `C0` đến `C4`. Mỗi nhánh có `runtime.json`, `observations.jsonl` và `final.predictions.jsonl`. Nếu worker có bản nháp hoặc bản sửa, thư mục đó có thêm `draft.predictions.jsonl` hoặc `repair.predictions.jsonl`.
+Truyền thư mục `results` do `modal_p18` tạo vào `--p18-results`. Giữ `reservation.json`, `binding.json` và `close.json` gốc ở thư mục cha. Thư mục `--variants` chứa các thư mục con `C0` đến `C4`. Mỗi nhánh có `runtime.json`, `observations.jsonl`, `provenance.json` và `final.predictions.jsonl`. Bằng chứng trong `provenance.json` của cả năm nhánh phải có cùng sáu mã băm với lượt P18 được ghép. Nếu worker có bản nháp hoặc bản sửa, thư mục đó có thêm `draft.predictions.jsonl` hoặc `repair.predictions.jsonl`.
 
 Chấm từng tệp dự đoán bằng `judge --live --dataset D80` với cùng bản câu hỏi đã hiệu đính, mô hình giám khảo và danh mục nguồn theo cùng thứ tự. Đặt đầu ra vào `--grades` theo cấu trúc `<nhánh>/<giai đoạn>/`. Với P18, đầu vào chấm là `results/judge-predictions.jsonl` và đầu ra ở `P18/final/`. Công cụ chấm ghi `grades.jsonl` và `summary.json` trong mỗi thư mục giai đoạn. Bản nháp và bản sửa có thể trả mã thoát 3 khi một số ca không phát sinh văn bản. Công cụ đối chiếu danh sách ca thiếu với biên nhận quan sát và vẫn yêu cầu đánh giá độc lập đầy đủ cho mọi ca đã phát sinh văn bản.
 

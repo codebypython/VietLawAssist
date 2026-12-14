@@ -105,7 +105,7 @@ def test_research_binding_pins_worker_and_rejects_production(tmp_path, monkeypat
     revision = "b" * 40
     monkeypatch.setattr(runner, "git_blob", lambda *a: b"pinned source")
     monkeypatch.setattr(runner, "worker_profile", lambda _: {"source_sha256": pin, "revision": revision})
-    binding = {"profile": "research", "environment": "p18-research", "app": "vietlaw-p18-research-run",
+    binding = {"profile": runner.RESEARCH_WORKSPACE, "environment": runner.RESEARCH_ENVIRONMENT, "app": "vietlaw-p18-research-run",
                "class_id": "cs-01234567890", "deployment_version": 1, "worker_source_sha256": pin,
                "model_revision": revision, "expires_at_unix": int(time()) + 3600, "remaining_seconds": 1800}
     path = tmp_path / "binding.json"
@@ -142,13 +142,21 @@ def test_modal_resolves_a_version_before_creating_the_worker(monkeypatch):
         return RemoteClass()
 
     monkeypatch.setenv("MODAL_PROFILE", "testing")
-    monkeypatch.setitem(sys.modules, "modal", SimpleNamespace(Cls=SimpleNamespace(from_name=from_name)))
-    binding = {"profile": "research", "environment": "isolated-p18", "app": "a",
+    async def hydrate_workspace():
+        return None
+
+    workspace = SimpleNamespace(name=runner.RESEARCH_WORKSPACE, hydrate=SimpleNamespace(aio=hydrate_workspace))
+    monkeypatch.setitem(sys.modules, "modal", SimpleNamespace(
+        Cls=SimpleNamespace(from_name=from_name), Workspace=SimpleNamespace(from_context=lambda: workspace)))
+    binding = {"profile": runner.RESEARCH_WORKSPACE, "environment": runner.RESEARCH_ENVIRONMENT, "app": "a",
                "class_id": RemoteClass.object_id, "deployment_version": 4}
     assert asyncio.run(runner.modal_worker(binding)) is worker
-    assert seen[0] == (("a", "VietLawInferenceWorker"), {"environment_name": "isolated-p18", "version": 4})
+    assert seen[0] == (("a", "VietLawInferenceWorker"), {"environment_name": runner.RESEARCH_ENVIRONMENT, "version": 4})
     with pytest.raises(RuntimeError, match="class does not match"):
         asyncio.run(runner.modal_worker({**binding, "class_id": "cs-wrong"}))
+    workspace.name = "unrelated-workspace"
+    with pytest.raises(RuntimeError, match="credentials do not resolve"):
+        asyncio.run(runner.modal_worker(binding))
 
 
 @pytest.mark.skipif(not os.environ.get("VLA_P18_PACKAGE"), reason="requires local v18 bundle")

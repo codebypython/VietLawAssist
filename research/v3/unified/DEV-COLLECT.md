@@ -28,6 +28,23 @@ C3 và C4 yêu cầu thêm --adapter-receipt và --adapter-pin từ [công cụ 
 
 Lệnh live kiểm dữ liệu P18 thật, nguồn gốc checkpoint nếu có, dung lượng ví và workspace. Trình chạy đăng ký ứng dụng riêng giữ kết nối và yêu cầu dừng trong khối finally. Worker kiểm một L4, cấu hình BF16, mã băm các tệp trọng số, tokenizer, adapter, cùng giới hạn thời gian. Mỗi lượt xác minh lại danh tính, seed, số lần gọi, mã yêu cầu và số token. Đọc close.json để kiểm tra xác nhận dừng và đối chiếu chi phí trên Modal. Nếu chưa nhận đủ biên nhận, tách riêng thư mục lỗi và kiểm trạng thái dịch vụ trước khi mở lượt mới.
 
+
+### Đo P18 trước các nhánh C0–C4
+
+Dùng môi trường Python 3.11 đã khóa SDK Modal 1.7.0 và thư viện v18. Trong Terminal cùng worktree, trỏ MODAL_CONFIG_PATH đến tệp cấu hình riêng đã thiết lập cho workspace nghiên cứu. Lấy số dư khả dụng mới nhất trước mỗi lượt.
+
+~~~powershell
+$env:MODAL_PROFILE = 'vietlawassist-research'
+$env:MODAL_ENVIRONMENT = 'vla-v3-research'
+& $modalPython -B -m research.v3.unified.modal_p18 --home $coord --credits-left $availableUsd --out $p18Run
+~~~
+
+Mỗi lượt tạo app RPC riêng. Lệnh xác minh workspace theo thông tin từ Modal và đối chiếu tệp thực thi P18 với Git. Tên app và nhãn sở hữu của lượt chạy nằm trong reservation.json. Nếu deploy báo lỗi hoặc mất phản hồi, trình chạy vẫn đối chiếu danh sách app trong vla-v3-research. Lệnh chỉ dừng ID ứng dụng trùng tên và nhãn của lượt đo. Trạng thái dừng đạt khi Modal báo app đã dừng và số tác vụ bằng 0. Trình chạy đọc lại mức sử dụng và ghi close.json kể cả khi deploy thất bại. Chi phí cuối kỳ có thể cập nhật trễ. Khi cần kiểm lại, đối chiếu tên, nhãn, ID và biên nhận trong workspace nghiên cứu trước khi mở lượt mới. Khi gặp payment_method_required, Modal yêu cầu hoàn tất thiết lập thanh toán tại workspace đó.
+
+Hạn tối đa mỗi lượt gồm thời gian tạo app, khởi động và đo là 2.400 giây. Trình chạy dành 60 giây trong hạn để dừng app và đọc chi phí. Nếu chỉ còn ít thời gian hơn ngưỡng cho một yêu cầu thì dừng gửi đề mới. Giữ thư mục của lượt thiếu ca để xem số liệu đã ghi. Chỉ dùng results từ lượt đủ 80 đề hợp lệ có quan sát RPC mô hình thật cho bước ghép.
+
+Đặt `$p18Results = Join-Path $p18Run 'results'` sau khi lệnh đo thoát thành công. Giữ `reservation.json`, `binding.json` và `close.json` gốc ở thư mục cha. Trước khi yêu cầu tài nguyên GPU, `dev_collect` đối chiếu danh tính app, worker, thời hạn, mức sử dụng và xác nhận dừng. Công cụ kiểm lại cả 80 lượt đã hoàn tất và lưu bài, mọi lượt gọi mô hình đã kết thúc và dự đoán khớp quan sát SSE. Mỗi nhánh ghi sáu mã băm của dữ liệu và biên nhận P18 vào `provenance.json`. Dùng cùng thư mục P18 cho C0–C4.
+
 ## Đọc kết quả
 
 - provenance.json lưu phiên bản Git, dữ liệu, mã thu, gói phục vụ và đầu vào dùng cho lượt đo.

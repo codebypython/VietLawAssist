@@ -41,10 +41,12 @@ MODES = (
     "QPPL_STRUCTURE", "QHPL_STRUCTURE", "VPPL_ELEMENTS", "CIVIL_INHERIT",
     "CRIMINAL_AGE", "TRUE_FALSE", "GENERAL_THEORY", "FREE_CHAT",
 )
+RESEARCH_WORKSPACE = "vietlawassist-research"
+RESEARCH_ENVIRONMENT = "vla-v3-research"
 ACCOUNTS = 10
 CASE_SECONDS = 145
-# Covers the private worker request limit and its ten-second scale-down window.
-BUDGET_RESERVE_SECONDS = 160
+'# Covers the private request, ten-second scale-down and Portal shutdown.'
+BUDGET_RESERVE_SECONDS = 180
 ORIGIN = "https://offline.invalid"
 MAX_BYTES = 5_000_000
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}")
@@ -202,7 +204,8 @@ def live_binding(path: Path) -> dict:
     for key in ("profile", "environment", "app"):
         if not isinstance(config[key], str) or not re.fullmatch("[a-z0-9][-a-z0-9]{0,62}", config[key]):
             raise ValueError(f"invalid Modal {key}")
-    if not config["app"].startswith("vietlaw-p18-research-") or config["environment"] in ("main", "production"):
+    if (not config["app"].startswith("vietlaw-p18-research-")
+            or (config["profile"], config["environment"]) != (RESEARCH_WORKSPACE, RESEARCH_ENVIRONMENT)):
         raise ValueError("binding needs the dedicated P18 research deployment and environment")
     if not isinstance(config["class_id"], str) or not re.fullmatch("cs-[A-Za-z0-9]{10,64}", config["class_id"]):
         raise ValueError("invalid Modal class identifier")
@@ -210,7 +213,7 @@ def live_binding(path: Path) -> dict:
         raise ValueError("invalid Modal deployment version")
     if (type(config["expires_at_unix"]) is not int or config["expires_at_unix"] <= time()
             or type(config["remaining_seconds"]) is not int
-            or not BUDGET_RESERVE_SECONDS <= config["remaining_seconds"] <= 14400):
+            or not BUDGET_RESERVE_SECONDS <= config["remaining_seconds"] <= 2400):
         raise ValueError("missing or expired runtime allowance")
     expected = worker_profile(git_blob(ROOT, P18, WORKER))
     if (config["worker_source_sha256"] != expected["source_sha256"]
@@ -243,6 +246,10 @@ async def modal_worker(config: dict):
     os.environ["MODAL_PROFILE"] = config["profile"]
     import modal
 
+    workspace = modal.Workspace.from_context()
+    await workspace.hydrate.aio()
+    if workspace.name != RESEARCH_WORKSPACE or config["environment"] != RESEARCH_ENVIRONMENT:
+        raise RuntimeError("Modal credentials do not resolve to the P18 research workspace")
     cls = modal.Cls.from_name(config["app"], "VietLawInferenceWorker",
                               environment_name=config["environment"], version=config["deployment_version"])
     await cls.hydrate.aio()
@@ -430,10 +437,12 @@ def run(package, output, cases, *, d80_pin=None, live=None):
         if live is None:
             env.update(HOME=scratch, USERPROFILE=scratch)
         payload = {"queries": [row.dispatch() for row in cases], "predictions": str(raw_path), "live": live}
-        deadline = live["remaining_seconds"] if live else len(cases) * CASE_SECONDS
+        deadline = min(live["remaining_seconds"], live["expires_at_unix"] - time()) if live else None
+        if live and deadline < BUDGET_RESERVE_SECONDS:
+            raise TimeoutError("research allowance cannot cover one request")
         proc = subprocess.run(
             [sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).resolve()), "--child"],
-            cwd=root, env=env, input=json.dumps(payload).encode(), capture_output=True, timeout=deadline + 120,
+            cwd=root, env=env, input=json.dumps(payload).encode(), capture_output=True, timeout=deadline if live else len(cases) * CASE_SECONDS + 120,
         )
         if proc.returncode:
             raise RuntimeError(f"P18 child failed (exit {proc.returncode}, stderr SHA-256 {digest(proc.stderr)})")

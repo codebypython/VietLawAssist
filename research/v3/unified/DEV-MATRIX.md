@@ -12,11 +12,12 @@ Công cụ đọc lần chạy P18 và C0–C4 từ một thư mục đã khóa,
 | d80.scoring.jsonl | Bản chấm đã khóa từ regrade-legal-final-003/d80_scoring_errata_3.jsonl. Giữ nguyên câu hỏi, ID, họ, dạng và ngày áp dụng |
 | matrix.json | Mã băm của dữ liệu, danh tính giám khảo và mã băm của các tệp từng nhánh |
 | P18/{manifest.json,report.json,observations.jsonl} | Bản sao nguyên byte từ thư mục results do modal_p18 tạo |
+| P18/{reservation.json,binding.json,close.json} | Bản sao nguyên byte từ thư mục cha của results. Các biên nhận phải khớp lượt P18 đã hoàn tất và được Modal xác nhận dừng |
 | P18/final.predictions.jsonl | Bản sao nguyên byte của P18/results/judge-predictions.jsonl |
 | C0 đến C4 | Mỗi nhánh có runtime.json, observations.jsonl và các dự đoán đi kèm |
 | Thư mục nhánh và các tệp <giai-đoạn>.{predictions.jsonl,grades.jsonl,summary.json} | Dự đoán định dạng Prediction và kết quả từ judge --dataset D80 --live trên bản chấm, cùng thứ tự catalog nguồn |
 
-Các khóa trong matrix.json gồm version (1), phase (D80), seed, dispatch_sha256, cohort_sha256, judge và arms. Đối tượng judge chứa requested_model, observed_model và mảng corpus_sha256. Trong arms.P18, ghi mã băm dưới các khóa manifest, report, observations và đối tượng final. Với C0–C4, ghi mã băm dưới các khóa runtime, observations và ba đối tượng draft, repair, final. Mỗi đối tượng giai đoạn chứa mã băm predictions, grades và summary. Dùng null khi giai đoạn không phát sinh bản văn. Mọi mã băm dùng chữ thường, băm theo byte.
+Các khóa trong matrix.json gồm version (2), phase (D80), seed, dispatch_sha256, cohort_sha256, judge và arms. Đối tượng judge chứa requested_model, observed_model và mảng corpus_sha256. Trong arms.P18, ghi mã băm dưới các khóa manifest, report, observations, reservation, binding, close và đối tượng final. Với C0–C4, ghi mã băm dưới các khóa runtime, observations, provenance và ba đối tượng draft, repair, final. Mỗi provenance.json phải có sáu mã băm P18 từ lúc thu dữ liệu. Mỗi đối tượng giai đoạn chứa mã băm predictions, grades và summary. Dùng null khi giai đoạn không phát sinh bản văn. Mọi mã băm dùng chữ thường, băm theo byte. Ma trận phiên bản 1 cần chạy lại từ dữ liệu thu cùng biên nhận gốc để đủ chứng từ.
 
 ## Biên nhận từ ứng viên
 

@@ -177,3 +177,176 @@ def test_pinned_capture_rejects_mutated_file(tmp_path):
     source.write_text(source.read_text(encoding="utf-8") + " ", encoding="utf-8")
     with pytest.raises(ValueError, match="Wrong pinned SHA-256"):
         load._read(source, digest, load.PortalCapture)
+
+
+def shard_captures():
+    portal, worker = captures()
+    for index, part in enumerate(load.PARTS, 1):
+        app_id = f"ap-{index:015d}"
+        pairs, waves = load.part_slots(part)
+        samples = [row.copy() for row in portal["samples"]
+                   if row["number"] in (waves if row["phase"] == "load" else pairs)]
+        requests = {row["request_id"] for row in samples}
+        admissions = [item.copy() for item in worker["admissions"] if item["request_id"] in requests]
+        process_ids = {item["process_id"] for item in admissions}
+        boots = [item.copy() for item in worker["boots"] if item["process_id"] in process_ids]
+        if waves:
+            first = samples[0]["started_ms"]
+            boots = [dict(task_id="ta-000000000021", process_id=f"{21:032x}",
+                          task_started_ms=first, started_ms=first, ready_ms=first + 50,
+                          stopped_ms=samples[-1]["ended_ms"] + 50)]
+            admissions = [{**item, "process_id": boots[0]["process_id"]} for item in admissions]
+        for boot in boots:
+            if boot["stopped_ms"] is None:
+                boot["stopped_ms"] = START + 1_235_000
+        part_identity = dict(app_id=app_id, part=part, scaledown_seconds=120, manifest_sha256="4" * 64,
+                             observer_sha256="5" * 64, retention_sha256="6" * 64)
+        yield (load.PortalShard.model_validate({**portal, **part_identity, "samples": samples,
+                                                "schema_id": "vietlaw-stage-portal-load-shard-v1"}),
+               load.WorkerShard.model_validate({**worker, **part_identity, "boots": boots, "admissions": admissions,
+                                                "schema_id": "vietlaw-stage-worker-load-shard-v1"}))
+
+
+def verify_shards(parts):
+    return load.verify_shards(parts, app_ids={part: f"ap-{index:015d}" for index, part in enumerate(load.PARTS, 1)},
+                              runtime_sha256=RUNTIME, stage_lock_sha256=LOCK, model_revision=REVISION, adapter_id=None,
+                              scaledown_seconds=120, manifest_sha256="4" * 64,
+                              observer_sha256="5" * 64, retention_sha256="6" * 64)
+
+
+def test_shards_preserve_all_gates_and_keep_their_actual_app_ids():
+    report = verify_shards(list(shard_captures()))
+    assert report["latency_pass"] and report["load_pass"]
+    assert len(set(report["app_ids"].values())) == 6
+    assert (len(report["cold"]), len(report["warm"]), len(report["load"])) == (20, 20, 50)
+    assert report["metrics"] == verify(*captures())["metrics"]
+
+
+@pytest.mark.parametrize("mutation", ["missing", "app_id", "retention", "duplicate", "interleaved", "not_stopped"])
+def test_shard_proof_rejects_incomplete_or_mixed_captures(mutation):
+    parts = list(shard_captures())
+    portal, worker = parts[1]
+    if mutation == "missing":
+        parts.pop()
+    elif mutation == "app_id":
+        parts[1] = portal, worker.model_copy(update={"app_id": parts[0][1].app_id})
+    elif mutation == "retention":
+        parts[1] = portal, worker.model_copy(update={"retention_sha256": "7" * 64})
+    elif mutation == "duplicate":
+        parts[1] = portal, worker.model_copy(update={
+            "boots": [worker.boots[0].model_copy(update={"task_id": parts[0][1].boots[0].task_id}), *worker.boots[1:]]})
+    elif mutation == "interleaved":
+        first_portal, first_worker = parts[0]
+        parts[0] = first_portal, first_worker.model_copy(update={"boots": [
+            *first_worker.boots[:-1], first_worker.boots[-1].model_copy(update={
+                "stopped_ms": portal.samples[0].started_ms + 1})]})
+    else:
+        parts[1] = portal, worker.model_copy(update={"boots": [
+            *worker.boots[:-1], worker.boots[-1].model_copy(update={"stopped_ms": None})]})
+    with pytest.raises(ValueError):
+        verify_shards(parts)
+
+
+def test_collect_load_shard_preserves_case_number_and_concurrency():
+    accounts_by_wave = {wave: set() for wave in range(1, 6)}
+
+    async def idle():
+        pytest.fail("No cold-pair slot in the load shard")
+
+    async def execute(request):
+        assert request.phase == "load"
+        accounts_by_wave[request.number].add(request.account_digest)
+        await asyncio.sleep(.002)
+        return RESULT
+
+    rows = asyncio.run(load.collect(ACCOUNT_IDS, expires_at=time.time() + 5, wait_idle=idle,
+                                   execute=execute, part="load"))
+    assert len(rows) == 50 and all(accounts == set(ACCOUNT_IDS) for accounts in accounts_by_wave.values())
+
+
+def test_shard_reader_checks_independent_pins_expiry_and_teardown(tmp_path):
+    portal, worker = next(shard_captures())
+
+    def write(name, content):
+        path = tmp_path / name
+        path.write_text(load.json.dumps(content), encoding="utf-8")
+        return load.stage.sha256(path)
+
+    opened = min(row.started_ms for row in portal.samples) - 1000
+    latest = max(row.stopped_ms for row in worker.boots)
+    reservation = {name: getattr(portal, name) for name in load.ShardCapture.model_fields if name != "simulated"}
+    reservation.update(opened_ms=opened, expires=(latest + 1999) // 1000, nonce="a" * 12, metered_at_open="2.5")
+    teardown = dict(app_id=portal.app_id, entered=True, explicit_stop_confirmed=True, detach=False,
+                    stopped_ms=latest + 1000, workspace=load.stage.WORKSPACE, environment=load.stage.ENVIRONMENT,
+                    tasks=0, state="stopped", expires=reservation["expires"], opened_ms=opened,
+                    metered_at_open="2.5", metered_at_close="2.6", metered_subject_to_lag=True)
+    pins = [write("portal.json", portal.model_dump()), write("worker.json", worker.model_dump()),
+            write("reservation.json", reservation), write("teardown.json", teardown)]
+
+    args = [tmp_path, portal.app_id, *pins]
+    assert load.read_shard(*args) == (portal, worker, opened, teardown["stopped_ms"])
+    with pytest.raises(ValueError, match="pinned SHA-256"):
+        load.read_shard(*args[:-1], "7" * 64)
+    bad = write("teardown.json", {**teardown, "explicit_stop_confirmed": False})
+    with pytest.raises(ValueError, match="teardown"):
+        load.read_shard(*args[:-1], bad)
+    write("teardown.json", teardown)
+    bad = write("reservation.json", {**reservation, "expires": opened // 1000})
+    with pytest.raises(ValueError, match="lease"):
+        load.read_shard(*args[:-2], bad, args[-1])
+
+
+def test_shard_cli_joins_six_pinned_app_runs(tmp_path, monkeypatch):
+    import sys
+
+    from research.v3.unified import stage_binding as binding
+
+    report = tmp_path / "load.json"
+    choice, pinned = tmp_path / "retention.json", tmp_path / "binding.json"
+    revision = load.stage.GPU_REVISION
+    load.stage.record(choice, {"fixture": "retention"})
+    bound = []
+
+    def verify_runtime(path, key, **inputs):
+        bound.append((path, key, inputs))
+        if key != RUNTIME:
+            raise ValueError("runtime binding mismatch")
+        return {"observer_sha256": "5" * 64, "scaledown_seconds": 120}, {}
+
+    monkeypatch.setattr(binding, "verify", verify_runtime)
+    argv = ["stage_load", "--runtime-sha256", RUNTIME, "--stage-lock-sha256", LOCK, "--model-revision", revision,
+            "--manifest-sha256", "4" * 64, "--observer-sha256", "5" * 64, "--retention", str(choice),
+            "--retention-sha256", load.stage.sha256(choice), "--out", str(report), "--runtime-binding", str(pinned),
+            "--package", str(tmp_path), "--lock", str(pinned), "--linux-requirements", str(pinned)]
+    for portal, worker in shard_captures():
+        folder = tmp_path / portal.part
+        folder.mkdir()
+        opened = min(row.started_ms for row in portal.samples) - 1000
+        ended = max([row.stopped_ms for row in worker.boots] + [row.ended_ms for row in portal.samples])
+        portal = portal.model_copy(update={"samples": [
+            row.model_copy(update={"model_revision": revision}) for row in portal.samples],
+            "retention_sha256": load.stage.sha256(choice)})
+        worker = worker.model_copy(update={"model_revision": revision, "retention_sha256": portal.retention_sha256})
+        reservation = {name: getattr(portal, name) for name in load.ShardCapture.model_fields if name != "simulated"}
+        reservation.update(opened_ms=opened, expires=(ended + 1999) // 1000, metered_at_open="2.5")
+        teardown = dict(app_id=portal.app_id, entered=True, explicit_stop_confirmed=True, detach=False,
+                        stopped_ms=ended + 1000, workspace=load.stage.WORKSPACE, environment=load.stage.ENVIRONMENT,
+                        tasks=0, state="stopped", expires=reservation["expires"], opened_ms=opened,
+                        metered_at_open="2.5", metered_at_close="2.6", metered_subject_to_lag=True)
+        argv.extend(("--part", str(folder), portal.app_id))
+        for name, contents in (("portal", portal.model_dump()), ("worker", worker.model_dump()),
+                               ("reservation", reservation), ("teardown", teardown)):
+            path = folder / (name + ".json")
+            load.stage.record(path, contents)
+            argv.append(load.stage.sha256(path))
+    monkeypatch.setattr(sys, "argv", [argv[0], argv[1], "7" * 64, *argv[3:]])
+    with pytest.raises(ValueError, match="runtime binding mismatch"):
+        load.main()
+    assert not report.exists()
+    monkeypatch.setattr(sys, "argv", argv)
+    assert load.main() == 0
+    output = load.json.loads(report.read_text(encoding="utf-8"))
+    assert output["scaledown_seconds"] == 120
+    assert output["runtime_binding_verified"]
+    assert bound[-1][:2] == (pinned, RUNTIME)
+    assert set(output["capture_sha256"]) == set(output["app_ids"]) == set(load.PARTS)

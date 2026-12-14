@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ from .judge_schema import Case, MODES, NUMERIC_MODES, Prediction, strict_json
 ARMS = ("P18", "C0", "C1", "C2", "C3", "C4")
 STAGES = ("draft", "repair", "final")
 SEEDS = {3407, 3408, 3409}
+MATRIX_VERSION = 2
 REPOSITORY = "Qwen/Qwen2.5-7B-Instruct"
 PIN = re.compile(r"[a-f0-9]{64}")
 COMMIT = re.compile(r"[a-f0-9]{40}")
@@ -48,6 +50,15 @@ def object_at(root: Path, name: str, pin: str) -> dict:
     value = strict_json(read(root, name, pin).decode("utf-8"))
     require(isinstance(value, dict), f"{name}: JSON object required")
     return value
+
+
+def pin_evidence(path: Path) -> str:
+    if path.is_symlink():
+        raise ValueError(f"{path.name}: invalid evidence path")
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    require(0 < len(raw) <= MAX_BYTES, f"{path.name}: invalid evidence size")
+    return digest(raw)
 
 
 def table(raw: bytes, *, context: str, key: str = "id") -> dict[str, dict]:
@@ -132,7 +143,72 @@ def _stage(root: Path, stage: str, files: dict, expected: set[str], cases: dict[
     return rows, digest(raw), predictions
 
 
-def baseline_run(root: Path, manifest: dict, cases: dict[str, Case], cohort: str):
+P18_RESULTS = {"manifest": "manifest.json", "report": "report.json", "observations": "observations.jsonl"}
+P18_RECEIPTS = {"binding": "binding.json", "reservation": "reservation.json", "close": "close.json"}
+
+
+def p18_artifacts(results: Path) -> dict[str, Path]:
+    """Map each file to its location in the modal_p18 output."""
+    require(results.name == "results", "P18 requires the results directory from modal_p18")
+    return {**{key: results / name for key, name in P18_RESULTS.items()},
+            **{key: results.parent / name for key, name in P18_RECEIPTS.items()}}
+
+
+def p18_receipts(root: Path, artifacts: dict, binding: dict, run: dict, worker: dict) -> None:
+    from . import modal_p18
+
+    reservation = object_at(root, "reservation.json", artifacts["reservation"])
+    closed = object_at(root, "close.json", artifacts["close"])
+    require(object_at(root, "binding.json", artifacts["binding"]) == binding, "P18 binding differs from runner manifest")
+    owner = reservation.get("owner_tag")
+    identity = dict(app=binding["app"], workspace=binding["profile"], environment=binding["environment"],
+                    owner_tag=owner)
+    reserved_worker = reservation.get("worker")
+    require(isinstance(owner, str) and re.fullmatch("[0-9a-f]{32}", owner) is not None
+            and identity["app"] == "vietlaw-p18-research-" + owner
+            and all(reservation.get(k) == v for k, v in identity.items())
+            and isinstance(reserved_worker, dict) and reserved_worker == worker
+            and reservation.get("sdk_version") == modal_p18.SDK_VERSION
+            and reservation.get("reserved_close_seconds") == modal_p18.CLEANUP_SECONDS,
+            "P18 reservation does not identify the measured worker")
+    lease_end, remaining = binding.get("expires_at_unix"), binding.get("remaining_seconds")
+    seconds = reservation.get("seconds")
+    require(type(lease_end) is int and lease_end == reservation.get("expires_at_unix")
+            and type(seconds) is int and 450 <= seconds <= 2400
+            and type(remaining) is int
+            and p18_baseline.BUDGET_RESERVE_SECONDS <= remaining <= seconds - modal_p18.CLEANUP_SECONDS,
+            "P18 reservation lease is inconsistent")
+    try:
+        stamp = datetime.fromisoformat(run.get("started_utc", ""))
+        require(stamp.tzinfo is not None, "P18 reservation timestamp must include a timezone")
+        started = stamp.timestamp()
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("P18 reservation timestamp is invalid") from exc
+    require(lease_end - seconds <= started <= lease_end - modal_p18.CLEANUP_SECONDS,
+            "P18 reservation does not bound the run")
+    require(all(closed.get(k) == v for k, v in identity.items())
+            and isinstance(closed.get("app_id"), str)
+            and re.fullmatch(r"ap-[A-Za-z0-9]{10,64}", closed["app_id"]) is not None
+            and closed.get("stop_status") == "stopped" and closed.get("stop_confirmed") is True
+            and closed.get("deploy_attempted") is True and closed.get("deploy_completed") is True
+            and closed.get("deployed_then_stopped") is True
+            and "failure" in closed and closed["failure"] is None
+            and closed.get("billing_status") == "recorded" and closed.get("operator_check_required") is False
+            and type(closed.get("time_unix")) is int and int(started) <= closed["time_unix"] <= lease_end,
+            "P18 teardown evidence is failed, mismatched, or outside the lease")
+    try:
+        start = modal_p18.usd(reservation.get("metered_start"))
+        end = modal_p18.usd(closed.get("metered_at_close_subject_to_lag"))
+        delta = modal_p18.usd(closed.get("metered_delta_subject_to_lag"))
+        allowed = modal_p18.allowance(start, reservation.get("credits_at_check"))
+        require(modal_p18.usd(closed.get("metered_start")) == start and 0 <= start <= end < modal_p18.STOP_USD
+                and end - start == delta and seconds == allowed, "inconsistent meter or lease")
+    except ValueError as exc:
+        raise ValueError("P18 billing amounts or reservation do not reconcile") from exc
+
+
+def baseline_run(root: Path, manifest: dict, cases: dict[str, Case], cohort: str, *,
+                 receipts_root: Path | None = None):
     """Check the original SSE observations before any judge calls or further GPU use."""
     run = object_at(root, "manifest.json", manifest["manifest"])
     report = object_at(root, "report.json", manifest["report"])
@@ -167,16 +243,20 @@ def baseline_run(root: Path, manifest: dict, cases: dict[str, Case], cohort: str
         and rows.keys() == cases.keys() and report.get("fixture") is False
         and report.get("real_model_rpc_observed") is True
         and calls["rpc_calls"] == report.get("rpc_calls") and calls["rpc_completed"] == report.get("rpc_completed")
-        and calls["rpc_completed"] > 0 and calls["status_counts"] == report.get("status_counts")
+        and calls["acceptance_evidence"] is True and report.get("acceptance_evidence") is True
+        and calls["status_counts"] == report.get("status_counts")
+        and calls["history_saved"] == report.get("history_saved")
+        and calls["model_attempted"] == report.get("model_attempted")
         and report.get("recorded_cases") == 80,
         "P18 is simulated, incomplete, or different from the pinned runtime",
     )
+    p18_receipts(receipts_root or root, manifest, binding, run, worker)
     return report, rows, worker
 
 
 def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
          judge: dict) -> tuple[ArmScores, dict]:
-    require(set(manifest) == {"manifest", "report", "observations", "final"}, "P18 evidence incomplete")
+    require(set(manifest) == (P18_RESULTS.keys() | P18_RECEIPTS.keys() | {"final"}), "P18 evidence incomplete")
     report, rows, worker = baseline_run(root, manifest, cases, cohort)
     grades, pred_sha, predictions = _stage(root, "final", manifest["final"], set(cases), cases,
                                            judge["cohort_sha256"], judge, worker["revision"])
@@ -192,8 +272,12 @@ def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
 
 
 def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
-             dispatch: str, judge: dict, seed: int) -> tuple[ArmScores, dict, dict]:
-    require(set(files) == {"runtime", "observations", *STAGES}, f"{arm}: incomplete evidence paths")
+             dispatch: str, judge: dict, seed: int, baseline_pins: dict) -> tuple[ArmScores, dict, dict]:
+    require(set(files) == {"runtime", "observations", "provenance", *STAGES}, f"{arm}: incomplete evidence paths")
+    provenance = object_at(root, "provenance.json", files["provenance"])
+    require(provenance.get("p18") == baseline_pins and provenance.get("dispatch_sha256") == dispatch
+            and provenance.get("scoring_sha256") == judge["cohort_sha256"] and provenance.get("seed") == seed,
+            f"{arm}: provenance differs from the selected P18 run or cohort")
     lock = object_at(root, "runtime.json", files["runtime"])
     requires_adapter = arm in {"C3", "C4"}
     expected_workflow = {"C3": "SFT", "C4": "RAFT-SFT"}.get(arm)
@@ -281,7 +365,8 @@ def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
     files, judge = manifest["arms"], manifest["judge"]
     dispatch, cohort = manifest["dispatch_sha256"], manifest["cohort_sha256"]
     require(set(manifest) == {"version", "phase", "seed", "dispatch_sha256", "cohort_sha256", "judge", "arms"}
-            and type(manifest.get("version")) is int and manifest["version"] == 1 and manifest.get("phase") == "D80"
+            and type(manifest.get("version")) is int and manifest["version"] == MATRIX_VERSION
+            and manifest.get("phase") == "D80"
             and type(seed) is int and seed in SEEDS and set(files) == set(ARMS),
             "Complete D80 comparison across all six arms required")
     require(set(judge) == {"requested_model", "observed_model", "corpus_sha256"}
@@ -294,9 +379,10 @@ def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
     cases = roster(read(root, "d80.dispatch.jsonl", dispatch), read(root, "d80.scoring.jsonl", cohort))
     scores, runtimes, observations = {}, {}, {}
     scores["P18"], runtimes["P18"] = _p18(root / "P18", files["P18"], cases, dispatch, judge)
+    baseline_pins = {key: files["P18"][key] for key in P18_RESULTS.keys() | P18_RECEIPTS.keys()}
     for arm in ARMS[1:]:
         scores[arm], runtimes[arm], observations[arm] = _variant(
-            root / arm, arm, files[arm], cases, dispatch, judge, seed
+            root / arm, arm, files[arm], cases, dispatch, judge, seed, baseline_pins
         )
     base_fields = ("repository", "revision", "base_weights_sha256", "tokenizer_sha256",
                    "decoding_sha256", "software_sha256", "precision")

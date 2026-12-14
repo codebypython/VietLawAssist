@@ -36,10 +36,8 @@ def copy_stage(predictions: Path, grading: Path, destination: Path, stage: str) 
 def copy_p18(results: Path, grading: Path, destination: Path) -> dict:
     destination.mkdir()
     files = {
-        member: copy_evidence(results / filename, destination / filename)
-        for member, filename in (
-            ("manifest", "manifest.json"), ("report", "report.json"), ("observations", "observations.jsonl"),
-        )
+        member: copy_evidence(source, destination / source.name)
+        for member, source in matrix.p18_artifacts(results).items()
     }
     files["final"] = copy_stage(results / "judge-predictions.jsonl", grading / "final", destination, "final")
     return files
@@ -51,6 +49,7 @@ def copy_variant(source: Path, grading: Path, destination: Path) -> dict:
     files = {
         "runtime": copy_evidence(source / "runtime.json", destination / "runtime.json"),
         "observations": copy_evidence(source / "observations.jsonl", observed),
+        "provenance": copy_evidence(source / "provenance.json", destination / "provenance.json"),
     }
     rows = matrix.table(observed.read_bytes(), context=f"{source.name} observations")
     for stage in matrix.STAGES:
@@ -93,7 +92,7 @@ def package(
         copy_evidence(dispatch, staging / "d80.dispatch.jsonl", dispatch_sha256)
         copy_evidence(scoring, staging / "d80.scoring.jsonl", scoring_sha256)
         manifest = {
-            "version": 1,
+            "version": matrix.MATRIX_VERSION,
             "phase": "D80",
             "seed": seed,
             "dispatch_sha256": dispatch_sha256,

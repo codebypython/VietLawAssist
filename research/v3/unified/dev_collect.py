@@ -40,9 +40,8 @@ def save(root, name, raw):
 
 def check_baseline(root, cases):
     """The pinned P18 runner must have completed before spending on another arm."""
-    artifacts = {name: digest((root / (name + ext)).read_bytes()) for name, ext in
-                 (("manifest", ".json"), ("report", ".json"), ("observations", ".jsonl"))}
-    report, rows, identity = matrix.baseline_run(root, artifacts, cases, DISPATCH)
+    artifacts = {name: matrix.pin_evidence(path) for name, path in matrix.p18_artifacts(root).items()}
+    report, rows, identity = matrix.baseline_run(root, artifacts, cases, DISPATCH, receipts_root=root.parent)
     predictions = matrix.table(matrix.read(root, "judge-predictions.jsonl", report["judge_predictions_sha256"]),
                                context="P18")
     require(predictions.keys() == cases.keys() and all(

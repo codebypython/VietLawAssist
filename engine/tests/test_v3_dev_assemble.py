@@ -4,15 +4,15 @@ import shutil
 
 import pytest
 
-from research.v3.unified import dev_assemble, dev_matrix
+from research.v3.unified import dev_assemble, dev_collect, dev_matrix
 from engine.tests.test_v3_dev_matrix import collection, edit
 
 
 @pytest.fixture
 def inputs(collection):
     source, manifest = collection
-    results = source / "p18-results"
-    results.mkdir()
+    results = source / "p18-run/results"
+    results.mkdir(parents=True)
     grades = source / "judge"
     variants = source / "collected"
     for arm, files in manifest["arms"].items():
@@ -20,11 +20,13 @@ def inputs(collection):
         if arm == "P18":
             for filename in ("manifest.json", "report.json", "observations.jsonl"):
                 shutil.copyfile(root / filename, results / filename)
+            for filename in ("binding.json", "reservation.json", "close.json"):
+                shutil.copyfile(root / filename, results.parent / filename)
             shutil.copyfile(root / "final.predictions.jsonl", results / "judge-predictions.jsonl")
         else:
             output = variants / arm
             output.mkdir(parents=True)
-            for filename in ("runtime.json", "observations.jsonl"):
+            for filename in ("runtime.json", "observations.jsonl", "provenance.json"):
                 shutil.copyfile(root / filename, output / filename)
         for stage in dev_matrix.STAGES:
             if files.get(stage) is None:
@@ -54,7 +56,7 @@ def test_packages_byte_identical_evidence_and_comparison(inputs, capsys):
     assert capsys.readouterr().out.strip() == pin
     assert (output / "matrix.json").read_bytes() == dev_matrix.json_bytes(manifest)
     assert (output / "P18/final.predictions.jsonl").read_bytes() == (
-        source / "p18-results/judge-predictions.jsonl"
+        source / "p18-run/results/judge-predictions.jsonl"
     ).read_bytes()
     assert (output / "C0/draft.grades.jsonl").read_bytes() == (
         source / "judge/C0/draft/grades.jsonl"
@@ -67,7 +69,8 @@ def test_packages_byte_identical_evidence_and_comparison(inputs, capsys):
 
 
 @pytest.mark.parametrize(("relative", "updates", "lines", "message"), [
-    ("p18-results/report.json", {"fixture": True}, False, "P18 is simulated"),
+    ("p18-run/results/report.json", {"fixture": True}, False, "P18 is simulated"),
+    ("p18-run/close.json", {"stop_confirmed": False}, False, "P18 teardown"),
     ("collected/C2/observations.jsonl", {"simulation": True}, True, "inconsistent worker"),
     ("judge/C1/final/summary.json", {"smoke": True}, False, "grade summary or coverage"),
     ("judge/C3/draft/grades.jsonl", {"judge_model_observed": "another-model"}, True, "mismatched grade"),
@@ -93,6 +96,31 @@ def test_rejects_missing_grade_even_if_predictions_exist(inputs, capsys):
     assert error.value.code == 2
     assert "grades.jsonl" in capsys.readouterr().err
     assert not (source / "output").exists()
+
+
+def test_rejects_missing_close_even_if_all_grades_exist(inputs, capsys):
+    source, _, argv = inputs
+    (source / "p18-run/close.json").unlink()
+    with pytest.raises(SystemExit) as error:
+        dev_assemble.main(argv)
+    assert error.value.code == 2
+    assert "close.json" in capsys.readouterr().err
+    assert not (source / "output").exists()
+
+
+def test_collect_checks_the_same_p18_receipts_before_gpu_use(inputs, monkeypatch):
+    source, manifest, _ = inputs
+    results = source / "p18-run/results"
+    cases = dev_matrix.roster((source / "d80.dispatch.jsonl").read_bytes(), (source / "d80.scoring.jsonl").read_bytes())
+    monkeypatch.setattr(dev_collect, "DISPATCH", manifest["dispatch_sha256"])
+    expected = {k: pin for k, pin in manifest["arms"]["P18"].items() if k != "final"}
+    assert dev_collect.check_baseline(results, cases) == expected
+    edit(results.parent, "close.json", {"failure": "measurement_failed"}, lines=False)
+    with pytest.raises(ValueError, match="P18 teardown"):
+        dev_collect.check_baseline(results, cases)
+    (results.parent / "close.json").unlink()
+    with pytest.raises(OSError, match="close.json"):
+        dev_collect.check_baseline(results, cases)
 
 
 def test_rejects_stage_file_if_no_inference_emitted_that_stage(inputs, capsys):

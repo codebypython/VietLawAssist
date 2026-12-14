@@ -8,6 +8,8 @@ from research.v3.unified import dev_matrix as matrix
 H = matrix.digest(b"test artifact")
 REV = "1" * 40
 JUDGE = "gpt-independent-judge"
+OWNER = "1234567890abcdef" * 2
+P18_APP = "vietlaw-p18-research-" + OWNER
 
 
 def put(path, value, *, lines=False):
@@ -72,13 +74,25 @@ def collection(tmp_path, monkeypatch):
     files = {}
     p18 = tmp_path / "P18"
     class_id = "cs-1234567890"
+    binding = {
+        "class_id": class_id, "worker_source_sha256": H, "model_revision": REV,
+        "profile": "vietlawassist-research", "environment": "vla-v3-research",
+        "app": P18_APP, "deployment_version": 1, "expires_at_unix": 1800002400,
+        "remaining_seconds": 2300,
+    }
+    identity = {"app": P18_APP, "owner_tag": OWNER, "workspace": binding["profile"],
+                "environment": binding["environment"], "metered_start": "0.25"}
+    reservation = {**identity, "credits_at_check": "10", "reserved_close_seconds": 60,
+                   "expires_at_unix": binding["expires_at_unix"], "seconds": 2400,
+                   "worker": {"source_sha256": H, "revision": REV}, "sdk_version": "1.7.0"}
+    close = {**identity, "app_id": "ap-1234567890", "stop_confirmed": True, "stop_status": "stopped",
+             "deploy_attempted": True, "deploy_completed": True, "deployed_then_stopped": True,
+             "failure": None, "billing_status": "recorded", "operator_check_required": False,
+             "metered_at_close_subject_to_lag": "0.50", "metered_delta_subject_to_lag": "0.25",
+             "time_unix": 1800001800}
     run = {
         "bundle_sha256": matrix.baseline.BUNDLE, "d80_sha256": dispatch,
-        "live_binding": {
-            "class_id": class_id, "worker_source_sha256": H, "model_revision": REV,
-            "profile": "vietlawassist-research", "environment": "vla-v3-research",
-            "app": "vietlaw-p18-research-1234567890", "deployment_version": 1,
-        },
+        "live_binding": binding, "started_utc": "2027-01-15T08:00:40+00:00",
         "roster": [
             {"id": row["id"], "family_id": row["family_id"],
              "question_sha256": matrix.digest(row["question"].encode())} for row in cases
@@ -87,7 +101,8 @@ def collection(tmp_path, monkeypatch):
     observations = [
         {"id": row["id"], "mode": row["mode"], "answer": "Example",
          "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
-         "status": "complete", "rpc_calls": int(i == 0), "rpc_completed": int(i == 0)}
+         "status": "complete", "history_saved": True, "model_attempted": i == 0,
+         "rpc_calls": int(i == 0), "rpc_completed": int(i == 0)}
         for i, row in enumerate(cases)
     ]
     final = collect_stage(p18, "final", [matrix.p18_baseline.judge_prediction(r, revision=REV)
@@ -95,7 +110,8 @@ def collection(tmp_path, monkeypatch):
     report = {
         "bundle_sha256": matrix.baseline.BUNDLE, "p18_git_sha": matrix.baseline.P18,
         "d80_sha256": dispatch, "worker_class_id": class_id, "worker_source_sha256": H,
-        "worker_model_revision": REV, "fixture": False, "recorded_cases": 80,
+        "worker_model_revision": REV, "fixture": False, "recorded_cases": 80, "acceptance_evidence": True,
+        "history_saved": 80, "model_attempted": 1,
         "real_model_rpc_observed": True, "rpc_calls": 1, "rpc_completed": 1,
         "corpus_sha256": H, "judge_predictions_sha256": final["predictions"],
         "status_counts": {"complete": 80},
@@ -103,6 +119,8 @@ def collection(tmp_path, monkeypatch):
     files["P18"] = {
         "manifest": put(p18 / "manifest.json", run), "report": put(p18 / "report.json", report),
         "observations": put(p18 / "observations.jsonl", observations, lines=True), "final": final,
+        "binding": put(p18 / "binding.json", binding), "reservation": put(p18 / "reservation.json", reservation),
+        "close": put(p18 / "close.json", close),
     }
     for arm in matrix.ARMS[1:]:
         root = tmp_path / arm
@@ -144,9 +162,13 @@ def collection(tmp_path, monkeypatch):
         files[arm] = {
             "runtime": lock_pin, "draft": emitted, "repair": None, "final": final,
             "observations": put(root / "observations.jsonl", observations, lines=True),
+            "provenance": put(root / "provenance.json", {
+                "dispatch_sha256": dispatch, "scoring_sha256": cohort, "seed": 3407,
+                "p18": {key: pin for key, pin in files["P18"].items() if key != "final"},
+            }),
         }
     return tmp_path, {
-        "version": 1, "phase": "D80", "seed": 3407, "arms": files,
+        "version": matrix.MATRIX_VERSION, "phase": "D80", "seed": 3407, "arms": files,
         "dispatch_sha256": dispatch, "cohort_sha256": cohort,
         "judge": {"requested_model": JUDGE, "observed_model": JUDGE, "corpus_sha256": [H]},
     }
@@ -185,6 +207,16 @@ def test_pairs_real_format_by_family_and_stage(collection):
 
 @pytest.mark.parametrize(("arm", "member", "updates", "message"), [
     ("P18", "report", {"fixture": True}, "P18 is simulated"),
+    ("P18", "report", {"acceptance_evidence": False}, "P18 is simulated"),
+    ("P18", "observations", {"history_saved": False}, "P18 is simulated"),
+    ("P18", "observations", {"rpc_calls": 2}, "P18 is simulated"),
+    ("P18", "close", {"stop_confirmed": False}, "P18.*teardown"),
+    ("P18", "close", {"billing_status": "review_required"}, "P18.*teardown"),
+    ("P18", "close", {"owner_tag": "0" * 32}, "P18.*teardown"),
+    ("P18", "close", {"metered_delta_subject_to_lag": "0.50"}, "P18.*billing"),
+    ("P18", "reservation", {"seconds": 60}, "P18.*reservation"),
+    ("P18", "binding", {"class_id": "cs-0123456789"}, "P18.*binding"),
+    ("C1", "provenance", {"p18": {"close": H}}, "C1.*P18"),
     ("C0", "observations", {"simulation": True}, "inconsistent worker"),
     ("C3", "observations", {"observed_adapter_sha256": H}, "inconsistent worker"),
     ("C3", "observations", {"context_sha256": "a" * 64}, "Controlled context"),
@@ -205,6 +237,20 @@ def test_rejects_byte_mutation_after_pin(collection):
     root, manifest = collection
     edit(root / "C2", "final.grades.jsonl", {"correct": False})
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        assemble(collection)
+
+
+def test_rejects_missing_p18_receipt_pin(collection):
+    _, manifest = collection
+    del manifest["arms"]["P18"]["close"]
+    with pytest.raises(ValueError, match="P18 evidence incomplete"):
+        assemble(collection)
+
+
+def test_rejects_legacy_matrix_version(collection):
+    _, manifest = collection
+    manifest["version"] = 1
+    with pytest.raises(ValueError, match="Complete D80 comparison"):
         assemble(collection)
 
 

@@ -114,8 +114,15 @@ def test_offline_run_keeps_failure_and_cannot_be_scored_as_live(tmp_path):
     for stage in matrix.STAGES:
         pred = json.loads((tmp_path / f"{stage}.predictions.jsonl").read_bytes())
         assert matrix.digest(json_bytes(pred)) == obs[stage + "_sha256"]
+    # Exercise the matrix path with otherwise present files, so it rejects the offline runtime itself.
+    files = {"runtime": matrix.pin_evidence(tmp_path / "runtime.json"),
+             "observations": matrix.pin_evidence(tmp_path / "observations.jsonl"),
+             **dict.fromkeys(matrix.STAGES)}
+    proof = {"p18": {}, "dispatch_sha256": "a"*64, "scoring_sha256": "b"*64, "seed": 3407}
+    (tmp_path / "provenance.json").write_bytes(json_bytes(proof))
+    files["provenance"] = matrix.pin_evidence(tmp_path / "provenance.json")
     with pytest.raises(ValueError, match="runtime"):
-        matrix._variant(tmp_path, "C2", report["files"], {}, "a"*64, {}, 3407)
+        matrix._variant(tmp_path, "C2", files, {}, "a"*64, {"cohort_sha256": "b"*64}, 3407, {})
 
 
 def test_no_observations_for_unreceipted_calls(tmp_path):
@@ -125,13 +132,17 @@ def test_no_observations_for_unreceipted_calls(tmp_path):
 
 
 def test_reject_missing_or_fixture_baseline_before_modal(tmp_path):
-    with pytest.raises((OSError, ValueError)):
-        collect.check_baseline(tmp_path, {})
-    (tmp_path / "manifest.json").write_bytes(json_bytes({"live_binding": None}))
-    (tmp_path / "report.json").write_bytes(json_bytes({"fixture": True}))
-    (tmp_path / "observations.jsonl").write_bytes(b"")
-    with pytest.raises(ValueError):
-        collect.check_baseline(tmp_path, {})
+    results = tmp_path / "results"
+    results.mkdir()
+    with pytest.raises(OSError, match="manifest.json"):
+        collect.check_baseline(results, {})
+    (results / "manifest.json").write_bytes(json_bytes({"live_binding": None}))
+    (results / "report.json").write_bytes(json_bytes({"fixture": True}))
+    (results / "observations.jsonl").write_bytes(b"\n")
+    for name in matrix.P18_RECEIPTS.values():
+        (tmp_path / name).write_bytes(json_bytes({}))
+    with pytest.raises(ValueError, match="dedicated live binding"):
+        collect.check_baseline(results, {})
 
 
 def test_wrong_profile_or_insufficient_budget_never_starts_worker(monkeypatch, tmp_path):

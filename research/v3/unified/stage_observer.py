@@ -20,6 +20,7 @@ from uuid import uuid4
 from pydantic import Field, TypeAdapter
 
 from . import modal_stage as stage
+from . import stage_binding as binding
 from . import stage_load as load
 from .comparison_contract import Contract
 
@@ -28,10 +29,22 @@ _REQUEST_ID = TypeAdapter(load.RequestId)
 _TASK_ID = TypeAdapter(load.TaskId)
 MOUNT = "/mnt/vla-v3-load-observer"
 MAX_RECEIPT_BYTES = 128_000
+IDLE_RESERVE_SECONDS = 45
+SETUP_RESERVE_SECONDS = 90
 
 
 def now_ms():
     return time.time_ns() // 1_000_000
+
+
+def minimum_lease(part, scaledown_seconds):
+    if scaledown_seconds not in load.IDLE_WINDOWS:
+        raise ValueError("Unknown idle window")
+    pairs, waves = load.part_slots(part)
+    requests = len(pairs) * 2 + len(waves)
+    idle_checks = len(pairs) + 1
+    return (SETUP_RESERVE_SECONDS + requests * load.MAX_SECONDS
+            + idle_checks * (scaledown_seconds + IDLE_RESERVE_SECONDS))
 
 
 class WorkerReceipt(Contract):
@@ -110,11 +123,17 @@ class _RequestRelay:
     """Add a synthetic UUID to the existing private RPC call without modifying Portal."""
     def __init__(self, worker):
         self._gpu_generate = worker.generate
+        self.decoding_mismatch = False
         self.generate = self
         self.remote_gen = self
 
     def aio(self, payload):
         request_id = _REQUEST_ID.validate_python(_REQUEST.get())
+        try:
+            binding.check_payload(payload)
+        except ValueError:
+            self.decoding_mismatch = True
+            raise
         return self._gpu_generate.remote_gen.aio({**payload, "stage_load_request_id": request_id})
 
 
@@ -155,10 +174,12 @@ ObservedInferenceWorker = (
 )
 
 
-def register(app, modal, volume, lock: dict, expires: int, nonce: str):
+def register(app, modal, volume, lock: dict, expires: int, nonce: str, *, scaledown_seconds=10):
     """Attach a private CPU caller to an observed copy of the already pinned AWQ worker."""
     from VietLawAssist_Cloud_V2.deploy import modal_inference as gpu
 
+    if scaledown_seconds not in load.IDLE_WINDOWS:
+        raise ValueError("Unknown idle window")
     gpu_pin = lock["gpu"]
     if (not re.fullmatch(r"[0-9a-f]{12}", nonce) or not time.time() < expires <= time.time() + stage.MAX_LEASE_SECONDS
             or (lock["workspace"], lock["environment"]) != (stage.WORKSPACE, stage.ENVIRONMENT)
@@ -172,11 +193,13 @@ def register(app, modal, volume, lock: dict, expires: int, nonce: str):
 
     worker_type = ObservedInferenceWorker if modal is _sdk else _modal_worker(modal)
     image = gpu.inference_image(modal)
-    for name in ("stage_observer.py", "stage_load.py", "modal_stage.py", "stage_bundle.py", "comparison_contract.py"):
+    for name in ("stage_observer.py", "stage_binding.py", "stage_load.py", "modal_stage.py",
+                 "stage_bundle.py", "comparison_contract.py"):
         image = image.add_local_file(source_root / name, "/root/research/v3/unified/" + name)
     worker = modal.concurrent(max_inputs=4)(worker_type)
     return app.cls(image=image, gpu="L4", cpu=2.0, memory=10240, serialized=False, include_source=False,
-                   min_containers=0, max_containers=1, buffer_containers=0, scaledown_window=10, retries=0,
+                   min_containers=0, max_containers=1, buffer_containers=0,
+                   scaledown_window=scaledown_seconds, retries=0,
                    timeout=150, startup_timeout=240, volumes={MOUNT: volume},
                    env={"VIETLAW_INFERENCE_EXPIRES_AT": str(expires),
                         "VIETLAW_STAGE_OBSERVER_NONCE": nonce, "VIETLAW_STAGE_OBSERVER_VOLUME": lock["volume"]})(worker)
@@ -274,7 +297,21 @@ async def read_worker(volume, nonce, samples):
     return boots, list(admissions.values())
 
 
-def exercise(package, manifest_sha, state, expires, worker, volume, nonce, app_id, runtime_sha256, stage_lock_sha256):
+async def worker_evidence(worker, volume, nonce, rows, *, deadline):
+    """Account for the gap between control-plane scale-down and Volume visibility."""
+    expected = {row.request_id for row in rows if row.status_code == 200 and row.persisted
+                and row.final_received and row.model_attempted and not row.timed_out}
+    async with asyncio.timeout(max(0, deadline - time.time())):
+        await await_idle(worker)
+        while True:
+            boots, admissions = await read_worker(volume, nonce, rows)
+            if expected <= {row.request_id for row in admissions}:
+                return boots, admissions
+            await asyncio.sleep(1)
+
+
+def exercise(package, manifest_sha, state, expires, worker, volume, nonce, app_id,
+             runtime_sha256, stage_lock_sha256, *, shard=None):
     """Measure the locked package in the attached private CPU function."""
     import httpx
     from starlette.testclient import TestClient
@@ -290,8 +327,13 @@ def exercise(package, manifest_sha, state, expires, worker, volume, nonce, app_i
         raise ValueError("Expected Portal from the pinned package")
     identity = dict(workspace=stage.WORKSPACE, environment=stage.ENVIRONMENT, app_id=app_id,
                     runtime_sha256=runtime_sha256, stage_lock_sha256=stage_lock_sha256, simulated=False)
-    load.Capture(**identity)
-    app = Portal(runtime, stage.ORIGIN, _RequestRelay(worker), expires, VolumeSnapshots(state, volume), campus=True)
+    if shard is not None:
+        identity.update(shard)
+        load.ShardCapture(**identity)
+    else:
+        load.Capture(**identity)
+    relay = _RequestRelay(worker)
+    app = Portal(runtime, stage.ORIGIN, relay, expires, VolumeSnapshots(state, volume), campus=True)
     sessions = {}
     with TestClient(app, base_url=stage.ORIGIN) as client:
         for index in range(load.ACCOUNTS):
@@ -327,15 +369,32 @@ def exercise(package, manifest_sha, state, expires, worker, volume, nonce, app_i
                 _REQUEST.reset(token)
 
         async def measure():
-            rows = await load.collect(list(sessions), expires_at=expires, wait_idle=lambda: await_idle(worker),
-                                      execute=execute)
-            await asyncio.wait_for(await_idle(worker), max(0, expires - time.time()))
-            boots, admissions = await read_worker(volume, nonce, rows)
+            seconds = identity.get("scaledown_seconds", 10) + IDLE_RESERVE_SECONDS
+            part = identity.get("part")
+            if part and expires - time.time() < minimum_lease(part, identity["scaledown_seconds"]) - SETUP_RESERVE_SECONDS:
+                raise TimeoutError("Remaining lease cannot cover the full staging load part")
+
+            async def idle():
+                await asyncio.wait_for(await_idle(worker), seconds)
+
+            rows = await load.collect(list(sessions), expires_at=expires, wait_idle=idle, execute=execute, part=part)
+            boots, admissions = await worker_evidence(worker, volume, nonce, rows,
+                                                       deadline=min(expires, time.time() + seconds))
             return rows, boots, admissions
 
         account_slots = {digest: index for index, digest in enumerate(sessions)}
         samples, boots, admissions = asyncio.run(measure())
+        if relay.decoding_mismatch:
+            raise ValueError("Load run attempted decoding outside the pinned AWQ binding")
 
+    if shard is not None:
+        return (
+            load.PortalShard(schema_id="vietlaw-stage-portal-load-shard-v1", accounts=list(sessions),
+                             samples=samples, **identity).model_dump(),
+            load.WorkerShard(schema_id="vietlaw-stage-worker-load-shard-v1", accelerator="L4",
+                             model_revision=stage.GPU_REVISION, adapter_id=None,
+                             boots=boots, admissions=admissions, **identity).model_dump(),
+        )
     return (
         load.PortalCapture(schema_id="vietlaw-stage-portal-load-v1", accounts=list(sessions),
                            samples=samples, **identity).model_dump(),
@@ -346,9 +405,10 @@ def exercise(package, manifest_sha, state, expires, worker, volume, nonce, app_i
 
 
 def register_trial(app, modal, volume, package, requirements, manifest_sha, lock_sha, runtime_sha, lock,
-                   expires, nonce):
+                   expires, nonce, *, shard=None):
     """Attach the observer to the same isolated Linux package used for private staging."""
-    worker_cls = register(app, modal, volume, lock, expires, nonce)
+    worker_cls = register(app, modal, volume, lock, expires, nonce,
+                          scaledown_seconds=shard["scaledown_seconds"] if shard else 10)
     lock_digest = lock["linux_requirements_sha256"]
     source_root = Path(__file__).parent
     image = (
@@ -362,7 +422,8 @@ def register_trial(app, modal, volume, package, requirements, manifest_sha, lock
               "PYTHONDONTWRITEBYTECODE": "1", "VLA_STAGE_CPU_OBSERVER": "1"})
         .add_local_dir(package, stage.REMOTE_PACKAGE)
     )
-    for name in ("stage_observer.py", "stage_load.py", "modal_stage.py", "stage_bundle.py", "comparison_contract.py"):
+    for name in ("stage_observer.py", "stage_binding.py", "stage_load.py", "modal_stage.py",
+                 "stage_bundle.py", "comparison_contract.py"):
         image = image.add_local_file(source_root / name, f"{stage.REMOTE_TOOLS}/research/v3/unified/{name}")
     @app.function(name="observed_stage_trial", image=image, serialized=True, include_source=False,
                   volumes={stage.MOUNT: volume}, cpu=1, memory=2048, min_containers=0, max_containers=1,
@@ -370,17 +431,26 @@ def register_trial(app, modal, volume, package, requirements, manifest_sha, lock
     def trial(app_id: str):
         from research.v3.unified.stage_observer import exercise
         return exercise(Path("/opt/vla-stage/package"), manifest_sha, Path("/mnt/vla-v3-private-stage") / nonce,
-                        expires, worker_cls(), volume, nonce, app_id, runtime_sha, lock_sha)
+                        expires, worker_cls(), volume, nonce, app_id, runtime_sha, lock_sha, shard=shard)
 
     return trial
 
 
 def launch(args):
-    _, lock = stage.contracts(args.package, args.sha256, args.lock, args.lock_sha256, args.linux_requirements)
     if (os.environ.get("MODAL_PROFILE"), os.environ.get("MODAL_ENVIRONMENT")) != (stage.WORKSPACE, stage.ENVIRONMENT):
         raise ValueError("Use the dedicated staging profile and environment")
     if not re.fullmatch(stage.SHA, args.runtime_sha256) or args.out.exists() or args.out.is_symlink():
         raise ValueError("Expected pinned runtime and a fresh output directory")
+    runtime, lock = binding.verify(args.runtime_binding, args.runtime_sha256, package=args.package,
+                                   manifest_sha256=args.sha256, lock=args.lock, lock_sha256=args.lock_sha256,
+                                   requirements=args.linux_requirements, retention=args.retention,
+                                   retention_sha256=args.retention_sha256)
+    observer_sha = runtime["observer_sha256"]
+    scaledown = runtime["scaledown_seconds"]
+    shard = dict(part=args.part, scaledown_seconds=scaledown, manifest_sha256=args.sha256,
+                 observer_sha256=observer_sha, retention_sha256=args.retention_sha256)
+    from . import stage_close
+    minimum = minimum_lease(args.part, scaledown) + stage_close.RESERVE_SECONDS
     import modal
     if version("modal") != "1.7.0":
         raise ValueError("Observed staging requires Modal SDK 1.7.0")
@@ -390,48 +460,55 @@ def launch(args):
         raise ValueError("Authenticated Modal workspace differs from staging lock")
     metered = workspace.billing.summary().metered_cost
     seconds = stage.lease_seconds(metered, args.credits_left)
+    if seconds <= minimum:
+        raise ValueError("Available lease cannot cover the staging load part")
     volume = modal.Volume.from_name(lock["volume"], environment_name=stage.ENVIRONMENT, create_if_missing=False)
     volume.hydrate()
+    if volume.object_id != lock["volume_id"]:
+        raise ValueError("Wrong private staging Volume")
     nonce = uuid4().hex[:12]
     app = modal.App("vietlaw-v3-observed-" + nonce, include_source=False)
     expires = int(time.time()) + seconds
     trial = register_trial(app, modal, volume, args.package, args.linux_requirements, args.sha256, args.lock_sha256,
-                           args.runtime_sha256, lock, expires, nonce)
+                           args.runtime_sha256, lock, expires - stage_close.RESERVE_SECONDS, nonce, shard=shard)
     args.out.mkdir(parents=True, exist_ok=False)
-    entered = stopped = False
+    entered = False
+    opened, current = now_ms(), metered
     try:
         with app.run(detach=False, interactive=False, environment_name=stage.ENVIRONMENT):
             entered = True
             try:
                 current = workspace.billing.summary().metered_cost
-                balance = Decimal(str(args.credits_left)) - (Decimal(str(current)) - Decimal(str(metered)))
+                balance = Decimal(str(args.credits_left)) - max(Decimal(0), Decimal(str(current)) - Decimal(str(metered)))
                 available = stage.lease_seconds(current, balance)
-                if not stage.MAX_REQUEST_SECONDS < expires - time.time() <= available:
+                if not minimum < expires - time.time() <= available:
                     raise ValueError("Remaining lease does not fit current research billing")
                 stage.record(args.out / "reservation.json", {
                     "app_id": app.app_id, "workspace": stage.WORKSPACE, "environment": stage.ENVIRONMENT,
-                    "manifest_sha256": args.sha256, "runtime_sha256": args.runtime_sha256,
-                    "stage_lock_sha256": args.lock_sha256, "observer_sha256": stage.sha256(Path(__file__)),
-                    "nonce": nonce, "expires": expires, "metered_at_open": str(current),
+                    "runtime_sha256": args.runtime_sha256, "stage_lock_sha256": args.lock_sha256, **shard,
+                    "nonce": nonce, "expires": expires, "opened_ms": opened, "metered_at_open": str(current),
                 })
                 portal, worker = trial.remote(app.app_id)
                 stage.record(args.out / "portal.json", portal)
                 stage.record(args.out / "worker.json", worker)
             finally:
-                app.stop()
-                stopped = True
+                stage_close.finish(app, workspace, args.out, True, expires, opened, current)
     finally:
-        stage.record(args.out / "teardown.json", {"app_id": app.app_id, "entered": entered,
-                    "explicit_stop_confirmed": stopped, "detach": False, "time_unix": int(time.time())})
+        if not entered:
+            stage_close.finish(app, workspace, args.out, False, expires, opened, current)
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    for name in ("package", "lock", "linux-requirements", "out"):
+    for name in ("package", "lock", "linux-requirements", "retention", "runtime-binding", "out"):
         cli.add_argument("--" + name, type=Path, required=True)
-    for name in ("sha256", "lock-sha256", "runtime-sha256", "credits-left"):
+    for name in ("sha256", "lock-sha256", "runtime-sha256", "retention-sha256", "credits-left"):
         cli.add_argument("--" + name, required=True)
-    launch(cli.parse_args())
+    cli.add_argument("--part", choices=load.PARTS, required=True)
+    args = cli.parse_args()
+    launch(args)
+    for file in ("reservation.json", "portal.json", "worker.json", "teardown.json"):
+        print(file, stage.sha256(args.out / file))
 
 
 if __name__ == "__main__":

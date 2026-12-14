@@ -118,7 +118,9 @@ def test_relay_requires_internal_uuid_and_never_changes_input_dictionary():
     sent = []
     worker = SimpleNamespace(generate=SimpleNamespace(remote_gen=SimpleNamespace(aio=sent.append)))
     wrapped = observer._RequestRelay(worker)
-    request = {"messages": []}
+    request = {"messages": [], "temperature": .05, "max_tokens": 2048,
+               "frequency_penalty": .15, "include_finish_reason": True}
+    expected = request.copy()
     with pytest.raises(ValueError):
         wrapped.generate.remote_gen.aio(request)
     token = observer._REQUEST.set(REQUEST)
@@ -126,8 +128,21 @@ def test_relay_requires_internal_uuid_and_never_changes_input_dictionary():
         wrapped.generate.remote_gen.aio(request)
     finally:
         observer._REQUEST.reset(token)
-    assert sent == [{"messages": [], "stage_load_request_id": REQUEST}]
-    assert request == {"messages": []}
+    assert sent == [{**expected, "stage_load_request_id": REQUEST}]
+    assert request == expected
+
+
+def test_relay_fails_closed_on_decoding_drift_and_records_no_payload():
+    worker = SimpleNamespace(generate=SimpleNamespace(remote_gen=SimpleNamespace(aio=lambda _: pytest.fail())))
+    wrapped = observer._RequestRelay(worker)
+    token = observer._REQUEST.set(REQUEST)
+    try:
+        with pytest.raises(ValueError, match="decoding"):
+            wrapped.aio({"messages": [{"role": "user", "content": "private"}], "temperature": .4,
+                         "max_tokens": 2048, "frequency_penalty": .15, "include_finish_reason": True, "seed": 3407})
+    finally:
+        observer._REQUEST.reset(token)
+    assert wrapped.decoding_mismatch is True
 
 
 TELEMETRY = '{"type":"telemetry","data":{"request_id":"' + REQUEST + '","model_attempted":true,"model_revision":"' + REVISION + '"}}'
@@ -161,3 +176,67 @@ def test_idle_uses_only_control_plane_stats():
     worker = SimpleNamespace(generate=SimpleNamespace(get_current_stats=SimpleNamespace(aio=stats)))
     asyncio.run(observer.await_idle(worker, poll=0))
     assert not samples
+
+
+@pytest.mark.parametrize("window", [10, 60, 120])
+def test_all_six_parts_fit_the_current_job_limit_with_teardown_reserve(window):
+    from research.v3.unified import stage_load as load
+    for part in load.PARTS:
+        pairs, waves = load.part_slots(part)
+        request_budget = (2 * len(pairs) + len(waves)) * load.MAX_SECONDS
+        minimum = observer.minimum_lease(part, window)
+        assert minimum > request_budget + (len(pairs) + 1) * window
+        assert minimum < observer.stage.MAX_LEASE_SECONDS
+    with pytest.raises(ValueError, match="idle window"):
+        observer.minimum_lease("load", window + 1)
+
+
+def test_registration_uses_the_selected_window_in_real_worker_config(monkeypatch):
+    from VietLawAssist_Cloud_V2.deploy import modal_inference as gpu
+
+    monkeypatch.setenv("MODAL_PROFILE", observer.stage.WORKSPACE)
+    monkeypatch.setenv("MODAL_ENVIRONMENT", observer.stage.ENVIRONMENT)
+    image = SimpleNamespace()
+    image.add_local_file = lambda *args: image
+    monkeypatch.setattr(gpu, "inference_image", lambda sdk: image)
+    monkeypatch.setattr(observer, "_modal_worker", lambda sdk: object())
+    sdk = SimpleNamespace(concurrent=lambda **opts: lambda worker: worker)
+    observed = []
+    app = SimpleNamespace(cls=lambda **opts: lambda worker: observed.append(opts))
+    lock = dict(workspace=observer.stage.WORKSPACE, environment=observer.stage.ENVIRONMENT,
+                volume="synthetic", volume_id="vo-test", gpu={
+                    "model": gpu.MODEL, "revision": gpu.MODEL_REVISION, "image": gpu.VLLM_IMAGE,
+                    "adapter_id": None, "worker_sha256": observer.hashlib.sha256(
+                        observer.Path(gpu.__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()})
+    for window in (10, 60, 120):
+        observer.register(app, sdk, SimpleNamespace(object_id="vo-test"), lock,
+                          int(observer.time.time()) + 100, "a" * 12, scaledown_seconds=window)
+    assert [opts.pop("scaledown_window") for opts in observed] == [10, 60, 120]
+    assert observed[0] == observed[1] == observed[2]
+    assert observed[0]["min_containers"] == 0 and observed[0]["gpu"] == "L4"
+
+
+def test_worker_evidence_waits_for_final_volume_visibility(monkeypatch):
+    worker = object()
+    calls = []
+    row = SimpleNamespace(status_code=200, persisted=True, final_received=True,
+                          model_attempted=True, timed_out=False, request_id=REQUEST)
+    admission = SimpleNamespace(request_id=REQUEST)
+
+    async def idle(candidate):
+        assert candidate is worker
+        calls.append("idle")
+
+    async def read_worker(volume, nonce, rows):
+        calls.append("read")
+        return [], [admission] if calls.count("read") == 2 else []
+
+    async def sleep(seconds):
+        assert seconds == 1
+
+    monkeypatch.setattr(observer, "await_idle", idle)
+    monkeypatch.setattr(observer, "read_worker", read_worker)
+    monkeypatch.setattr(observer.asyncio, "sleep", sleep)
+    assert asyncio.run(observer.worker_evidence(worker, None, "a" * 12, [row],
+                       deadline=observer.time.time() + 5)) == ([], [admission])
+    assert calls == ["idle", "read", "read"]
