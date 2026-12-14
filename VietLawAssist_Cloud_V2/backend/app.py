@@ -39,6 +39,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
 )
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
 from VietLawAssist_Cloud_V2.backend.qppl_roles import role_scope_only
+from VietLawAssist_Cloud_V2.backend.qppl_classroom import classroom_clause
 from VietLawAssist_Cloud_V2.backend.qppl_rules import (
     VALIDITY_REPAIR_GUIDANCE,
     civil_grounding_issue,
@@ -537,6 +538,8 @@ def create_app(
             resolved_mode = ArchetypeMode.FREE_CHAT
         elif not trace and scope.legal_query:
             resolved_mode = detect_archetype_mode(route_query, req.archetype_mode)
+        if requested_mode == "AUTO" and not local_scope and scope.kind == "default" and classroom_clause(route_query):
+            resolved_mode = ArchetypeMode.QPPL_STRUCTURE
         follow_up = FollowUpPlan(route_query)
         if cfg.inheritance_follow_up and not local_scope and (
             req.inheritance_case_action != "auto"
@@ -686,6 +689,17 @@ def create_app(
                     review_mode = seed_mode
         rule_audit = None
         course_id = None
+        if (requested_mode == "AUTO" and qppl is not None and qppl.classroom is not None and qppl_scope_matches
+                and local_reply is None and not follow_up.rejection):
+            # Prioritise the text supplied by the learner. A numbered mock
+            # provision does not require resolving that number in the corpus.
+            checked = audit_citations_against_corpus(
+                qppl.answer, store, allowed_doc_ids=set(), query=solving_query, mode=resolved_mode,
+            )["guardrail"]
+            if not checked["total_citations"] and not checked.get("grounding_issue"):
+                symbolic = SymbolicReply("evidence_rule", qppl.answer)
+                rule_audit = {**checked, "audit_target": "final_answer"}
+                explicit_missing = False
         if (resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
                 and not local_reply and not explicit_missing and not trusted_context
                 and scope_kind in {"default", "natural_evidence"}

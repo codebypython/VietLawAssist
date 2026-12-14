@@ -135,3 +135,16 @@ def test_prohibition_with_exception_does_not_create_an_independent_right():
     assert "Nhân viên lưu trữ không được đưa hồ sơ ra khỏi phòng." in result.answer
     assert "không áp dụng trong trường hợp có quyết định bàn giao" in result.answer
     assert "có quyền" not in result.answer
+
+def test_auto_referenced_appendix_uses_the_classroom_rule(corpus, tmp_path):
+    query = (
+        "Trong đề giả định, Điều 26 viết “Cơ sở đạt điều kiện tại Phụ lục III được đề nghị xác nhận hồ sơ.” "
+        "Phụ lục nêu các thông số chuyên môn. Phụ lục thuộc bộ phận nào?"
+    )
+    stalled = "Bạn cung cấp thêm nguyên văn Phụ lục III thì mình mới phân tích được."
+    visible, saved, calls = exchange(corpus, tmp_path / "appendix.db", mode="AUTO", query=query, replies=(stalled,))
+    assert calls == 0
+    assert visible["answer"] == saved["content"]
+    assert visible["telemetry"]["answer_source"] == "evidence_rule"
+    assert "**Giả định**\n\nCơ sở đạt điều kiện tại Phụ lục III." in visible["answer"]
+    assert "Kết quả giải quyết chưa được xác định." in visible["answer"]
