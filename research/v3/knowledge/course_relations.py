@@ -106,11 +106,57 @@ def _text(raw):
         "qpxh":"quy pham xa hoi","vppl":"vi pham phap luat"}[m[0]],text)
 
 
+STATE_POWER = Unit(
+    "TH_CH01_SEC03_STATE_CHARACTERISTICS",
+    "e16f76e33f27b789f7bc220c0f238a957d61bb1381481d6df35db5fd44f52c5f",
+    "Đặc trưng của Nhà nước", 1,
+    "Trong lý luận chung, quyền ban hành pháp luật là một đặc trưng của Nhà nước. "
+    "Quyền này được thực hiện thông qua các chủ thể có thẩm quyền, trong phạm vi được giao.",
+    "Một hội sinh viên có thể đặt nội quy sinh hoạt cho thành viên. Nội quy ấy không tự trở thành pháp luật.")
+
+
+def _necessary_signs(text):
+    """Keep a necessary condition distinct from a sufficient one."""
+    if m:=re.fullmatch(r"(khong phai )?(?:(?:moi|tat ca(?: cac)?) vi pham phap luat (?:deu )?"
+                       r"|vi pham phap luat nao cung |vi pham phap luat (?:luon |bat buoc ))"
+                       r"(?:phai )?co loi",text):
+        verdict=not m[1]
+    elif m:=re.fullmatch(r"loi (khong phai )?la (?:mot )?(?:dau hieu|dieu kien) "
+                         r"(?:bat buoc|can thiet) (?:cua|de xac dinh) vi pham phap luat",text):
+        verdict=not m[1]
+    elif re.fullmatch(r"chi can (?:chu the )?co loi (?:thi )?(?:da )?la vi pham phap luat",text):
+        verdict=False
+    else:
+        return None
+    return Proof(VIOLATION,verdict,
+                 "Lỗi là điều kiện cần. Chỉ riêng lỗi chưa đủ để kết luận có vi phạm. "
+                 "Cần kiểm tra cả hành vi trái pháp luật, năng lực trách nhiệm pháp lý "
+                 "của chủ thể và quan hệ xã hội bị xâm hại.")
+
+
+def _authority(text):
+    if re.fullmatch(r"chi (?:co )?nha nuoc moi (?:co quyen|co tham quyen|duoc) ban hanh phap luat",text):
+        return Proof(STATE_POWER,True,
+                     "Nhận định xét Nhà nước trong tương quan với các tổ chức khác. "
+                     "Quyền đặt nội quy trong một tổ chức khác với quyền ban hành pháp luật.")
+    if m:=re.fullmatch(r"(?:moi|tat ca(?: cac)?) (co quan nha nuoc|to chuc xa hoi) (?:deu )?"
+                       r"(?:co quyen|co tham quyen|duoc) ban hanh phap luat",text):
+        if m[1]=="co quan nha nuoc":
+            unit=Unit(STATE_POWER.code,STATE_POWER.pin,STATE_POWER.title,1,STATE_POWER.principle,
+                      "Việc một cơ quan tiếp nhận hồ sơ hành chính không tự trao cho cơ quan ấy "
+                      "quyền đặt ra quy phạm pháp luật.")
+            return Proof(unit,False,"Đề bài đồng nhất quyền của Nhà nước với quyền của từng cơ quan. "
+                         "Muốn ban hành quy phạm phải có thẩm quyền cụ thể.")
+        return Proof(STATE_POWER,False,"Quyền tự quản của một tổ chức xã hội không tự trao cho "
+                     "tổ chức đó quyền ban hành pháp luật.")
+    return None
+
+
 def assess(raw):
     text=_text(raw)
     if not text:
         return None
-    if proof:=_inclusion(text):
+    if proof:=_inclusion(text) or _necessary_signs(text) or _authority(text):
         return proof
     if m:=re.fullmatch(r"(khong phai )?(?:moi|tat ca(?: cac)?) (?:quy tac xu su (?:ton tai )?trong xa hoi"
                        r"(?: co nha nuoc)? (?:deu )?la (?:quy pham )?phap luat|hanh vi (?:vi pham|trai) dao duc "
@@ -175,6 +221,11 @@ def compare(text):
 def in_scope_unresolved(query):
     """Do not send a partial match on the course topics to offline generation."""
     text=" ".join(re.findall("[a-z]+|[0-9]+",fold(query)))
+    if (re.search(r"\b(?:vi pham phap luat|vppl)\b",text) and
+            re.search(r"\b(?:co loi|loi la dau hieu|loi khong phai la dau hieu)\b",text)):
+        return True
+    if "ban hanh phap luat" in text and re.search(r"\b(?:co quyen|tham quyen|duoc)\b",text):
+        return True
     return bool(re.search(r"\b(?:quan he xa hoi|quy pham xa hoi|vi pham dao duc|hanh vi trai phap luat"
                           r"|phap luat va dao duc|dao duc va phap luat|phap luat la cong cu|"
                           r"tinh giai cap|tinh xa hoi|ban chat (?:cua )?nha nuoc)\b",text))

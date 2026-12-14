@@ -157,6 +157,8 @@ def inspect_reference(query):
                 return issue("REPEAL")
         return ref
     if code!=CIVIL:
+        if re.search(r"\b(?:thua ke|huong di san)\b",text) and "di chuc" in text:
+            return issue("CONFLICT")
         # Explicit lookups outside the checked civil index must not use fuzzy holdings.
         if re.fullmatch(r"(?:(?:tra cuu|noi dung|trich dan|tra) )?(?:diem [a-z] )?(?:khoan \d+ )?"
                         r"dieu \d+ (?:cua )?(?:blhs|bo luat hinh su|(?:luat (?:ban hanh )?)?"

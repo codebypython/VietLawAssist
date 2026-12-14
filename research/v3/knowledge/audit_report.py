@@ -186,6 +186,33 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_019(root):
+    scope=root/"evidence/questions-019"
+    if not (scope/"live.json").is_file():
+        return ""
+    run=load_json(scope/"live.json")
+    rows=run["prior"]+run["checks"]
+    require(len(rows)==163 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and not run["release_eligible"],"019 application")
+    partial=sum("CHƯA ĐỦ CĂN CỨ." in r["labels"] and r["outcome"]=="answer" for r in rows)
+    unresolved=sum(r["outcome"]=="abstain" for r in rows)
+    body=f"""<h2>Đợt 019 · Câu đúng sai và căn cứ của từng ý</h2>
+<p>163 lượt HTTP trên bộ câu hỏi mở. Có {len(rows)-partial-unresolved} lượt trả lời đủ các ý đã nhận diện,
+{partial} lượt trả lời một phần và {unresolved} lượt chưa đủ căn cứ. Bốn lỗi HTTP 503 trong nhóm mới đã được xử lý.
+Kiểm thêm {len(run["edge"])} lượt trên Edge. Bộ giải chạy theo quy tắc, mô hình tắt. Kết quả chưa qua kiểm duyệt pháp lý.</p>
+<p><a href="evidence/questions-019/NOTES.md">Cách dùng và giới hạn</a> ·
+<a href="evidence/questions-019/live.json">Kiểm thử ứng dụng</a> ·
+<a href="drafts/evidence-018/REVIEW.html">Hàng đợi RV01</a></p>"""
+    backup=root/"evidence/backup-019/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-019" and meta["head"]==run["head"] and meta["acl_ok"]
+                and meta["full_readback"] and not meta["independent_media"]
+                and digest(root/"backups/local-019/checkpoint.dpapi")==meta["sha256"],"backup 019")
+        body+=f'<p><a href="evidence/backup-019/readback.json">Sao lưu cục bộ · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_018(root):
     scope=root/"evidence/evidence-018"
     if not (scope/"live.json").is_file():
@@ -620,6 +647,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_019(root)}
 {progress_018(root)}
 {progress_017(root)}
 {progress_016(root)}

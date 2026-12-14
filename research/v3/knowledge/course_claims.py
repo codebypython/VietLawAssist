@@ -152,7 +152,7 @@ def parse_state(raw):
         if m[1] == m[2]:
             return None
         return Claim(FUNCTIONS, False, m[1], "Hai chức năng có thể bổ trợ cho nhau trong cùng một vấn đề.")
-    text = re.sub(r"^(?:moi nha nuoc deu|bat (?:ky|cu) nha nuoc nao cung) ", "nha nuoc ", text)
+    text = re.sub(r"^(?:(?:moi|tat ca cac) nha nuoc deu|(?:bat (?:ky|cu) )?nha nuoc nao cung) ", "nha nuoc ", text)
     match = re.fullmatch(
         r"(?:(ban chat|chuc nang)(?: cua)? )?nha nuoc (.+)", text)
     if not match:

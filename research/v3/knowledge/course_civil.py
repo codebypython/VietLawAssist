@@ -169,8 +169,10 @@ def _civil_claim(text):
             "Năng lực pháp luật dân sự có từ khi cá nhân sinh ra và chấm dứt khi người đó chết. "
             "Khả năng có quyền không đòi hỏi phải chờ đến tuổi thành niên.",
             "Một em bé có thể có tài sản của mình dù chưa thể tự ký hợp đồng.")
-    if re.fullmatch(r"(?:(?:moi|tat ca(?: cac)?) nguoi (?:thanh nien|tu du 18 tuoi(?: tro len)?)|nguoi nao du 18 tuoi deu) "
-                    r"(?:deu )?co (?:day du nang luc hanh vi dan su|nang luc hanh vi dan su day du)", text):
+    adult = r"(?:nguoi|ca nhan) (?:thanh nien|(?:tu )?du (?:18|muoi tam) tuoi(?: tro len)?)"
+    if re.fullmatch(rf"(?:(?:moi|tat ca(?: cac)?) {adult} (?:deu |luon )?|nguoi nao du 18 tuoi deu |"
+                    rf"{adult} (?:deu |luon |luon luon |nao cung ))"
+                    r"co (?:day du nang luc hanh vi dan su|nang luc hanh vi dan su day du)", text):
         return CivilProof(20, 2, False,
             "Năng lực hành vi dân sự đầy đủ là nguyên tắc đối với người thành niên. "
             "Khẳng định tuyệt đối như vậy bỏ qua các ngoại lệ mà chính khoản này dẫn chiếu.",

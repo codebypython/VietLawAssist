@@ -55,6 +55,9 @@ def checked(proof, doc, index):
     if not valid(proof,doc):
         return False
     pin,units=index.get(str(proof.article),(None,{}))
+    if proof.article==644 and proof.verdict is None:
+        return pin==PINS[644] and all(units.get(k) for k in (
+            ("1",None),("1","a"),("1","b"),("2",None)))
     return pin==PINS[proof.article] and bool(units.get((str(proof.clause or 0),proof.point)))
 
 
@@ -140,6 +143,15 @@ def representation(verdict):
 
 
 def protected(kind):
+    if kind=="beneficiaries":
+        return Proof(644,1,None,None,
+            "Nhóm được bảo vệ gồm con chưa thành niên, cha, mẹ, vợ, chồng và con thành niên "
+            "không có khả năng lao động. Khi di chúc không cho hưởng hoặc cho ít hơn mức tối thiểu, "
+            "người đủ điều kiện được bảo đảm hai phần ba suất của một người thừa kế theo pháp luật "
+            "nếu di sản được chia theo pháp luật. Khoản 2 Điều 644 loại trừ người từ chối nhận di sản "
+            "hợp lệ và người không có quyền hưởng theo trường hợp luật dẫn chiếu.",
+            "Người con 15 tuổi bị bỏ sót trong di chúc có thể thuộc nhóm này nếu không bị loại trừ. "
+            "Người con 25 tuổi có khả năng lao động không thuộc nhóm chỉ vì là con.")
     if kind=="refusal":
         return Proof(644,2,None,False,
             "Quy tắc bảo đảm phần di sản tối thiểu không áp dụng cho người đã từ chối nhận di sản "
@@ -166,6 +178,13 @@ def classify(text):
     def match(rx):
         return re.fullmatch(rx,text)
 
+    independent = r"khong phu thuoc (?:vao )?(?:noi dung )?di chuc"
+    if match(r"(?:(?:nhung )?ai (?:duoc )?(?:huong (?:di san|thua ke)|thua ke) "+independent+
+             r"|(?:nhung )?nguoi thua ke "+independent+r" (?:gom |la )?(?:nhung )?ai)"):
+        return protected("beneficiaries")
+    if match(r"(?:moi|tat ca(?: cac)?) (?:nguoi )?con(?: cua nguoi de lai di san)? (?:deu |luon )?"
+             r"duoc (?:huong |thua ke |huong thua ke )?hai phan ba (?:mot )?suat (?:thua ke )?theo phap luat"):
+        return protected("adult")
     if match(r"di san(?: thua ke)? (?:bao )?gom (?:nhung )?gi|di san(?: thua ke)? la gi"):
         return estate(None)
     if m:=match(r"di san(?: thua ke)? (chi )?(?:(?:bao )?gom|la) tai san rieng cua nguoi (?:da )?chet"
@@ -281,6 +300,10 @@ def recognize(query):
     if len(query)>2500:
         return None
     raw=re.sub(r"(?<![\w./])2\s*/\s*3(?![\w/]|[.]\d)","hai phần ba",query)
+    # Canonicalize an article heading only for the full named code and citation.
+    # The ordinary article/year checks below still apply, including to wrong articles.
+    raw=re.sub(r"^(Điều\s+\d+\s+(?:BLDS|Bộ luật Dân sự)(?:\s+(?:năm\s+)?\d{4})?)"
+               r"\s+quy định\s+(?=(?:những )?ai\b)",r"Theo \1, ",raw.strip(),flags=re.I)
     text,ref=split_reference(raw)
     if not ref:
         story=" ".join(fold(raw).replace(","," ").strip().rstrip(".?!").split())
@@ -290,6 +313,8 @@ def recognize(query):
     proof=classify(text)
     if not ref or not proof:
         return proof
+    if proof.article==644 and proof.verdict is None and (ref["point"] or ref["clause"]):
+        return None
     if (ref["code"] in ("blds","bo luat dan su") and ref["year"] in (None,"2015")
             and ref["article"]==str(proof.article)
             and (not ref["clause"] or ref["clause"]==str(proof.clause))
