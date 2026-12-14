@@ -191,6 +191,9 @@ def runtime(arm, manifest, session, system_pin=None):
         selected = {k: v for k, v in modules.items() if Path(k).stem in names}
         require(len(selected) >= len(names), "Missing staged module")
         return pin(selected)
+    postcheck_modules = ("app", "model_review", "quotation_check", "v3_chat")
+    if any(Path(path).stem == "fault_review" for path in modules):
+        postcheck_modules += ("fault_review",)
     ident = session.identity
     return {
         "arm": arm, "repository": worker.REPOSITORY, "revision": worker.REVISION, "seed": session.seed,
@@ -204,7 +207,7 @@ def runtime(arm, manifest, session, system_pin=None):
         "corpus_sha256": pin(None if arm == "C0" else manifest["corpora"]),
         "solver_sha256": pin(None if direct else modules),
         "prompt_sha256": system_pin if direct else component("app", "prompts", "evidence_packing", "v3_chat"),
-        "postcheck_sha256": pin(None) if direct else component("app", "model_review", "quotation_check", "v3_chat"),
+        "postcheck_sha256": pin(None) if direct else component(*postcheck_modules),
     }
 
 

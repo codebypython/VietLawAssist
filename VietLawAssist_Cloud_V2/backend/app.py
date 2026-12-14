@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, ConfigDict, Field
 
+from VietLawAssist_Cloud_V2.backend.fault_review import fault_teaching_issue
 from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
 from VietLawAssist_Cloud_V2.backend.composition import (
     WRITER_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor,
@@ -62,6 +63,7 @@ from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
 from VietLawAssist_Cloud_V2.backend.labor_propositions import labor_answer
 from VietLawAssist_Cloud_V2.backend.public_propositions import (
     classify as public_proposition,
+    constitutional_powers,
     explain as public_explanation,
 )
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
@@ -701,7 +703,11 @@ def create_app(
                 and scope_kind in {"default", "natural_evidence"}
                 and resolved_mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}):
             classify_issue = public_proposition if resolved_mode == ArchetypeMode.TRUE_FALSE else public_explanation
-            public_rule = classify_issue(solving_query)
+            public_rule = (
+                constitutional_powers(solving_query, as_of=as_of, evidence=bundle.evidence)
+                if trace and cfg.model_first and resolved_mode == ArchetypeMode.TRUE_FALSE
+                else None
+            ) or classify_issue(solving_query)
             if public_rule:
                 conclusion = public_rule.render(bundle.evidence)
                 permitted_ids = set(public_rule.references)
@@ -1071,6 +1077,10 @@ def create_app(
                         or source_context_issue(text, audit_sources)
                         or requested_clause_issue(route_query, audit_sources, report["citations"])
                     )
+                    if not issue and resolved_mode in {
+                        ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY,
+                    }:
+                        issue = fault_teaching_issue(solving_query, text, audit_sources, as_of)
                     if issue and not report.get("grounding_issue"):
                         report["grounding_issue"] = issue
                 if expand and cfg.model_first and strict:

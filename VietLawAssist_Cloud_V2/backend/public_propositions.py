@@ -17,6 +17,7 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 # The loader retains the original verification status, including for curated text.
 _REVISIONS = {
     "HP2013_D2": ("2014-01-01", "00a4522311bdd7c0ef5a4fe604fe57d653863efe47d4a5a6af74a9b88bcc1dae"),
+    "HP2013_D69": ("2014-01-01", "b89fd62474d395d39aced93ec49b8d8eb5230592e0f099389fe994b98589d39c"),
     "HP2013_D102": ("2014-01-01", "a4e3060c530ab355f4fcaa64e64413f70cd54b2a2e088c3750311807307f68ef"),
     "HP2013_D16": ("2014-01-01", "ef52be758d1be97501ec1ca14893dadfe07815c06e2bf04a999bd9e82e664c0d"),
     "XLVPHC2012_D3": ("2013-07-01", "db6977a8f46fadc96a4d26b18d522e7c8c59f7162548687a1c9e582b11eb4e86"),
@@ -333,6 +334,110 @@ def _covers(text: str, legal_terms: re.Pattern[str], requirements: tuple[str, ..
         if word.start() and text[word.start()-1] != " ":
             return False
     return not legal_terms.sub("", text).strip()
+
+
+_CONSTITUTION = r"hien phap(?: nam)? 2013"
+_CONSTITUTIONAL_BASIS = rf"(?:(?:khoan 3 )?dieu 2 )?{_CONSTITUTION}"
+_POWER_ATTRIBUTION = (
+    rf"(?:(?:(?:theo|can cu) )?{_CONSTITUTIONAL_BASIS}(?: quy dinh(?: rang)?)? )?"
+)
+_POWER_TASK = (
+    r"(?: (?:hay )?(?:giai thich(?: vi sao)?|(?:neu|trinh bay) (?:can cu(?: phap ly)?"
+    r"(?: va y nghia)?|y nghia)|(?:cho|lay|neu) (?:mot )?(?:phan )?vi du"
+    r"|minh hoa(?: bang (?:mot )?vi du)?))*"
+)
+_POWER_SUBJECT = r"quyen luc nha nuoc"
+_POWER_FIELD = r"(?:lap phap|hanh phap|tu phap)"
+_POWER_FIELDS = rf"(?:quyen )?{_POWER_FIELD} (?:va )?(?:quyen )?{_POWER_FIELD} (?:va )?(?:quyen )?{_POWER_FIELD}"
+_POWER_MECHANISM = r"(?:phan cong|phoi hop|kiem soat)"
+_POWER_MECHANISMS = rf"{_POWER_MECHANISM} (?:va )?{_POWER_MECHANISM} (?:va )?{_POWER_MECHANISM}"
+_POWER_SCOPE = rf"(?:khi|trong viec) thuc hien (?:cac )?(?P<fields>{_POWER_FIELDS})"
+_POWER_UNITY = rf"{_POWER_SUBJECT} (?:la )?(?P<separate>khong )?thong nhat"
+_POWER_CLAIM = re.compile(
+    rf"{_POWER_UNITY}(?: (?:(?:va|dong thoi|nhung|song) )?"
+    rf"(?P<no_mechanisms>khong )?co (?:su )?(?P<mechanisms>{_POWER_MECHANISMS}) "
+    rf"giua cac co quan nha nuoc {_POWER_SCOPE})?"
+)
+_POWER_ABSOLUTE_SEPARATION = re.compile(
+    rf"{_POWER_SUBJECT} (?:duoc )?(?:tach|chia|phan chia) thanh ba (?:quyen|nhanh quyen luc) "
+    r"(?:hoan toan doc lap|doc lap tuyet doi)"
+)
+_POWER_SINGLE_ACTOR = re.compile(
+    rf"(?:vi {_POWER_SUBJECT} (?:la )?thong nhat nen )?"
+    rf"mot co quan nha nuoc (?:(?:duy nhat thuc hien(?: ca ba)?|thuc hien (?:ca|toan bo) ba) )"
+    rf"(?P<fields>{_POWER_FIELDS})"
+)
+_POWER_FRAME = re.compile(
+    rf"{_TASK}{_POWER_ATTRIBUTION}(?P<claim>.+?)(?: dung hay sai| dung sai)?{_POWER_TASK}"
+)
+_POWER_REFERENCE = (
+    "Khoản 3 Điều 2 Hiến pháp 2013 quy định quyền lực nhà nước là thống nhất, có sự phân công, "
+    "phối hợp và kiểm soát giữa các cơ quan nhà nước khi thực hiện các quyền lập pháp, hành pháp "
+    "và tư pháp. Ba cơ chế này cùng tồn tại trong một hệ thống quyền lực nhà nước."
+)
+_POWER_GENERIC_EXAMPLE = (
+    "Ví dụ, cơ quan lập pháp ban hành luật. Khi giải quyết tranh chấp, Tòa án căn cứ vào luật "
+    "để xét xử. Việc thực hiện các chức năng khác nhau phù hợp với nguyên tắc quyền lực nhà "
+    "nước thống nhất và minh họa sự phân công quyền lực."
+)
+
+
+_POWER_INSTITUTIONAL_EXAMPLE = Finding(
+    ("HP2013_D69", "HP2013_D102"),
+    "Ví dụ, Quốc hội thực hiện quyền lập hiến và quyền lập pháp theo Điều 69 Hiến pháp 2013. "
+    "Tòa án nhân dân xét xử và thực hiện quyền tư pháp theo Điều 102 Hiến pháp 2013. "
+    "Sự phân công này minh họa cách các cơ quan thực hiện những chức năng khác nhau "
+    "trong một hệ thống quyền lực nhà nước thống nhất.",
+)
+
+
+def constitutional_powers(query: str, *, as_of: date, evidence: Sequence[RetrievedDoc] = ()) -> Finding | None:
+    """Resolve an unqualified statement about the organisation of state power."""
+    if not date(2014, 1, 1) <= as_of <= vietnam_today():
+        return None
+    if len(query) > 1200 or re.search(r"[<>=≠¬+]", query):
+        return None
+    parsed = parse_legal_query(query)
+    if (parsed.out_of_corpus_law_mentioned or parsed.historical_laws
+            or set(parsed.mentioned_laws) - {"HP2013"}
+            or len(parsed.citations) > 1
+            or any(ref.law_code != "HP2013" or ref.article_number != 2 or ref.clause_number not in {3, None}
+                   for ref in parsed.citations)):
+        return None
+    frame = _POWER_FRAME.fullmatch(normalize_for_search(query))
+    if not frame:
+        return None
+    claim = frame["claim"]
+    reason = ""
+    if match := _POWER_CLAIM.fullmatch(claim):
+        if match["mechanisms"] and (
+            len(set(re.findall(_POWER_MECHANISM, match["mechanisms"]))) != 3
+            or len(set(re.findall(_POWER_FIELD, match["fields"]))) != 3
+        ):
+            return None
+        if match["separate"]:
+            reason = "Nhận định phủ nhận tính thống nhất của quyền lực nhà nước."
+        elif match["no_mechanisms"]:
+            reason = "Nhận định phủ nhận các cơ chế được Hiến pháp quy định."
+    elif _POWER_ABSOLUTE_SEPARATION.fullmatch(claim):
+        reason = "Phân công, phối hợp và kiểm soát loại trừ cách hiểu ba quyền độc lập tuyệt đối."
+    elif (single_actor := _POWER_SINGLE_ACTOR.fullmatch(claim)) and (
+        len(set(re.findall(_POWER_FIELD, single_actor["fields"]))) == 3
+    ):
+        reason = "Kết luận một cơ quan thực hiện toàn bộ ba quyền đi ngược nguyên tắc phân công."
+    else:
+        return None
+    verdict = "SAI" if reason else "ĐÚNG"
+    if reason:
+        reason += "\n\n"
+    reference = f"{verdict}.\n\n{reason}{_POWER_REFERENCE}\n\n"
+    example = _POWER_INSTITUTIONAL_EXAMPLE
+    if (all(doc.verification_status == "verified_official" and doc.verification_source
+            for doc in evidence if doc.doc_id in example.references)
+            and (verified_example := example.render(evidence))):
+        return Finding(("HP2013_D2", *example.references), reference + verified_example)
+    return Finding(("HP2013_D2",), reference + _POWER_GENERIC_EXAMPLE)
+
 
 
 def explain(query: str) -> Finding | None:
