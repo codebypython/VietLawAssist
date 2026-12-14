@@ -183,3 +183,21 @@ def source_article(number, content, law_code="BLDS2015"):
         article_number=number,
         content=content,
     )
+
+
+def test_quoted_citation_label_rejects_wrong_existing_article_and_persists_repair(corpus, tmp_path):
+    query = "So sánh bảo lãnh theo Điều 335 và phạm vi bảo lãnh theo Điều 336 BLDS 2015."
+    rule = GUARANTEE_RULE.split(", ", 1)[1].capitalize()
+    right = f'**BLDS2015, Điều 336:** “{rule}”'
+    wrong = right.replace("Điều 336", "Điều 335")
+    visible, stored, calls = exchange(
+        corpus, tmp_path / "quote-label.db", query=query, mode="AUTO", stream=True, replies=(wrong, right),
+    )
+    telemetry = visible["telemetry"]
+    assert calls == 2
+    assert telemetry["answer_source"] == "llm_repaired"
+    assert telemetry["self_repair_succeeded"]
+    assert visible["answer"] == stored["content"] == right
+    assert wrong not in visible["answer"]
+    assert telemetry["guardrail"]["total_citations"] == telemetry["guardrail"]["verified_count"] == 1
+    assert telemetry["guardrail"] == json.loads(stored["telemetry_json"])["guardrail"]

@@ -8,7 +8,7 @@ from VietLawAssist_Cloud_V2.data.text_norm import (
     CLAUSE_LINE_MARKER, CLAUSE_NUMBER_PATTERN, ClauseNumber, normalize_for_search, parse_clause_number,
 )
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
-from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, parse_legal_query
+from VietLawAssist_Cloud_V2.rag.query_parser import LAW_ALIAS_MAP, CitationRef, parse_legal_query
 
 
 _HEADING = re.compile(
@@ -34,7 +34,7 @@ _ASSERTION_WORDS = re.compile(
 _MARKUP = "*_ `"
 
 
-def _claims(text: str) -> Iterator[tuple[str, str]]:
+def _claims(text: str, evidence: Sequence[RetrievedDoc]) -> Iterator[tuple[str, str]]:
     lines = unicodedata.normalize("NFKC", text).splitlines()
     prior = ""
     for index, line in enumerate(lines):
@@ -52,15 +52,14 @@ def _claims(text: str) -> Iterator[tuple[str, str]]:
             colon and payload.strip(_MARKUP)[:1] in _QUOTES
             and any(isinstance(ref.clause_number, str) for ref in parse_legal_query(heading).citations)
         )
-        if (
-            not (_HEADING.match(heading) or lettered_quote)
-            or (_NON_ASSERTION.search(normalized) and not lettered_quote)
-            or inside_example
-            or line.endswith("?")
-        ):
+        if (_NON_ASSERTION.search(normalized) and not lettered_quote) or inside_example or line.endswith("?"):
             continue
 
         payload = payload.strip(_MARKUP)
+        if not (_HEADING.match(heading) or lettered_quote):
+            if colon and _literal_source_quote(heading, payload, evidence):
+                yield heading, payload[1:payload.index(_QUOTES[payload[0]], 1)]
+            continue
         quote_lines = []
         if not payload:
             for following in lines[index + 1:]:
@@ -144,6 +143,36 @@ def _scope(heading: str, evidence: Sequence[RetrievedDoc]) -> tuple[CitationRef,
     return reference, candidates
 
 
+def _literal_source_quote(heading: str, payload: str, evidence: Sequence[RetrievedDoc]) -> bool:
+    """Recognize a source-only label followed by an explicitly delimited passage."""
+    if not payload or payload[0] not in _QUOTES:
+        return False
+    end = payload.find(_QUOTES[payload[0]], 1)
+    if end < 0 or payload[end + 1:].strip(_MARKUP + ".") or len(_tokens(payload[1:end]).split()) < 8:
+        return False
+    if not (scope := _scope(heading, evidence)):
+        return False
+    reference, docs = scope
+    qualifier = normalize_for_search(heading.replace(reference.raw_match, "", 1))
+    qualifier = re.sub(r"^(?:(?:theo|tai|can cu(?: vao)?)\b\s*)?(?:cua\b\s*)?", "", qualifier)
+
+    if not qualifier:
+        return True
+    for doc in docs:
+        code = doc.law_code or ""
+        aliases = {normalize_for_search(code), normalize_for_search(doc.law_name or ""),
+                   *LAW_ALIAS_MAP.get(code, ())}
+        if qualifier in aliases:
+            return True
+        year = _YEAR.search(code)
+        if year and any(
+            qualifier in (f"{alias} {year[0]}", f"{alias} nam {year[0]}")
+            for alias in aliases if alias and not _YEAR.search(alias)
+        ):
+            return True
+    return False
+
+
 def _passages(doc: RetrievedDoc, clause: ClauseNumber | None) -> Iterator[tuple[str, bool]]:
     contents = (doc.content,) if clause is None else (doc.content, doc.comparison_content)
     for content in contents:
@@ -173,7 +202,7 @@ def _is_complete(passage: str) -> bool:
 
 def quotation_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     """Report a mismatched explicit quotation only when matching evidence is present."""
-    for heading, payload in _claims(text):
+    for heading, payload in _claims(text, evidence):
         if not (scope := _scope(heading, evidence)):
             continue
         reference, docs = scope

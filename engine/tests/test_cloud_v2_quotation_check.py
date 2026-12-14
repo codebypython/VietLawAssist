@@ -128,3 +128,60 @@ def test_clause_excerpt_cannot_disprove_article_quotation():
 def test_explicit_example_heading_with_following_quote_is_ignored(evidence):
     text = f"Ví dụ trong đề bài:\n\nTrích nguyên văn {REF}: “{ALTERED}”"
     assert quotation_issue(text, evidence) is None
+
+
+@pytest.mark.parametrize("label", [
+    "BLDS2015, Điều 156",
+    "Điều 156 BLDS 2015",
+    "Bộ luật Dân sự năm 2015, khoản 1 Điều 156",
+    "Điều 156 của Bộ luật Dân sự 2015",
+    "Theo Điều 156 BLDS 2015",
+    "Điều 156",
+])
+def test_reference_label_flags_literal_quote_from_different_article(label, limitation_evidence):
+    issue = quotation_issue(f'- **{label}:** "{LIMITATION}"', limitation_evidence)
+    assert issue and "Điều 156" in issue
+
+
+LIMITATION = "Tòa án chỉ áp dụng quy định về thời hiệu theo yêu cầu áp dụng thời hiệu của một bên hoặc các bên."
+UNCOUNTED = "Thời gian xảy ra sự kiện bất khả kháng không tính vào thời hiệu khởi kiện vụ án dân sự."
+
+
+@pytest.fixture
+def limitation_evidence():
+    return [
+        article(f"1. Thời hiệu là thời hạn do luật quy định.\n2. {LIMITATION}", number=149),
+        article(f"1. {UNCOUNTED}", number=156),
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    f'- **Điều 149 BLDS 2015:** "{LIMITATION}"',
+    f'- **BLDS2015, Điều 156:** "{UNCOUNTED}"',
+    f'- **Điều 156 Bộ luật Dân sự 2005:** "{LIMITATION}"',
+    f'- **Điều 156 BLDS2015 và BLHS2015:** "{LIMITATION}"',
+    f'- **Điều 156 BLDS 2015, điểm a:** "{LIMITATION}"',
+    f'Ví dụ:\n\n- **Điều 156 BLDS 2015:** "{LIMITATION}"',
+    f'- **Điều 156 BLDS 2015:** "{LIMITATION}" là sai.',
+    f'- **Điều 156 BLDS 2015:** Điều luật liệt kê thời gian không tính vào thời hiệu.',
+    f'- **Điều 156 BLDS 2015 áp dụng ra sao:** "{LIMITATION}" là giả thiết.',
+    f'- **Điều 156 BLDS 2015 và ngữ cảnh:** "{LIMITATION}"',
+    f'- **Điều 156 Bộ luật An toàn lao động 2019:** "{LIMITATION}"',
+    f'- **Điều 156:** "{LIMITATION}"?',
+    '- **Điều 156 BLDS 2015:** “thời hiệu”',
+])
+def test_reference_label_avoids_matching_paraphrases_or_conflicting_sources(text, limitation_evidence):
+    assert quotation_issue(text, limitation_evidence) is None
+
+
+def test_reference_label_with_partial_or_ambiguous_evidence(limitation_evidence):
+    target = '- **Điều 156:** "' + LIMITATION + '"'
+    partial = article(f"Khoản 1. {UNCOUNTED} […]", number=156)
+    other_law = article(UNCOUNTED, number=156, law_code="BLHS2015", law_name="Bộ luật Hình sự 2015")
+    assert quotation_issue(target, [limitation_evidence[0], partial]) is None
+    assert quotation_issue(target, [*limitation_evidence, other_law]) is None
+
+
+def test_reference_label_override_requires_more_than_a_short_unmatched_phrase(limitation_evidence):
+    text = '- **BLDS2015, Điều 156:** “Căn cứ yêu cầu”'
+    assert quotation_issue(text, limitation_evidence) is None
