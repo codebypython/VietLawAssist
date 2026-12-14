@@ -734,30 +734,38 @@ def audit(workspace, base, sha256):
             predecessor=TWENTY_THIRD
             packet=load_json(owner/current)
             scope=owner/"evidence/inheritance-024"
-            for k,name in (("registry","registry.json"),("baseline","baseline.json"),("chat","live.json"),
-                           ("guide","NOTES.md"),("exposed","exposed.json")):
+            for k,name in (("registry","registry-final.json"),("baseline","baseline-final.json"),("chat","live.json"),
+                           ("guide","NOTES.md"),("exposed","bound.json")):
                 v=packet[k]
                 require(v in packet["files"] and v["path"]=="03-knowledge/evidence/inheritance-024/"+name
                         and digest(scope/name)==v["sha256"],"024 evidence mismatch")
-            reg=load_json(scope/"registry.json")
-            require(reg==open_exposure.diagnostic() and reg["copies_caught"]==279
+            reg=load_json(scope/"registry-final.json")
+            require(reg==open_exposure.diagnostic() and reg["copies_caught"]==285
                     and reg["registrations"]==272 and not reg["actual_golden_rows"],"024 exclusions")
+            require(open_exposure.diagnostic(version=3)==load_json(scope/"registry.json"),
+                    "024 prior exclusions")
+            require(load_json(scope/"baseline-final.json")["checks"]==
+                    load_json(scope/"baseline.json")["checks"]+load_json(scope/"locator-baseline.json")["checks"],
+                    "024 baseline drift")
             run=load_json(scope/"live.json")
-            expected=load_json(scope/"exposed.json")
+            expected=load_json(scope/"bound.json")
             require(run["head"]==packet["head"]==state["local_app"]["head"]
                     and packet["chat"]==state["local_app"]["ui"]
                     and state["check_024"]["registry"]==packet["registry"]
                     and run["frontend"]==app22["local_app"]["frontend"] and run["runtime"]==app22["local_app"]["runtime"]
                     and not any(run[x] for x in ("llm","official_metric","train","release_eligible","human_verified"))
-                    and expected["before"]==load_json(scope/"baseline.json")["checks"]
+                    and expected["before"]==load_json(scope/"baseline-final.json")["checks"]
                     and run["changed"]==expected["changed"]==[],"024 application")
-            for key,size in (("prior",210),("checks",69)):
+            for key,size in (("prior",210),("checks",75)):
                 require(len(run[key])==len(expected[key])==size and
                         all(r["status"]==200 and not r["llm"] and
                             all(r[k]==s[k] for k in ("input_sha256","answer_sha256","outcome","refs","labels"))
                             for r,s in zip(run[key],expected[key])),"024 answer drift")
-            require(len(run["edge"])==len(run["screens"])==9 and
+            require(len(run["edge"])==len(run["screens"])==10 and
+                    [e["screen"] for e in run["edge"]]==run["screens"] and
+                    len({e["input_sha256"] for e in run["edge"]})==10 and
                     all(e["persisted"] and e["screen"] in packet["files"] and not e["llm"] and
+                        e["head"]==run["head"] and e["status"]==200 and
                         any(e["input_sha256"]==r["input_sha256"] and e["answer_sha256"]==r["answer_sha256"]
                             for r in run["prior"]+run["checks"]) for e in run["edge"]),
                     "024 browser evidence")

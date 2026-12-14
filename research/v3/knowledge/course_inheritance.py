@@ -328,8 +328,9 @@ def recognize(query):
 def unresolved(query,mode):
     """Leave estate calculations and requests to edit a case on the existing solver path."""
     text=" ".join(fold(query).split())
-    if re.search(r"\bcon (?:chua |da )?thanh nien\b",text) and re.search(
-            r"\b(?:kha nang lao dong|duoc bao ve)\b",text):
+    if (re.match(r"^con (?:chua |da )?thanh nien\b",text)
+            and re.search(r"\b(?:kha nang lao dong|duoc bao ve)\b",text)
+            and (mode=="TRUE_FALSE" or re.search(r"\b(?:dung hay sai|dung/sai|dung khong)\b",text))):
         return True
     if not re.search(r"\b(?:di san|di chuc|thua ke|hang thua ke|huong the vi)\b",text):
         return False

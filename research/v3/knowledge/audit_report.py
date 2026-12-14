@@ -191,23 +191,23 @@ def progress_024(root):
     if not (scope/"live.json").is_file():
         return ""
     live=load_json(scope/"live.json")
-    reg=load_json(scope/"registry.json")
+    reg=load_json(scope/"registry-final.json")
     rows=live["prior"]+live["checks"]
-    require(len(rows)==279 and all(r["status"]==200 and not r["llm"] for r in rows)
-            and reg["copies_caught"]==279 and len(live["edge"])==9
+    require(len(rows)==285 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and reg["copies_caught"]==285 and len(live["edge"])==10
             and not live["changed"],"024 open checks")
     full=sum(r["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in r["labels"] for r in rows)
     held=sum(r["outcome"]=="abstain" for r in rows)
     body=f"""<h2>Đợt 024 · Đối chiếu nhận định thừa kế</h2>
-<p>Đã thử 279 lượt trên dịch vụ tại máy. Có {full} lượt đủ các ý đã nhận diện,
+<p>Đã thử 285 lượt trên dịch vụ tại máy. Có {full} lượt đủ các ý đã nhận diện,
 {len(rows)-full-held} lượt trả lời một phần và {held} lượt chưa đủ căn cứ.
 Đây là các câu thử công khai trong quá trình phát triển. Không tính điểm mô hình.</p>
-<p>47 câu đơn mới được trả lời với căn cứ. 21 câu cần thêm dữ kiện hoặc kiểm lại điều khoản.
+<p>50 câu đơn mới được trả lời với căn cứ. 24 câu cần thêm dữ kiện hoặc kiểm lại điều khoản.
 Một đề ghép có bốn trong năm ý được trả lời. 210 lượt cũ giữ nguyên kết luận, nguồn và nội dung.
-Đã kiểm 9 lượt trên Edge và đối chiếu lại sau khi tải trang.</p>
+Đã kiểm 10 lượt trên Edge và đối chiếu lại sau khi tải trang.</p>
 <p><a href="evidence/inheritance-024/NOTES.md">Phạm vi và ví dụ</a> ·
 <a href="evidence/inheritance-024/live.json">Kiểm giao diện và API</a> ·
-<a href="evidence/inheritance-024/registry.json">Chống lặp 279 lượt thử</a></p>"""
+<a href="evidence/inheritance-024/registry-final.json">Chống lặp 285 lượt thử</a></p>"""
     backup=root/"evidence/backup-024/readback.json"
     if backup.is_file():
         meta=load_json(backup)

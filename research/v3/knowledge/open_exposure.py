@@ -55,6 +55,10 @@ def _pins(version):
         return FIXTURES,RUNS
     if version==2:
         return CURRENT_FIXTURES,CURRENT_RUNS
+    if version==4:
+        fixtures,runs=_pins(3)
+        return ({**fixtures,"open_locators.py":"8387d2bc6213bebd34d9ab683c470a830348a8763704d168a20f3592615bc5ed"},
+                {**runs,"inheritance-024b":"af2aacd6f2cbdf113c8f5aa199e78d71b3d7a7846fc551a0caa0b2be2d0efd3c"})
     require(version==3,"unknown probe generation")
     return ({**CURRENT_FIXTURES, "open_conditions.py":"72a07767fe7ab7ec6c62dd899a1d2c720c155f66c0f36247b07011393922691d"},
             {**CURRENT_RUNS, "inheritance-024":"242459c01c597563e5ed8614dc8ed3569f5126f9a27725df77b77db66f65bfaf"})
@@ -197,17 +201,21 @@ def _compile(sources, evidence, version):
         new=files["open_meaning.py"]
         application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
         require(len(application)==210,"022 application scope")
-    if version==3:
+    if version>=3:
         new=files["open_conditions.py"]
         application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
         require(len(application)==279,"024 application scope")
+    if version>=4:
+        application+=tuple(literals(files["open_locators.py"],"CASES",first=True))
+        require(len(application)==285,"024 locator scope")
+    replay_ranges={"meaning-022":(163,210),"inheritance-024":(210,279),"inheritance-024b":(210,285)}
     inputs,answers=set(),set()
     for name,raw in evidence:
         run=json.loads(raw,object_pairs_hook=unique)
         require(not run["llm"] and not run["release_eligible"],"invalid probe scope")
         records=run.get("prior",[])+run["checks"]
-        if name in ("meaning-022","inheritance-024"):
-            start,end=(163,210) if name=="meaning-022" else (210,279)
+        if name in replay_ranges:
+            start,end=replay_ranges[name]
             require([r["input_sha256"] for r in records]==[_hash(q) for q in application[:end]],
                     "application replay changed")
             require([r["input_sha256"] for r in run["before"]]==[_hash(q) for q in application[start:end]],
@@ -238,8 +246,8 @@ def _compile(sources, evidence, version):
                     MappingProxyType({k:tuple(v) for k,v in posting.items()}))
 
 
-def load_registry(*, version=3):
-    require(version in (1,2,3),"unknown open registry version")
+def load_registry(*, version=4):
+    require(type(version) is int and version in (1,2,3,4),"unknown open registry version")
     package=Path(__file__).absolute().parent
     tests=package.parents[2]/"engine/tests/v3_knowledge"
     home=Path.home()/".codex/vietlaw-v3/03-knowledge/evidence"
@@ -251,8 +259,9 @@ def load_registry(*, version=3):
         return tests if name.startswith("open_") else package
 
     sources=tuple((k,read_pinned(folder(k),k,h)) for k,h in pins.items())
-    results=tuple((k,read_pinned(home,k+("/exposed.json" if k in ("meaning-022","inheritance-024") else "/live.json"),h))
-                  for k,h in runs.items())
+    paths={"inheritance-024b":"inheritance-024/bound.json",
+           "inheritance-024":"inheritance-024/exposed.json","meaning-022":"meaning-022/exposed.json"}
+    results=tuple((k,read_pinned(home,paths.get(k,k+"/live.json"),h)) for k,h in runs.items())
     return _compile(sources,results,version)
 
 
@@ -288,7 +297,7 @@ def check_entries(entries, report):
         return None
 
 
-def diagnostic(*, version=3):
+def diagnostic(*, version=4):
     from .leakage import open_registry
     reg=load_registry(version=version)
     pins,runs=_pins(version)

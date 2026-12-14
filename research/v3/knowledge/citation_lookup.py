@@ -115,6 +115,11 @@ def conflict_guidance(body, ref):
         return ("Bạn hỏi về tất cả các nhóm người được hưởng. Hãy kiểm tra toàn bộ quy định "
                 "và các trường hợp bị loại trừ. Một điểm hoặc một khoản chỉ cho biết một phần.")
     if ref.number == str(rule.article) and ref.clause and ref.clause != str(rule.clause):
+        if rule.article == 611:
+            return ("Khoản bạn nêu nói về thời điểm mở thừa kế. Để xác định địa điểm, "
+                    "hãy kiểm tra quy định về nơi cư trú cuối cùng của người để lại di sản."
+                    if rule.clause==2 and ref.clause=="1" else
+                    "Hãy kiểm tra riêng thời điểm và địa điểm mở thừa kế. Hai nội dung nằm ở hai khoản khác nhau.")
         if rule.article == 620 and rule.clause == 2:
             return ("Bạn đang hỏi về hình thức từ chối nhận di sản. Hãy tra riêng yêu cầu về "
                     "việc lập văn bản và thông báo, tách khỏi điều kiện được từ chối.")
@@ -161,7 +166,7 @@ def inspect_reference(query):
     def issue(reason):
         return replace(ref,reason=reason)
     if (suffix or n.startswith("0") or (clause and not re.fullmatch("[1-9][0-9]{0,2}",clause))
-            or (re.search(r"\bdiem\s",re.sub(r"\bthoi\s+diem\b","",text)) and not point) or (point and not clause)):
+            or (re.search(r"\bdiem\s",re.sub(r"\b(?:thoi|dia)\s+diem\b","",text)) and not point) or (point and not clause)):
         return issue("BAD_REFERENCE")
     if day=="invalid":
         return issue("DATE_INVALID")

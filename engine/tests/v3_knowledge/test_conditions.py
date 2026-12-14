@@ -91,6 +91,34 @@ def test_exclusion_history_and_current():
     for row in record["prior"]+record["checks"]+record["before"]:
         assert row["input_sha256"] in latest.raw_inputs
         assert row["answer_sha256"] in latest.raw_answers
-    for version in ("3",4,0):
+    earlier=load_registry(version=3)
+    assert latest.application[:279]==earlier.application
+    assert earlier.raw_inputs<=latest.raw_inputs and earlier.raw_answers<=latest.raw_answers
+    for q,_ in runpy.run_path(str(F.with_name("open_locators.py")))["CASES"]:
+        assert COPY in latest.flags(dict(question=q))
+    revised=load_json(home/"evidence/inheritance-024/bound.json")
+    for row in revised["prior"]+revised["checks"]+revised["before"]:
+        assert row["input_sha256"] in latest.raw_inputs
+        assert row["answer_sha256"] in latest.raw_answers
+    for version in ("3",5,0,True,4.0):
         with pytest.raises(ValueError):
             load_registry(version=version)
+
+
+@pytest.mark.parametrize("q,article",runpy.run_path(str(F.with_name("open_locators.py")))["CASES"])
+def test_location_words_are_not_point_labels(q,article):
+    from research.v3.knowledge.citation_lookup import inspect_reference
+    problem=inspect_reference(q)
+    if article:
+        assert problem is None
+        result=recognize(q)
+        assert result.article==611 and result.clause==2 and not result.point
+        assert result.verdict==(article>0)
+    else:
+        assert problem and problem.reason in {"BAD_REFERENCE","CONFLICT","UNSUPPORTED"}
+
+
+def test_inheritance_unresolved_never_swallows_allocation():
+    from research.v3.knowledge.course_inheritance import unresolved
+    assert not unresolved("Ông A có 300 triệu đồng và một con đã thành niên không có khả năng lao động. Hãy chia thừa kế.", "AUTO")
+    assert unresolved("Con đã thành niên bị bệnh nên chắc chắn không có khả năng lao động. Đúng không?", "AUTO")
