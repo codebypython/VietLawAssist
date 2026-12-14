@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from contextlib import contextmanager
+import asyncio
+from decimal import Decimal
 from pathlib import Path
 import os
 import subprocess
@@ -13,7 +14,7 @@ from uuid import uuid4
 
 from . import dev_matrix as matrix, dev_trace, dev_worker as worker, modal_p18, stage_bundle
 from .dev_matrix import digest, require
-from .dev_release import json_bytes, jsonl_bytes
+from .dev_release import json_bytes
 from .judge_schema import Prediction, strict_json
 
 DISPATCH = "b288c8b4faa2a3cbdc35a47834808c99e7a7a26aa417db3769e5b552549a5f77"
@@ -213,6 +214,10 @@ def write_results(root, lock, cases, traces, session):
     stages = {stage: [] for stage in matrix.STAGES}
     observed = []
     ids = set()
+    def append(name, item, first):
+        with (root / name).open("xb" if first else "ab") as stream:
+            stream.write(json_bytes(item))
+
     for case, row in zip(cases, traces, strict=True):
         require(all(row[key] == case[key] for key in ("id", "family_id", "mode", "as_of")),
                 "Wrong D80 projection")
@@ -239,12 +244,15 @@ def write_results(root, lock, cases, traces, session):
             pred = prediction(row, stage)
             if pred is not None:
                 obs[stage + "_sha256"] = pin(pred)
+                append(stage + ".predictions.jsonl", pred, not stages[stage])
                 stages[stage].append(pred)
+        # Commit the observation last. On interruption there is no collection.json.
+        append("observations.jsonl", obs, not observed)
         observed.append(obs)
     require(set(session.calls) <= ids, "Extra worker attempt")
-    files["observations"] = save(root, "observations.jsonl", jsonl_bytes(observed))
+    files["observations"] = digest((root / "observations.jsonl").read_bytes())
     for stage, predictions in stages.items():
-        files[stage] = ({"predictions": save(root, stage + ".predictions.jsonl", jsonl_bytes(predictions))}
+        files[stage] = ({"predictions": digest((root / (stage + ".predictions.jsonl")).read_bytes())}
                         if predictions else None)
     return {
         "arm": lock["arm"], "simulation": session.simulation, "acceptance_evidence": False, "files": files,
@@ -259,8 +267,13 @@ def write_results(root, lock, cases, traces, session):
 
 
 def lease_seconds(used, credits):
-    seconds = modal_p18.allowance(str(used), credits)
-    require(seconds > worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT + 30,
+    spent = modal_p18.usd(str(used))
+    if spent >= modal_p18.STOP_USD:
+        raise ValueError("Spending stop threshold reached for research")
+    # BF16 generations are sequential. Reserve for one L4, CPU, memory, image and cleanup.
+    allowance = min(modal_p18.usd(credits), modal_p18.CAP_USD - spent) - Decimal("0.25")
+    seconds = int(allowance * 3600 / Decimal("1.10"))
+    require(seconds > worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS,
             "Insufficient budget for the worker startup and shutdown")
     return min(seconds, worker.MAX_LEASE)
 
@@ -286,50 +299,109 @@ def adapter_options(args):
             "adapter_config_sha256": receipt["adapter_config_sha256"]}
 
 
-@contextmanager
-def live_session(root, inventory, seed, credits, adapter):
+POLL_DELAY = 1
+
+
+async def confirm_close(app, workspace, root, receipt, attached, failure):
+    app_id = app.app_id
+    name = receipt["app"]
+    closed = {"app": name, "app_id": app_id, "attached": attached, "failure": failure,
+              "workspace": workspace.name, "environment": worker.ENVIRONMENT,
+              "owner_tag": receipt["owner_tag"], "stop_confirmed": False, "stop_status": "unconfirmed",
+              "tasks": None, "metered_start": receipt["metered_start"], "billing_status": "read_failed",
+              "metered_at_close_subject_to_lag": None, "metered_delta_subject_to_lag": None}
+    try:
+        async with asyncio.timeout(42):
+            if app_id:
+                try:
+                    async with asyncio.timeout(8):
+                        await app.stop.aio()
+                except Exception:
+                    pass  # A lost response must still be confirmed against provider state.
+                for _ in range(4):
+                    records = await asyncio.to_thread(modal_p18.list_research_apps)
+                    matches = modal_p18.find_apps(records, name)
+                    if (len(matches) == 1 and matches[0]["app_id"] == app_id
+                            and modal_p18.is_stopped(matches[0])):
+                        closed.update(stop_confirmed=True, stop_status="stopped", tasks=0)
+                        break
+                    await asyncio.sleep(POLL_DELAY)
+    except Exception:
+        closed["stop_status"] = "provider_check_failed"
+    try:
+        async with asyncio.timeout(12):
+            end = modal_p18.usd(str((await workspace.billing.summary.aio()).metered_cost))
+        start = modal_p18.usd(receipt["metered_start"])
+        closed["metered_at_close_subject_to_lag"] = str(end)
+        if end < start:
+            closed["billing_status"] = "metered_decreased"
+        else:
+            closed["metered_delta_subject_to_lag"] = str(end - start)
+            closed["billing_status"] = "review_required" if end >= modal_p18.STOP_USD else "recorded"
+    except Exception:
+        closed["billing_status"] = "read_failed"
+    closed["time_unix"] = int(time.time())
+    closed["operator_check_required"] = (
+        not closed["stop_confirmed"] or closed["billing_status"] != "recorded"
+        or closed["time_unix"] > receipt["expires_at_unix"]
+    )
+    save(root, "close.json", json_bytes(closed))
+    return closed
+
+
+async def live_run(root, inventory, seed, credits, adapter, collect):
     modal_p18.validate_workspace(os.getenv("MODAL_PROFILE"), os.getenv("MODAL_ENVIRONMENT"))
     expected = expected_pins(worker.read_inventory(inventory, INVENTORY), adapter)
     import modal
     workspace = modal.Workspace.from_context()
-    workspace.hydrate()
-    modal_p18.validate_workspace(workspace.name, worker.ENVIRONMENT)
-    cost = workspace.billing.summary().metered_cost
+    async with asyncio.timeout(25):
+        await workspace.hydrate.aio()
+        modal_p18.validate_workspace(workspace.name, worker.ENVIRONMENT)
+        records = await asyncio.to_thread(modal_p18.list_research_apps)
+        require(all(modal_p18.is_stopped(row) for row in records), "Research app still active")
+        cost = modal_p18.usd(str((await workspace.billing.summary.aio()).metered_cost))
     seconds = lease_seconds(cost, credits)
     expires = int(time.time()) + seconds
-    name = "vietlaw-d80-research-" + uuid4().hex[:12]
-    app = modal.App(name, include_source=False)
+    owner = uuid4().hex
+    name = "vietlaw-d80-research-" + owner
+    app = modal.App(name, include_source=False, tags={"vietlaw-d80-run": owner})
     cls = worker.register(app, modal, inventory_path=inventory, inventory_sha256=INVENTORY,
                           expires=expires, **adapter)
     reservation = {"app": name, "workspace": workspace.name, "environment": worker.ENVIRONMENT,
                    "expires_at_unix": expires, "metered_start": str(cost), "checked_credits": credits,
-                   "inventory_sha256": INVENTORY, "seconds": seconds, "expected": expected}
+                   "owner_tag": owner, "inventory_sha256": INVENTORY, "seconds": seconds, "expected": expected}
     save(root, "reservation.json", json_bytes(reservation))
-    stopped = started = False
+    started = False
+    failure = "collection_failed"
     try:
-        with app.run(detach=False, environment_name=worker.ENVIRONMENT):
-            started = True
-            try:
+        async with asyncio.timeout(expires - time.time() - modal_p18.CLEANUP_SECONDS):
+            async with app.run.aio(detach=False, environment_name=worker.ENVIRONMENT):
+                started = True
                 remote = cls()
-                worker.lease(expires, worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT)
-                identity = remote.identity.remote()
+                worker.lease(expires, worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS)
+                async with asyncio.timeout(worker.STARTUP_TIMEOUT + 15):
+                    identity = await remote.identity.remote.aio()
                 validate_identity(identity, expected)
                 save(root, "identity.json", json_bytes({"app_id": app.app_id, **identity}))
+                loop = asyncio.get_running_loop()
 
                 def invoke(*args):
-                    worker.lease(expires, worker.REQUEST_TIMEOUT + 30)
-                    return remote.generate.remote(*args)
+                    worker.lease(expires, worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS)
+                    call = asyncio.run_coroutine_threadsafe(remote.generate.remote.aio(*args), loop)
+                    try:
+                        return call.result(timeout=worker.REQUEST_TIMEOUT + 10)
+                    finally:
+                        call.cancel()
 
-                yield Session(identity, seed, invoke)
-            finally:
-                app.stop()
-                stopped = True
+                report = await asyncio.to_thread(collect, Session(identity, seed, invoke))
+        failure = None
+    except TimeoutError:
+        failure = "lease_or_rpc_timeout"
+        raise
     finally:
-        close = {"app": name, "attached": started, "stop_confirmed": stopped, "time_unix": int(time.time())}
-        try:
-            close["metered_at_close_subject_to_lag"] = str(workspace.billing.summary().metered_cost)
-        finally:
-            save(root, "close.json", json_bytes(close))
+        close = await confirm_close(app, workspace, root, reservation, started, failure)
+    require(not close["operator_check_required"], "Unconfirmed provider state or budget. Check close.json")
+    return report
 
 
 def parse(argv=None):
@@ -355,7 +427,6 @@ def parse(argv=None):
 
 
 def execute(args):
-    from contextlib import nullcontext
     arm, package_pin = args.arm, args.manifest_sha256
     manifest = stage_bundle.verify(args.package, package_pin)
     require(manifest["source"]["worktree_dirty"] is False
@@ -375,10 +446,8 @@ def execute(args):
         baseline = check_baseline(args.p18_results, cohort)
         adapter = adapter_options(args)
         worker.read_inventory(args.inventory, INVENTORY)
-        scope = live_session(args.output, args.inventory, args.seed, args.credits_left, adapter)
     else:
         require(args.action == "offline", "Unknown execution mode")
-        scope = nullcontext(Session.offline(arm, args.seed))
     del cohort
     repo = HERE.parents[2]
     git = lambda *options: subprocess.check_output(["git", *options], cwd=repo, text=True).strip()
@@ -391,14 +460,20 @@ def execute(args):
                   "adapter_receipt_sha256": getattr(args, "adapter_pin", None)}
     args.output.mkdir(parents=True, exist_ok=False)
     save(args.output, "provenance.json", json_bytes(provenance))
-    with scope as session:
+
+    def collect(session):
         cfg = runtime(arm, manifest, session, system)
         if arm in DIRECT:
             rows = direct_traces(cases, inputs, session)
         else:
             rows = dev_trace.iter_traces(args.package, package_pin, cases, session.generate,
                                          model_revision=worker.REVISION, adapter_id=cfg["adapter_sha256"])
-        report = write_results(args.output, cfg, cases, rows, session)
+        return write_results(args.output, cfg, cases, rows, session)
+
+    if args.action == "live":
+        report = asyncio.run(live_run(args.output, args.inventory, args.seed, args.credits_left, adapter, collect))
+    else:
+        report = collect(Session.offline(arm, args.seed))
     stage_bundle.verify(args.package, package_pin)
     report.update(provenance_sha256=pin(provenance), seed=args.seed, oracle_diagnostic_only=arm == "Oracle")
     if args.action == "live":

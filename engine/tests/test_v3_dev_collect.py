@@ -1,4 +1,5 @@
 """D80 collection boundaries. None of these tests can contact a model."""
+import asyncio
 import json
 import subprocess
 import sys
@@ -149,8 +150,7 @@ def test_wrong_profile_or_insufficient_budget_never_starts_worker(monkeypatch, t
     monkeypatch.setenv("MODAL_PROFILE", "public")
     monkeypatch.setenv("MODAL_ENVIRONMENT", "main")
     with pytest.raises(ValueError, match="dedicated"):
-        with collect.live_session(tmp_path, tmp_path, 3407, "21", {}):
-            pytest.fail("Must not start")
+        asyncio.run(collect.live_run(tmp_path, tmp_path, 3407, "21", {}, pytest.fail))
     with pytest.raises(ValueError, match="Spending"):
         collect.lease_seconds("16.808", "5")
     with pytest.raises(ValueError):
@@ -182,9 +182,12 @@ def test_attempt_without_a_worker_result_invalidates_comparison():
     assert not session.calls
 
 
-def test_attached_app_is_closed_even_when_collection_raises(tmp_path, monkeypatch):
-    from contextlib import contextmanager
+@pytest.mark.parametrize("outcome", ["ok", "forced", "still_running", "lower_bill", "busy", "lost_stop",
+                                     "time_limit", "ambiguous", "over_limit", "no_bill", "wrong_id"])
+def test_bound_collection_and_provider_teardown(tmp_path, monkeypatch, outcome):
+    from contextlib import asynccontextmanager
     from types import SimpleNamespace
+    from unittest.mock import AsyncMock
 
     monkeypatch.setenv("MODAL_PROFILE", worker.WORKSPACE)
     monkeypatch.setenv("MODAL_ENVIRONMENT", worker.ENVIRONMENT)
@@ -192,31 +195,92 @@ def test_attached_app_is_closed_even_when_collection_raises(tmp_path, monkeypatc
     monkeypatch.setattr(worker, "read_inventory", lambda *_: inventory)
     observed = {**collect.expected_pins(inventory), "software_sha256": "b"*64,
                 "worker_container_id": "ta-abcdefghijk"}
-    events = []
+    events, records = [], []
+    monkeypatch.setattr(collect.modal_p18, "list_research_apps", lambda: records.copy())
+    monkeypatch.setattr(collect, "POLL_DELAY", 0)
+    if outcome == "busy":
+        records.append(dict(description="other", app_id="ap-notours000000", state="deployed", tasks="0"))
 
     class FakeApp:
-        app_id = "ap-rehearsal"
-        def __init__(self, name, include_source):
-            assert name.startswith("vietlaw-d80-research-") and include_source is False
+        app_id = "ap-abc1234567890"
 
-        @contextmanager
-        def run(self, *, detach, environment_name):
+        def __init__(self, name, include_source, tags):
+            assert name == "vietlaw-d80-research-" + tags["vietlaw-d80-run"] and include_source is False
+            self.name = name
+            self.run = SimpleNamespace(aio=self.enter)
+            self.stop = SimpleNamespace(aio=self.finish)
+
+        @asynccontextmanager
+        async def enter(self, *, detach, environment_name):
             assert environment_name == worker.ENVIRONMENT and detach is False
             events.append("start")
+            records.append(dict(description=self.name, app_id=self.app_id, state="ephemeral", tasks="1"))
+            if outcome == "time_limit":
+                raise TimeoutError()
             yield
 
-        def stop(self):
+        async def finish(self):
             events.append("stop")
+            if outcome != "still_running":
+                records[0].update(state="stopped", tasks="0")
+            if outcome == "ambiguous":
+                records.append(records[0].copy())
+            if outcome == "wrong_id":
+                records[0]["app_id"] = "ap-xyz9876543210"
+            if outcome == "lost_stop":
+                raise ConnectionError("response lost")
 
-    workspace = SimpleNamespace(hydrate=lambda: None, name=worker.WORKSPACE,
-                                billing=SimpleNamespace(summary=lambda: SimpleNamespace(metered_cost="0.2")))
+    last = {"lower_bill": "0.19", "over_limit": "16.91"}.get(outcome, "0.21")
+    updates = [SimpleNamespace(metered_cost="0.20"),
+               OSError() if outcome == "no_bill" else SimpleNamespace(metered_cost=last)]
+    workspace = SimpleNamespace(hydrate=SimpleNamespace(aio=AsyncMock()), name=worker.WORKSPACE,
+                                billing=SimpleNamespace(summary=SimpleNamespace(aio=AsyncMock(side_effect=updates))))
     modal = SimpleNamespace(Workspace=SimpleNamespace(from_context=lambda: workspace), App=FakeApp)
     monkeypatch.setitem(sys.modules, "modal", modal)
-    identity = SimpleNamespace(remote=lambda: observed)
+    identity = SimpleNamespace(remote=SimpleNamespace(aio=AsyncMock(return_value=observed)))
     monkeypatch.setattr(worker, "register", lambda *a, **kw: lambda: SimpleNamespace(identity=identity))
-    with pytest.raises(RuntimeError, match="forced"):
-        with collect.live_session(tmp_path, tmp_path, 3407, "10.0", {}) as context:
-            assert context.identity == observed
+
+    def operate(context):
+        assert context.identity == observed
+        if outcome == "forced":
             raise RuntimeError("forced")
+        return 42
+
+    task = collect.live_run(tmp_path, tmp_path, 3407, "10.0", {}, operate)
+    if outcome in ("ok", "lost_stop"):
+        assert asyncio.run(task) == 42
+    else:
+        with pytest.raises((RuntimeError, ValueError, TimeoutError)):
+            asyncio.run(task)
+    if outcome == "busy":
+        assert events == [] and not (tmp_path / "reservation.json").exists()
+        return
     assert events == ["start", "stop"]
-    assert json.loads((tmp_path / "close.json").read_bytes())["stop_confirmed"] is True
+    close = json.loads((tmp_path / "close.json").read_bytes())
+    assert close["stop_confirmed"] == (outcome not in {"ambiguous", "still_running", "wrong_id"})
+    assert close["operator_check_required"] == (outcome in {
+        "ambiguous", "still_running", "wrong_id", "lower_bill", "no_bill", "over_limit"})
+    assert (close["failure"] is not None) == (outcome in {"forced", "time_limit"})
+    if outcome == "ok":
+        assert close["tasks"] == 0 and close["metered_delta_subject_to_lag"] == "0.01"
+
+
+def test_interrupted_collection_preserves_only_verified_cases(tmp_path):
+    from types import SimpleNamespace
+    first = trace(draft=None, repair=None, model_attempts=0)
+    second = trace()
+    session = SimpleNamespace(simulation=False, calls={}, identity={})
+    with pytest.raises(ValueError, match="attempt"):
+        collect.write_results(tmp_path, {"arm": "C2", "origin": "modal_l4"}, [CASE, CASE],
+                              iter([first, second]), session)
+    assert json.loads((tmp_path / "observations.jsonl").read_bytes())["request_id"] == first["request_id"]
+    assert json.loads((tmp_path / "final.predictions.jsonl").read_bytes())["answer"] == first["final"]
+    assert not (tmp_path / "collection.json").exists()
+
+
+def test_lease_covers_slow_sequential_bf16_and_preserves_shutdown_budget():
+    assert collect.lease_seconds("0.20", "29") == 7200
+    assert collect.lease_seconds("0", "1.35") == 3600
+    assert collect.lease_seconds("16.7", "7") == 7200
+    with pytest.raises(ValueError):
+        collect.lease_seconds("0.20", "0.42")

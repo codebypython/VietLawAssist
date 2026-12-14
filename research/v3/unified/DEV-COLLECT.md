@@ -26,7 +26,9 @@ $live = @('--inventory', $inventory, '--credits-left', $availableUsd, '--p18-res
 
 C3 và C4 yêu cầu thêm --adapter-receipt và --adapter-pin từ [công cụ tiếp nhận checkpoint](DEV-ADAPTER.md). So sánh mã băm của gói V2, mã huấn luyện, tokenizer huấn luyện và seed của hai biên nhận trước khi ghép. Phép so sánh chính dùng seed 3407. Khi kiểm độ ổn định, tách từng seed 3408 và 3409 vào thư mục riêng.
 
-Lệnh live kiểm dữ liệu P18 thật, nguồn gốc checkpoint nếu có, dung lượng ví và workspace. Trình chạy đăng ký ứng dụng riêng giữ kết nối và yêu cầu dừng trong khối finally. Worker kiểm một L4, cấu hình BF16, mã băm các tệp trọng số, tokenizer, adapter, cùng giới hạn thời gian. Mỗi lượt xác minh lại danh tính, seed, số lần gọi, mã yêu cầu và số token. Đọc close.json để kiểm tra xác nhận dừng và đối chiếu chi phí trên Modal. Nếu chưa nhận đủ biên nhận, tách riêng thư mục lỗi và kiểm trạng thái dịch vụ trước khi mở lượt mới.
+Lệnh live kiểm dữ liệu P18 thật, nguồn gốc checkpoint nếu có, dung lượng ví và workspace. Trình chạy đăng ký ứng dụng riêng giữ kết nối và yêu cầu dừng trong khối finally. Worker kiểm một L4, cấu hình BF16, mã băm các tệp trọng số, tokenizer, adapter, cùng giới hạn thời gian. Mỗi lượt xác minh lại danh tính, seed, số lần gọi, mã yêu cầu và số token. Mỗi nhánh BF16 có tối đa 7.200 giây, gồm thời gian dựng ảnh và 60 giây dự phòng đóng ứng dụng. Công cụ giới hạn thời gian theo số dư đã kiểm, sau khi dành 0,25 USD cho chi phí khác và tính 1,10 USD mỗi giờ. Công cụ từ chối khi còn ứng dụng nghiên cứu chưa dừng. Mỗi ca đã kiểm được ghi ngay vào tệp dự đoán và quan sát. Lượt gián đoạn không có collection.json và không được ghép với lượt khác.
+
+Đọc close.json để kiểm tra cùng ID ứng dụng, cùng tên riêng của lượt, trạng thái stopped, 0 tác vụ và mức chi phí ở thời điểm đóng. Nếu không xác minh được việc dừng hoặc số tiền đã giảm so với lúc mở, cần đối chiếu trực tiếp tài khoản trước lần tiếp theo. Nếu chưa nhận đủ biên nhận, tách riêng thư mục lỗi và kiểm trạng thái dịch vụ trước khi mở lượt mới.
 
 
 ### Đo P18 trước các nhánh C0–C4
