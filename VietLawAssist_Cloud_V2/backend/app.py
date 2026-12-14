@@ -1080,7 +1080,7 @@ def create_app(
                         problem = v3_chat.rubric_issue(
                             review_mode.value, text, question=solving_query,
                             evidence_text="\n".join(doc.content or "" for doc in model_bundle.evidence)
-                            if review_mode == ArchetypeMode.GENERAL_THEORY else "",
+                            if review_mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT} else "",
                         )
                     if problem and not report.get("grounding_issue"):
                         report["grounding_issue"] = problem

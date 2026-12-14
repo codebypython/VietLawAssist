@@ -18,7 +18,7 @@ from .request_replay import ReplayError, ReplayResult, request_fingerprint
 from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
 from ..rag.query_parser import parse_legal_query
-from ..data.text_norm import normalize_for_search
+from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search
 
 _STAGES = {
     "interpretation": "Đang xác định yêu cầu và dữ kiện.",
@@ -147,39 +147,58 @@ def check_passages(text, citations, sources):
     return None
 
 
-def _theory_issue(norm, question, evidence_text):
-    """Catch fragments and missing examples. A word match alone cannot verify a legal claim."""
+_RELEVANCE_STOPWORDS = frozenset(map(normalize_for_search, VIETNAMESE_LEGAL_STOPWORDS)) | {
+    "day", "em", "lai", "minh", "them", "tiep", "toi", "vi", "xin",
+}
+_GENERAL_STUDY_PHRASES = re.compile(
+    r"\b(?:cau hoi|loi giai|tra loi|giai bai|noi dung|thong tin|tai lieu|bai hoc|"
+    r"vi du|minh hoa|chang han|don cu|khai niem|tham khao|huong dan|tim hieu|"
+    r"xem lai|doc lai|tu doc|giai thich|phan tich|trinh bay|so sanh|phan biet|"
+    r"phap luat|quy dinh)\b"
+)
+
+
+def _topic_phrases(text):
+    """Find local pairs that can indicate a topic beyond the wording of the exercise."""
+    pairs = set()
+    for sentence in re.split(r"[.!?;:\n]+", text):
+        for segment in _GENERAL_STUDY_PHRASES.split(normalize_for_search(sentence)):
+            words = segment.split()
+            pairs.update((a, b) for a, b in zip(words, words[1:])
+                         if a not in _RELEVANCE_STOPWORDS and b not in _RELEVANCE_STOPWORDS)
+    return pairs
+
+
+def _open_answer_issue(mode, text, norm, question, evidence_text):
+    """Minimum relevance and requested examples. Phrase overlap cannot verify a claim."""
     query = normalize_for_search(question)
     words = norm.split()
-    if len(words) < 8 or len(set(words)) < 6 or norm == query:
-        return "Giải thích trực tiếp khái niệm bằng nội dung học liệu đã cung cấp."
+    length, distinct = (8, 6) if mode == "GENERAL_THEORY" else (4, 4)
+    if len(words) < length or len(set(words)) < distinct or norm == query:
+        return "Trả lời trực tiếp yêu cầu học tập bằng một diễn giải cụ thể."
+
+    content = _topic_phrases(text)
+    if not content.intersection(_topic_phrases(question)) and not content.intersection(
+        _topic_phrases(evidence_text)
+    ):
+        return "Dùng thuật ngữ riêng của đề hoặc căn cứ đã cấp và giải thích ý nghĩa."
 
     example = r"(?:vi du|minh hoa|chang han|don cu|vd)"
     requested = re.search(r"\b(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + example + r"\b", query)
     omitted = re.search(r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co )?" + example + r"\b", query)
-    if requested and not omitted:
+    if mode == "GENERAL_THEORY" and requested and not omitted:
         marker = re.search(r"\b" + example + r"\b", norm)
         if not marker or len(set(norm[marker.end():].split())) < 4:
             return "Bổ sung một ví dụ cụ thể minh họa đúng khái niệm."
 
-    # Permit a paraphrase grounded in the supplied material, including short follow-up questions.
-    def phrases(folded):
-        tokens = folded.split()
-        return set(zip(tokens, tokens[1:]))
-
-    content = phrases(norm) - {("vi", "du"), ("minh", "hoa"), ("chang", "han"), ("khai", "niem")}
-    if query and not content.intersection(phrases(query)) and not content.intersection(
-        phrases(normalize_for_search(evidence_text))
-    ):
-        return "Nêu đúng thuật ngữ của đề hoặc học liệu và giải thích ý nghĩa."
     return None
 
 
 def rubric_issue(mode, text, *, question="", evidence_text=""):
     """Minimum checks independent of whether a reference solver was available."""
     norm = normalize_for_search(text)
-    if mode == "GENERAL_THEORY":
-        return _theory_issue(norm, question, evidence_text)
+    if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
+        return _open_answer_issue(mode, text, norm, question, evidence_text)
     terms = {
         "QPPL_STRUCTURE": ("giả định", "quy định", "chế tài"),
         "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
