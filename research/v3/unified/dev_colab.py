@@ -6,11 +6,16 @@ from tempfile import TemporaryDirectory
 from uuid import UUID
 from zipfile import BadZipFile, ZipFile
 
+from . import dev_colab_direct
 from . import dev_matrix as matrix
 
 VERSION = 4
 LABELS = ("C2", "C3-84", "C3-112", "C4-84", "C4-112")
-BASELINES = ("P18", "C0", "C1")
+BASELINES = ("P18", *dev_colab_direct.ARMS)
+PLAN_MODAL_DIRECT = "vietlaw-d80-colab-assembly/1"
+PLAN_COLAB_DIRECT = "vietlaw-d80-colab-assembly/2"
+G4_HARDWARE = "G4-RTX-PRO-6000-SM120"
+G4_MODEL = "openai/gpt-oss-120b/rev-b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
 NATIVE_FILES = {"result.zip": "result_zip_sha256", "packet.json": "packet_sha256",
                 "verification.json": "verification_sha256"}
 PINS = {*NATIVE_FILES.values(), "collection_sha256", "packet_zip_sha256"}
@@ -29,28 +34,47 @@ def _sha(value):
     return isinstance(value, str) and matrix.PIN.fullmatch(value) is not None
 
 
+def uses_colab_direct(plan):
+    return plan["schema"] == PLAN_COLAB_DIRECT
+
+
 def load_plan(root, pin):
     plan = matrix.object_at(root, "colab-plan.json", pin)
-    matrix.require(set(plan) == {"schema", "stage_manifest_sha256", "stage_git_revision", "controls_sha256",
-                                 "judge_calibration_sha256", "selected", "runs", "grading"}
-                   and plan["schema"] == "vietlaw-d80-colab-assembly/1"
-                   and all(_sha(plan[key]) for key in ("stage_manifest_sha256", "judge_calibration_sha256",
-                                                       "controls_sha256"))
+    fields = {"schema", "stage_manifest_sha256", "stage_git_revision", "controls_sha256",
+              "judge_calibration_sha256", "selected", "runs", "grading"}
+    hashes = {"stage_manifest_sha256", "judge_calibration_sha256", "controls_sha256"}
+    if uses_colab_direct(plan):
+        fields.add("direct_inputs_sha256")
+        hashes.add("direct_inputs_sha256")
+    matrix.require(set(plan) == fields and plan["schema"] in (PLAN_MODAL_DIRECT, PLAN_COLAB_DIRECT)
+                   and all(_sha(plan[key]) for key in hashes)
                    and matrix.COMMIT.fullmatch(str(plan["stage_git_revision"])) is not None,
                    "Invalid Colab development plan")
     runs = plan["runs"]
-    matrix.require(isinstance(runs, dict) and set(runs) == set(LABELS)
-                   and all(isinstance(pins, dict) and set(pins) == PINS and all(map(_sha, pins.values()))
-                           for pins in runs.values())
-                   and all(len({pins[key] for pins in runs.values()}) == len(LABELS) for key in PINS),
-                   "Require five full Colab runs with distinct native pins")
+    all_labels = (*LABELS, *dev_colab_direct.ARMS) if uses_colab_direct(plan) else LABELS
+    matrix.require(isinstance(runs, dict) and set(runs) == set(all_labels),
+                   "Require five treatments and both direct controls" if uses_colab_direct(plan)
+                   else "Require five full Colab runs")
+    matrix.require(all(isinstance(pins, dict) and set(pins) == PINS and all(map(_sha, pins.values()))
+                       for pins in runs.values()), "Require all native Colab run pins")
+    # Both controls may run from the same pinned packet. Results and run-level
+    # receipts must still be distinct, and each treatment must use a distinct packet.
+    for key in PINS:
+        if key in {"packet_sha256", "packet_zip_sha256"}:
+            direct = {runs[arm][key] for arm in dev_colab_direct.ARMS} if uses_colab_direct(plan) else set()
+            treatment = {runs[label][key] for label in LABELS}
+            matrix.require(len(treatment) == len(LABELS) and treatment.isdisjoint(direct),
+                           "Require distinct treatment and direct packets")
+        else:
+            matrix.require(len({pins[key] for pins in runs.values()}) == len(all_labels),
+                           "Require distinct native Colab result pins")
     selected = plan["selected"]
     matrix.require(isinstance(selected, dict) and set(selected) == {"C3", "C4"}
                    and all(isinstance(row, dict) and set(row) == {"label", "reason"}
                            and row["label"] in {f"{arm}-84", f"{arm}-112"}
                            and isinstance(row["reason"], str) and 1 <= len(row["reason"].strip()) <= 1000
                            for arm, row in selected.items()), "Document one selected checkpoint per recipe")
-    matrix.require(set(plan["grading"]) == set(LABELS), "Require grading pins for every checkpoint")
+    matrix.require(set(plan["grading"]) == set(all_labels), "Require grading pins for every Colab arm")
     return plan
 
 
@@ -129,11 +153,10 @@ def _uuid(value, hyphens):
         return False
 
 
-def _worker(label, receipt, packet, wrapper, stage, controls, runtime, adapter):
-    from . import dev_collect, dev_worker
+def _check_worker_identity(label, receipt, packet, wrapper, shared, adapter, *, reference):
+    from . import dev_worker
 
     identity, sw = wrapper["identity"], wrapper["software"]
-    shared = controls["runtime"]
     expected = {
         "provider": "colab", "worker_container_id": "colab-" + receipt["run"], "precision": "bf16",
         "observed_revision": dev_worker.REVISION, "observed_adapter_sha256": adapter["adapter_sha256"],
@@ -145,8 +168,19 @@ def _worker(label, receipt, packet, wrapper, stage, controls, runtime, adapter):
                    and sw["provider"] == "colab" and sw["gpu"] == "NVIDIA L4" and sw["cuda"] == "12.4"
                    and sw["versions"] == dev_worker.VERSIONS and sw["python"].startswith("3.12.")
                    and sw["implementation_sha256"] == packet["files"]["colab_worker.py"]["sha256"]
-                   and sw["reference_source"] == packet["sources"]["reference_worker_sha256"],
+                   and sw["reference_source"] == reference,
                    f"{label}: Colab worker does not match the registered L4 runtime")
+    return identity
+
+
+def _worker(label, receipt, packet, wrapper, stage, controls, runtime, adapter):
+    from . import dev_collect
+
+    shared = controls["runtime"]
+    identity = _check_worker_identity(
+        label, receipt, packet, wrapper, shared, adapter,
+        reference=packet["sources"]["reference_worker_sha256"],
+    )
     session = dev_collect.Session(identity, 3407, None)
     calculated = dev_collect.runtime(label.split("-")[0], stage, session)
     calculated.update(origin="colab_l4", hosted_provider="colab", workspace=None, environment=None)
@@ -251,7 +285,8 @@ def _score(root, label, native, cases, judge, pins):
             files[stage] = {"predictions": receipt["files"][pred], **pins[stage]}
             for kind, filename in (("grades", "grades.jsonl"), ("summary", "summary.json")):
                 (temp / f"{stage}.{filename}").write_bytes(matrix.read(grade, filename, pins[stage][kind]))
-        scores = matrix._grade_variant(temp, label, files, cases, judge, runtime, rows, expected, matrix.ATTEMPT_CAPTURE)
+        capture = None if label in dev_colab_direct.ARMS else matrix.ATTEMPT_CAPTURE
+        scores = matrix._grade_variant(temp, label, files, cases, judge, runtime, rows, expected, capture)
     return matrix.ArmScores(runtime_sha256=receipt["files"]["runtime.json"], **scores)
 
 
@@ -267,7 +302,7 @@ def _paired(native):
                        "Colab runs used different software or dependency locks")
         matrix.require(receipt["run"] not in runs, "A Colab run identity was reused")
         runs.add(receipt["run"])
-        if label != "C2":
+        if label in LABELS and label != "C2":
             adapter = packet["adapter"]
             for key, seen in by_pin.items():
                 value = adapter["identity"][key] if key == "adapter_sha256" else adapter[key]
@@ -279,6 +314,8 @@ def _baseline_scores(root, baselines, cases, dispatch, judge, plan, control):
     p18 = baselines["P18"]
     scores, runtimes, requests, receipts = {}, {}, [], []
     scores["P18"], runtimes["P18"] = matrix._p18(root / "P18", p18, cases, dispatch, judge)
+    if uses_colab_direct(plan):
+        return scores, runtimes, requests
     p18_pins = {key: p18[key] for key in matrix.P18_RESULTS.keys() | matrix.P18_RECEIPTS.keys()}
     p18_close = matrix.object_at(root / "P18", "close.json", p18["close"])
     fields = ("repository", "revision", "precision", "base_weights_sha256", "tokenizer_sha256", "decoding_sha256")
@@ -318,6 +355,21 @@ def _descriptive(scores):
     return result
 
 
+def _check_judge_hardware(cal):
+    hardware = cal.get("hardware_profile")
+    if hardware is None:
+        return
+    matrix.require(hardware == G4_HARDWARE
+                   and cal["provider"] == "colab-interactive"
+                   and cal["model_observed"] == G4_MODEL
+                   and cal["verification"] == "artifact-integrity-and-calibration"
+                   and _sha(cal["preflight_sha256"])
+                   and isinstance(cal["observed_backend_log_markers"], dict)
+                   and set(cal["observed_backend_log_markers"]) == {"marlin", "triton_attention"}
+                   and all(isinstance(value, str) and value for value in cal["observed_backend_log_markers"].values()),
+                   "Unsupported or unverified Colab judge hardware profile")
+
+
 def assemble(root, manifest, manifest_pin):
     from . import dev_collect, stage_bundle
     from .comparison import _stage
@@ -325,13 +377,14 @@ def assemble(root, manifest, manifest_pin):
 
     dispatch, cohort = manifest["dispatch_sha256"], manifest["cohort_sha256"]
     judge, baselines = manifest["judge"], manifest["arms"]
+    plan = load_plan(root, manifest["colab_plan_sha256"])
+    expected_baselines = {"P18"} if uses_colab_direct(plan) else set(BASELINES)
     matrix.require(set(manifest) == {"phase", "version", "seed", "dispatch_sha256", "cohort_sha256",
                                     "judge", "arms", "colab_plan_sha256"}
                    and type(manifest["version"]) is int and manifest["version"] == VERSION
                    and manifest["phase"] == "D80" and type(manifest["seed"]) is int and manifest["seed"] == 3407
                    and (dispatch, cohort) == (dev_collect.DISPATCH, dev_collect.SCORING)
-                   and set(baselines) == set(BASELINES), "Invalid Colab development matrix or D80 cohort")
-    plan = load_plan(root, manifest["colab_plan_sha256"])
+                   and set(baselines) == expected_baselines, "Invalid Colab development matrix or D80 cohort")
     stage = matrix.object_at(root, "stage-manifest.json", plan["stage_manifest_sha256"])
     matrix.require(stage["schema"] == stage_bundle.SCHEMA and stage["purpose"] == "local-preflight"
                    and stage["deployment_authorized"] is False
@@ -348,13 +401,27 @@ def assemble(root, manifest, manifest_pin):
                    and all(type(counts[key]) is int for key in ("reviewed", "injected", "fabricated"))
                    and counts["reviewed"] in (7, 8) and counts["injected"] == counts["fabricated"] == 8,
                    "Colab development requires the independent model's blind calibration")
+    _check_judge_hardware(cal)
     ensure_independent(judge["observed_model"], matrix.REPOSITORY, None)
     judge = {**judge, "cohort_sha256": cohort}
     cases = matrix.roster(matrix.read(root, "d80.dispatch.jsonl", dispatch), matrix.read(root, "d80.scoring.jsonl", cohort))
     controls = matrix.object_at(root, "stage-controls.json", plan["controls_sha256"])
     _check_controls(controls, cases)
-    native = {label: _native_run(root / "colab" / label, label, pins, plan, stage, controls, dispatch)
-              for label, pins in plan["runs"].items()}
+    native = {label: _native_run(root / "colab" / label, label, plan["runs"][label], plan, stage, controls, dispatch)
+              for label in LABELS}
+    if uses_colab_direct(plan):
+        prepared = matrix.object_at(root, "direct-inputs.json", plan["direct_inputs_sha256"])
+        matrix.require(prepared["package_commit"] == plan["stage_git_revision"]
+                       and prepared["package_manifest_sha256"] == plan["stage_manifest_sha256"]
+                       and prepared["dispatch_sha256"] == dispatch and prepared["scoring_sha256"] == cohort
+                       and prepared["source_sha256"] == dev_collect.source("dev_inputs")
+                       and prepared["tokenizer_revision"] == controls["runtime"]["revision"]
+                       and prepared["acceptance_evidence"] is False and prepared["generation_exercised"] is False,
+                       "Direct inputs were prepared against another stage or cohort")
+        for arm in dev_colab_direct.ARMS:
+            native[arm] = dev_colab_direct.native_run(
+                root / "colab" / arm, arm, plan["runs"][arm], plan, stage, controls, dispatch, cohort, cases, prepared,
+            )
     _paired(native)
     baseline, runtimes, requests = _baseline_scores(root, baselines, cases, dispatch, judge, plan, native["C2"][3])
     requests += [row["request_id"] for run in native.values() for row in run[4].values()]
@@ -363,7 +430,8 @@ def assemble(root, manifest, manifest_pin):
               for label, run in native.items()}
     selected = {arm: row["label"] for arm, row in plan["selected"].items()}
     model = matrix.ResearchInput(phase="D80", cohort_sha256=cohort, seed=3407, arms={
-        **baseline, "C2": scores["C2"], **{arm: scores[label] for arm, label in selected.items()},
+        **baseline, **{arm: scores[arm] for arm in dev_colab_direct.ARMS if arm in scores},
+        "C2": scores["C2"], **{arm: scores[label] for arm, label in selected.items()},
     })
     report = matrix.compare_arms(model)
     matrix.require(report["all_d80_arms_graded"], "D80 grading incomplete")
@@ -372,8 +440,8 @@ def assemble(root, manifest, manifest_pin):
         "schema": "vietlaw-colab-development-matrix/1", "phase": "D80", "dispatch_sha256": dispatch,
         "cohort_sha256": cohort, "seed": 3407, "stage_manifest_sha256": plan["stage_manifest_sha256"],
         "stage_git_revision": plan["stage_git_revision"], "collection_sha256": manifest_pin,
-        "acceptance_evidence": False, "provenance": {**dict.fromkeys(BASELINES, "modal_l4"),
-                                                      **dict.fromkeys(LABELS, "colab_l4")},
+        "acceptance_evidence": False, "provenance": {**dict.fromkeys(baseline, "modal_l4"),
+                                                      **dict.fromkeys(native, "colab_l4")},
         "judge": judge, "selected": plan["selected"],
     }
     return {**evidence, "score_sets": {label: row.model_dump(mode="json")
@@ -383,5 +451,5 @@ def assemble(root, manifest, manifest_pin):
         "runs": plan["runs"], "descriptive_pairs": _descriptive({**baseline, **scores}),
         "runtimes": {**runtimes, **{label: run[3] for label, run in native.items()}},
         "all_checkpoint_stages": {label: {name: _stage(getattr(score, name)) for name in matrix.STAGES}
-                                  for label, score in scores.items()},
+                                  for label, score in scores.items() if label in LABELS},
     }

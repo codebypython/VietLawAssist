@@ -71,12 +71,17 @@ def _copy_colab(source: Path, plan: dict, pin: str, grades: Path, staging: Path)
 
     files = {"colab-plan.json": pin, "stage-manifest.json": plan["stage_manifest_sha256"],
              "stage-controls.json": plan["controls_sha256"], "judge-calibration.json": plan["judge_calibration_sha256"]}
+    if dev_colab.uses_colab_direct(plan):
+        files["direct-inputs.json"] = plan["direct_inputs_sha256"]
     for name, expected in files.items():
         copy_evidence(source / name, staging / name, expected)
     for label, pins in plan["runs"].items():
         target = staging / "colab" / label
         target.mkdir(parents=True)
-        for name, key in dev_colab.NATIVE_FILES.items():
+        native_files = dict(dev_colab.NATIVE_FILES)
+        if label in dev_colab.dev_colab_direct.ARMS:
+            native_files.update(dev_colab.dev_colab_direct.PACKET_FILES)
+        for name, key in native_files.items():
             copy_evidence(source / "colab" / label / name, target / name, pins[key])
         for stage in matrix.STAGES:
             stage_pins = plan["grading"][label].get(stage)
@@ -143,7 +148,7 @@ def package(
             _copy_colab(colab_evidence, plan, colab_plan_sha256, grades, staging)
             manifest["version"] = dev_colab.VERSION
             manifest["colab_plan_sha256"] = colab_plan_sha256
-            arms = dev_colab.BASELINES[1:]
+            arms = () if dev_colab.uses_colab_direct(plan) else dev_colab.BASELINES[1:]
         for arm in arms:
             manifest["arms"][arm] = copy_variant(variants / arm, grades / arm, staging / arm)
         raw_manifest = matrix.json_bytes(manifest)
