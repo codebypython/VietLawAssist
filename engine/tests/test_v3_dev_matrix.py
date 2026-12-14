@@ -1,0 +1,222 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from research.v3.unified import dev_matrix as matrix
+
+H = matrix.digest(b"test artifact")
+REV = "1" * 40
+JUDGE = "gpt-independent-judge"
+
+
+def put(path, value, *, lines=False):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    raw = b"".join(map(matrix.json_bytes, value)) if lines else matrix.json_bytes(value)
+    path.write_bytes(raw)
+    return matrix.digest(raw)
+
+
+def collect_stage(root, phase, predictions, cases, dispatch):
+    ids = {row["id"]: row for row in predictions}
+    grades = []
+    for case in cases:
+        key = case["id"]
+        prediction = ids.get(key)
+        if prediction is None:
+            grades.append({"id": key, "judge_error": "missing_prediction",
+                           "verification_status": "needs_review", "independent": None})
+            continue
+        grades.append({
+            "id": key, "family_id": case["family_id"], "mode": case["mode"],
+            "correct": True, "critical": False, "rubric_score": 9.0,
+            "verification_status": "auto_verified", "arithmetic": "not_applicable",
+            "citations_emitted": 0, "citations_valid": 0, "citations_required": 0, "citations_recalled": 0,
+            "expected_action": "greet", "false_refusal": False,
+            "predicted_mode": prediction["mode"], "model_attempted": prediction["model_attempted"],
+            "answer_source": prediction["answer_source"], "judge_model_observed": JUDGE,
+            "independent": {"rubric_score": 9.0}, "judge_error": None, "disagreement": False,
+        })
+    pred_pin = put(root / f"{phase}.predictions.jsonl", predictions, lines=True)
+    count = len(cases) - len(ids)
+    statuses = {"auto_verified": len(ids)}
+    if count:
+        statuses["needs_review"] = count
+    summary = {
+        "dataset": "D80", "smoke": False, "graded_target": "candidate_predictions",
+        "case_sha256": dispatch, "predictions_sha256": pred_pin, "corpus_sha256": [H],
+        "judge_model_requested": JUDGE, "cases": 80, "prediction_missing": count,
+        "acceptance_evidence": count == 0, "statuses": statuses,
+    }
+    return {
+        "predictions": pred_pin,
+        "summary": put(root / f"{phase}.summary.json", summary),
+        "grades": put(root / f"{phase}.grades.jsonl", grades, lines=True),
+    }
+
+
+@pytest.fixture
+def collection(tmp_path, monkeypatch):
+    # Mock the fixed git provenance lookup for the structural fixture.
+    monkeypatch.setattr(matrix.baseline, "git_blob", lambda *_: b"worker")
+    monkeypatch.setattr(matrix.baseline, "worker_profile", lambda _: {"revision": REV, "source_sha256": H})
+    cases = [
+        {"id": f"d80-{n:02d}", "family_id": f"family-{n:02d}", "mode": mode,
+         "question": f"Example case {n}", "split": "development",
+         "gold": "Example", "rubric": ["Example"], "required_sources": [],
+         "oracle": {"action": "greet"}}
+        for n, mode in enumerate(mode for mode in matrix.MODES for _ in range(10))
+    ]
+    dispatch = put(tmp_path / "d80.dispatch.jsonl", cases, lines=True)
+    cohort = put(tmp_path / "d80.scoring.jsonl", [dict(row, gold="Scored") for row in cases], lines=True)
+    files = {}
+    p18 = tmp_path / "P18"
+    class_id = "cs-1234567890"
+    run = {
+        "bundle_sha256": matrix.baseline.BUNDLE, "d80_sha256": dispatch,
+        "live_binding": {
+            "class_id": class_id, "worker_source_sha256": H, "model_revision": REV,
+            "profile": "vietlawassist-research", "environment": "vla-v3-research",
+            "app": "vietlaw-p18-research-1234567890", "deployment_version": 1,
+        },
+        "roster": [
+            {"id": row["id"], "family_id": row["family_id"],
+             "question_sha256": matrix.digest(row["question"].encode())} for row in cases
+        ],
+    }
+    observations = [
+        {"id": row["id"], "mode": row["mode"], "answer": "Example",
+         "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
+         "status": "complete", "rpc_calls": int(i == 0), "rpc_completed": int(i == 0)}
+        for i, row in enumerate(cases)
+    ]
+    final = collect_stage(p18, "final", [matrix.p18_baseline.judge_prediction(r, revision=REV)
+                                        for r in observations], cases, cohort)
+    report = {
+        "bundle_sha256": matrix.baseline.BUNDLE, "p18_git_sha": matrix.baseline.P18,
+        "d80_sha256": dispatch, "worker_class_id": class_id, "worker_source_sha256": H,
+        "worker_model_revision": REV, "fixture": False, "recorded_cases": 80,
+        "real_model_rpc_observed": True, "rpc_calls": 1, "rpc_completed": 1,
+        "corpus_sha256": H, "judge_predictions_sha256": final["predictions"],
+        "status_counts": {"complete": 80},
+    }
+    files["P18"] = {
+        "manifest": put(p18 / "manifest.json", run), "report": put(p18 / "report.json", report),
+        "observations": put(p18 / "observations.jsonl", observations, lines=True), "final": final,
+    }
+    for arm in matrix.ARMS[1:]:
+        root = tmp_path / arm
+        adapter = matrix.digest(arm.encode()) if arm in {"C3", "C4"} else None
+        lock = {
+            "arm": arm, "repository": matrix.REPOSITORY, "revision": REV, "origin": "modal_l4",
+            "workspace": "vietlawassist-research", "environment": "vla-v3-staging",
+            "precision": "bf16", "seed": 3407, "dispatch_sha256": dispatch,
+            "rag": arm != "C0", "postcheck": arm in {"C2", "C3", "C4"},
+            "training_recipe": {"C3": "SFT", "C4": "RAFT-SFT"}.get(arm), "adapter_sha256": adapter,
+            **dict.fromkeys(("base_weights_sha256", "tokenizer_sha256", "decoding_sha256",
+                             "software_sha256", "corpus_sha256", "solver_sha256",
+                             "prompt_sha256", "postcheck_sha256"), H),
+        }
+        lock_pin = put(root / "runtime.json", lock)
+        predictions = [
+            {"id": row["id"], "mode": row["mode"], "answer": "Example",
+             "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
+             "model_revision": REV}
+            for i, row in enumerate(cases)
+        ]
+        emitted = collect_stage(root, "draft", predictions[:1], cases, cohort)
+        final = collect_stage(root, "final", predictions, cases, cohort)
+        observations = [
+            {
+                "id": row["id"], "family_id": row["family_id"], "mode": row["mode"],
+                "request_id": f"-{arm}-req-{i:02d}", "origin": "modal_l4", "simulation": False,
+                "runtime_sha256": lock_pin, "question_sha256": matrix.digest(row["question"].encode()),
+                "worker_container_id": "worker-1234" if i == 0 else None,
+                "observed_revision": REV if i == 0 else None,
+                "observed_adapter_sha256": adapter if i == 0 else None,
+                "context_sha256": H if i == 0 else None, "solver_result_sha256": H,
+                "model_attempts": int(i == 0), "draft": i == 0, "repair": False,
+                "draft_sha256": matrix.digest(matrix.json_bytes(pred)) if i == 0 else None,
+                "final_sha256": matrix.digest(matrix.json_bytes(pred)),
+            }
+            for i, (row, pred) in enumerate(zip(cases, predictions, strict=True))
+        ]
+        files[arm] = {
+            "runtime": lock_pin, "draft": emitted, "repair": None, "final": final,
+            "observations": put(root / "observations.jsonl", observations, lines=True),
+        }
+    return tmp_path, {
+        "version": 1, "phase": "D80", "seed": 3407, "arms": files,
+        "dispatch_sha256": dispatch, "cohort_sha256": cohort,
+        "judge": {"requested_model": JUDGE, "observed_model": JUDGE, "corpus_sha256": [H]},
+    }
+
+
+def assemble(collection):
+    root, manifest = collection
+    pin = put(root / "matrix.json", manifest)
+    return matrix.assemble(root, pin)
+
+
+def edit(root: Path, name: str, updates: dict, *, lines=True) -> str:
+    path = root / name
+    raw = path.read_text(encoding="utf-8")
+    if lines:
+        value = [json.loads(line) for line in raw.splitlines()]
+        value[0].update(updates)
+    else:
+        value = json.loads(raw)
+        value.update(updates)
+    return put(path, value, lines=lines)
+
+
+def test_pairs_real_format_by_family_and_stage(collection):
+    data, report = assemble(collection)
+    assert data["phase"] == "D80"
+    assert len(data["arms"]) == 6
+    assert all(len(arm["final"]) == 80 for arm in data["arms"].values())
+    assert report["stage_metrics"]["C3"]["draft"]["graded"] == 1
+    assert report["stage_metrics"]["C3"]["repair"]["observed"] == 0
+    assert report["all_d80_arms_graded"] and report["recommended_arm"] == "C2"
+    assert report["final_per_mode"]["C3"]["CIVIL_INHERIT"] == {"cases": 10, "successes": 10}
+    assert report["descriptive_pairs"]["C2-C1"]["success_delta"] == 0
+    assert report["p18_worker_image_verified_by_runner"] is False
+
+
+@pytest.mark.parametrize(("arm", "member", "updates", "message"), [
+    ("P18", "report", {"fixture": True}, "P18 is simulated"),
+    ("C0", "observations", {"simulation": True}, "inconsistent worker"),
+    ("C3", "observations", {"observed_adapter_sha256": H}, "inconsistent worker"),
+    ("C3", "observations", {"context_sha256": "a" * 64}, "Controlled context"),
+    ("C4", "observations", {"repair": True}, "inconsistent worker"),
+    ("C2", "observations", {"final_sha256": H}, "not bound"),
+    ("C2", "observations", {"family_id": "a different family"}, "inconsistent worker"),
+])
+def test_rejects_conflicts_even_if_collection_rehashed(collection, arm, member, updates, message):
+    root, manifest = collection
+    lines = member == "observations"
+    name = f"{member}.{'jsonl' if lines else 'json'}"
+    manifest["arms"][arm][member] = edit(root / arm, name, updates, lines=lines)
+    with pytest.raises(ValueError, match=message):
+        assemble(collection)
+
+
+def test_rejects_byte_mutation_after_pin(collection):
+    root, manifest = collection
+    edit(root / "C2", "final.grades.jsonl", {"correct": False})
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        assemble(collection)
+
+
+def test_rejects_dispatched_question_changed_by_scoring_errata(collection):
+    root, manifest = collection
+    manifest["cohort_sha256"] = edit(root, "d80.scoring.jsonl", {"question": "Different question"})
+    with pytest.raises(ValueError, match="errata changed the request"):
+        assemble(collection)
+
+
+def test_rejects_incomplete_matrix(collection):
+    _, manifest = collection
+    del manifest["arms"]["C3"]
+    with pytest.raises(ValueError, match="all six arms"):
+        assemble(collection)
