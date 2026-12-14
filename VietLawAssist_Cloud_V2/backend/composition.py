@@ -32,7 +32,8 @@ def writer_anchor(anchor):
         return None
     # All student-supplied names remain in the delimited, untrusted data block.
     keys = ("mode", "status", "verdict", "citations", "state_escheat_622_vnd",
-            "age_requirement_met", "criminal_liability_determined", "assessment_scope", "severity_resolved")
+            "age_requirement_met", "criminal_liability_determined", "assessment_scope", "severity_resolved",
+            "estate_settlement", "exact_net_estate_vnd", "penalty_classification")
     output = {k: anchor[k] for k in keys if k in anchor}
     if anchor.get("structured_table") and anchor.get("mode") == "CIVIL_INHERIT":
         output["structured_table"] = [
@@ -49,8 +50,12 @@ WRITER_GUIDANCE = (
     "Không nhắc đến quy trình nội bộ. Trình bày đủ các phần theo dạng bài, không lặp đoạn. "
     "Với thừa kế, ghi đủ Bước 1 đến Bước 5, bảng cuối ghi nguyên tên từng người và số tiền đầy đủ "
     "bằng đồng, không rút gọn. Bảng Markdown gồm Người hưởng | Tỷ lệ di sản | Số tiền (đồng). "
+    "Nếu có làm tròn, chép cả cột Số tiền chính xác (đồng) và Phân bổ làm tròn (đồng) "
+    "từ lời giải bộ giải. Nếu có mục estate_settlement, giữ nguyên đoạn này trong Bước 1. "
     "Với tuổi chịu TNHS nêu chính xác tuổi và tháng đã tính, loại tội, kết luận rõ đáp ứng hoặc "
-    "không đáp ứng điều kiện tuổi. Không kết luận có tội. Với Đúng/Sai, kết luận ở dòng đầu, "
+    "không đáp ứng điều kiện tuổi. Không kết luận có tội. Khi dữ kiện có phần đối chiếu hình phạt bổ sung, "
+    "nêu khoản và điều đã kiểm chứng, phân biệt với mức cao nhất của khung hình phạt chính. "
+    "Với Đúng/Sai, kết luận ở dòng đầu, "
     "tiếp đến căn cứ, lý giải và một ví dụ hoặc phản ví dụ. Dẫn đủ từng điều đã đối chiếu, "
     "nhắc lại từ Điều trước mỗi số, ghi rõ tên luật và năm. Khi hỏi tiếp, giải thích trực tiếp "
     "điều người học thắc mắc dựa trên dữ kiện đã xác minh, giữ cấu trúc của bài đã tính."

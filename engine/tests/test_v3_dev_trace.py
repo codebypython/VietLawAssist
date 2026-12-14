@@ -122,3 +122,24 @@ def test_package_environment_accepts_namespace_from_same_verified_package_only(t
     with pytest.raises(RuntimeError, match="fresh Python process"):
         with dev_trace.package_environment(runtime, {}):
             pytest.fail("loaded an unrelated backend namespace")
+
+
+@pytest.mark.parametrize("source_id", [
+    "TH_CH04_SEC03_QHPL_ELEMENTS",
+    "TB_CH03_3.1.1_3.1.2",
+    "PR_TMU_PLDC_CH3_QPPL",
+    "textbook_2023:GT298_CH03_P099_L009",
+])
+@pytest.mark.parametrize(("pattern", "expected"), [
+    ("Theo {}.", True),
+    ("Theo {}. Đoạn sau có ví dụ.", True),
+    ("Theo {}.suffix", False),
+    ("Theo {}_extension.", False),
+    ("Theo sai:{}.", False),
+])
+def test_observation_keeps_complete_lesson_code_before_period(source_id, pattern, expected):
+    trace = dev_trace.observation(CASE, "id", 200, {
+        "answer": pattern.format(source_id),
+        "provenance": {"verified_parts": {"textbook_ids": [source_id]}},
+    }, [], "", None)
+    assert trace["citations"] == ([source_id] if expected else [])

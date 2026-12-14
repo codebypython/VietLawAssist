@@ -6,8 +6,18 @@ from fractions import Fraction
 import re
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
+from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_verifier import tf_verdict_issue
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+
+
+VPPL_FAULT_REPAIR_GUIDANCE = (
+    "Trong mục Mặt chủ quan, viết riêng hai mục: "
+    "Lý trí — đối chiếu dữ kiện về khả năng nhận thức hành vi và thấy trước hậu quả. "
+    "Ý chí — đối chiếu dữ kiện về việc mong muốn, chấp nhận, tin ngăn ngừa được "
+    "hoặc không dự liệu hậu quả. Nếu dữ kiện xác lập không có lỗi, nêu căn cứ. "
+    "Nếu thiếu dữ kiện, chỉ rõ mục nào chưa đủ dữ kiện và không suy đoán lỗi."
+)
 
 
 _CURRENCY = r"(?:tỷ|tỉ|triệu|nghìn|ngàn|vnd|vnđ|đồng|đ)"
@@ -24,6 +34,18 @@ _AGE_VERDICT = re.compile(
 )
 _GUILT = re.compile(
     r"\b(?:co toi|(?:chac chan |bat buoc )?phai chiu (?:trach nhiem hinh su|tnhs))\b"
+)
+_UNQUALIFIED_EXONERATION = re.compile(
+    r"\b(?:khong|chua) (?:(?:phai |can )?chiu|bi truy cuu) (?:trach nhiem hinh su|tnhs)\b"
+)
+_EXPLICIT_AGE_QUALIFIER = re.compile(
+    r"\b(?:ve (?:mat |dieu kien )?tuoi|(?:xet|tinh) (?:rieng |ve )?tuoi|"
+    r"(?:vi|do) chua du (?:\d+ )?tuoi|chua du \d+ tuoi)\b"
+)
+_MAXIMUM_VALUE = r"(?:tu chung than|tu hinh|\d+ nam tu|\d+ thang tu)"
+_MAXIMUM_ASSERTION = re.compile(
+    rf"\bmuc cao nhat(?: cua khung(?: hinh phat)?)? la "
+    rf"(?P<first>{_MAXIMUM_VALUE})(?: hoac (?P<alternative>{_MAXIMUM_VALUE}))?\b"
 )
 _CONDITIONAL_OR_NEGATIVE = re.compile(
     r"\b(?:khong|chua|neu|chi khi|tuy|co the|can xem xet|can doi chieu)\b"
@@ -68,51 +90,6 @@ def _money_mentions(text: str) -> set[int]:
     return set(_money_values(text))
 
 
-def _parse_cells(line: str) -> list[str]:
-    return [cell.strip(" \t*'“”\x60") for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-
-
-def _allocation_table(text: str) -> tuple[dict[str, int], dict[str, Fraction], bool]:
-    amounts: dict[str, int] = {}
-    fractions: dict[str, Fraction] = {}
-    amount_col = name_col = fraction_col = None
-    for line in text.splitlines():
-        if line.count("|") < 2:
-            amount_col = name_col = fraction_col = None
-            continue
-        cells = _parse_cells(line)
-        normalized = [normalize_for_search(cell) for cell in cells]
-        name_headers = [i for i, cell in enumerate(normalized) if cell.startswith(("nguoi huong", "nguoi thua ke", "nguoi nhan", "ho ten", "ten nguoi"))]
-        amount_headers = [i for i, cell in enumerate(normalized) if "so tien" in cell or "gia tri" in cell]
-        if name_headers and amount_headers:
-            name_col, amount_col = name_headers[0], amount_headers[0]
-            fraction_col = next((i for i, cell in enumerate(normalized) if "ty le" in cell), None)
-            continue
-        if name_col is None or amount_col is None:
-            continue
-        if all(re.fullmatch(r"[-: ]+", cell) for cell in cells):
-            continue
-        if max(name_col, amount_col, fraction_col or 0) >= len(cells):
-            return {}, {}, False
-        name = normalized[name_col]
-        match = re.fullmatch(_AMOUNT + rf"(?:\s*({_CURRENCY})(?:\s+đồng)?)?", cells[amount_col], re.IGNORECASE)
-        if not match or (amount := _money(match[1], match[2] or "")) is None:
-            return {}, {}, False
-        # Totals are validated against the net estate and the sum of the allocation rows.
-        if name in ("tong", "tong cong", "tong phan bo"):
-            name = ""
-        if name in amounts:
-            return {}, {}, False
-        amounts[name] = amount
-        if fraction_col is not None and name:
-            try:
-                fraction = cells[fraction_col].replace(" ", "")
-                fractions[name] = Fraction(fraction[:-1].replace(",", ".")) / 100 if fraction.endswith("%") else Fraction(fraction)
-            except (ValueError, ZeroDivisionError):
-                return {}, {}, False
-    return amounts, fractions, True
-
-
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
@@ -129,7 +106,7 @@ def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mappin
         return "Thiếu bảng phân bổ đã kiểm chứng để đối chiếu lời giải."
     expected: dict[str, int] = {}
     for row in rows:
-        name = normalize_for_search(row["heir_name"])
+        name = name_key(row["heir_name"])
         if not name or name in expected:
             return "Bảng phân bổ chưa xác định riêng được từng người hưởng."
         expected[name] = row["amount_vnd"]
@@ -140,34 +117,75 @@ def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mappin
     known_totals = _money_mentions(str(anchor.get("verdict", "")))
     if known_totals and known_totals != {total}:
         return "Tổng phân bổ chưa khớp với di sản ròng đã tính."
-    amounts, fractions, valid = _allocation_table(draft)
-    reported_total = amounts.pop("", total)
-    state_in_table = state_share and amounts.get("nha nuoc") == state_share
-    if state_in_table and "nha nuoc" not in expected:
-        amounts.pop("nha nuoc")
-    if not valid or reported_total != total or amounts != expected:
+    ledger = allocation_ledger(draft)
+    reported_total = ledger.rows.pop("", None)
+    state_row = ledger.rows.get("nhà nước")
+    state_in_table = state_share and state_row is not None and (
+        state_row.rounded == state_share if state_row.rounded is not None else state_row.exact == state_share
+    )
+    if state_in_table and "nhà nước" not in expected:
+        ledger.rows.pop("nhà nước")
+    if not ledger.valid or ledger.rows.keys() != expected.keys():
         return "Giữ nguyên người hưởng và số tiền của từng người trong bảng phân bổ đã kiểm chứng."
-    for row in rows:
-        name, fraction = normalize_for_search(row["heir_name"]), row.get("exact_fraction")
-        if name not in fractions or not fraction:
-            continue
-        try:
-            if fractions[name] != Fraction(fraction):
+    try:
+        exact_total = Fraction(anchor.get("exact_net_estate_vnd", total))
+        exact_amounts = {}
+        for item in rows:
+            claim = ledger.rows[name_key(item["heir_name"])]
+            ratio = Fraction(item["exact_fraction"]) if item.get("exact_fraction") else None
+            displayed = item["amount_vnd"]
+            exact = ratio * exact_total if ratio is not None else Fraction(displayed)
+            exact_amounts[name_key(item["heir_name"])] = exact
+            if claim.ratio is not None and ratio is not None and claim.ratio != ratio:
                 return "Tỷ lệ trong bảng phải khớp phép chia đã kiểm chứng."
-        except (ValueError, ZeroDivisionError, TypeError):
-            return "Chưa đối chiếu được tỷ lệ hưởng thừa kế."
-    first_step = _money_values(_STEPS.split(draft)[2])
+            if claim.exact != exact or (
+                (claim.rounded is not None or exact != displayed) and claim.rounded != displayed
+            ):
+                return "Ghi số tiền chính xác, tách riêng số tiền làm tròn và giữ đúng từng khoản đã kiểm chứng."
+    except (TypeError, ValueError, ZeroDivisionError):
+        return "Chưa đối chiếu được tỷ lệ hưởng thừa kế."
+    exact_state = exact_total - sum(exact_amounts.values(), Fraction())
+    if state_in_table and (
+        state_row.exact != exact_state or (state_row.ratio is not None and state_row.ratio != exact_state / exact_total)
+        or ((state_row.rounded is not None or state_share != exact_state) and state_row.rounded != state_share)
+    ):
+        return "Phần thuộc về Nhà nước phải khớp số chính xác và số làm tròn đã kiểm chứng."
+    if reported_total and (
+        reported_total.exact is not None and reported_total.exact != exact_total
+        or reported_total.rounded is not None and reported_total.rounded != total
+        or reported_total.ratio is not None and reported_total.ratio != (1 if exact_total else 0)
+    ):
+        return "Ghi tổng phân bổ đúng với di sản ròng và số làm tròn đã kiểm chứng."
+    if not total_claims_match(ledger.prose, exact_total, total):
+        return "Kết luận tổng phân bổ phải khớp di sản ròng và số làm tròn đã kiểm chứng."
+    first_step_text = _STEPS.split(draft)[2]
+    known_heading = re.compile(r"di sản ròng(?:\s+E)?\s*[=:]\s*", re.IGNORECASE)
+    plain_step = re.sub(r"[*_]", "", first_step_text)
+    explicit = {
+        parse_money_cell(cash[0])
+        for match in known_heading.finditer(plain_step)
+        if (cash := CASH.match(plain_step[match.end():])) and cash[2]
+    }
+    first_step = _money_values(first_step_text)
+    if explicit and explicit != {exact_total}:
+        return "Nêu di sản ròng chính xác ở Bước 1."
+    if exact_total != total and not explicit:
+        return "Nêu di sản ròng chính xác trước khi làm tròn tổng phân bổ."
     if not first_step or first_step[-1] != total:
         return "Nêu số tiền di sản ròng đã tính ở bước thứ nhất."
+    settlement = anchor.get("estate_settlement")
+    if settlement and normalize_for_search(settlement) not in normalize_for_search(first_step_text):
+        return "Giữ nguyên phần đã đối chiếu về số tiền thực trả, thứ tự thanh toán và phần còn thiếu ở Bước 1."
     approved = _money_mentions(reference) | _money_mentions(question) | set(expected.values()) | {total, state_share}
     if _money_mentions(draft) - approved:
         return "Chỉ dùng các số tiền có trong dữ kiện hoặc phép tính đã kiểm chứng."
-    for sentence in re.split(r"\.(?!\d)|[!?\n;]", draft):
+    for sentence in re.split(r"\.(?!\d)|[!?\n;]", ledger.prose):
         amounts_in_sentence = _money_mentions(sentence)
         if not amounts_in_sentence:
             continue
         norm = normalize_for_search(sentence)
-        for name, amount in {**expected, "nha nuoc": state_share}.items():
+        for person, amount in {**expected, "nhà nước": state_share}.items():
+            name = normalize_for_search(person)
             distribution = re.search(rf"(?:^|\b){re.escape(name)} (?:se )?(?:duoc |phai )?(?:nhan|huong)(?: them)?\b", norm)
             if distribution and amounts_in_sentence != {amount}:
                 return "Kết luận bằng lời phải khớp bảng phân bổ và phần thuộc về Nhà nước."
@@ -185,15 +203,53 @@ def _verdict(text: str) -> bool | None:
     return (match[1] == "dung") if match else None
 
 
+def _supplementary_penalty_issue(draft: str, proof: Mapping) -> str | None:
+    article = proof["article_number"]
+    clause = proof["supplemental_clause"]
+    coordinates = rf"\bkhoan {clause} dieu {article}\b"
+    sentences = re.split(r"\.(?!\d)|[!?\n;]", draft)
+    needed_amounts = _money_mentions(proof["supplemental_text"])
+    defined = separated = cites_article_32 = False
+    for raw in sentences:
+        norm = normalize_for_search(raw)
+        cites_article_32 |= bool(re.search(r"\bkhoan 2 dieu 32\b", norm))
+        if re.search(coordinates, norm):
+            if _money_mentions(raw) - needed_amounts:
+                return "Giữ đúng số tiền quy định tại khoản hình phạt bổ sung đã xác minh."
+            if re.search(r"\b(?:la|quy dinh|thuoc)\b.*\bhinh phat bo sung\b", norm):
+                if re.search(r"\b(?:khong phai|khong la|khong thuoc)\b.*\bhinh phat bo sung\b", norm):
+                    return "Phân biệt hình phạt bổ sung và hình phạt chính theo khoản đã xác minh."
+                defined = True
+        if "hinh phat bo sung" in norm:
+            changes_severity = re.search(r"\b(?:lam )?(?:thay doi|doi|nang) (?:loai toi|muc do)\b", norm)
+            if changes_severity:
+                prefix = norm[:changes_severity.start()]
+                negative = re.search(r"\b(?:khong|khong the|khong duoc)\s*$", prefix)
+                if not negative and re.search(r"\bhinh phat bo sung\b", prefix):
+                    return "Hình phạt bổ sung không làm thay đổi loại tội theo Điều 9."
+                separated |= bool(negative)
+    if not (defined and separated and cites_article_32):
+        return ("Nêu rõ khoản nào quy định hình phạt bổ sung theo khoản 2 Điều 32. "
+                "Giải thích vì sao hình phạt bổ sung không làm thay đổi loại tội theo Điều 9.")
+    return None
+
+
 def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | None:
     years = anchor.get("age_years")
     if type(years) not in (int, float) or not 0 <= years < 200:
         return "Thiếu kết quả tính tuổi để đối chiếu lời giải."
+    proof = anchor.get("penalty_classification")
+    if isinstance(proof, Mapping):
+        if issue := _supplementary_penalty_issue(draft, proof):
+            return issue
     # The solver stores decimal years. Calendar months come from its date calculation.
     years = int(years)
     age_labeled = normalize_for_search(reference)
     month = next((int(m[2]) for m in _AGE.finditer(age_labeled) if int(m[1]) == years and m[2] is not None), None)
     expected_verdict = anchor.get("age_requirement_met")
+    # Compare a declared maximum only for an identified single bracket.
+    # A list of potential penalties in the legal text is a distinct fact.
+    maximum = _MAXIMUM_ASSERTION.search(age_labeled) if anchor.get("status") != "CONDITIONAL" else None
     severity = _SEVERITIES.get(anchor.get("severity_resolved", ""))
     subject = normalize_for_search(anchor.get("subject_name") or "")
     age_found = verdict_found = severity_found = False
@@ -227,7 +283,13 @@ def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | No
             if type(expected_verdict) is bool and met != expected_verdict:
                 return "Kết luận về điều kiện tuổi phải khớp kết quả đã kiểm chứng."
             verdict_found |= met is expected_verdict
+        if maximum is not None and (stated := _MAXIMUM_ASSERTION.search(text)):
+            if stated["alternative"] or stated["first"] != maximum["first"]:
+                return "Phân biệt các hình phạt mà khung cho phép với mức cao nhất của chính khung đó."
         if anchor.get("criminal_liability_determined") is False:
+            exoneration = _UNQUALIFIED_EXONERATION.search(text)
+            if exoneration and not _EXPLICIT_AGE_QUALIFIER.search(text):
+                return "Nêu rõ kết luận chưa đáp ứng điều kiện tuổi đối với khung đang xét."
             for claim in _GUILT.finditer(text):
                 before = text[:claim.start()]
                 if not _CONDITIONAL_OR_NEGATIVE.search(before):
@@ -267,5 +329,5 @@ def review_draft(*, mode: str, question: str, draft: str, reference: str,
         components = ("khach quan", "chu quan", "chu the", "khach the", "ly tri", "y chi")
         for term in components:
             if term in normalize_for_search(reference) and term not in normalized:
-                return "Giữ đủ bốn mặt cấu thành và tách lý trí, ý chí trong mặt chủ quan khi đã có căn cứ."
+                return VPPL_FAULT_REPAIR_GUIDANCE if term in {"ly tri", "y chi"} else "Giữ đủ bốn mặt cấu thành và tách lý trí, ý chí trong mặt chủ quan khi đã có căn cứ."
     return None

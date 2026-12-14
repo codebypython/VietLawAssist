@@ -267,6 +267,34 @@ def _collect_intestate_order_branches(
     return branches, rep_used, has_620, has_621
 
 
+def estate_money_text(amount: Fraction) -> str:
+    return f"{amount.numerator:,}" if amount.denominator == 1 else str(amount)
+
+
+def settlement_explanation(state: InheritanceCaseState) -> str:
+    if state.stated_net_estate_vnd is not None or not (state.chi_phi_mai_tang_vnd or state.no_rieng_vnd):
+        return ""
+    ownership = 2 if state.spouse_name is not None else 1
+    gross = max(Fraction(), state.tai_san_rieng_vnd
+                + Fraction(state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd, ownership))
+    funeral = min(gross, state.chi_phi_mai_tang_vnd)
+    debt = min(gross - funeral, state.no_rieng_vnd)
+    text = (
+        f"Theo thứ tự Điều 658 BLDS 2015, thanh toán trước {estate_money_text(funeral)} đ tiền mai táng "
+        f"hợp lý, sau đó trả được {estate_money_text(debt)} đ cho nợ riêng."
+    )
+    if funeral < state.chi_phi_mai_tang_vnd:
+        text += f" Còn {estate_money_text(state.chi_phi_mai_tang_vnd - funeral)} đ chi phí mai táng chưa được thanh toán từ di sản."
+    if debt < state.no_rieng_vnd:
+        text += f" Còn {estate_money_text(state.no_rieng_vnd - debt)} đ nợ riêng chưa được thanh toán từ di sản."
+    if funeral < state.chi_phi_mai_tang_vnd or debt < state.no_rieng_vnd:
+        text += (
+            " Theo Điều 615 BLDS 2015, người thừa kế thực hiện nghĩa vụ trong phạm vi di sản, trừ trường hợp có "
+            "thỏa thuận khác. Người thừa kế không tự động dùng tài sản riêng để trả phần thiếu."
+        )
+    return text
+
+
 def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, steps: List[str]) -> None:
     if state.spouse_name is not None:
         joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
@@ -283,10 +311,14 @@ def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, step
             f"({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) "
             "(không có thông tin về người phối ngẫu trong phép tính này)"
         )
+    exact_net = state.compute_net_estate_fraction()
+    settlement = settlement_explanation(state)
+    rounding = (f" Phân bổ đến đồng theo tổng làm tròn {net_estate_vnd:,} đ."
+                if exact_net.denominator != 1 else "")
     steps.append(
         f"Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [{joint_note}] "
-        f"+ Tài sản riêng {state.tai_san_rieng_vnd:,} đ - Nợ riêng {state.no_rieng_vnd:,} đ "
-        f"- Chi phí mai táng {state.chi_phi_mai_tang_vnd:,} đ => Di sản ròng E = {net_estate_vnd:,} đ."
+        f"và tài sản riêng {state.tai_san_rieng_vnd:,} đ. "
+        f"{settlement + ' ' if settlement else ''}Di sản ròng E = {estate_money_text(exact_net)} đ.{rounding}"
     )
 
 
@@ -294,7 +326,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     """Solve CIVIL_INHERIT deterministically using exact Fractions and Hamilton rounding."""
     net_fraction = state.compute_net_estate_fraction()
     net_estate_vnd = _round_half_up_fraction(net_fraction)
-    E = Fraction(net_estate_vnd, 1)
+    E = net_fraction
 
     steps: List[str] = []
     citations: List[str] = ["Điều 612 BLDS 2015", "Điều 615 BLDS 2015", "Điều 658 BLDS 2015"]
@@ -468,8 +500,8 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         )
         steps.append(
             f"Bước 3 (Phân chia theo di chúc): Tổng phần di chúc có hiệu lực = "
-            f"{_round_half_up_fraction(total_will_used):,} đ; Phần di sản chia theo pháp luật "
-            f"= {_round_half_up_fraction(remainder):,} đ{ineff_note}."
+            f"{estate_money_text(total_will_used)} đ; Phần di sản chia theo pháp luật "
+            f"= {estate_money_text(remainder)} đ{ineff_note}."
         )
     else:
         remainder = E
@@ -498,7 +530,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
             citations.append("Điều 622 BLDS 2015")
             steps.append(
                 f"Lưu ý Điều 622 BLDS 2015: Không còn người thừa kế thuộc 3 hàng nên phần còn lại "
-                f"{_round_half_up_fraction(state_escheat_frac):,} đ thuộc về Nhà nước."
+                f"{estate_money_text(state_escheat_frac)} đ thuộc về Nhà nước."
             )
 
     # Combine pre-644 shares
@@ -565,9 +597,9 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
                 legal_basis_map[fh_id].append("Điều 644 BLDS 2015 (Kỷ phần bắt buộc 2/3 suất)")
 
             steps.append(
-                f"Bước 4 (Kỷ phần bắt buộc Điều 644): 1 suất theo luật = {_round_half_up_fraction(one_intestate_share):,} đ "
-                f"=> Ngưỡng 2/3 = {_round_half_up_fraction(M):,} đ. Tổng bù trích cho {len(deficits)} người = "
-                f"{_round_half_up_fraction(total_deficit):,} đ."
+                f"Bước 4 (Kỷ phần bắt buộc Điều 644): 1 suất theo luật = {estate_money_text(one_intestate_share)} đ "
+                f"=> Ngưỡng 2/3 = {estate_money_text(M)} đ. Tổng bù trích cho {len(deficits)} người = "
+                f"{estate_money_text(total_deficit)} đ."
             )
         else:
             steps.append(
@@ -628,8 +660,9 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
 
     total_allocated = sum(a.amount_vnd for a in allocations) + state_escheat_vnd
     conservation_ok = total_allocated == net_estate_vnd
+    summary = "Tổng phân bổ làm tròn" if E != net_estate_vnd else "Tổng phân bổ"
     steps.append(
-        f"Bước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = {total_allocated:,} đ / {net_estate_vnd:,} đ "
+        f"Bước 5 (Tổng kết & Làm tròn Hamilton): {summary} = {total_allocated:,} đ / {net_estate_vnd:,} đ "
         f"(Bảo toàn di sản: {'ĐẠT' if conservation_ok else 'LỖI'})."
     )
 

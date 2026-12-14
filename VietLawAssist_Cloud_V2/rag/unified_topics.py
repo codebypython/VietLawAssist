@@ -170,6 +170,15 @@ def guarantee_articles(parsed: ParsedQuery) -> list[str]:
     return _ids("BLDS2015", (335, 336, 339, 340))
 
 
+def asks_penalty_classification(normalized: str) -> bool:
+    """Find questions about the effect of an additional penalty on offence severity."""
+    has_penalty = re.search(r"\b(?:hinh phat bo sung|phat tien|khoan tien|muc phat|"
+                            r"cam hanh nghe|quan che|cam cu tru|tich thu tai san)\b", normalized)
+    effect = re.search(r"\b(?:phan loai (?:toi|muc do)|(?:nang|thay doi|doi) (?:muc do|loai toi)|"
+                       r"(?:tinh|tinh vao|dua vao) (?:muc|khung) hinh phat chinh)\b", normalized)
+    return bool(has_penalty and effect)
+
+
 def governing_articles(parsed: ParsedQuery) -> list[str]:
     """Return well supported candidate identifiers. The retriever binds their dates."""
     q = parsed.normalized_ascii
@@ -181,8 +190,7 @@ def governing_articles(parsed: ParsedQuery) -> list[str]:
         numbers.extend(number for number, expression in _OFFENSES if _has(q, expression))
         # Article 32 defines principal and additional penalties. It is useful
         # when the question explicitly asks about the consequence of that distinction.
-        if _has(q, r"hinh phat bo sung|hinh phat chinh.{0,40}bo sung"
-                    r"|(?:khoan tien|muc phat).{0,55}(?:nang|thay doi|doi) loai toi"):
+        if asks_penalty_classification(q) or _has(q, r"hinh phat bo sung|hinh phat chinh.{0,40}bo sung"):
             numbers.append(32)
         return _ids("BLHS2015", numbers)
 

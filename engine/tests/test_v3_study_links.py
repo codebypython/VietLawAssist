@@ -1,4 +1,5 @@
 """Check that authored study references bind to the actual V3 worker prompt."""
+import json
 import pytest
 
 from engine.tests.test_v3_chat import body, db, server
@@ -45,15 +46,17 @@ def test_no_source_can_be_verified_from_an_empty_or_mistyped_block():
     assert v3_chat.check_study_references("Mục 2.3.1.", [doc()]) == ([], False)
 
 
-def add_study_note(client, monkeypatch, *, required=True):
+def add_study_note(client, monkeypatch, *, required=True, source_id=NOTE_ID):
     retriever = client.app.state.unified_rag
     original = retriever.retrieve
-    note = doc()
+    note = doc(source_id)
 
     def retrieve(*args, **kwargs):
         bundle = original(*args, **kwargs)
         docs = [note, *(item for item in bundle.evidence if item.doc_id != note.doc_id)]
-        academic = {**bundle.telemetry.get("academic_citations", {}), **note_metadata(note)}
+        academic = dict(bundle.telemetry.get("academic_citations", {}))
+        if source_id == NOTE_ID:
+            academic.update(note_metadata(note))
         return bundle.model_copy(update=dict(
             evidence=docs, formatted_context=format_unified_context(docs, academic),
             telemetry={
@@ -155,3 +158,78 @@ def test_model_must_cite_law_required_by_retrieval(server, monkeypatch):
     assert "Điều 16 BLDS2015" in worker.calls[0][0]["content"]
     assert "Điều 16 BLDS2015" in worker.calls[1][-1]["content"]
     assert article_id in response["provenance"]["verified_parts"]["source_ids"]
+
+
+LEGACY_ID = "TB_CH03_3.1.1_3.1.2"
+OCR_ID = "textbook_2023:GT298_CH03_P099_L009"
+
+
+@pytest.mark.parametrize("source_id", [LEGACY_ID, OCR_ID, "PR_TMU_PLDC_CH3_QPPL",
+                                        "TH_CH04_SEC03_QHPL_ELEMENTS"])
+def test_other_corpora_bind_exact_packed_ids(source_id):
+    sources = [doc(source_id)]
+    assert v3_chat.check_study_references(f"Theo [{source_id.lower()}].", sources) == ([source_id], False)
+    assert v3_chat.check_study_references(source_id + ".abc", sources) == ([], True)
+    assert v3_chat.check_study_references(source_id, []) == ([], True)
+    assert v3_chat.check_study_references(source_id, [doc(source_id, content=" ")]) == ([], True)
+    assert v3_chat.study_reference_issue(ANSWER, sources, {source_id}) is None
+    assert v3_chat.study_reference_issue(ANSWER + " " + source_id, sources, {source_id}) is None
+    assert v3_chat.required_citation_guidance(sources, set(), {source_id}) == ""
+    assert source_id not in v3_chat.required_citation_guidance([], set(), {source_id})
+
+
+@pytest.mark.parametrize("bad_code", [
+    "TH_CH04_SEC03_NOT_IN_PACK",
+    "TB_CH01_3.1.1_XXX",
+    "PR_TMU_PLDC_FAKE",
+    "textbook_2023:GT298_CH99_P009_L001",
+])
+def test_other_source_ids_fail_closed(bad_code):
+    assert v3_chat.check_study_references(bad_code, [doc()]) == ([], True)
+
+
+@pytest.mark.parametrize("source_id", [LEGACY_ID, OCR_ID])
+def test_repair_cites_checked_study_source_and_keeps_it_in_final_provenance(server, monkeypatch, source_id):
+    client, worker = server
+    add_study_note(client, monkeypatch, source_id=source_id)
+    accepted = ANSWER + f" (Theo {source_id})."
+    worker.drafts = [ANSWER + " (Theo " + source_id + ".fake).", accepted]
+    response = client.post("/api/v1/chat", json=body(
+        QUESTION, archetype_mode="GENERAL_THEORY", as_of="2026-12-14",
+    )).json()
+    assert response["answer"] == accepted, response["telemetry"]
+    assert response["provenance"]["answer_source"] == "llm_repaired"
+    assert response["provenance"]["verified_parts"]["textbook_ids"] == [source_id]
+    assert source_id in worker.calls[0][-1]["content"]
+    assert source_id in worker.calls[1][-1]["content"]
+
+
+def test_repair_whitelist_uses_only_packed_sources_for_non_solver_question(server, monkeypatch):
+    client, worker = server
+    retriever = client.app.state.unified_rag
+    original_retrieve = retriever.retrieve
+    article_id = "BLDS2015_D16"
+
+    def retrieve(*args, **kwargs):
+        bundle = original_retrieve(*args, **kwargs)
+        # This optional source exceeds the research evidence budget.
+        omitted = retriever.store.get_doc_by_id(article_id, doc_type="article")
+        omitted = omitted.model_copy(update={"content": "quy định " * 3500})
+        return bundle.model_copy(update={
+            "evidence": [omitted, *(item for item in bundle.evidence if item.doc_id != article_id)],
+        })
+
+    monkeypatch.setattr(retriever, "retrieve", retrieve)
+    dropped_citation = " Điều 16 BLDS 2015 nêu năng lực pháp luật dân sự."
+    worker.drafts = [ANSWER + dropped_citation, ANSWER]
+    response = client.post("/api/v1/chat", json=body(
+        QUESTION, archetype_mode="GENERAL_THEORY", as_of="2026-12-14",
+    )).json()
+    assert article_id not in worker.calls[0][-1]["content"]
+    assert response["answer"] == ANSWER and response["provenance"]["answer_source"] == "llm_repaired"
+    repair = json.loads(worker.calls[1][-1]["content"])["yeu_cau_doi_chieu"]
+    # The repair may mention a rejected coordinate, but it cannot be whitelisted.
+    allowed = repair.partition("ngoài danh sách: ")[2].split(". Nếu thiếu căn cứ", 1)[0]
+    assert allowed
+    assert "BLDS2015 Điều 16" not in allowed.split("; ")
+    assert article_id not in response["provenance"]["verified_parts"]["source_ids"]

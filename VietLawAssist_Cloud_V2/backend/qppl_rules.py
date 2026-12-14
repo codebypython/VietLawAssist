@@ -505,7 +505,8 @@ def _answer_sections(answer: str, label_pattern: re.Pattern[str] = _SECTION_LABE
 _BAREM_SECTION = re.compile(
     r"(?:^|(?<=[.!?;]))[ \t]*(?:#{1,6}[ \t]+)?"
     r"(?:(?:[-+*•]|\d+[.)])[ \t]+|\|[ \t]*)?"
-    r"(?P<name>Giả định|Quy định|Chế tài|Căn cứ|Giải thích|Đối chiếu|Kết luận|Ví dụ)"
+    r"(?P<name>Giả định|Quy định|Chế tài|Căn cứ|Giải thích|Đối chiếu|Kết luận|Ví dụ|"
+    r"Nguồn tham khảo|Tài liệu tham khảo)"
     r"(?:[ \t]+\([^)\n]{1,40}\))?[ \t]*"
     r"(?::|[–—]|\|[ \t]*|-(?=[ \t]|$)|là[ \t]+|(?=$))",
     re.IGNORECASE | re.MULTILINE,

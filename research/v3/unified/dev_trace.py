@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
+from unicodedata import normalize
 from uuid import uuid4
 
 from . import stage_bundle
@@ -25,6 +26,10 @@ REPOSITORY = "Qwen/Qwen2.5-7B-Instruct"
 APP_NAMESPACE = "VietLawAssist_Cloud_V2"
 CORPUS_MODULES = {"research.v3.unified.academic", "research.v3.unified.legal_corpus"}
 MAX_DISPATCH_BYTES = 32 * 1024 * 1024
+ATTEMPT_CAPTURE = "visible-attempts/1"
+ATTEMPT_STAGES = ("draft", "repair")
+CAPTURE_STATES = {"visible", "raw_empty", "hidden_thought_only", "markup_or_whitespace", "not_received"}
+AUDIT_ISSUES = {"unverified_citations", "contradicted_claim", "grounding_issue"}
 
 
 def validate_cases(cases):
@@ -130,9 +135,19 @@ class TraceWorker:
             if not isinstance(raw, str) or finish_reason not in (None, "stop", "length"):
                 raise ValueError("Invalid worker text or finish reason")
             fsm = self.fsm_type()
-            visible = "".join(piece for channel, piece in fsm.feed(raw) + fsm.flush()
-                              if channel == "answer").strip()
-            attempt.update(text=visible or None, finish_reason=finish_reason)
+            pieces = fsm.feed(raw) + fsm.flush()
+            visible = "".join(piece for channel, piece in pieces if channel == "answer").strip()
+            if visible:
+                state = "visible"
+            elif not raw:
+                state = "raw_empty"
+            elif any(piece.strip() for channel, piece in pieces if channel == "think"):
+                state = "hidden_thought_only"
+            else:
+                state = "markup_or_whitespace"
+            raw_bytes = raw.encode("utf8")
+            attempt.update(text=visible or None, finish_reason=finish_reason, state=state,
+                           raw_sha256=sha256(raw_bytes).hexdigest(), raw_bytes=len(raw_bytes))
             if raw:
                 yield {"type": "delta", "content": raw}
             if finish_reason:
@@ -151,6 +166,53 @@ class TraceWorker:
             # ASGI handles inference errors itself. Surface contract failures outside the response.
             self.failure = exc
             raise
+
+
+def attempt_diagnostics(attempts, telemetry):
+    audits = {
+        item.get("stage"): item for item in (telemetry.get("rejected_draft_audits") or ())
+        if isinstance(item, dict) and item.get("stage") in ATTEMPT_STAGES
+    }
+    guardrail = telemetry.get("guardrail")
+    if isinstance(guardrail, dict) and guardrail.get("audit_target") == "rejected_candidate":
+        stage = guardrail.get("candidate_stage")
+        if stage in ATTEMPT_STAGES:
+            audits.setdefault(stage, guardrail)
+    for stage, attempt in zip(ATTEMPT_STAGES, attempts):
+        audit = audits.get(stage, {})
+        issues = []
+        if audit.get("verified_count", 0) < audit.get("total_citations", 0):
+            issues.append("unverified_citations")
+        if audit.get("claim_entailment") == "CONTRADICTED":
+            issues.append("contradicted_claim")
+        if audit.get("grounding_issue"):
+            issues.append("grounding_issue")
+        visible = attempt["text"]
+        state = attempt.get("state", "visible" if visible else "not_received")
+        error = attempt.get("error")
+        if error == "LLM_INCOMPLETE_STREAM":
+            decision = "incomplete"
+        elif error:
+            decision = "stream_error"
+        elif attempt.get("finish_reason") == "length":
+            decision = "truncated"
+        elif not visible:
+            decision = state
+        elif telemetry.get("answer_source") == ("llm" if stage == "draft" else "llm_repaired"):
+            decision = "accepted"
+        elif audit:
+            decision = "verification_rejected"
+        elif stage == "draft" and telemetry.get("self_repair_attempted") is True:
+            decision = "repair_requested"
+        else:
+            decision = "rejected"
+        yield {
+            "stage": stage, "state": state, "decision": decision, "audit_issues": issues,
+            "stream_error": error, "raw_bytes": attempt.get("raw_bytes"),
+            "raw_sha256": attempt.get("raw_sha256"),
+            "visible_sha256": (sha256(normalize("NFC", visible).encode("utf8")).hexdigest()
+                               if visible else None),
+        }
 
 
 def observation(case, request_id, http, payload, attempts, context, solver_result):
@@ -180,14 +242,10 @@ def observation(case, request_id, http, payload, attempts, context, solver_resul
         for value in verified.get("textbook_ids", []):
             if not isinstance(value, str) or not value:
                 continue
-            authored = re.fullmatch(r"F-LEARNING:section:[0-9]+(?:\.[0-9]+)*", value)
-            # A terminal period ends a sentence. Periods followed by another
-            # identifier character remain part of the cited ID or its suffix.
-            left, right = (
-                (r"(?<![\w:.-])", r"(?![\w:-]|\.+[\w:-])")
-                if authored else (r"(?<![\w.-])", r"(?![\w.-])")
-            )
-            if re.search(left + re.escape(value) + right, final, re.IGNORECASE):
+            # A terminal period ends a sentence. A following identifier character
+            # makes it part of a longer coordinate instead of punctuation.
+            exact = r"(?<![\w:.-])" + re.escape(value) + r"(?![\w:-]|\.+[\w:-])"
+            if re.search(exact, final, re.IGNORECASE):
                 identifiers.add(value)
     return {
         "id": case["id"], "family_id": case["family_id"], "mode": case["mode"],
@@ -203,6 +261,7 @@ def observation(case, request_id, http, payload, attempts, context, solver_resul
         "model_eligible": telemetry.get("model_eligible"),
         "error": code or (f"HTTP_{http}" if http >= 400 else None),
         "attempt_receipts": [{key: value for key, value in item.items() if key != "text"} for item in attempts],
+        "attempt_diagnostics": list(attempt_diagnostics(attempts, telemetry)),
     }
 
 

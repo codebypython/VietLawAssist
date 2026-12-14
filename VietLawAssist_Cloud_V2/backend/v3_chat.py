@@ -128,12 +128,25 @@ def references_applicable(docs, required_ids, as_of: date):
     return required_ids <= available
 
 
-_STUDY_REFERENCE = re.compile(r"(?<![\w:.-])F-LEARNING:section:[\w:.-]*", re.IGNORECASE)
-_STUDY_ID = re.compile(r"F-LEARNING:section:[0-9]+(?:\.[0-9]+)*")
+# Source labels written by format_unified_context. Recognize a malformed
+# label too, so it cannot bypass the allow-list of complete packed passages.
+_STUDY_REFERENCE = re.compile(
+    r"(?<![\w:.-])(?:F-LEARNING:section:|textbook_2023:|(?:TH|TB)_CH|PR_)[\w:.-]*",
+    re.IGNORECASE,
+)
+_AUTHORED_STUDY_ID = re.compile(r"F-LEARNING:section:[0-9]+(?:\.[0-9]+)*")
+_STUDY_ID = re.compile(
+    _AUTHORED_STUDY_ID.pattern +
+    r"|textbook_2023:GT298_CH[0-9]{2}_P[0-9]{3}_L[0-9]{3}"
+    r"|TH_CH[0-9]{2}_SEC[0-9]{2}_[A-Z0-9_]+"
+    r"|TB_CH[0-9]{2}_[0-9]+(?:[._][0-9]+)+"
+    r"|PR_[A-Z0-9]+(?:_[A-Z0-9]+)+",
+    re.IGNORECASE,
+)
 
 
 def check_study_references(text, sources):
-    """Match exact authored IDs against nonempty study passages given to the model."""
+    """Match exact source IDs against nonempty study passages given to the model."""
     matches = list(_STUDY_REFERENCE.finditer(text))
     if not matches:
         return [], False
@@ -153,11 +166,11 @@ def check_study_references(text, sources):
 
 
 def study_reference_issue(text, sources, required_ids):
-    """Enforce the authored study IDs marked required upstream."""
+    """Require authored citations marked upstream and validate all cited study IDs."""
     cited, unverified = check_study_references(text, sources)
     if unverified:
-        return "Chỉ dẫn mã mục F-LEARNING xuất hiện trong căn cứ đã cấp."
-    required = {reference for reference in required_ids if _STUDY_ID.fullmatch(reference)}
+        return "Chỉ ghi mã học liệu nguyên vẹn từ căn cứ đã cấp."
+    required = {reference for reference in required_ids if _AUTHORED_STUDY_ID.fullmatch(reference)}
     if missing := required.difference(cited):
         return "Bổ sung các mã mục học liệu " + ", ".join(sorted(missing)) + " vào lập luận liên quan."
     return None
@@ -169,7 +182,7 @@ def required_citation_guidance(sources, required_laws, required_study):
     for doc in sources:
         if doc.doc_type == "article" and doc.doc_id in required_laws:
             targets.append(f"Điều {doc.article_number} {doc.law_code}")
-        elif doc.doc_type == "textbook" and doc.doc_id in required_study and _STUDY_ID.fullmatch(doc.doc_id):
+        elif doc.doc_type == "textbook" and doc.doc_id in required_study and _AUTHORED_STUDY_ID.fullmatch(doc.doc_id):
             targets.append(doc.doc_id)
     if not targets:
         return ""
@@ -258,7 +271,11 @@ def rubric_issue(mode, text, *, question="", evidence_text=""):
     }
     missing = [term for term in terms.get(mode, ()) if normalize_for_search(term) not in norm]
     if missing:
-        return "Cần phân tích rõ " + ", ".join(missing) + "."
+        issue = "Cần phân tích rõ " + ", ".join(missing) + "."
+        if mode == "VPPL_ELEMENTS" and {"lý trí", "ý chí"}.intersection(missing):
+            from VietLawAssist_Cloud_V2.backend.model_review import VPPL_FAULT_REPAIR_GUIDANCE
+            return issue + " " + VPPL_FAULT_REPAIR_GUIDANCE
+        return issue
     if mode == "TRUE_FALSE":
         if issue := tf_verdict_issue(text)[0]:
             return issue

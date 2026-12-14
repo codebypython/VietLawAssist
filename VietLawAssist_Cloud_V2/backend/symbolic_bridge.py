@@ -13,6 +13,9 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from VietLawAssist_Cloud_V2.backend.age_penalty_classification import (
+    render_penalty_classification, supporting_penalty_sources, verified_penalty_brackets,
+)
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
 from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
     DeathOrder,
@@ -47,6 +50,7 @@ from VietLawAssist_Cloud_V2.rag.administrative import (
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.legal_topics import injury_articles, is_oral_will_question
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
+from VietLawAssist_Cloud_V2.rag.unified_topics import asks_penalty_classification
 from VietLawAssist_Cloud_V2.symbolic.age_tf import Verdict, assess_age_tf
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     ART_12_CLAUSE_2_CATALOG,
@@ -58,7 +62,9 @@ from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import (
     resolve_penalty_from_corpus,
     solve_criminal_age,
 )
-from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import apply_patches, solve_inheritance
+from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import (
+    apply_patches, estate_money_text, settlement_explanation, solve_inheritance,
+)
 
 _ABBREVIATIONS: Tuple[Tuple[str, str], ...] = (
     ("vppl", "vi phạm pháp luật"),
@@ -2545,10 +2551,10 @@ class _AgePenaltyOptions:
         return len(self.clauses) > 1 or len(set(self.ceilings)) > 1
 
 
-def _extract_age_penalty_options(text: str) -> _AgePenaltyOptions:
+def _extract_age_penalty_options(text: str, *, rules: Tuple[int, ...] = ()) -> _AgePenaltyOptions:
     references = [
         match for match in _AGE_ARTICLE_REFERENCE.finditer(text)
-        if int(match["article"]) not in (9, 12, 14, 101)
+        if int(match["article"]) not in (9, 12, 14, 101, *rules)
     ]
     articles = tuple(dict.fromkeys(int(match["article"]) for match in references))
     clauses = tuple(dict.fromkeys(
@@ -2877,11 +2883,47 @@ def _historical_youth_rule(query, inp, result, db_path):
     }), facts
 
 
+def _supplementary_penalty_case(low, options, evidence, as_of):
+    """Separate the verified supplementary clause from the offence bracket."""
+    if len(options.article_numbers) != 1 or as_of is None:
+        raise IncompleteLegalFacts("tội danh, khoản hình phạt chính và ngày đối chiếu văn bản")
+    article = options.article_numbers[0]
+    source_text = supporting_penalty_sources(evidence, as_of, article)
+    principal, supplements = verified_penalty_brackets(source_text, article)
+    main = [number for number in options.clauses if number in principal]
+    # A second, unqualified 'khoản N' is common with an explicit first reference.
+    # Ignore clauses of other named legal articles, never treat them as this offence.
+    remainder = _AGE_ARTICLE_REFERENCE.sub(" ", low)
+    local = re.findall(r"\bkhoản\s+(\d{1,2})\b", remainder)
+    mentioned = set(options.clauses) | {int(number) for number in local}
+    secondary = mentioned - set(main)
+    if len(main) != 1 or len(secondary) > 1 or secondary - supplements.keys():
+        raise IncompleteLegalFacts("khoản hình phạt chính và khoản bổ sung đã xác minh của cùng tội danh")
+    secondary = secondary or set(supplements)
+    if len(secondary) != 1:
+        raise IncompleteLegalFacts("khoản hình phạt bổ sung của tội danh tại ngày áp dụng")
+    supplemental_clause = next(iter(secondary))
+    bracket = principal[main[0]]
+    if options.ceilings and set(options.ceilings) != {bracket.resolution.max_penalty_years}:
+        raise IncompleteLegalFacts("mức cao nhất của khung hình phạt chính khớp với khoản đã nêu")
+    proof = {
+        "article_number": article,
+        "as_of": as_of.isoformat(),
+        "principal_clause": main[0],
+        "principal_maximum": bracket.maximum_label,
+        "supplemental_clause": supplemental_clause,
+        "supplemental_text": re.sub(r"^\d+\.\s+", "", " ".join(supplements[supplemental_clause].split())),
+    }
+    return _AgePenaltyOptions((article,), (main[0],), options.ceilings), bracket, proof
+
+
 def run_criminal_age_verification(
     *,
     query: Optional[str] = None,
     structured_input: Optional[CriminalAgeInput] = None,
     db_path: Optional[Path] = None,
+    evidence: Sequence[RetrievedDoc] = (),
+    as_of: Optional[date] = None,
 ) -> Dict[str, Any]:
     """Run Criminal Age V2 solver and return V2 + V1-compatible fields."""
     clean_q = _expand_legal_text(query or "")
@@ -2889,11 +2931,19 @@ def run_criminal_age_verification(
     crime_iso: Optional[str] = None
     art_417 = False
     penalty = None
+    proof = None
+    dated_bracket = None
     if structured_input is not None:
         inp = structured_input
     else:
-        options = _extract_age_penalty_options(clean_q.lower())
+        low = clean_q.lower()
+        explain = as_of is not None and asks_penalty_classification(normalize_for_search(low))
+        options = _extract_age_penalty_options(low, rules=(32,) if explain else ())
+        if explain:
+            options, dated_bracket, proof = _supplementary_penalty_case(low, options, evidence, as_of)
         inp, art_417, dob_iso, crime_iso = extract_criminal_age_from_query(clean_q, _options=options)
+        if dated_bracket and inp.offense_date and inp.offense_date != as_of:
+            raise IncompleteLegalFacts("ngày đối chiếu phù hợp với ngày thực hiện hành vi")
         if options.is_comparison:
             if "chuẩn bị" in clean_q.lower():
                 raise IncompleteLegalFacts("điều luật và các khung hình phạt chính áp dụng cho tình huống")
@@ -2914,7 +2964,12 @@ def run_criminal_age_verification(
                     + conditional["solution_text"]
                 )
                 return conditional
-        if inp.offense_article_blhs is not None:
+        if dated_bracket:
+            # The dated principal clause establishes the classification. The
+            # proposed influence of a supplementary penalty is a claim to assess.
+            inp = inp.model_copy(update={"severity": dated_bracket.severity})
+            penalty = dated_bracket.resolution
+        elif inp.offense_article_blhs is not None:
             penalty = resolve_penalty_from_corpus(
                 inp.model_copy(update={"severity": None, "max_penalty_years": None}), db_path=db_path
             )
@@ -2932,7 +2987,9 @@ def run_criminal_age_verification(
     maximum = f"{inp.max_penalty_years} năm tù" if inp.max_penalty_years else None
     scope = ""
     if inp.offense_article_blhs and inp.offense_clause_blhs:
-        bracket = completed_penalty_brackets(inp.offense_article_blhs, db_path=db_path).get(inp.offense_clause_blhs)
+        bracket = dated_bracket or completed_penalty_brackets(
+            inp.offense_article_blhs, db_path=db_path
+        ).get(inp.offense_clause_blhs)
         if bracket and bracket.severity == res.severity_resolved:
             maximum = bracket.maximum_label
             if not special and bracket.custody_range:
@@ -2961,6 +3018,13 @@ def run_criminal_age_verification(
                 if extra:
                     res = res.model_copy(update={"reasoning_summary": res.reasoning_summary + extra})
     basis = scope + _classification_basis(res.severity_resolved.value, maximum)
+    supplemental_note = render_penalty_classification(proof) if proof else ""
+    if proof:
+        art = proof["article_number"]
+        clause = proof["supplemental_clause"]
+        citations = [*res.applicable_articles, f"Khoản {clause} Điều {art} Bộ luật Hình sự 2015",
+                     "Khoản 2 Điều 32 Bộ luật Hình sự 2015"]
+        res = res.model_copy(update={"applicable_articles": list(dict.fromkeys(citations))})
     age_label, months = _calendar_age(res.age_years, dob_iso, crime_iso)
     if dob_iso and crime_iso:
         res = res.model_copy(update={
@@ -2995,7 +3059,8 @@ def run_criminal_age_verification(
         "applicable_articles": res.applicable_articles,
         "clause_2_article_12_catalog": catalog_labels,
         "classification_basis": basis,
-        "solution_text": f"{basis} {res.reasoning_summary}",
+        "solution_text": " ".join(filter(None, (basis, res.reasoning_summary, supplemental_note))),
+        **({"penalty_classification": proof, "penalty_note": supplemental_note} if proof else {}),
         "v2_result": res.model_dump(mode="json"),
     }
 
@@ -3031,6 +3096,9 @@ def _spouse_balance(data: Dict[str, Any]) -> str | None:
 
 def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     outcome = data["v2_result"]
+    state = InheritanceCaseState.model_validate(data["case_state"]) if data.get("case_state") else None
+    exact_net = state.compute_net_estate_fraction() if state else Fraction(outcome["net_estate_vnd"])
+    settlement = settlement_explanation(state) if state else ""
     steps = {}
     for step in outcome["steps"]:
         match = re.match(r"Bước ([1-5]) \([^)]*\): (.*)", step)
@@ -3047,10 +3115,15 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     rows = outcome["allocations"]
     lines = [f"**{step.partition(':')[0]}:**{step.partition(':')[2]}" for step in arithmetic_steps]
     if rows:
-        table = ["| Người hưởng | Tỷ lệ di sản | Số tiền (đồng) |", "| --- | ---: | ---: |"]
-        for row in rows:
+        exact_amounts = [Fraction(row["exact_fraction"]) * exact_net for row in rows]
+        rounded = any(exact != row["amount_vnd"] for row, exact in zip(rows, exact_amounts))
+        columns = "Số tiền chính xác (đồng) | Phân bổ làm tròn (đồng)" if rounded else "Số tiền (đồng)"
+        separators = "---: | ---:" if rounded else "---:"
+        table = [f"| Người hưởng | Tỷ lệ di sản | {columns} |", f"| --- | ---: | {separators} |"]
+        for row, exact in zip(rows, exact_amounts):
             name = " ".join(row["heir_name"].splitlines()).replace("|", r"\|")
-            table.append(f"| {name} | {row['exact_fraction']} | {row['amount_vnd']:,} |")
+            money = f"{estate_money_text(exact)} | {row['amount_vnd']:,}" if rounded else f"{row['amount_vnd']:,}"
+            table.append(f"| {name} | {row['exact_fraction']} | {money} |")
         lines.append("\n".join(table))
         if balance := _spouse_balance(data):
             lines.append(balance)
@@ -3062,6 +3135,9 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     lines.append("**Căn cứ:** " + "; ".join(citations) + ".")
     assumptions = data.get("estate_assumptions", [])
     verdict = f"Di sản ròng: {outcome['net_estate_vnd']:,} đồng"
+    if exact_net.denominator != 1:
+        verdict = (f"Di sản ròng: {estate_money_text(exact_net)} đồng. "
+                   f"Phân bổ làm tròn: {outcome['net_estate_vnd']:,} đồng")
     if assumptions:
         verdict = f"Có điều kiện · {verdict}"
         lines.insert(0, "**Ví dụ tính theo giả định.** Bảng chia dưới đây chỉ áp dụng nếu " + ", ".join(assumptions) + ".")
@@ -3072,6 +3148,8 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "verdict": verdict,
         **({"assumptions": assumptions, "estate_conservation": data["estate_conservation"]} if assumptions else {}),
         "arithmetic_steps": arithmetic_steps,
+        **({"estate_settlement": settlement} if settlement else {}),
+        **({"exact_net_estate_vnd": str(exact_net)} if exact_net.denominator != 1 else {}),
         "structured_table": rows,
         "state_escheat_622_vnd": outcome["state_escheat_622_vnd"],
         "citations": citations,
@@ -3308,8 +3386,11 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         f"**Đối chiếu Điều 12 BLHS 2015.** {outcome['reasoning_summary']}",
         "**Căn cứ:** " + "; ".join(citations) + ".",
     ]
+    if data.get("penalty_classification"):
+        lines.insert(2, data["penalty_note"])
     return "\n\n".join(lines), {
         "mode": ArchetypeMode.CRIMINAL_AGE.value,
+        **({"penalty_classification": data["penalty_classification"]} if "penalty_classification" in data else {}),
         "status": "VERIFIED",
         "subject_name": outcome["subject_name"],
         "age_years": outcome["age_years"],
@@ -3488,6 +3569,7 @@ def resolve_symbolic_reply(
     *,
     db_path: Optional[Path] = None,
     evidence: Sequence[RetrievedDoc] = (),
+    as_of: Optional[date] = None,
 ) -> Optional[SymbolicReply]:
     """Return a deterministic solution or request the missing facts for solver modes."""
     try:
@@ -3511,7 +3593,9 @@ def resolve_symbolic_reply(
             reply = _build_inheritance_reply(run_inheritance_verification(query=query, case_state=state))
             return replace(reply, inheritance_state=state)
         elif mode == ArchetypeMode.CRIMINAL_AGE:
-            answer, anchor = _render_criminal_age(run_criminal_age_verification(query=query, db_path=db_path))
+            answer, anchor = _render_criminal_age(
+                run_criminal_age_verification(query=query, db_path=db_path, evidence=evidence, as_of=as_of)
+            )
         elif mode == ArchetypeMode.QPPL_STRUCTURE:
             return _render_criminal_norm(query, evidence)
         elif mode == ArchetypeMode.TRUE_FALSE:

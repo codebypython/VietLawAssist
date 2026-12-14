@@ -226,6 +226,30 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
 }
 
 
+_V3_VPPL_RUBRIC = (
+    "CHẾ ĐỘ VPPL_ELEMENTS. Viết đúng ba phần, đối chiếu từng dấu hiệu với tình huống.\n"
+    "Phần 1. Xác định vi phạm pháp luật\n"
+    "Trình bày bốn ý riêng. Hành vi cụ thể là hành động hay không hành động. "
+    "Hành vi trái pháp luật thuộc ngành nào, theo căn cứ nào. Xác định lỗi. Đánh giá năng lực trách nhiệm pháp lý.\n"
+    "Phần 2. Phân tích cấu thành\n"
+    "Mặt khách quan — hành vi, hậu quả và quan hệ nhân quả. Chỉ nêu thời gian, địa điểm, phương tiện "
+    "nếu đề cho biết. Không đồng nhất nguy cơ với thiệt hại đã xảy ra.\n"
+    "Mặt chủ quan — viết hai dòng sau và giải thích bằng dữ kiện cụ thể.\n"
+    "Lý trí — chủ thể nhận thức điều gì và có thấy trước hậu quả không. "
+    "Nếu không thấy trước, có buộc phải và có thể thấy trước không.\n"
+    "Ý chí — chủ thể mong muốn, chấp nhận hậu quả hay tin rằng hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa. "
+    "Phân biệt cố ý thực hiện hành vi với cố ý gây hậu quả. "
+    "Vô ý vì quá tự tin có thấy trước. Vô ý do cẩu thả không thấy trước dù phải và có thể thấy trước. "
+    "Kết luận về lỗi, chỉ nêu động cơ và mục đích có căn cứ.\n"
+    "Chủ thể — tuổi, khả năng nhận thức và điều khiển hành vi.\n"
+    "Khách thể — quyền hoặc quan hệ xã hội cụ thể bị xâm hại.\n"
+    "Phần 3. Xác định loại vi phạm\n"
+    "Đối chiếu điều kiện hình sự, hành chính, dân sự hoặc kỷ luật liên quan. "
+    "Phân biệt dấu hiệu bị loại trừ với dấu hiệu chưa biết. Khi thiếu dữ kiện, "
+    "nêu điều chưa thể kết luận và thông tin cần bổ sung, không suy đoán tội danh hay lỗi."
+)
+
+
 _MULTIPLE_CHOICE_RUBRIC = (
     "CHẾ ĐỘ FREE_CHAT (Câu hỏi chọn đáp án):\n"
     "- Mở đầu bằng ký hiệu và nội dung phương án được chọn. Đọc đúng yêu cầu chọn một, nhiều hoặc chọn phương án sai.\n"
@@ -255,9 +279,12 @@ def build_messages(
     history: Optional[List[Dict[str, str]]] = None,
     separate_untrusted_data: bool = False,
     case_guidance: str = "",
+    v3_rubric: bool = False,
 ) -> List[Dict[str, str]]:
     """Construct ChatML messages injecting Barem rubric, RAG evidence, and Symbolic Anchor."""
     rubric = _MODE_RUBRICS.get(mode, _MODE_RUBRICS[ArchetypeMode.FREE_CHAT])
+    if v3_rubric and mode == ArchetypeMode.VPPL_ELEMENTS:
+        rubric = _V3_VPPL_RUBRIC
     if mode == ArchetypeMode.FREE_CHAT:
         if _is_multiple_choice(query):
             rubric = _MULTIPLE_CHOICE_RUBRIC

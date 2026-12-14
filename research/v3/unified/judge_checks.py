@@ -6,19 +6,18 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 import re
+import unicodedata
+
+from VietLawAssist_Cloud_V2.backend.inheritance_ledger import allocation_ledger, parse_money_cell, total_claims_match
 
 from .judge_schema import Case, Citation, Prediction, NUMERIC_MODES, exact_number, label_key
 from .judge_sources import CitationResult, SourceCatalog, canonical, claimed_citations
 
-NUMBER_VI = r"[0-9]+(?:[.,][0-9]+)*(?:\s*/\s*[0-9]+)?"
-MONEY = re.compile(rf"(?<![\d.,])({NUMBER_VI})\s*(tỷ|tỉ|triệu|nghìn|ngàn|vnđ|vnd|đồng|₫)\b|"
-                   rf"(?<![\d.,])({NUMBER_VI})\s*₫", re.IGNORECASE)
-AGE = re.compile(rf"(?<![\d.,])({NUMBER_VI})\s*(tuổi|năm|tháng|ngày)\b", re.IGNORECASE)
+NUMBER_VI = r"[+−-]?[0-9]+(?:[.,][0-9]+)*(?:\s*/\s*[0-9]+)?"
+MONEY = re.compile(rf"(?<![\d.,+−-])({NUMBER_VI})\s*(tỷ|tỉ|triệu|nghìn|ngàn|vnđ|vnd|đồng|đ|₫)\b|"
+                   rf"(?<![\d.,+−-])({NUMBER_VI})\s*₫", re.IGNORECASE)
+AGE = re.compile(rf"(?<![\d.,+−-])({NUMBER_VI})\s*(tuổi|năm|tháng|ngày)\b", re.IGNORECASE)
 FORMAT_MARKUP = re.compile(r"[`*#_]")
-MONEY_FACTOR = {
-    "tỷ": 1_000_000_000, "tỉ": 1_000_000_000, "triệu": 1_000_000, "nghìn": 1000, "ngàn": 1000,
-    "vnđ": 1, "vnd": 1, "đồng": 1, "₫": 1,
-}
 AGE_UNIT = {"tuổi": "YEARS", "năm": "YEARS", "tháng": "MONTHS", "ngày": "DAYS"}
 WRONG_EDITION = {"wrong_edition", "misquoted"}
 UNCERTAIN_CITATION = {"ambiguous_edition", "unverified_effectivity", "unresolved_reference"}
@@ -94,7 +93,7 @@ def observed_values(answer: str, label: str, unit: str) -> set[Fraction]:
     regex = MONEY if is_money else AGE
     label_re = re.compile(rf"(?<!\w){re.escape(label_key(label))}(?!\w)", re.IGNORECASE)
     result = set()
-    text = FORMAT_MARKUP.sub("", answer)
+    text = unicodedata.normalize("NFC", FORMAT_MARKUP.sub("", answer))
     for expression in re.split(r"[;\n!?]|\.(?!\d)", text):
         after_label = None
         for found in label_re.finditer(expression):
@@ -133,7 +132,9 @@ def observed_values(answer: str, label: str, unit: str) -> set[Fraction]:
                 continue
             try:
                 if is_money:
-                    value = vietnamese_number(match[1] or match[3]) * MONEY_FACTOR[(match[2] or "₫").casefold()]
+                    value = parse_money_cell(match[0])
+                    if value is None:
+                        continue
                 else:
                     if AGE_UNIT[match[2].casefold()] != unit:
                         continue
@@ -148,6 +149,85 @@ def observed_values(answer: str, label: str, unit: str) -> set[Fraction]:
     return result
 
 
+_NO_INHERITANCE = re.compile(
+    r"(?:[ ,]{1,3}(?:[^.!?\n;]{0,90}?\bvà\s+)?"
+    r"không\s+(?:thừa kế|(?:được |trực tiếp )?(?:nhận|hưởng)(?:\s+trực tiếp)?))"
+    r"\s+(?:(?:phần|phần nào|phần nào từ)\s+)?(?:di sản|thừa kế)\b", re.IGNORECASE,
+)
+
+
+def _reports_zero(answer: str, label: str) -> bool:
+    answer = unicodedata.normalize("NFC", FORMAT_MARKUP.sub("", answer))
+    names = re.finditer(rf"(?<!\w){re.escape(label_key(label))}(?!\w)", answer, re.IGNORECASE)
+    for name in names:
+        suffix = answer[name.end():]
+        match = _NO_INHERITANCE.match(suffix)
+        if not match:
+            continue
+        # Do not infer exclusion from a conditional proposition, another man's
+        # sentence, or from an exclusion limited to one source of entitlement.
+        prefix = re.split(r"[.!?\n;]", answer[:name.start()])[-1]
+        if re.search(r"\b(?:nếu|giả sử)\b", prefix[-150:] + match[0], re.IGNORECASE):
+            continue
+        if re.search(r"[,;:]|\b(?:suất bắt buộc|theo di chúc)\b", match[0], re.IGNORECASE):
+            continue
+        remaining = suffix[match.end():].split("\n", 1)[0]
+        if re.match(r"\s+theo (?:di chúc|pháp luật)\b", remaining, re.IGNORECASE):
+            continue
+        return True
+    return False
+
+
+def _check_estate(case: Case, prediction: Prediction, metadata: dict) -> str:
+    oracle = case.oracle
+    total = exact_number(oracle.estate_total)
+    ledger = allocation_ledger(prediction.answer)
+    if not ledger.valid:
+        return "fail"
+    recipients = {label_key(f.label) for f in oracle.numeric}
+    excluded = ledger.rows.keys() - recipients - {""}
+    if any(ledger.rows[name].exact != 0 or ledger.rows[name].rounded not in (None, 0)
+           or ledger.rows[name].ratio not in (None, 0) for name in excluded):
+        return "fail"
+    payable_total = (total.numerator * 2 + total.denominator) // (2 * total.denominator)
+    if summary := ledger.rows.get(""):
+        if (summary.exact is not None and summary.exact != total
+                or summary.rounded is not None and summary.rounded != payable_total
+                or summary.ratio is not None and summary.ratio != (1 if total else 0)):
+            return "fail"
+    if not total_claims_match(FORMAT_MARKUP.sub("", ledger.prose), total, payable_total):
+        return "fail"
+    unknown = False
+    for fact in oracle.numeric:
+        value = fact.fraction
+        declared = metadata.get(fact.key)
+        visible = observed_values(ledger.prose, fact.label, fact.unit)
+        if _reports_zero(ledger.prose, fact.label):
+            visible.add(Fraction())
+        if (declared is not None and declared != value) or (visible and visible != {value}):
+            return "fail"
+        row = ledger.rows.get(label_key(fact.label))
+        if row is not None:
+            ratio = value / total if total else Fraction()
+            if row.ratio is not None and row.ratio != ratio:
+                return "fail"
+            if row.exact is not None and row.exact != value:
+                return "fail"
+            if row.rounded is not None:
+                distance = abs(row.rounded - value)
+                if distance >= 1 or row.approximate and distance > Fraction(1, 2):
+                    return "fail"
+            corroborated = row.exact == value or (row.ratio == ratio and row.rounded is not None)
+        else:
+            corroborated = False
+        unknown |= not visible and not corroborated
+    rows = [row for name, row in ledger.rows.items() if name in recipients]
+    if rows and ledger.rows.keys() >= recipients and all(row.rounded is not None for row in rows):
+        if sum(row.rounded for row in rows) != payable_total:
+            return "fail"
+    return "unverifiable" if unknown else "pass"
+
+
 def _check_arithmetic(case: Case, prediction: Prediction) -> str:
     oracle = case.oracle
     expected = oracle.numeric
@@ -158,7 +238,8 @@ def _check_arithmetic(case: Case, prediction: Prediction) -> str:
         return "unverifiable" if needed else "not_applicable"
 
     metadata = {fact.key: fact.fraction for fact in prediction.numeric}
-    values = []
+    if oracle.estate_total is not None:
+        return _check_estate(case, prediction, metadata)
     unknown = False
     for fact in expected:
         declared = metadata.get(fact.key)
@@ -168,12 +249,8 @@ def _check_arithmetic(case: Case, prediction: Prediction) -> str:
             return "fail"
         if not visible:
             unknown = True
-        else:
-            values.append(visible.pop())
     if unknown:
         return "unverifiable"
-    if oracle.estate_total is not None and sum(values, Fraction()) != exact_number(oracle.estate_total):
-        return "fail"
     return "pass"
 
 

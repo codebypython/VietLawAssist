@@ -374,46 +374,53 @@ def completed_penalty_brackets(
     finally:
         conn.close()
 
-    brackets: Dict[int, StatutoryPenaltyBracket] = {}
-    for number, source, text in rows:
-        # The lead sentence specifies the applicable penalty. Lettered points
-        # can refer to other penalties or crimes and are not the clause ceiling.
-        lead = str(text).splitlines()[0].lower() if text else ""
-        if "chuẩn bị" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
-            continue
-        custody_range = None
-        if "tử hình" in lead:
-            years, label, severity = None, "tử hình", CrimeSeverity.EXTREMELY_SERIOUS
-        elif "tù chung thân" in lead:
-            years, label, severity = None, "tù chung thân", CrimeSeverity.EXTREMELY_SERIOUS
-        elif prison_term := _PRISON_TERM_RE.search(lead):
-            number_text = int(prison_term["number"])
-            unit = prison_term["unit"]
-            years = number_text if unit == "năm" else None
-            label = f"{number_text} {unit} tù"
-            if prison_term["low"]:
-                custody_range = (
-                    f"từ {int(prison_term['low'])} {prison_term['low_unit']} đến {number_text} {unit}"
-                )
-            severity = resolve_crime_severity(None, years) if years is not None else CrimeSeverity.LESS_SERIOUS
-        elif "phạt tù" not in lead and ("cải tạo không giam giữ" in lead or "phạt tiền" in lead):
-            years, severity = None, CrimeSeverity.LESS_SERIOUS
-            label = "cải tạo không giam giữ" if "cải tạo không giam giữ" in lead else "phạt tiền"
-        else:
-            continue
-        brackets[int(number)] = StatutoryPenaltyBracket(
-            DbPenaltyResolution(
-                article_number=article_number,
-                clause_number=int(number),
-                max_penalty_years=years,
-                source_clause_path=str(source),
-                resolved_from_db=True,
-            ),
-            label,
-            severity,
-            custody_range,
-        )
-    return brackets
+    return {
+        int(number): bracket for number, source, text in rows
+        if (bracket := statutory_penalty_bracket(article_number, int(number), str(source), str(text)))
+    }
+
+
+def statutory_penalty_bracket(
+    article_number: int, number: int, source: str, text: str,
+) -> Optional[StatutoryPenaltyBracket]:
+    """Read a completed-offence bracket from one previously located statutory clause."""
+    # The lead sentence specifies the applicable penalty. Lettered points
+    # can refer to other penalties or crimes and are not the clause ceiling.
+    lead = str(text).splitlines()[0].lower() if text else ""
+    if "chuẩn bị" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
+        return None
+    custody_range = None
+    if "tử hình" in lead:
+        years, label, severity = None, "tử hình", CrimeSeverity.EXTREMELY_SERIOUS
+    elif "tù chung thân" in lead:
+        years, label, severity = None, "tù chung thân", CrimeSeverity.EXTREMELY_SERIOUS
+    elif prison_term := _PRISON_TERM_RE.search(lead):
+        number_text = int(prison_term["number"])
+        unit = prison_term["unit"]
+        years = number_text if unit == "năm" else None
+        label = f"{number_text} {unit} tù"
+        if prison_term["low"]:
+            custody_range = (
+                f"từ {int(prison_term['low'])} {prison_term['low_unit']} đến {number_text} {unit}"
+            )
+        severity = resolve_crime_severity(None, years) if years is not None else CrimeSeverity.LESS_SERIOUS
+    elif "phạt tù" not in lead and ("cải tạo không giam giữ" in lead or "phạt tiền" in lead):
+        years, severity = None, CrimeSeverity.LESS_SERIOUS
+        label = "cải tạo không giam giữ" if "cải tạo không giam giữ" in lead else "phạt tiền"
+    else:
+        return None
+    return StatutoryPenaltyBracket(
+        DbPenaltyResolution(
+            article_number=article_number,
+            clause_number=int(number),
+            max_penalty_years=years,
+            source_clause_path=str(source),
+            resolved_from_db=True,
+        ),
+        label,
+        severity,
+        custody_range,
+    )
 
 
 def resolve_penalty_from_corpus(

@@ -1,6 +1,7 @@
 """Check QPPL structure content and same-proposition TRUE_FALSE restatements."""
 import pytest
 
+from VietLawAssist_Cloud_V2.backend.model_review import review_draft
 from VietLawAssist_Cloud_V2.backend.tf_verifier import tf_verdict_issue
 from VietLawAssist_Cloud_V2.backend.v3_chat import rubric_issue
 
@@ -66,3 +67,30 @@ def test_tf_rubric_requires_a_verdict_before_the_reasoning():
     answer = "Bài này có đề cập đúng sai.\nVí dụ: các bên trả sách."
     assert rubric_issue("TRUE_FALSE", answer)
     assert rubric_issue("TRUE_FALSE", "")
+
+
+@pytest.mark.parametrize("source_heading", ["Nguồn tham khảo", "Tài liệu tham khảo"])
+def test_qppl_sources_do_not_count_as_sanction(source_heading):
+    sections = "Giả định: Khi cửa phòng khóa. Quy định: Phải báo người trực. Chế tài:"
+    sources = f"\n\n### {source_heading}\nHọc liệu pháp luật đại cương."
+    assert "chế tài" in rubric_issue("QPPL_STRUCTURE", sections + sources)
+    assert rubric_issue("QPPL_STRUCTURE", sections + " Đoạn trích không nêu." + sources) is None
+    assert rubric_issue("QPPL_STRUCTURE", sections + " Phạt cảnh cáo." + sources) is None
+
+
+@pytest.mark.parametrize(("closing", "contradiction"), [
+    ("Kết luận của tôi đối với nhận định này là đúng.", True),
+    ("Tóm lại, kết luận cuối cùng đối với toàn bộ nhận định trên là đúng.", True),
+    ("Kết luận của tôi đối với nhận định này là sai.", False),
+    ("Kết luận của tôi đối với vế đầu của nhận định này là đúng.", False),
+    ("Kết luận của tôi đối với nhận định này là đúng một phần.", False),
+    ("Kết luận của tôi đối với nhận định này là đúng nếu còn thời hạn.", False),
+    ('Người viết trích dẫn: "Kết luận của tôi đối với nhận định này là đúng."', False),
+])
+def test_tf_restates_verdict_with_doi_voi(closing, contradiction):
+    answer = f"Sai.\nVí dụ: các bên trả sách.\n{closing}"
+    assert tf_verdict_issue(answer)[1] is contradiction
+    assert bool(rubric_issue("TRUE_FALSE", answer)) is contradiction
+    review = review_draft(mode="TRUE_FALSE", question="Kiểm tra nhận định.",
+                          draft=answer, reference="", anchor=None)
+    assert bool(review) is contradiction

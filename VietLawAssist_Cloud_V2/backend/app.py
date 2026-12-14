@@ -656,7 +656,8 @@ def create_app(
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
         if symbolic is None and not explicit_missing and local_reply is None:
             symbolic = await _run_blocking(
-                resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path, evidence=bundle.evidence
+                resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path,
+                evidence=bundle.evidence, as_of=as_of if trace else None,
             )
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
@@ -669,7 +670,7 @@ def create_app(
             if seed_mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}:
                 prior = await _run_blocking(
                     resolve_symbolic_reply, seed_mode, trusted_context, db_path=store.db_path,
-                    evidence=bundle.evidence,
+                    evidence=bundle.evidence, as_of=as_of if trace else None,
                 )
                 if (prior is not None and prior.source == "symbolic" and prior.anchor
                         and prior.anchor.get("status") == "VERIFIED" and not prior.missing_fields):
@@ -1039,11 +1040,12 @@ def create_app(
             audited_candidate_stage = None
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
-            allowed_ids = {doc.doc_id for doc in evidence if doc.doc_type == "article"}
 
             def audit_answer(text: str, *, expand: bool = False) -> Dict[str, Any]:
+                audit_sources = model_bundle.evidence if trace and expand else evidence
+                audit_ids = {doc.doc_id for doc in audit_sources if doc.doc_type == "article"}
                 result = audit_citations_against_corpus(
-                    text, store, allowed_doc_ids=allowed_ids, allow_corpus_expansion=expand,
+                    text, store, allowed_doc_ids=audit_ids, allow_corpus_expansion=expand and not trace,
                     query=route_query, mode=resolved_mode,
                 )
                 if (
@@ -1059,9 +1061,9 @@ def create_app(
                     # alone cannot establish what the model quoted from that context.
                     report = result["guardrail"]
                     issue = (
-                        quotation_issue(text, evidence)
-                        or source_context_issue(text, evidence)
-                        or requested_clause_issue(route_query, evidence, report["citations"])
+                        quotation_issue(text, audit_sources)
+                        or source_context_issue(text, audit_sources)
+                        or requested_clause_issue(route_query, audit_sources, report["citations"])
                     )
                     if issue and not report.get("grounding_issue"):
                         report["grounding_issue"] = issue
@@ -1194,6 +1196,7 @@ def create_app(
                         ),
                         separate_untrusted_data=strict,
                         case_guidance=guidance,
+                        v3_rubric=trace is not None,
                     )
                     if compose:
                         llm_messages[0]["content"] += WRITER_GUIDANCE
@@ -1207,7 +1210,8 @@ def create_app(
                     if trace:
                         llm_messages[0]["content"] += (
                             f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
-                            "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi mã nguồn đã cấp. "
+                            "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi nguyên mã nguồn "
+                            "đã cấp ngay sau ý được căn cứ đó giải thích. "
                             "Giữ nguyên điều kiện và ngoại lệ, nêu rõ các giả định."
                         )
                         llm_messages[0]["content"] += v3_chat.required_citation_guidance(
@@ -1298,7 +1302,7 @@ def create_app(
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
                         allowed_titles = "; ".join(
                             f"{d.law_code} Điều {d.article_number}"
-                            for d in (model_bundle.evidence if compose else evidence)
+                            for d in (model_bundle.evidence if trace or compose else evidence)
                             if d.doc_type == "article" and d.article_number
                         ) or "chỉ dùng các điều luật có trong ngữ cảnh"
                         repair_messages = [

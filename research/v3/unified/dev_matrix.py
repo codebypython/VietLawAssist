@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 from research.v3.execution import baseline
 from . import p18_baseline
+from .dev_trace import ATTEMPT_CAPTURE, ATTEMPT_STAGES, AUDIT_ISSUES, CAPTURE_STATES
 from .comparison import compare_arms
 from .comparison_contract import ArmScores, Grade, ResearchInput
 from .dev_release import json_bytes
@@ -435,6 +436,62 @@ def _variant_receipts(root: Path, arm: str, files: dict, lock: dict, provenance:
     return identity, report, run
 
 
+CAPTURE_FIELDS = {
+    "stage", "state", "decision", "audit_issues", "stream_error",
+    "raw_bytes", "raw_sha256", "visible_sha256",
+}
+EMPTY_TEXT_SHA256 = sha256(b"").hexdigest()
+
+
+def _capture_matches(capture, call, stage):
+    if not isinstance(capture, dict) or capture.keys() != CAPTURE_FIELDS:
+        return False
+    state, decision = capture["state"], capture["decision"]
+    issues, error = capture["audit_issues"], capture["stream_error"]
+    size, raw_pin = capture["raw_bytes"], capture["raw_sha256"]
+    visible_pin = capture["visible_sha256"]
+    if (capture["stage"] != stage or not isinstance(state, str) or state not in CAPTURE_STATES
+            or not isinstance(decision, str) or not isinstance(issues, list)
+            or any(not isinstance(issue, str) or issue not in AUDIT_ISSUES for issue in issues)
+            or len(set(issues)) != len(issues)):
+        return False
+    if state == "not_received":
+        return (raw_pin is None and size is None and visible_pin is None and not issues
+                and (decision, error) in (("not_received", None), ("stream_error", "LLM_TIMEOUT"),
+                                          ("stream_error", "LLM_UNREACHABLE")))
+    if (raw_pin != call["text_sha256"] or type(size) is not int or size < 0
+            or (size == 0) != (state == "raw_empty") or (raw_pin == EMPTY_TEXT_SHA256) != (size == 0)):
+        return False
+    if state == "visible":
+        if PIN.fullmatch(str(visible_pin)) is None:
+            return False
+    elif visible_pin is not None or issues:
+        return False
+    finish = call["finish_reason"]
+    if finish == "abort":
+        return decision == "incomplete" and error == "LLM_INCOMPLETE_STREAM"
+    if error is not None:
+        return False
+    if finish == "length":
+        return decision == "truncated"
+    if finish != "stop":
+        return False
+    if state == "visible":
+        return decision in {"accepted", "repair_requested", "verification_rejected", "rejected"}
+    return decision == state
+
+
+def bind_attempt_capture(calls, diagnostics):
+    if len(calls) != len(diagnostics) or len(calls) > len(ATTEMPT_STAGES):
+        raise ValueError("Attempt diagnostics and RPC receipt counts differ")
+    result = []
+    for stage, call, capture in zip(ATTEMPT_STAGES, calls, diagnostics):
+        if not _capture_matches(capture, call, stage):
+            raise ValueError("Attempt diagnostics differ from the RPC receipt")
+        result.append({**call, "capture": capture})
+    return result
+
+
 def _attempt_receipts_match(value, count: int) -> bool:
     if not isinstance(value, list) or len(value) != count:
         return False
@@ -452,6 +509,9 @@ def _attempt_receipts_match(value, count: int) -> bool:
                 or type(elapsed) not in (int, float) or not 0 <= elapsed <= MAX_VARIANT_LEASE_SECONDS * 1000
                 or item.get("finish_reason") not in ("stop", "length", "abort")
                 or any(PIN.fullmatch(str(item.get(key))) is None for key in ("prompt_sha256", "text_sha256"))):
+            return False
+        if "capture" in item and (ordinal > len(ATTEMPT_STAGES)
+                                  or not _capture_matches(item["capture"], item, ATTEMPT_STAGES[ordinal - 1])):
             return False
     return True
 
@@ -521,6 +581,9 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
     rows = table(read(root, "observations.jsonl", files["observations"]), context=arm)
     require(rows.keys() == cases.keys(), f"{arm}: incomplete observation roster")
     expected = {stage: set() for stage in STAGES}
+    capture = report.get("attempt_capture")
+    require(capture in (None, ATTEMPT_CAPTURE) and (capture is None or lock["postcheck"]),
+            f"{arm}: unknown attempt capture contract")
     request_ids = set()
     for key, row in rows.items():
         case = cases[key]
@@ -556,7 +619,17 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
         )
         request_ids.add(run)
         expected["final"].add(key)
-        for stage in ("draft", "repair"):
+        require(row.get("attempt_capture") == capture
+                and all(("capture" in call) == bool(capture) for call in row["attempts"]),
+                f"{arm}: attempt capture declaration differs from observations")
+        if capture:
+            for stage, call in zip(ATTEMPT_STAGES, row["attempts"]):
+                captured = call["capture"]
+                require(row[stage] == (captured["state"] == "visible")
+                        and ((captured["decision"] == "accepted") ==
+                             (row["answer_source"] == ("llm" if stage == "draft" else "llm_repaired"))),
+                        f"{arm}: capture and published outcome differ")
+        for stage in ATTEMPT_STAGES:
             if row[stage]:
                 expected[stage].add(key)
     require(expected["draft"], f"{arm}: no actual model drafts")
@@ -576,6 +649,10 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
             require(row.get(f"{stage}_sha256") == digest(json_bytes(pred))
                     and pred.get("model_attempted") is bool(row["model_attempts"]),
                     f"{arm} {stage}: predictions are not bound to the observation")
+            if capture and stage != "final":
+                attempt = row["attempts"][ATTEMPT_STAGES.index(stage)]
+                require(digest(pred["answer"].encode("utf8")) == attempt["capture"]["visible_sha256"],
+                        f"{arm} {stage}: prediction and visible attempt text differ")
     return ArmScores(runtime_sha256=files["runtime"], **grades), lock, rows, {
         **run_receipt, **{key: provenance.get(key) for key in ("package_sha256", "package_git",
                                                               "inputs_sha256", "adapter_receipt_sha256")}

@@ -232,12 +232,17 @@ def write_results(root, lock, cases, traces, session):
         if "attempt_receipts" in row:
             require([r["prompt_sha256"] for r in row["attempt_receipts"]] == [c["prompt_sha256"] for c in calls],
                     "Trace and worker prompts differ")
+        diagnostics = row.get("attempt_diagnostics")
+        if diagnostics is not None:
+            calls = matrix.bind_attempt_capture(calls, diagnostics)
         obs = {k: row.get(k) for k in ("id", "family_id", "mode", "as_of", "request_id", "http", "status",
                                         "error", "model_eligible", "answer_source", "predicted_mode", "input_issue")}
         obs.update(origin=lock["origin"], simulation=session.simulation, runtime_sha256=files["runtime"],
                    question_sha256=digest(case["question"].encode()), context_sha256=pin(row["context"]),
                    solver_result_sha256=pin(row["solver_result"]), model_attempts=len(calls), attempts=calls,
                    draft=bool(row["draft"]), repair=bool(row["repair"]))
+        if diagnostics is not None:
+            obs["attempt_capture"] = dev_trace.ATTEMPT_CAPTURE
         for key in ("worker_container_id", "observed_revision", "observed_adapter_sha256",
                     "observed_adapter_config_sha256"):
             obs[key] = session.identity[key] if calls else None
@@ -257,6 +262,8 @@ def write_results(root, lock, cases, traces, session):
                         if predictions else None)
     return {
         "arm": lock["arm"], "simulation": session.simulation, "acceptance_evidence": False, "files": files,
+        **({"attempt_capture": dev_trace.ATTEMPT_CAPTURE}
+           if all(row.get("attempt_capture") == dev_trace.ATTEMPT_CAPTURE for row in observed) else {}),
         "cases": len(observed), "stages": {k: len(v) for k, v in stages.items()},
         "http": dict(Counter(str(row["http"]) for row in observed)),
         "attempts": sum(row["model_attempts"] for row in observed),

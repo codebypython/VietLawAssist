@@ -25,7 +25,7 @@ _SUMMARY = r"(?:vi vay|do do|vi the|tu do|nhu vay|tom lai|boi vay|tong hop lai|t
 _AUTHOR = r"(?:toi|minh|chung toi)"
 _CLOSING = re.compile(
     rf"^(?:{_SUMMARY} )?"
-    rf"(?:(?:ket luan(?: cuoi cung)?(?: cua {_AUTHOR})? ve (?:toan bo )?)"
+    rf"(?:(?:ket luan(?: cuoi cung)?(?: cua {_AUTHOR})? (?:ve|doi voi) (?:toan bo )?)"
     rf"|(?:{_AUTHOR} ket luan (?:rang )?)|(?:ket luan ))?"
     rf"{_PROPOSITION} (?:la )?{_VERDICT}(?: (?:vi|boi vi) .+)?$"
 )
