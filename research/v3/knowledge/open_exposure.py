@@ -55,6 +55,13 @@ def _pins(version):
         return FIXTURES,RUNS
     if version==2:
         return CURRENT_FIXTURES,CURRENT_RUNS
+    if version==6:
+        fixtures,runs=_pins(5)
+        return ({**fixtures,"open_publication_cards.py":"7400cf61f17b7b13c2642021fe8bc3f22843c55cd4bef50c64c0f797ab2e4070",
+                 "queue.json":"3284819a641c907caffbf5df51bc31879c5c0822f363dcb56f9b343e1f134bfa",
+                 "open_gazette.py":"066fe43715a735c32dd04e4e8a388138a2be9dc9339f5ef9c2c7c6c447671a6a",
+                 "open_holidays.py":"30c8517bbe016864e9407c63bcdd684d4a7e39c43434fa1dd0e62ef83527fd7a"},
+                {**runs,"holidays-028":"32840808a9d1baaba757e1e5addf78a365467bbce8e8e4b9b76be6386bae374d"})
     if version==5:
         fixtures,runs=_pins(4)
         return ({**fixtures,"open_polarity.py":"3689d27913852a60fc08eafd74ee73534dee619fbf39c716338050a26a042f1d"},
@@ -218,6 +225,11 @@ def _compile(sources, evidence, version):
         application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
         require(len(application)==322,"025 application scope")
         replay_ranges["theory-025"]=(285,322)
+    if version>=6:
+        new=files["open_holidays.py"]
+        application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
+        require(len(application)==359,"028 application scope")
+        replay_ranges["holidays-028"]=(322,359)
     inputs,answers=set(),set()
     for name,raw in evidence:
         run=json.loads(raw,object_pairs_hook=unique)
@@ -241,6 +253,10 @@ def _compile(sources, evidence, version):
             inputs.add(q)
             answers.add(a)
     prompts=[*application,*_other_probes(files)]
+    if version>=6:
+        queue=json.loads(files["queue.json"],object_pairs_hook=unique)
+        require(len(queue["items"])==24 and not queue["human_verified"],"028 technical prompts")
+        prompts.extend(row["question"] for row in queue["items"])
     exact=frozenset(k for q in prompts for k in forms(q))
     masked=frozenset(_masked(k) for k in exact)
     grams=tuple(_grams(k) for k in sorted(exact|masked))
@@ -255,20 +271,25 @@ def _compile(sources, evidence, version):
                     MappingProxyType({k:tuple(v) for k,v in posting.items()}))
 
 
-def load_registry(*, version=5):
-    require(type(version) is int and version in (1,2,3,4,5),"unknown open registry version")
+def load_registry(*, version=6):
+    require(type(version) is int and version in (1,2,3,4,5,6),"unknown open registry version")
     package=Path(__file__).absolute().parent
     tests=package.parents[2]/"engine/tests/v3_knowledge"
     home=Path.home()/".codex/vietlaw-v3/03-knowledge/evidence"
     pins,runs=_pins(version)
 
     def folder(name):
+        if version>=6 and name=="queue.json":
+            return home.parent/"drafts/holidays-028"
+        if version<=5 and name in ("open_gazette.py","open_publication_cards.py"):
+            return home/"holidays-028"
         if version==1 and name=="open_inheritance.py":
             return home/"meaning-022"
         return tests if name.startswith("open_") else package
 
     sources=tuple((k,read_pinned(folder(k),k,h)) for k,h in pins.items())
-    paths={"theory-025":"theory-025/exposed.json",
+    paths={"holidays-028":"holidays-028/exposed.json",
+           "theory-025":"theory-025/exposed.json",
            "inheritance-024b":"inheritance-024/bound.json",
            "inheritance-024":"inheritance-024/exposed.json","meaning-022":"meaning-022/exposed.json"}
     results=tuple((k,read_pinned(home,paths.get(k,k+"/live.json"),h)) for k,h in runs.items())
@@ -307,7 +328,7 @@ def check_entries(entries, report):
         return None
 
 
-def diagnostic(*, version=5):
+def diagnostic(*, version=6):
     from .leakage import open_registry
     reg=load_registry(version=version)
     pins,runs=_pins(version)

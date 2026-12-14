@@ -39,8 +39,10 @@ CIVIL={9:"112",10:"14",11:"179"}
 
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
+    # Replay the entire archived suite with only the legacy quarantine available.
+    from unittest.mock import patch
     app=create_local_app(Path(os.environ["VLA_K05_HOME"]), tmp_path_factory.mktemp("chat")/"turns.db")
-    with TestClient(app) as c:
+    with patch("research.v3.knowledge.holiday_source.verified",return_value=False), TestClient(app) as c:
         yield c
     assert not app.state.llm_client.calls
 

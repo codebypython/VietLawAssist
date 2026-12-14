@@ -8,7 +8,7 @@ import time
 import unicodedata
 import uuid
 
-from . import distinctions, gazette
+from . import distinctions, gazette, course_holidays, holiday_source
 from .course_claims import fold, strip_prompt, HEADER
 from .citation_lookup import inspect_reference, single, source_index
 
@@ -70,6 +70,7 @@ class Item:
     doc: object = None
     additional: tuple = ()
     publication: gazette.Record | None = None
+    holiday: course_holidays.Reading | None = None
 
     @classmethod
     def unknown(cls, message):
@@ -102,9 +103,21 @@ def publication_item(response):
     return Item(response.verdict,response.text,publication=response.record)
 
 
-def resolve(text, store, backend, index=None, *, definitions=False, record=None):
+def holiday_item(proof, home, *, standalone=False):
+    if not home or not holiday_source.verified(home):
+        return Item.unknown("Chưa đối chiếu được bản gốc. Hãy kiểm tra văn bản tại cơ sở dữ liệu quốc gia.")
+    if not course_holidays.valid(proof):
+        return Item.unknown(proof.body if proof.result==0 else "Không kiểm tra được toàn bộ nhận định.")
+    if not standalone and not proof.label:
+        return Item.unknown("Hãy gửi riêng câu hỏi tra cứu hoặc viết thành một nhận định.")
+    return Item(proof.label,proof.body,holiday=proof)
+
+
+def resolve(text, store, backend, index=None, *, definitions=False, record=None, home=None):
     from .course_inheritance import recognize, checked
     from .course_chat import course_proposition, civil_form
+    if proof:=course_holidays.parse(text):
+        return holiday_item(proof,home)
     if response:=gazette.answer(text,record):
         return publication_item(response)
     if len(text) <= 2500 and (ref := inspect_reference(text)):
@@ -196,13 +209,14 @@ def explain_item(proof, store):
 
 def compose(items, store, backend, make_hit, *, theory=False, standalone=False, distinction=False):
     docs, rows, sections, skipped = {}, [], [], []
+    originals = []
     mode = backend.ArchetypeMode.GENERAL_THEORY if theory else backend.ArchetypeMode.TRUE_FALSE
     today = backend.vietnam_today()
     for i, item in enumerate(items, 1):
         if item.doc is not None:
             for doc in (item.doc,*item.additional):
                 docs.setdefault(doc.doc_id,doc)
-        elif not item.publication:
+        elif not (item.publication or item.holiday):
             skipped.append(i)
         answer = item.answer if theory else f"### Câu {i} — {item.label}\n\n{item.answer}"
         if standalone:
@@ -211,6 +225,16 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         rows.append(dict(number=i, verdict=item.label, source_id=item.doc.doc_id if item.doc else None,
                          source_type=item.doc.doc_type if item.doc else None,
                          answer_sha256=hashlib.sha256(answer.encode()).hexdigest()))
+        if item.holiday:
+            proof=item.holiday
+            if (not course_holidays.valid(proof) or (item.label,item.answer)!=(proof.label,proof.body)
+                    or item.doc or item.additional or item.publication):
+                raise ValueError("original edition proof changed")
+            rows[-1]["original_units"]=list(proof.units)
+            originals.append(dict(statement=i, edition=holiday_source.DOCUMENT.number,
+                                  url=holiday_source.DOCUMENT.url, units=list(proof.units),
+                                  sha256=holiday_source.SNAPSHOT_SHA256, current_law=False,
+                                  human_verified=False, answer_sha256=rows[-1]["answer_sha256"]))
         if item.publication:
             rows[-1]["metadata_id"]="30/2024/L-CTN"
         if item.additional:
@@ -219,8 +243,12 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
     statutes = [d for d in docs.values() if d.doc_type == "article"]
     books = [d for d in docs.values() if d.doc_type == "textbook"]
     law_ids = {d.doc_id for d in statutes}
+    # Keep offsets stable for claim_links. Original-edition sections have their own
+    # full-input proof above and must never resolve to the quarantined SQLite article.
+    corpus_view = "\n\n".join(re.sub(r"[^\n]", " ", section) if item.holiday else section
+                              for section,item in zip(sections,items)) if originals else answer
     guard = backend.audit_citations_against_corpus(
-        answer, store, allowed_doc_ids=law_ids, mode=mode)["guardrail"]
+        corpus_view, store, allowed_doc_ids=law_ids, mode=mode)["guardrail"]
     verified = {c["article_id"] for c in guard["citations"] if c.get("verified")}
     if (guard.get("grounding_issue") or guard["unverified_citations"] or verified != law_ids
             or guard.get("claim_entailment") == "CONTRADICTED"):
@@ -230,16 +258,21 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         raise ValueError("unverified reference in abstention")
     guard["audit_target"] = "final_answer"
     publication = next((item.publication for item in items if item.publication), None)
-    supported = bool(docs or publication)
+    if originals:
+        guard.update(audit_target="corpus_and_original_sections", original_sources=originals)
+    supported = bool(docs or publication or originals)
     outcome = "answer" if supported else "abstain"
     source = "evidence_rule" if supported else "retrieval_abstain"
     warnings = backend.review_warnings(
         outcome=outcome, source=source, source_ids=sorted(law_ids), docs=list(docs.values()), as_of=today,
         scope="default", guardrail=guard, missing_fields=[], calculation="none", verified_textbook=bool(books))
-    if publication and not docs:
-        # An identified gazette record supports dates only. Keep all independent warnings.
+    if (publication or originals) and not docs:
+        # Keep warnings unrelated to source availability.
         warnings = [w for w in warnings if not w.endswith(
             ". Chưa xác nhận được nguồn trực tiếp cho kết luận.")]
+    if originals:
+        warnings=["Nghỉ lễ theo bản gốc năm 2019. Chưa kiểm tra hiệu lực hiện hành hoặc lịch từng năm.",
+                  *warnings]
     if skipped and not (theory or standalone):
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
     decision = backend.AbstainDecision(
@@ -255,7 +288,7 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
                 textbook_hits=[make_hit(d,i) for i,d in enumerate(books,len(statutes)+1)],
                 verified_parts=dict(source_ids=sorted(law_ids), textbook_ids=[d.doc_id for d in books],
                                     symbolic_calculation="none"),
-                claim_links=backend.claim_links(answer, guard["citations"], statutes), warnings=warnings,
+                claim_links=backend.claim_links(corpus_view, guard["citations"], statutes), warnings=warnings,
                 statement_results=rows, extraction_missing_fields=[],
                 retrieval_telemetry=dict(strategy="per_statement", final_count=len(docs),
                                          unanswered_numbers=skipped, statement_count=len(rows)))
@@ -278,6 +311,12 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         if standalone:
             prov["retrieval_telemetry"]=dict(strategy="gazette_metadata", final_count=1)
             decision["message_vi"]="Đã đối chiếu ngày tháng trên lệnh công bố và mục lục Công báo."
+    if originals:
+        prov["original_sources"]=originals
+        prov["retrieval_telemetry"]["final_count"]=len(docs)+1+int(bool(publication))
+        if standalone:
+            prov["retrieval_telemetry"]["strategy"]="original_edition"
+            decision["message_vi"]="Đã đối chiếu bản gốc Bộ luật Lao động năm 2019."
     return answer, prov, guard, outcome
 
 
@@ -295,7 +334,8 @@ def auto_sheet(query):
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
         quantified = re.match(r"^(?:khong phai )?(?:moi|tat ca|khong co|mot so|co nhung)\s",fold(body))
-        if len(body) <= 2500 and (course_proposition(body) or gazette.applies(body) or inspect_reference(body)
+        if len(body) <= 2500 and (course_proposition(body) or gazette.applies(body) or course_holidays.relevant(body)
+                or inspect_reference(body)
                 or distinctions.interpret(body) or distinctions.clarify(body)
                 or (quantified and in_scope_unresolved(body)) or (
                 (legal := civil_form(body)) and legal.verdict is not None)):
@@ -322,20 +362,22 @@ def attach(app, backend, make_hit, home):
                 parts = split_statements(req.query)
             except SheetError as exc:
                 raise backend.HTTPException(422, str(exc)) from exc
-        query_record = None if parts else gazette.answer(req.query,publication)
-        ref = None if parts or query_record else inspect_reference(req.query)
+        holiday = (course_holidays.parse(req.query) if not parts and selected in
+                   ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT") else None)
+        query_record = None if parts or holiday else gazette.answer(req.query,publication)
+        ref = None if parts or query_record or holiday else inspect_reference(req.query)
         if ref and ref.reason=="UNSUPPORTED" and selected not in (
                 "TRUE_FALSE","FREE_CHAT","GENERAL_THEORY","AUTO"):
             ref = None
-        eligible = not (ref or parts or query_record) and selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
+        eligible = not (ref or parts or query_record or holiday) and selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT")
         distinction = distinctions.interpret(req.query) if eligible else None
         hint = None
-        theory = explanation(req.query) if not (ref or parts or distinction) and selected in (
+        theory = explanation(req.query) if not (ref or parts or distinction or holiday) and selected in (
             "AUTO","GENERAL_THEORY","FREE_CHAT") else None
         from .course_inheritance import recognize, unresolved
         inheritance = None
         unclear = False
-        if not (parts or ref or theory or distinction or query_record):
+        if not (parts or ref or theory or distinction or query_record or holiday):
             from .course_relations import in_scope_unresolved
             from .course_chat import course_proposition
             if selected in ("AUTO","TRUE_FALSE","GENERAL_THEORY","FREE_CHAT"):
@@ -358,6 +400,10 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if holiday:
+                item=holiday_item(holiday,home,standalone=True)
+                return compose([item],store,backend,make_hit,standalone=True,
+                               theory=bool(item.holiday and not item.label))
             if query_record:
                 return compose([publication_item(query_record)], store, backend, make_hit, standalone=True,
                                theory=bool(query_record.record and not query_record.verdict))
@@ -385,7 +431,7 @@ def attach(app, backend, make_hit, home):
                 return compose([explain_item(theory,store)], store, backend, make_hit, theory=True)
             if ref is not None:
                 return single(ref,store,backend,make_hit,index,selected)
-            return compose([resolve(text, store, backend, index,record=publication) for text in parts], store, backend, make_hit)
+            return compose([resolve(text, store, backend, index,record=publication,home=home) for text in parts], store, backend, make_hit)
 
         answer, prov, guard, outcome = await asyncio.get_running_loop().run_in_executor(app.state.executor, solve)
         mode = prov["mode"]

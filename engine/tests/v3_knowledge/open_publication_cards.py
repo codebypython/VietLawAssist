@@ -60,7 +60,12 @@ def test_no_substitution(tmp_path,monkeypatch):
 
 
 def test_served_index(client):
-    expected=Path(os.environ["VLA_K05_HOME"])/"runtime-018/dist/index.html"
+    from research.v3.knowledge import evidence_web, holiday_web
+    home=Path(os.environ["VLA_K05_HOME"])
+    prior=evidence_web.runtime(home)/"index.html"
+    expected=home/"runtime-028/dist/index.html"
+    assert expected.parent==holiday_web.runtime(home)
+    assert expected.read_bytes()!=prior.read_bytes()
     reply=client.get("/")
     assert reply.status_code==200
     assert reply.content==expected.read_bytes()

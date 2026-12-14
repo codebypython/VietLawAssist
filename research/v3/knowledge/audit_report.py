@@ -186,6 +186,46 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_028(root):
+    scope=root/"evidence/holidays-028"
+    if not (scope/"live.json").is_file():
+        return ""
+    run=load_json(scope/"live.json")
+    before=load_json(scope/"before.json")["checks"]
+    queue=load_json(root/"drafts/holidays-028/queue.json")
+    reg=load_json(scope/"registry-web.json")
+    rows=run["prior"]+run["checks"]
+    require(len(rows)==reg["copies_caught"]==359 and len(queue["items"])==24
+            and len(before)==len(run["checks"])==37 and not run["llm"]
+            and all(r["status"]==200 for r in rows),"028 open checks")
+    full=sum(r["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in r["labels"] for r in rows)
+    held=sum(r["outcome"]=="abstain" for r in rows)
+    body=f"""<h2>Đợt 028 · Đúng hay sai về nghỉ lễ</h2>
+<p>Đã kiểm 359 lượt phát triển trên ứng dụng cục bộ. Có {full} lượt trả lời đủ các ý đã nhận diện,
+{len(rows)-full-held} lượt trả lời một phần và {held} lượt chưa đủ căn cứ.
+Trong 322 lượt cũ, 5 câu liên quan đến nghỉ lễ thay đổi khi có thêm nguồn.
+Trong 37 lượt mới, bản trước có {sum(r['status']==503 for r in before)} lỗi HTTP 503.
+Bản này không còn lỗi HTTP trong các lượt trên. Chưa đo độ chính xác pháp lý hoặc chất lượng mô hình.</p>
+<p>Quy tắc học tập dùng cấu trúc bản gốc số 45/2019/QH14 đã đối chiếu hai lần.
+Điểm d là Quốc tế lao động, điểm đ là Quốc khánh. Khoản 3 Điều 111 chỉ dẫn tới khoản 1 Điều 112.
+Bản lưu thiếu hai khoản và lặp điểm e vẫn bị cách ly. Cần xác minh riêng từng thay đổi, ngày áp dụng và lịch năm.</p>
+<p><a href="evidence/holidays-028/NOTES.md">Cách kiểm tra ứng dụng</a> ·
+<a href="evidence/holidays-028/live.json">Kết quả API và trình duyệt</a> ·
+<a href="evidence/holidays-028/source/original.json">Vị trí và mã băm</a> ·
+<a href="evidence/holidays-028/registry-web.json">Loại trừ dữ liệu phát triển</a></p>
+<p><a href="drafts/holidays-028/REVIEW.html">24 tình huống kiểm duyệt</a> ·
+<a href="drafts/holidays-028/A.json">Phiếu A</a> · <a href="drafts/holidays-028/B.json">Phiếu B</a>.
+Chưa có chữ ký, xác nhận quyền hoặc phê duyệt phát hành.</p>"""
+    backup=root/"evidence/backup-028/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-028" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-028/checkpoint.dpapi")==meta["sha256"],"backup 028")
+        body+=f'<p><a href="evidence/backup-028/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_027(root):
     record=root/"evidence/log-027/replay.json"
     if not record.is_file():
@@ -876,6 +916,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_028(root)}
 {progress_027(root)}
 {progress_026(root)}
 {progress_025(root)}
