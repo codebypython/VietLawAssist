@@ -152,6 +152,30 @@ def check_study_references(text, sources):
     return list(cited), unverified
 
 
+def study_reference_issue(text, sources, required_ids):
+    """Enforce the authored study IDs marked required upstream."""
+    cited, unverified = check_study_references(text, sources)
+    if unverified:
+        return "Chỉ dẫn mã mục F-LEARNING xuất hiện trong căn cứ đã cấp."
+    required = {reference for reference in required_ids if _STUDY_ID.fullmatch(reference)}
+    if missing := required.difference(cited):
+        return "Bổ sung các mã mục học liệu " + ", ".join(sorted(missing)) + " vào lập luận liên quan."
+    return None
+
+
+def required_citation_guidance(sources, required_laws, required_study):
+    """Name the mandatory references backed by passages in this prompt."""
+    targets = []
+    for doc in sources:
+        if doc.doc_type == "article" and doc.doc_id in required_laws:
+            targets.append(f"Điều {doc.article_number} {doc.law_code}")
+        elif doc.doc_type == "textbook" and doc.doc_id in required_study and _STUDY_ID.fullmatch(doc.doc_id):
+            targets.append(doc.doc_id)
+    if not targets:
+        return ""
+    return "\nDẫn và áp dụng " + ", ".join(targets) + " trong phần giải thích."
+
+
 def check_passages(text, citations, sources):
     """A verified article ID alone cannot establish that a cited point was supplied."""
     docs = {doc.doc_id: doc for doc in sources if doc.doc_type == "article"}

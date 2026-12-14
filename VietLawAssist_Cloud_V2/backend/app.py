@@ -1005,8 +1005,8 @@ def create_app(
             if verified_inheritance is not None:
                 required_ids.update(c["article_id"] for c in anchor_refs["citations"]
                                     if c.get("verified") and c.get("article_id"))
-            required_laws = required_ids | (reference_ids & legal_ids)
-            if not local_reply and (not v3_chat.references_applicable(evidence, required_laws, as_of)
+            required_ids.update(reference_ids & legal_ids)
+            if not local_reply and (not v3_chat.references_applicable(evidence, required_ids, as_of)
                                     or (retriever.legal and as_of > retriever.legal.checked_through)):
                 # A calculation grounded in a later edition cannot be used as a historical answer.
                 compose, abstained, source = False, True, "retrieval_abstain"
@@ -1075,9 +1075,7 @@ def create_app(
                             reference=symbolic.answer, anchor=anchor,
                         )
                     if trace and not problem:
-                        _, unverified_study = v3_chat.check_study_references(text, model_bundle.evidence)
-                        if unverified_study:
-                            problem = "Chỉ dẫn mã mục F-LEARNING xuất hiện trong căn cứ đã cấp."
+                        problem = v3_chat.study_reference_issue(text, model_bundle.evidence, reference_ids)
                     if trace and not problem:
                         problem = v3_chat.check_passages(text, report["citations"], model_bundle.evidence)
                     if trace and not problem:
@@ -1211,6 +1209,9 @@ def create_app(
                             f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
                             "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi mã nguồn đã cấp. "
                             "Giữ nguyên điều kiện và ngoại lệ, nêu rõ các giả định."
+                        )
+                        llm_messages[0]["content"] += v3_chat.required_citation_guidance(
+                            context_bundle.evidence, required_ids, reference_ids,
                         )
                         if question.assumptions:
                             data = json.loads(llm_messages[-1]["content"])

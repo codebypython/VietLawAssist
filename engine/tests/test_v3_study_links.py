@@ -45,7 +45,7 @@ def test_no_source_can_be_verified_from_an_empty_or_mistyped_block():
     assert v3_chat.check_study_references("Mục 2.3.1.", [doc()]) == ([], False)
 
 
-def add_study_note(client, monkeypatch):
+def add_study_note(client, monkeypatch, *, required=True):
     retriever = client.app.state.unified_rag
     original = retriever.retrieve
     note = doc()
@@ -58,7 +58,10 @@ def add_study_note(client, monkeypatch):
             evidence=docs, formatted_context=format_unified_context(docs, academic),
             telemetry={
                 **bundle.telemetry, "academic_citations": academic,
-                "required_evidence_ids": [*bundle.telemetry.get("required_evidence_ids", []), note.doc_id],
+                "required_evidence_ids": [
+                    *bundle.telemetry.get("required_evidence_ids", []),
+                    *([note.doc_id] if required else []),
+                ],
             },
         ))
 
@@ -91,3 +94,64 @@ def test_rejected_citations_are_not_published_when_repair_also_fails(server, mon
     assert OTHER_ID not in response["answer"]
     assert NOTE_ID not in response["provenance"]["verified_parts"].get("textbook_ids", [])
     assert len(worker.calls) == 2
+
+
+def test_omitted_required_note_repairs_with_exact_id(server, monkeypatch):
+    client, worker = server
+    add_study_note(client, monkeypatch)
+    worker.drafts = [ANSWER, f"{ANSWER} (Theo {NOTE_ID}.)"]
+    payload = body(QUESTION, archetype_mode="GENERAL_THEORY", as_of="2026-12-14")
+
+    response = client.post("/api/v1/chat", json=payload).json()
+
+    assert response["provenance"]["answer_source"] == "llm_repaired"
+    assert f"Dẫn và áp dụng {NOTE_ID} trong phần giải thích." in worker.calls[0][0]["content"]
+    assert NOTE_ID in worker.calls[1][-1]["content"]
+    assert response["provenance"]["verified_parts"]["textbook_ids"] == [NOTE_ID]
+
+
+def test_omitted_optional_note_does_not_force_repair(server, monkeypatch):
+    client, worker = server
+    add_study_note(client, monkeypatch, required=False)
+    worker.drafts = [ANSWER]
+    payload = body(QUESTION, archetype_mode="GENERAL_THEORY", as_of="2026-12-14")
+
+    response = client.post("/api/v1/chat", json=payload).json()
+
+    assert response["answer"] == ANSWER
+    assert len(worker.calls) == 1
+    assert NOTE_ID in worker.calls[0][-1]["content"]
+    assert NOTE_ID not in worker.calls[0][0]["content"]
+    assert response["provenance"]["verified_parts"].get("textbook_ids", []) == []
+
+
+def test_model_must_cite_law_required_by_retrieval(server, monkeypatch):
+    client, worker = server
+    retriever = client.app.state.unified_rag
+    original = retriever.retrieve
+    article_id = "BLDS2015_D16"
+
+    def retrieve(*args, **kwargs):
+        bundle = original(*args, **kwargs)
+        additional = retriever.store.get_doc_by_id(article_id, doc_type="article")
+        docs = [additional, *(item for item in bundle.evidence if item.doc_id != article_id)]
+        return bundle.model_copy(update={
+            "evidence": docs,
+            "formatted_context": format_unified_context(docs),
+            "telemetry": {
+                **bundle.telemetry,
+                "required_evidence_ids": [*bundle.telemetry.get("required_evidence_ids", []), article_id],
+            },
+        })
+
+    monkeypatch.setattr(retriever, "retrieve", retrieve)
+    repaired = ANSWER + " Điều 16 BLDS 2015 quy định năng lực pháp luật dân sự của cá nhân."
+    worker.drafts = [ANSWER, repaired]
+
+    response = client.post("/api/v1/chat", json=body(QUESTION, archetype_mode="GENERAL_THEORY", as_of="2026-12-14")).json()
+
+    assert response["answer"] == repaired, response["telemetry"]
+    assert response["provenance"]["answer_source"] == "llm_repaired"
+    assert "Điều 16 BLDS2015" in worker.calls[0][0]["content"]
+    assert "Điều 16 BLDS2015" in worker.calls[1][-1]["content"]
+    assert article_id in response["provenance"]["verified_parts"]["source_ids"]
