@@ -1077,7 +1077,11 @@ def create_app(
                     if trace and not problem:
                         problem = v3_chat.check_passages(text, report["citations"], model_bundle.evidence)
                     if trace and not problem:
-                        problem = v3_chat.rubric_issue(review_mode.value, text)
+                        problem = v3_chat.rubric_issue(
+                            review_mode.value, text, question=solving_query,
+                            evidence_text="\n".join(doc.content or "" for doc in model_bundle.evidence)
+                            if review_mode == ArchetypeMode.GENERAL_THEORY else "",
+                        )
                     if problem and not report.get("grounding_issue"):
                         report["grounding_issue"] = problem
                 if expand and cfg.prefer_verified_civil:

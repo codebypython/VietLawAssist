@@ -7,6 +7,7 @@ from datetime import date
 from functools import lru_cache
 import hashlib
 import json
+import re
 import time
 import uuid
 
@@ -146,9 +147,39 @@ def check_passages(text, citations, sources):
     return None
 
 
-def rubric_issue(mode, text):
+def _theory_issue(norm, question, evidence_text):
+    """Catch fragments and missing examples. A word match alone cannot verify a legal claim."""
+    query = normalize_for_search(question)
+    words = norm.split()
+    if len(words) < 8 or len(set(words)) < 6 or norm == query:
+        return "Giải thích trực tiếp khái niệm bằng nội dung học liệu đã cung cấp."
+
+    example = r"(?:vi du|minh hoa|chang han|don cu|vd)"
+    requested = re.search(r"\b(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + example + r"\b", query)
+    omitted = re.search(r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co )?" + example + r"\b", query)
+    if requested and not omitted:
+        marker = re.search(r"\b" + example + r"\b", norm)
+        if not marker or len(set(norm[marker.end():].split())) < 4:
+            return "Bổ sung một ví dụ cụ thể minh họa đúng khái niệm."
+
+    # Permit a paraphrase grounded in the supplied material, including short follow-up questions.
+    def phrases(folded):
+        tokens = folded.split()
+        return set(zip(tokens, tokens[1:]))
+
+    content = phrases(norm) - {("vi", "du"), ("minh", "hoa"), ("chang", "han"), ("khai", "niem")}
+    if query and not content.intersection(phrases(query)) and not content.intersection(
+        phrases(normalize_for_search(evidence_text))
+    ):
+        return "Nêu đúng thuật ngữ của đề hoặc học liệu và giải thích ý nghĩa."
+    return None
+
+
+def rubric_issue(mode, text, *, question="", evidence_text=""):
     """Minimum checks independent of whether a reference solver was available."""
     norm = normalize_for_search(text)
+    if mode == "GENERAL_THEORY":
+        return _theory_issue(norm, question, evidence_text)
     terms = {
         "QPPL_STRUCTURE": ("giả định", "quy định", "chế tài"),
         "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
