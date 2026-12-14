@@ -55,6 +55,11 @@ def _pins(version):
         return FIXTURES,RUNS
     if version==2:
         return CURRENT_FIXTURES,CURRENT_RUNS
+    if version==7:
+        fixtures,runs=_pins(6)
+        return ({**fixtures,"open_publication_cards.py":"33f382f55607499b8ed8298165d83ee8ff2ed1ddd496e5714bef7f5c9570545b",
+                 "open_labor.py":"64aaa09620163ed28afd8cb624a667694eaa53cec5b0bfc2b538155e6d3d5838"},
+                {**runs,"labor-history-029":"efbf8004961ef32b4c041985866d452790c39ecd730c267931fecb56fb31b42c"})
     if version==6:
         fixtures,runs=_pins(5)
         return ({**fixtures,"open_publication_cards.py":"7400cf61f17b7b13c2642021fe8bc3f22843c55cd4bef50c64c0f797ab2e4070",
@@ -230,6 +235,11 @@ def _compile(sources, evidence, version):
         application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
         require(len(application)==359,"028 application scope")
         replay_ranges["holidays-028"]=(322,359)
+    if version>=7:
+        new=files["open_labor.py"]
+        application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
+        require(len(application)==438,"029 application scope")
+        replay_ranges["labor-history-029"]=(359,438)
     inputs,answers=set(),set()
     for name,raw in evidence:
         run=json.loads(raw,object_pairs_hook=unique)
@@ -271,8 +281,8 @@ def _compile(sources, evidence, version):
                     MappingProxyType({k:tuple(v) for k,v in posting.items()}))
 
 
-def load_registry(*, version=6):
-    require(type(version) is int and version in (1,2,3,4,5,6),"unknown open registry version")
+def load_registry(*, version=7):
+    require(type(version) is int and version in (1,2,3,4,5,6,7),"unknown open registry version")
     package=Path(__file__).absolute().parent
     tests=package.parents[2]/"engine/tests/v3_knowledge"
     home=Path.home()/".codex/vietlaw-v3/03-knowledge/evidence"
@@ -281,6 +291,8 @@ def load_registry(*, version=6):
     def folder(name):
         if version>=6 and name=="queue.json":
             return home.parent/"drafts/holidays-028"
+        if version==6 and name=="open_publication_cards.py":
+            return home/"labor-history-029"
         if version<=5 and name in ("open_gazette.py","open_publication_cards.py"):
             return home/"holidays-028"
         if version==1 and name=="open_inheritance.py":
@@ -288,7 +300,8 @@ def load_registry(*, version=6):
         return tests if name.startswith("open_") else package
 
     sources=tuple((k,read_pinned(folder(k),k,h)) for k,h in pins.items())
-    paths={"holidays-028":"holidays-028/exposed.json",
+    paths={"labor-history-029":"labor-history-029/exposed.json",
+           "holidays-028":"holidays-028/exposed.json",
            "theory-025":"theory-025/exposed.json",
            "inheritance-024b":"inheritance-024/bound.json",
            "inheritance-024":"inheritance-024/exposed.json","meaning-022":"meaning-022/exposed.json"}
@@ -328,7 +341,7 @@ def check_entries(entries, report):
         return None
 
 
-def diagnostic(*, version=6):
+def diagnostic(*, version=7):
     from .leakage import open_registry
     reg=load_registry(version=version)
     pins,runs=_pins(version)

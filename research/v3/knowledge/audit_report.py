@@ -186,6 +186,41 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_029(root):
+    path=root/"evidence/labor-history-029"
+    if not (path/"live.json").is_file():
+        return ""
+    data=load_json(path/"live.json")
+    original=load_json(path/"original.json")
+    current=data["checks"]
+    previous=data["prior"]
+    require(len(current)==79 and len(previous)==359 and len(original["units"])==142
+            and not data["llm"] and all(r["status"]==200 for r in previous+current),"029 scope")
+    full=sum(x["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in x["labels"] for x in previous+current)
+    gap=sum(x["outcome"]=="abstain" for x in previous+current)
+    part=438-full-gap
+    extra=""
+    if (root/"evidence/backup-029/readback.json").is_file():
+        rec=load_json(root/"evidence/backup-029/readback.json")
+        require(rec["archive"]=="local-029" and rec["full_readback"] and rec["acl_ok"]
+                and digest(root/"backups/local-029/checkpoint.dpapi")==rec["sha256"],"029 local backup")
+        extra=f'<a href="evidence/backup-029/readback.json">Bản sao cùng máy · {rec["files"]} tệp</a>'
+    return f"""<h2>Đợt 029 · Lương làm thêm, làm đêm và nghỉ hằng tuần</h2>
+<p>Mở ứng dụng trên máy ở cổng 18083. Tất cả 438 lượt thử qua API nhận phản hồi.
+Có {full} lượt đủ các ý đã nhận diện, {part} lượt một phần, {gap} lượt chưa đủ căn cứ.
+Có 20 lỗi HTTP 503 trên 79 ca bổ sung trước khi thay đổi. Kiểm lại đủ 359 lượt cũ.
+Đây là kiểm tra luồng ứng dụng, chưa đo độ chính xác pháp lý hoặc năng lực mô hình.</p>
+<p>Đã định vị 142 đoạn thuộc 19 điều trong kho và hai điều bổ trợ.
+Khoản 2, 3, 4 Điều 98 còn thiếu trong bản lưu. So khớp các Điều 98, 111, 112 và 220
+với bản hợp nhất 18/VBHN-VPQH. Đã tách mốc 01/03/2027 của Luật 52/2026/QH16 và đánh dấu
+dẫn chiếu cần rà ở quy định về Điều 139. Thời điểm áp dụng và quyền vẫn cần người có thẩm quyền xác nhận.</p>
+<p><a href="drafts/labor-history-029/REVIEW.html">142 đoạn và hai phiếu độc lập</a> ·
+<a href="evidence/labor-history-029/NOTES.md">Hướng dẫn kiểm lại</a> ·
+<a href="evidence/labor-history-029/live.json">API và Edge</a> ·
+<a href="evidence/labor-history-029/changes.json">Văn bản sửa đổi</a> ·
+<a href="evidence/labor-history-029/registry.json">Kiểm tra loại trừ</a> · {extra}</p>"""
+
+
 def progress_028(root):
     scope=root/"evidence/holidays-028"
     if not (scope/"live.json").is_file():
@@ -916,6 +951,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_029(root)}
 {progress_028(root)}
 {progress_027(root)}
 {progress_026(root)}

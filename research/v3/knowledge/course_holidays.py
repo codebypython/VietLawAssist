@@ -86,6 +86,20 @@ def _locators(units):
 
 
 def parse(raw):
+    from . import labor_reading
+    pay = labor_reading.parse(raw)
+    if pay is not None:
+        return pay
+    text = " ".join(fold(raw).split())
+    if re.search(r"\b(?:bo luat lao dong|blld|45/2019/qh14)\b", text):
+        if not relevant(raw):
+            # Never let an unresolved request default to inference from F or a
+            # different code with the same article number.
+            return Reading(raw,0,(),"Cần kiểm tra đầy đủ điều khoản và phiên bản Bộ luật Lao động "
+                           "cho câu này. Hãy tách từng nhận định và nêu ngày xảy ra sự việc.")
+        if re.search(r"\b2027\b|\b52/2026/qh16\b", text):
+            return Reading(raw,0,(),"Đề có mốc sửa đổi. Hãy đối chiếu văn bản sửa đổi, ngày hiệu lực "
+                           "và lịch nghỉ áp dụng. Không thể lấy số ngày trong bản gốc cho mọi năm.")
     if not relevant(raw):
         return None
     if len(raw)>2500:

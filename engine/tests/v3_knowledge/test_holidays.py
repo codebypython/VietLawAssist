@@ -62,7 +62,7 @@ def test_archive_and_exposure():
     from research.v3.knowledge.checkpoint_audit import previous_027
     assert previous_027(home.parent)==68
     old=load_registry(version=5)
-    current=load_registry()
+    current=load_registry(version=6)
     assert current.application[:322]==old.application and len(current.application)==359
     from research.v3.knowledge.recovery import load_json
     packet=load_json(home/"drafts/holidays-028/queue.json")

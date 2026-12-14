@@ -103,8 +103,13 @@ def publication_item(response):
     return Item(response.verdict,response.text,publication=response.record)
 
 
+def original_snapshot(proof):
+    from . import labor_history, labor_reading
+    return labor_history if proof.result and labor_reading.parse(proof.raw)==proof else holiday_source
+
+
 def holiday_item(proof, home, *, standalone=False):
-    if not home or not holiday_source.verified(home):
+    if not home or not original_snapshot(proof).verified(home):
         return Item.unknown("Chưa đối chiếu được bản gốc. Hãy kiểm tra văn bản tại cơ sở dữ liệu quốc gia.")
     if not course_holidays.valid(proof):
         return Item.unknown(proof.body if proof.result==0 else "Không kiểm tra được toàn bộ nhận định.")
@@ -233,7 +238,7 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
             rows[-1]["original_units"]=list(proof.units)
             originals.append(dict(statement=i, edition=holiday_source.DOCUMENT.number,
                                   url=holiday_source.DOCUMENT.url, units=list(proof.units),
-                                  sha256=holiday_source.SNAPSHOT_SHA256, current_law=False,
+                                  sha256=original_snapshot(proof).SNAPSHOT_SHA256, current_law=False,
                                   human_verified=False, answer_sha256=rows[-1]["answer_sha256"]))
         if item.publication:
             rows[-1]["metadata_id"]="30/2024/L-CTN"
@@ -271,7 +276,7 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
         warnings = [w for w in warnings if not w.endswith(
             ". Chưa xác nhận được nguồn trực tiếp cho kết luận.")]
     if originals:
-        warnings=["Nghỉ lễ theo bản gốc năm 2019. Chưa kiểm tra hiệu lực hiện hành hoặc lịch từng năm.",
+        warnings=["Lao động theo bản gốc năm 2019. Chưa kiểm tra hiệu lực hiện hành hoặc lịch từng năm.",
                   *warnings]
     if skipped and not (theory or standalone):
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
@@ -334,7 +339,7 @@ def auto_sheet(query):
     for i, marker in enumerate(marks[:LIMIT]):
         body = text[marker.end():marks[i+1].start() if i+1 < len(marks) else None].strip()
         quantified = re.match(r"^(?:khong phai )?(?:moi|tat ca|khong co|mot so|co nhung)\s",fold(body))
-        if len(body) <= 2500 and (course_proposition(body) or gazette.applies(body) or course_holidays.relevant(body)
+        if len(body) <= 2500 and (course_proposition(body) or gazette.applies(body) or course_holidays.parse(body)
                 or inspect_reference(body)
                 or distinctions.interpret(body) or distinctions.clarify(body)
                 or (quantified and in_scope_unresolved(body)) or (
