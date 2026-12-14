@@ -158,6 +158,10 @@ def parse(raw):
         key=TITLES[name]
         if (modifier and not n and modifier=="chi ") or (modifier=="khong " and n):
             return Reading(raw,0)
+        if modifier=="chi " and "huong nguyen luong" not in text and (
+                _number(n) is None or _number(n) >= DAYS[key][0]):
+            return Reading(raw,0,(),"Bạn muốn hỏi số ngày lễ hưởng nguyên lương theo luật hay tổng "
+                                  "số ngày nghỉ liên tiếp? Trường hợp thứ hai cần lịch làm việc và năm cụ thể.")
         if not n:
             return day(key,modifier!="khong ")
         return day(key,QUESTION if _number(n) is None else _number(n)==DAYS[key][0])
@@ -199,6 +203,10 @@ def parse(raw):
             return Reading(raw,0)
         if when=="khi nao" and modal:
             return Reading(raw,0)
+        if "chu nhat" in event:
+            if locator and locator not in ("111","111.3"):
+                return Reading(raw,0,(),labor_reading.WRONG_LOCATION)
+            return labor_reading.sunday_overlap(raw)
         return answer(QUESTION if when=="khi nao" else (
             "chu nhat" not in event and modal!="khong " and when!="vao ngay hom sau"),
             ("111.3","112.1"),

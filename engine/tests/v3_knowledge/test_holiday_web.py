@@ -26,7 +26,11 @@ def test_local_proofs_are_represented_in_frontend_catalog():
         if not result:
             continue
         proof = parse(query)
-        bound = catalog[proof.body]
+        if "111.2" in proof.units:
+            from research.v3.knowledge.scope_web import extended_catalog
+            bound = extended_catalog()[proof.body]
+        else:
+            bound = catalog[proof.body]
         answer = (proof.label + "\n\n" + proof.body).strip()
         assert bound["units"] == list(proof.units)
         assert bound["hashes"]["standalone:" + proof.label] == sha256(answer.encode()).hexdigest()

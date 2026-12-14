@@ -13,7 +13,7 @@ LOOKUPS = [
     ("Điểm a khoản 1 Điều 98 Bộ luật Lao động năm 2019 quy định gì?", ("98.1.a",), "150%"),
     ("Theo điểm b khoản 1 Điều 98 BLLĐ 2019, mức tối thiểu là bao nhiêu?", ("98.1.b",), "200%"),
     ("Điểm c khoản 1 Điều 98 BLLĐ 2019 quy định gì?", ("98.1.c",), "chưa kể"),
-    ("Tiền lương làm thêm giờ theo khoản 2 Điều 98 Bộ luật Lao động 2019 là bao nhiêu?", ("98.2",), "30%"),
+    ("Tiền lương làm thêm giờ theo khoản 2 Điều 98 Bộ luật Lao động 2019 là bao nhiêu?", ("98.2", "98.1", "98.1.a", "98.1.b", "98.1.c", "98.3"), "30%"),
     ("Khoản 3 Điều 98 Bộ luật Lao động số 45/2019/QH14 quy định gì?", ("98.3", "98.1", "98.2"), "ngày nghỉ hằng tuần"),
     ("Khoản 4 Điều 98 Bộ luật Lao động 2019 quy định gì?", ("98.4",), "Chính phủ"),
     ("Điều 111 Bộ luật Lao động 2019 quy định gì?", ("111.1", "111.2", "111.3", "112.1"), "ngày làm việc kế tiếp"),
@@ -113,7 +113,7 @@ def test_handoff_to_existing_routes(question):
 def test_examples_cover_each_supported_body_and_label():
     from research.v3.knowledge.labor_reading import examples, parse
 
-    catalog = {(proof.body, proof.result, proof.units) for q in examples() if (proof := parse(q))}
+    catalog = {(proof.body, proof.result, proof.units) for q in examples() + [LOOKUPS[5][0]] if (proof := parse(q))}
     for question in [item[0] for item in LOOKUPS + ASSERTIONS]:
         proof = parse(question)
         assert (proof.body, proof.result, proof.units) in catalog

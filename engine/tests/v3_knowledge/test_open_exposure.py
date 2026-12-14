@@ -126,7 +126,9 @@ def test_evidence_complete_and_no_release_claim():
     assert fifth["application_replays"]==322 and fifth["copies_caught"]==322
     sixth=diagnostic(version=6)
     assert sixth["application_replays"]==359 and sixth["copies_caught"]==359
-    assert report["application_replays"]==438 and report["copies_caught"]==438
+    seventh=diagnostic(version=7)
+    assert seventh["application_replays"]==438 and seventh["copies_caught"]==438
+    assert report["application_replays"]==495 and report["copies_caught"]==495
     assert report["registrations"]==272 and report["sealed_access"] is False
     assert report["registry_sha256"]==registry.identity and not report["release_eligible"]
     assert report["human_reviews"]==0 and report["approved_rows"]==0

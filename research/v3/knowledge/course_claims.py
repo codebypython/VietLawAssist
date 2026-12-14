@@ -16,16 +16,16 @@ ASPECTS = {
     "doi noi": "chức năng đối nội",
     "doi ngoai": "chức năng đối ngoại",
 }
-_REQUEST = r"(?:giai thich(?: vi sao| tai sao)?|vi sao|tai sao)(?: ngan gon)?"
-_EXAMPLE = r"(?:cho|neu|lay) (?:mot )?vi du(?: minh hoa)?"
+_REQUEST = r"(?:giai thich(?: vi sao| tai sao)?|vi sao|tai sao)(?: ngan gon)?(?: giup (?:em|minh|toi))?"
+_EXAMPLE = r"(?:cho|neu|lay) (?:em |minh |toi )?(?:mot )?vi du(?: minh hoa)?"
 HEADER = re.compile(
-    r"^(?:hay )?(?:(?:xac dinh|cho biet) )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
+    r"^(?:hay )?(?:(?:xac dinh|cho biet|xet xem|ket luan) )?(?:(?:(?:cac|nhung) )?(?:nhan dinh|menh de|khang dinh|cau)"
     r"(?: (?:duoi day|sau day|sau|nay))? )?(?:la )?(?:dung (?:hay |hoac |va )?sai|d s)"
     rf"(?: (?:va )?(?:hay )?{_REQUEST})?(?: (?:va )?{_EXAMPLE})?(?: |$)"
 )
 TAIL = re.compile(
     r" (?:(?:hay )?(?:cho biet )?(?:nhan dinh|menh de|khang dinh|cau) (?:tren|nay) )?"
-    r"(?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong)"
+    r"(?:la )?(?:dung (?:hay |hoac |va )?sai|d s|co dung khong|dung khong|dung hay khong|phai khong)(?: a| nhi| vay)?"
     rf"(?: (?:va )?(?:hay )?{_REQUEST})?$"
 )
 
@@ -59,7 +59,7 @@ def strip_prompt(raw):
     text = " ".join(f for f in fragments if f)
     text = HEADER.sub("", text, count=1)
     text = re.sub(r"^(?:nhan dinh|menh de|khang dinh)(?: sau day| sau| nay)? ", "", text)
-    text = re.sub(rf" (?:va )?{_EXAMPLE}$", "", text)
+    text = re.sub(rf" (?:va )?(?:hay )?{_EXAMPLE}$", "", text)
     text = TAIL.sub("", text)
     return re.sub(rf" (?:hay )?{_REQUEST}$", "", text)
 
@@ -110,7 +110,7 @@ _PAIR = (
     (r"(?:khong the|khong) dong thoi {a} va {b}", False),
     (r"khong {a} (?:cung |va cung |va )khong {b}", False),
     (r"chi {a} (?:ma |va |chu |hoan toan |ma hoan toan )?khong {b}", False),
-    (r"{a} (?:nhung |va |ma )?khong {b}", False),
+    (r"{a} (?:nhung |va |ma |chu )?khong {b}", False),
     (r"(?:dong thoi )?{a} (?:va |lan |dong thoi ){b}", True),
 )
 
@@ -236,6 +236,12 @@ def _coexistence(text):
     if m and "cua nha nuoc" in text and m[1] != m[3]:
         return Claim(NATURE, bool(m[2]), m[1], _PAIR_REASON)
 
+    m = re.fullmatch(rf"{_NATURE_SUBJECT} khong (?:co|mang) {_ASPECT} (?:ma|nhung) "
+                     rf"van (?:co|mang) {_ASPECT}", text)
+    if m and m[1] != m[2]:
+        return Claim(NATURE, False, m[1],
+                     f"Vế đầu phủ nhận {ASPECTS[m[1]]}. " + _PAIR_REASON)
+
     # A premise asserting one aspect cannot prove the other absent.
     premise = rf"{_NATURE_SUBJECT} (?:co|mang) {_ASPECT}"
     m = re.fullmatch(rf"(?:(?:vi|do) )?{premise} nen {_NATURE_SUBJECT} "
@@ -352,6 +358,9 @@ def _predicate(text, raw):
                 return Claim(doc, False, first, f"Từ “chỉ” làm nhận định sai vì đã loại bỏ {two}.")
             if re.fullmatch(rf"(?:hoan toan )?khong (?:he )?{a}", pred):
                 return Claim(doc, False, first, f"Nhận định phủ nhận {one}, một mặt có thật của Nhà nước.")
+            # "X là Y" can be an exhaustive definition. Do not recast it as mere inclusion.
+            if pred.startswith("la "):
+                continue
             if re.fullmatch(a, pred) or re.fullmatch(rf"co {noun} {first} khong", pred):
                 return Claim(doc, True, first, f"Nhận định đúng khi xác định {one} mà không phủ nhận {two}.")
     return None

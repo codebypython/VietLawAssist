@@ -58,8 +58,8 @@ def create_local_app(home, sessions=None):
 
     db = home / "evidence/P0.3/default-2-temp/v2_runtime_data0/vietlaw_v2.db"
     runtime = home / "runtime-007"
-    from . import labor_web
-    dist = labor_web.runtime(home)
+    from . import scope_web
+    dist = scope_web.runtime(home)
     sessions = sessions or runtime / "chat/local.db"
     for p in (db, sessions, dist / "index.html"):
         no_links(p)
@@ -198,6 +198,6 @@ if __name__ == "__main__":
     configure_local()
     import uvicorn
     home = Path.home()/".codex/vietlaw-v3/03-knowledge"
-    if not (home/"runtime-029/dist/index.html").is_file():
+    if not (home/"runtime-030/dist/index.html").is_file():
         raise FileNotFoundError("Local React build is missing")
     uvicorn.run(create_local_app(home), host=HOST, port=PORT, access_log=False)

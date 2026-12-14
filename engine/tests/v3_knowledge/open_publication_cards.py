@@ -71,7 +71,11 @@ def test_served_index(client):
     assert current.read_bytes()!=expected.read_bytes()
     reply=client.get("/")
     assert reply.status_code==200
-    assert reply.content==current.read_bytes()
+    from research.v3.knowledge import scope_web
+    latest=home/"runtime-030/dist/index.html"
+    assert latest.parent==scope_web.runtime(home)
+    assert latest.read_bytes()!=current.read_bytes()
+    assert reply.content==latest.read_bytes()
 
 
 NATURE="TH_CH01_SEC02_STATE_NATURE"

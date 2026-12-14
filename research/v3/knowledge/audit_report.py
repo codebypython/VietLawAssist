@@ -186,6 +186,28 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_030(root):
+    folder = root/"evidence/scope-030"
+    if not (folder/"live.json").exists():
+        return ""
+    run = load_json(folder/"live.json")
+    rows = run["prior"] + run["checks"]
+    require(len(rows) == 495 and all(r["status"] == 200 and not r["llm"] for r in rows)
+            and not run["official_metric"] and not run["release_eligible"], "030 scope")
+    held = sum(r["outcome"] == "abstain" for r in rows)
+    partial = sum(r["outcome"] != "abstain" and "CHƯA ĐỦ CĂN CỨ." in r["labels"] for r in rows)
+    return f"""<h2>Đợt 030 · Kiểm tra đúng sai và căn cứ theo từng ý</h2>
+<p><a href="evidence/scope-030/NOTES.md">Cách chạy thử</a> ·
+<a href="evidence/scope-030/live.json">API và Edge</a> ·
+<a href="evidence/scope-030/article-653.json">Đối chiếu Điều 653</a> ·
+<a href="evidence/scope-030/registry-final.json">Danh sách loại trừ</a> ·
+<a href="drafts/scope-030/queue.json">57 ca kiểm tra mở</a></p>
+<p>Trong {len(rows)} lượt mở, {len(rows)-held-partial} lượt trả lời đủ các ý nhận diện được,
+{partial} lượt trả lời một phần, {held} lượt chưa đủ căn cứ. Đã thay đổi ba câu cũ liên quan đến
+con nuôi, ngày nghỉ bù và lương làm thêm. Lý luận về Nhà nước dùng riêng Chương 1.
+Ứng dụng cục bộ tắt mô hình sinh. Chưa đo độ chính xác pháp lý hay mô hình. Chưa có phê duyệt.</p>"""
+
+
 def progress_029(root):
     path=root/"evidence/labor-history-029"
     if not (path/"live.json").is_file():
@@ -951,6 +973,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_030(root)}
 {progress_029(root)}
 {progress_028(root)}
 {progress_027(root)}

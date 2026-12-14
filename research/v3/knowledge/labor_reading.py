@@ -17,6 +17,20 @@ class Rule:
 
 
 RULES = {
+    "rate": Rule(("98.2", "98.1", "98.1.a", "98.1.b", "98.1.c", "98.3"),
+        "Khoản 2 quy định khoản trả thêm ít nhất 30% khi làm việc ban đêm. Mức trả làm thêm giờ "
+        "thuộc khoản 1, tính theo đơn giá tiền lương hoặc tiền lương thực trả theo công việc đang làm. "
+        "Ngày thường ít nhất 150%, ngày nghỉ hằng tuần ít nhất 200%, ngày lễ, tết hoặc ngày nghỉ có "
+        "hưởng lương ít nhất 300%. Với người hưởng lương ngày, mức cuối chưa kể lương ngày nghỉ. "
+        "Làm thêm ban đêm còn có khoản 20% theo khoản 3, tính trên tiền lương ban ngày của loại ngày tương ứng.",
+        "Một giờ làm thêm ban ngày vào ngày thường với căn cứ 100.000 đồng một giờ được trả ít nhất "
+        "150.000 đồng. Không lấy mức làm đêm 30% để thay thế."),
+    "sunday": Rule(("111.3", "111.2", "112.1"),
+        "Ngày lễ phải trùng ngày nghỉ hằng tuần mới phát sinh quyền nghỉ bù ngày nghỉ hằng tuần "
+        "vào ngày làm việc kế tiếp theo quy định này. Chủ nhật có thể là ngày làm việc vì ngày nghỉ "
+        "hằng tuần được bố trí vào Chủ nhật hoặc một ngày xác định khác và ghi trong nội quy lao động.",
+        "Nếu nội quy ấn định nghỉ hằng tuần vào thứ Ba, ngày lễ rơi vào Chủ nhật chưa đủ để yêu cầu "
+        "nghỉ bù ngày nghỉ hằng tuần."),
     "98.1.a": Rule(("98.1.a",),
         "Làm thêm giờ vào ngày làm việc bình thường được trả ít nhất bằng 150% đơn giá tiền lương hoặc tiền lương thực trả theo công việc đang làm.",
         "Với căn cứ tính là 100.000 đồng một giờ, tiền lương một giờ làm thêm ban ngày vào ngày thường từ 150.000 đồng."),
@@ -83,7 +97,7 @@ DAY_TYPE = {
 }
 WORK_DAY = "|".join(sorted(DAY_TYPE, key=len, reverse=True))
 RATE = r"(?P<rate>\d{1,3}) phan tram (?:tien luong|luong)"
-AT_LEAST = r"it nhat (?:bang )?"
+AT_LEAST = r"(?:it nhat|toi thieu) (?:bang )?"
 HOLD = (
     "Hãy tách số điều, khoản hoặc điểm và nêu riêng nhận định cần kiểm tra. Nếu cần tính số tiền, "
     "hãy ghi rõ loại ngày, giờ làm, căn cứ tiền lương và cách trả lương. "
@@ -126,6 +140,21 @@ def _render(raw, key, result, explicit=None):
     body = (f"**Căn cứ.** {locators}, Bộ luật Lao động số {EDITION}.\n\n"
             f"**Giải thích.** {rule.explanation}\n\n**Ví dụ.** {rule.example}\n\n{SOURCE_NOTE}")
     return Reading(raw, result, rule.units, body)
+
+
+def sunday_overlap(raw):
+    return _render(raw, "sunday", -1)
+
+
+def _rate(raw, key, text):
+    # A valid locator for a different topic does not substantiate a rate.
+    if key not in {"98", "98.1", "98.1.a", "98.1.b", "98.1.c", "98.2", "98.3"}:
+        return Reading(raw, 0, (), WRONG_LOCATION + " Hãy kiểm tra căn cứ về tiền lương.")
+    if "lam viec vao ban dem" in text and key not in {"98", "98.2"}:
+        return Reading(raw, 0, (), WRONG_LOCATION + " Hãy phân biệt làm việc ban đêm với làm thêm giờ.")
+    if "lam them gio" in text and key == "98.2":
+        return _render(raw, "rate", 2)
+    return _render(raw, key, 2)
 
 
 def _holding(raw):
@@ -172,9 +201,7 @@ def parse(raw):
     for query in RATE_QUERIES:
         if match := re.fullmatch(query.replace(LOCATOR, locator), text):
             key = _join(match.groupdict())
-            if key in RULES or key in COMBINED:
-                return _render(raw, key, 2)
-            return _holding(raw)
+            return _rate(raw, key, text)
     explicit = None
     if match := re.match(PREFIX.replace(LOCATOR, locator), text):
         explicit = _join(match.groupdict())
@@ -192,7 +219,7 @@ def parse(raw):
     if re.fullmatch(rf"{worker}lam them gio (?:vao )?ban dem (?:duoc tra luong the nao|tinh luong the nao)", text):
         return _render(raw, "98.3", 2, explicit)
 
-    overtime = (rf"{WORKER} lam them gio vao (?P<day>{WORK_DAY}) "
+    overtime = (rf"{WORKER} lam them gio (?:vao )?(?P<day>{WORK_DAY}) "
                 rf"(?P<negative>khong )?duoc tra (?:luong )?{AT_LEAST}{RATE}")
     night = (rf"{WORKER} lam viec vao ban dem (?P<negative>khong )?"
              rf"duoc tra them {AT_LEAST}{RATE}")

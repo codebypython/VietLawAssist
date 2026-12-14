@@ -101,8 +101,8 @@ def test_exclusion_history_and_current():
         assert row["input_sha256"] in latest.raw_inputs
         assert row["answer_sha256"] in latest.raw_answers
     assert latest.application[:359]==load_registry(version=6).application
-    assert load_registry(version=7).identity==latest.identity
-    for version in ("3",8,0,True,4.0):
+    assert load_registry(version=8).identity==latest.identity
+    for version in ("3",9,0,True,4.0):
         with pytest.raises(ValueError):
             load_registry(version=version)
 

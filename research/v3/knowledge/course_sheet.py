@@ -105,7 +105,9 @@ def publication_item(response):
 
 def original_snapshot(proof):
     from . import labor_history, labor_reading
-    return labor_history if proof.result and labor_reading.parse(proof.raw)==proof else holiday_source
+    if proof.result and (labor_reading.parse(proof.raw)==proof or "111.2" in proof.units):
+        return labor_history
+    return holiday_source
 
 
 def holiday_item(proof, home, *, standalone=False):
@@ -121,6 +123,8 @@ def holiday_item(proof, home, *, standalone=False):
 def resolve(text, store, backend, index=None, *, definitions=False, record=None, home=None):
     from .course_inheritance import recognize, checked
     from .course_chat import course_proposition, civil_form
+    if len(text) <= 2500 and (question := clarification(text)):
+        return Item.unknown(question)
     if proof:=course_holidays.parse(text):
         return holiday_item(proof,home)
     if response:=gazette.answer(text,record):
@@ -325,6 +329,22 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
     return answer, prov, guard, outcome
 
 
+def clarification(query):
+    """Ask only for the distinction that controls these incomplete claims."""
+    text = strip_prompt(query)
+    if re.fullmatch(r"ban chat (?:cua )?nha nuoc la tinh (?:giai cap|xa hoi)", text):
+        return ("Bạn đang nêu một mặt hay muốn nói đó là toàn bộ bản chất của Nhà nước? "
+                "Dùng “có” nếu nêu một mặt, “chỉ có” nếu loại trừ mặt còn lại.")
+    if re.fullmatch(r"chuc nang (?:cua )?nha nuoc la chuc nang doi (?:noi|ngoai)", text):
+        return "Bạn muốn nêu một chức năng hay khẳng định Nhà nước chỉ có chức năng này?"
+    if re.fullmatch(r"(?:neu |khi )?con(?: cua nguoi de lai di san)? chet (?:truoc|cung thoi diem voi) "
+                    r"nguoi de lai di san (?:thi )?chau du dieu kien (?:duoc |huong |duoc huong )?"
+                    r"(?:thua ke )?the vi", text):
+        return ("“Đủ điều kiện” là giả thiết của đề hay kết luận chỉ từ thứ tự qua đời? "
+                "Hãy cho biết phần cha hoặc mẹ của cháu sẽ được hưởng nếu còn sống.")
+    return None
+
+
 def auto_sheet(query):
     """Do not reinterpret a numbered essay as a test just because it mentions law."""
     from .course_chat import course_proposition, civil_form
@@ -405,6 +425,8 @@ def attach(app, backend, make_hit, home):
         store, history = app.state.corpus_store, app.state.session_store
 
         def solve():
+            if not parts and (unclear or inheritance == "unknown") and (question := clarification(req.query)):
+                return compose([Item.unknown(question)],store,backend,make_hit,standalone=True)
             if holiday:
                 item=holiday_item(holiday,home,standalone=True)
                 return compose([item],store,backend,make_hit,standalone=True,

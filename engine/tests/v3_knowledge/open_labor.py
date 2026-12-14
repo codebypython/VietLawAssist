@@ -115,7 +115,7 @@ def check(i, answer, p, t):
     else:
         assert not answer.startswith(("ĐÚNG.","SAI."))
     if i==0:
-        assert "30%" in answer and row["units"]==["98.2"]
+        assert all(s in answer for s in ("30%", "150%", "20%")) and set(row["units"])=={"98.2","98.1","98.1.a","98.1.b","98.1.c","98.3"}
     if i==1:
         assert "300%" in answer and "112.1.đ" in row["units"]
     if i==3:

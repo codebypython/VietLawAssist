@@ -7,6 +7,7 @@ from .course_claims import fold
 
 # Exact source block hashes from the checked local 91/2015/QH13 edition.
 PINS = {
+    653: "5edbd2b4fe0e187dbd49f6ae0e15dda07716651631c8a33d9a02fa202c21b8b2",
     611: "dcf4407c4ee41ddaa756c2e7932c4af583be397cc967521e3e89100e0c42e1b7",
     612: "27bebff45c347e60a7ff9f6242f65e04d1c41267fb9ffefecac1141fc09d7473",
     613: "1c5a673b8366dc34632a3e729f391c718b5010d8afcb374bda29fd787ccf455b",
@@ -132,6 +133,13 @@ def rank(second,verdict):
          "cùng thuộc hàng thứ nhất khi xét thừa kế theo pháp luật."))
 
 
+def adoption(verdict):
+    return Proof(653, None, None, verdict,
+        "Con nuôi và cha nuôi, mẹ nuôi được thừa kế di sản của nhau. Cần xác định quan hệ "
+        "nuôi con nuôi hợp pháp. Việc có quyền thừa kế chưa xác định được phần thực nhận.",
+        "Khi mẹ nuôi mất, không thể loại người con khỏi diện thừa kế chỉ vì người đó là con nuôi.")
+
+
 def representation(verdict):
     return Proof(652,None,None,verdict,
         "Khi con của người để lại di sản chết trước hoặc cùng thời điểm với người đó, cháu được "
@@ -231,8 +239,11 @@ def classify(text):
         if m[4]=="cha me nuoi" and not m[1].startswith("con nuoi"):
             return None
         return rank(second,(second==(m[3] in ("hai","2")))!=bool(m[2]))
-    if match(r"con nuoi(?: hop phap)? (?:co (?:duoc|quyen) huong (?:thua ke|di san) cua cha me nuoi khong"
-             r"|cung hang(?: thua ke)? voi con de(?: cua nguoi de lai di san)?)"):
+    if match(r"con nuoi(?: hop phap)? co (?:duoc|quyen) huong (?:thua ke|di san) cua cha me nuoi khong"):
+        return adoption(True)
+    if m:=match(r"con nuoi(?: hop phap)? va cha (?:nuoi )?me nuoi (khong )?duoc thua ke di san cua nhau"):
+        return adoption(not m[1])
+    if match(r"con nuoi(?: hop phap)? cung hang(?: thua ke)? voi con de(?: cua nguoi de lai di san)?"):
         return rank(False,True)
     if match(r"con nuoi(?: hop phap)? thuoc hang thua ke (?:thu may|nao)(?: cua cha me nuoi)?"):
         return rank(False,None)
@@ -248,18 +259,32 @@ def classify(text):
              r"(?: nguoi de lai di san| nguoi do)?|chau (?:duong nhien |mac nhien )?duoc (?:huong )?"
              r"thua ke the vi khi (?:cha hoac me|cha|me)(?: cua chau)? tu choi (?:nhan )?di san"):
         return representation(False)
-    if match(r"(?:neu |khi )?con(?: cua nguoi de lai di san)? chet (?:truoc|cung thoi diem voi|truoc hoac "
-             r"cung thoi diem voi) nguoi de lai di san (?:thi )?chau (?:du dieu kien )?(?:co the )?"
-             r"(?:duoc |huong |duoc huong )?(?:thua ke )?the vi"):
+    child = r"con(?: cua nguoi de lai di san)? chet "
+    earlier = r"(?:truoc|cung thoi diem voi|truoc hoac cung thoi diem voi)"
+    link = r" nguoi de lai di san (?:thi )?chau "
+    benefit = r"(?:duoc |huong |duoc huong )?(?:thua ke )?the vi"
+    if match(r"(?:neu |khi )?" + child + earlier + link + r"(?:du dieu kien )?co the " + benefit):
         return representation(True)
+    if match(r"(?:neu |khi )?" + child + "sau" + link + r"(?:co the )?" + benefit):
+        return Proof(652, None, None, False,
+            "Cha hoặc mẹ của cháu chết sau thời điểm mở thừa kế nên không có điều kiện chết trước "
+            "hoặc cùng thời điểm để áp dụng thế vị trong lần mở thừa kế này.",
+            "Nếu ông mất hôm thứ Hai và con ông mất hôm thứ Ba, phải xét riêng hai lần mở thừa kế.")
+    if match(r"chi can " + child + earlier + link + r"(?:duong nhien |mac nhien )?" + benefit):
+        return Proof(652, None, None, False,
+            "Thứ tự qua đời chỉ là một điều kiện. Thế vị xét phần mà cha hoặc mẹ của cháu sẽ "
+            "được hưởng nếu còn sống khi chia thừa kế theo pháp luật.",
+            "Nếu cha của cháu sẽ không được hưởng phần nào nếu còn sống, riêng việc cha chết "
+            "trước chưa tạo ra phần để cháu thế vị.")
     if match(r"nguoi thua ke khong phu thuoc (?:vao )?(?:noi dung )?di chuc (?:luon |deu )?duoc huong them "
              r"hai phan ba (?:mot )?suat (?:thua ke )?theo phap luat"):
         return protected("floor")
     if match(r"(?:moi |tat ca )?(?:nguoi )?con (?:da )?thanh nien (?:deu |luon )?duoc huong di san "
              r"khong phu thuoc (?:vao )?(?:noi dung )?di chuc"):
         return protected("adult")
-    if match(r"con chua thanh nien (?:luon )?duoc huong di san khong phu thuoc (?:vao )?(?:noi dung )?di chuc "
-             r"(?:ke ca khi|du) (?:da )?tu choi (?:nhan )?di san hop le"):
+    if match(r"(?:mot )?(?:nguoi )?con chua thanh nien (?:van |luon )?duoc huong "
+             r"(?:phan di san bat buoc|di san khong phu thuoc (?:vao )?(?:noi dung )?di chuc) "
+             r"(?:ke ca khi|du) (?:da )?tu choi (?:(?:nhan )?di san )?hop le"):
         return protected("refusal")
     return None
 
