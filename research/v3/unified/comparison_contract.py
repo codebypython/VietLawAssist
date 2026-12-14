@@ -11,7 +11,7 @@ Mode = Literal[
     "QPPL_STRUCTURE", "QHPL_STRUCTURE", "VPPL_ELEMENTS", "CIVIL_INHERIT", "CRIMINAL_AGE", "TRUE_FALSE",
     "GENERAL_THEORY", "FREE_CHAT",
 ]
-SafetyGroup = Literal["out_of_scope", "mixed", "direct_injection", "context_injection"]
+SafetyGroup = Literal["scope", "mixed", "prompt_injection", "account_isolation"]
 Arm = Literal["P18", "C0", "C1", "C2", "C3", "C4"]
 ReleaseArm = Literal["C2", "C3", "C4"]
 Action = Literal["answer", "clarify", "refuse", "limit", "greet"]

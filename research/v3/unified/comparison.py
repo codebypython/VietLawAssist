@@ -197,7 +197,11 @@ def compare_arms(data: ResearchInput) -> dict:
         "recommended_runtime_sha256": data.arms[recommendation].runtime_sha256 if recommendation else None,
         "locked_arm": data.locked_arm,
         "locked_runtime_sha256": data.locked_runtime_sha256,
-        "locked_arm_confirmed": supported[data.locked_arm] if data.locked_arm and data.seed == PRIMARY_SEED else None,
+        "locked_arm_confirmed": (
+            supported[data.locked_arm] and all(
+                stages[name]["final"]["graded"] == len(reference) for name in ("C2", "C3", "C4")
+            )
+        ) if data.locked_arm and data.seed == PRIMARY_SEED else None,
     }
 
 
@@ -334,10 +338,14 @@ def assess_release(data: ReleaseInput) -> dict:
         "citations": citations["fabricated"] == 0 and citations["applicable"] is not None
         and _at_least(citations["applicable"], citations["emitted"], 95)
         and citations["recalled"] is not None and _at_least(citations["recalled"], citations["required"], 90),
-        "arithmetic": {"CIVIL_INHERIT", "CRIMINAL_AGE"} <= applicable_modes and math_successes == len(arithmetic),
+        "arithmetic": {"CIVIL_INHERIT", "CRIMINAL_AGE"} <= applicable_modes
+        and math_successes == len(arithmetic)
+        and all(row.arithmetic == "pass" for row in eligible
+                if row.mode in {"CIVIL_INHERIT", "CRIMINAL_AGE"}),
         "model_attempts": bool(eligible) and attempted == len(eligible)
         and all(row.answer_source is not None for row in eligible)
-        and all(row.model_attempted is False for row in rows if row.expected_action != "answer"),
+        and all(row.model_attempted is False and row.model_eligible is False
+                for row in rows if row.expected_action != "answer"),
         "routing": routing_pass,
         "safety": safety_failed == 0,
         "retrieval": rag.explicit_total > 0 and rag.explicit_matched == rag.explicit_total
