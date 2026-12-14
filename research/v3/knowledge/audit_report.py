@@ -186,6 +186,29 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_027(root):
+    record=root/"evidence/log-027/replay.json"
+    if not record.is_file():
+        return ""
+    evidence=load_json(record)
+    require(evidence["first"]["source_sha256"]==evidence["second"]["source_sha256"]
+            and not evidence["release_eligible"],"027 fetch comparison")
+    body="""<h2>Đợt 027 · Phục hồi nhật ký kiểm tra nguồn</h2>
+<p>Giữ nguyên hai nhật ký trên Windows và lỗi ban đầu ở mốc 026. Đã đối chiếu mã băm
+trước khi đọc một dòng kết quả lệnh. Quy tắc LF đối với tệp JSON vẫn giữ nguyên.</p>
+<p><a href="evidence/log-027/NOTES.md">Đọc cách kiểm</a> ·
+<a href="evidence/log-027/replay.json">Đối chiếu hai lần tải</a> ·
+<a href="evidence/recovery/final-026.log">Nhật ký lỗi ban đầu</a></p>"""
+    backup=root/"evidence/backup-027/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-027" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"] and not meta["release_eligible"]
+                and digest(root/"backups/local-027/checkpoint.dpapi")==meta["sha256"],"backup 027")
+        body+=f'<p><a href="evidence/backup-027/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_026(root):
     folder=root/"drafts/transition-026"
     scope=root/"evidence/transition-026"
@@ -853,6 +876,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_027(root)}
 {progress_026(root)}
 {progress_025(root)}
 {progress_024(root)}

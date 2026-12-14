@@ -88,3 +88,57 @@ def test_previous_command_integrity():
     result=command_result(folder/"protocol-final.log",cmd["log_sha256"])
     assert result["counts"]["pairs"]==144 and result["checks"]==json.loads(
         (folder/"live.json").read_text("utf8"))["checks"]
+
+
+@pytest.mark.parametrize("ending",[b"\r\n",b"\n"])
+def test_digest_before_console_decoding(tmp_path,ending):
+    from research.v3.knowledge.checkpoint_audit import read_console_object
+    from research.v3.knowledge.recovery import load_json
+    target=tmp_path/"source.log"
+    target.write_bytes('{"điều":688}'.encode()+ending)
+    pin=digest(target)
+    assert read_console_object(target,pin)=={"điều":688}
+    if ending==b"\r\n":
+        with pytest.raises(ValueError):
+            load_json(target)
+    target.write_bytes('{"điều":688}'.encode()+(b"\n" if ending==b"\r\n" else b"\r\n"))
+    with pytest.raises(ValueError):
+        read_console_object(target,pin)
+
+
+@pytest.mark.parametrize("raw",[b"",b"{}",b"{}\r",b"{}\r\r\n",b"{}\n\n",b"{}\n{}\n",b"{\r}\r\n",
+        b"[]\n",b"null\n",b"{}{}\n",b'{"a":1,"a":2}\n',b'{"a":NaN}\n',b'{"a":Infinity}\n',
+        b'{"a":1e999}\n',b'{"a":"\xff"}\n'])
+def test_console_single_strict_record(tmp_path,raw):
+    from research.v3.knowledge.checkpoint_audit import read_console_object
+    path=tmp_path/"record.log"
+    path.write_bytes(raw)
+    with pytest.raises(ValueError):
+        read_console_object(path,digest(path))
+
+
+def test_console_exception_does_not_cover_json(tmp_path):
+    from research.v3.knowledge.checkpoint_audit import read_console_object
+    path=tmp_path/"state.json"
+    path.write_bytes(b"{}\r\n")
+    with pytest.raises(ValueError):
+        read_console_object(path,digest(path))
+
+
+def test_026_both_fetches_bound():
+    from pathlib import Path
+    from research.v3.knowledge import checkpoint_audit as audit
+    from research.v3.knowledge.recovery import load_json
+    root=Path.home()/".codex/vietlaw-v3"
+    assert audit.previous_026(root)==89
+    packet=load_json(root/"03-knowledge/evidence/checkpoint-026.json")
+    first=audit.checked_transition_fetch(root,packet,"online")
+    second=audit.checked_transition_fetch(root,packet,"refetch-final")
+    for k in ("source_sha256","fragment_sha256"):
+        assert first[k]==second[k]
+    import copy
+    for broken in ("online.log","online.json"):
+        altered=copy.deepcopy(packet)
+        next(x for x in altered["files"] if x["path"].endswith("/"+broken))["sha256"]="0"*64
+        with pytest.raises(ValueError):
+            audit.checked_transition_fetch(root,altered,"online")
