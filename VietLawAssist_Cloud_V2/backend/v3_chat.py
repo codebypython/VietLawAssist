@@ -14,9 +14,11 @@ import uuid
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .qppl_rules import qppl_barem_issue
 from .request_replay import ReplayError, ReplayResult, request_fingerprint
 from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
+from .tf_verifier import tf_verdict_issue
 from ..rag.query_parser import parse_legal_query
 from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search
 
@@ -220,11 +222,12 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
 
 def rubric_issue(mode, text, *, question="", evidence_text=""):
     """Minimum checks independent of whether a reference solver was available."""
+    if mode == "QPPL_STRUCTURE":
+        return qppl_barem_issue(text)
     norm = normalize_for_search(text)
     if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
         return _open_answer_issue(mode, text, norm, question, evidence_text)
     terms = {
-        "QPPL_STRUCTURE": ("giả định", "quy định", "chế tài"),
         "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
         "VPPL_ELEMENTS": ("khách quan", "chủ quan", "chủ thể", "khách thể", "lý trí", "ý chí"),
         "CRIMINAL_AGE": ("Điều 9", "Điều 12"),
@@ -233,8 +236,9 @@ def rubric_issue(mode, text, *, question="", evidence_text=""):
     if missing:
         return "Cần phân tích rõ " + ", ".join(missing) + "."
     if mode == "TRUE_FALSE":
-        first = normalize_for_search(text.strip().splitlines()[0])
-        if not ({"dung", "sai"} & set(first.split())) or "vi du" not in norm:
+        if issue := tf_verdict_issue(text)[0]:
+            return issue
+        if "vi du" not in norm:
             return "Nêu Đúng hoặc Sai ngay dòng đầu và đưa ví dụ hoặc phản ví dụ."
     return None
 

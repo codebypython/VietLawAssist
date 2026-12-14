@@ -13,20 +13,24 @@ from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
 
 _QUOTED = re.compile(r'"[^"\n]+"|“[^”]+”|«[^»]+»|‘[^’]+’')
 _SENTENCE_END = re.compile(r"\.(?!\d)|[!?\n;]")
-_LABEL = (
-    r"(?:(?:nhan dinh|menh de|khang dinh)"
-    r"(?: (?:nay|tren|neu tren|trong de bai|rang trich dan))? (?:la )?)?"
+_PROPOSITION = (
+    r"(?:nhan dinh|menh de|khang dinh)"
+    r"(?: (?:nay|tren|neu tren|trong de bai|rang trich dan))?"
 )
+_LABEL = rf"(?:{_PROPOSITION} (?:la )?)?"
 _VERDICT = r"(?P<verdict>dung|sai|khong dung|khong chinh xac)"
 _QUALIFIED = r"(?! (?:mot phan|hay (?:dung|sai)|hoac|ve|voi|neu|khi|trong truong hop)\b)"
 _OPENING = re.compile(rf"^(?:ket luan )?{_LABEL}{_VERDICT}\b{_QUALIFIED}")
+_SUMMARY = r"(?:vi vay|do do|vi the|tu do|nhu vay|tom lai|boi vay|tong hop lai|tong ket lai|ket lai)"
+_AUTHOR = r"(?:toi|minh|chung toi)"
 _CLOSING = re.compile(
-    rf"^(?:(?:ket luan|vi vay|do do|vi the|tu do|nhu vay|tom lai|boi vay) )?"
-    rf"(?:nhan dinh|menh de|khang dinh)"
-    rf"(?: (?:nay|tren|neu tren|trong de bai|rang trich dan))? (?:la )?{_VERDICT}(?: (?:vi|boi vi) .+)?$"
+    rf"^(?:{_SUMMARY} )?"
+    rf"(?:(?:ket luan(?: cuoi cung)?(?: cua {_AUTHOR})? ve (?:toan bo )?)"
+    rf"|(?:{_AUTHOR} ket luan (?:rang )?)|(?:ket luan ))?"
+    rf"{_PROPOSITION} (?:la )?{_VERDICT}(?: (?:vi|boi vi) .+)?$"
 )
 _CLOSING_LABEL = re.compile(rf"^ket luan {_VERDICT}$")
-_RESTATED = re.compile(rf"^(?:vi vay|do do|vi the|nhu vay|tom lai) {_VERDICT}$")
+_RESTATED = re.compile(rf"^{_SUMMARY} {_VERDICT}$")
 
 
 def _verdict(match: re.Match[str]) -> bool:

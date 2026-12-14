@@ -493,13 +493,47 @@ def _has_self_contained_penalty(rule: Rule) -> bool:
     return True
 
 
-def _answer_sections(answer: str) -> dict[str, list[str]]:
-    headings = list(_SECTION_LABEL.finditer(answer))
+def _answer_sections(answer: str, label_pattern: re.Pattern[str] = _SECTION_LABEL) -> dict[str, list[str]]:
+    headings = list(label_pattern.finditer(answer))
     sections: dict[str, list[str]] = {}
     for index, match in enumerate(headings):
         end = headings[index + 1].start() if index + 1 < len(headings) else len(answer)
         sections.setdefault(match["name"].casefold(), []).append(answer[match.end():end])
     return sections
+
+
+_BAREM_SECTION = re.compile(
+    r"(?:^|(?<=[.!?;]))[ \t]*(?:#{1,6}[ \t]+)?"
+    r"(?:(?:[-+*•]|\d+[.)])[ \t]+|\|[ \t]*)?"
+    r"(?P<name>Giả định|Quy định|Chế tài|Căn cứ|Giải thích|Đối chiếu|Kết luận|Ví dụ)"
+    r"(?:[ \t]+\([^)\n]{1,40}\))?[ \t]*"
+    r"(?::|[–—]|\|[ \t]*|-(?=[ \t]|$)|là[ \t]+|(?=$))",
+    re.IGNORECASE | re.MULTILINE,
+)
+_BAREM_EMPTY = {
+    "gia dinh", "quy dinh", "che tai", "cac bo phan", "dieu kien ap dung",
+    "quy tac xu su", "hau qua phap ly", "tbd", "na", "n a",
+    "noi dung", "dien noi dung", "chua dien", "bo sung sau", "phan tich",
+}
+
+
+def qppl_barem_issue(answer: str) -> str | None:
+    """Require separate content for each component in the exam answer."""
+    text = unicodedata.normalize("NFC", answer).replace("**", "").replace("__", "")
+    sections = _answer_sections(text, _BAREM_SECTION)
+    missing = []
+    for name in ("giả định", "quy định", "chế tài"):
+        # Heading punctuation and a restatement of a textbook definition do not
+        # identify the part played by the clause. An explicit absence can do so.
+        fragments = [normalize_for_search(part) for part in sections.get(name, ())]
+        if not any(fragment and fragment not in _BAREM_EMPTY for fragment in fragments):
+            missing.append(name)
+    if missing:
+        return (
+            "Nêu nội dung cụ thể của từng bộ phận quy phạm. "
+            "Cần làm rõ: " + ", ".join(missing) + "."
+        )
+    return None
 
 
 _SANCTION = r"(?:che tai|hinh phat|muc phat|phat tien|phat tu)"
