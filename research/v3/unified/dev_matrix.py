@@ -524,6 +524,7 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
     request_ids = set()
     for key, row in rows.items():
         case = cases[key]
+        application_date = case.as_of.isoformat() if case.as_of is not None else None
         question_sha = digest(case.question.encode("utf-8"))
         attempt = row.get("model_attempts")
         active = type(attempt) is int and 1 <= attempt <= (2 if lock["postcheck"] else 1)
@@ -532,7 +533,7 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
         require(
             isinstance(run, str) and ID.fullmatch(run) is not None and run not in request_ids
             and row.get("origin") == "modal_l4" and row.get("simulation") is False
-            and row.get("mode") == case.mode and row.get("as_of") == case.as_of
+            and row.get("mode") == case.mode and row.get("as_of") == application_date
             and row.get("runtime_sha256") == files["runtime"]
             and row.get("question_sha256") == question_sha and row.get("family_id") == case.family_id
             and (active or missing)

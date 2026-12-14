@@ -84,7 +84,7 @@ def collection(tmp_path, monkeypatch):
         {"id": f"d80-{n:02d}", "family_id": f"family-{n:02d}", "mode": mode,
          "question": f"Example case {n}", "split": "development",
          "gold": "Example", "rubric": ["Example"], "required_sources": [],
-         "oracle": {"action": "greet"}}
+         "oracle": {"action": "greet"}, "as_of": "2026-12-14" if n == 0 else None}
         for n, mode in enumerate(mode for mode in matrix.MODES for _ in range(10))
     ]
     dispatch = put(tmp_path / "d80.dispatch.jsonl", cases, lines=True)
@@ -117,7 +117,7 @@ def collection(tmp_path, monkeypatch):
         ],
     }
     observations = [
-        {"id": row["id"], "mode": row["mode"], "answer": "Example",
+        {"id": row["id"], "mode": row["mode"], "answer": "Example", "as_of": row["as_of"],
          "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
          "status": "complete", "history_saved": True,
          "rpc_calls": int(i == 0), "rpc_completed": int(i == 0)}
@@ -159,14 +159,14 @@ def collection(tmp_path, monkeypatch):
         predictions = [
             {"id": row["id"], "mode": row["mode"], "answer": "Example",
              "model_attempted": i == 0, "answer_source": "llm" if i == 0 else "scope_greeting",
-             "model_revision": REV}
+             "model_revision": REV, "as_of": row["as_of"]}
             for i, row in enumerate(cases)
         ]
         emitted = collect_stage(root, "draft", predictions[:1], cases, cohort)
         final = collect_stage(root, "final", predictions, cases, cohort)
         observations = [
             {
-                "id": row["id"], "family_id": row["family_id"], "mode": row["mode"],
+                "id": row["id"], "family_id": row["family_id"], "mode": row["mode"], "as_of": row["as_of"],
                 "request_id": f"-{arm}-req-{i:02d}", "origin": "modal_l4", "simulation": False,
                 "runtime_sha256": lock_pin, "question_sha256": matrix.digest(row["question"].encode()),
                 "worker_container_id": worker_id if i == 0 else None,
@@ -308,6 +308,9 @@ def test_pairs_real_format_by_family_and_stage(collection):
     ("C3", "collection", {"attempts": 2}, "C3.*collection"),
     ("C3", "collection", {"simulation": True}, "C3.*collection"),
     ("C0", "observations", {"simulation": True}, "inconsistent worker"),
+    ("C0", "observations", {"as_of": None}, "inconsistent worker"),
+    ("C0", "observations", {"as_of": "2026-12-15"}, "inconsistent worker"),
+    ("C0", "observations", {"as_of": "2026-12-14T00:00:00Z"}, "inconsistent worker"),
     ("C3", "observations", {"observed_adapter_sha256": H}, "inconsistent worker"),
     ("C3", "observations", {"context_sha256": "a" * 64}, "Controlled context"),
     ("C4", "observations", {"repair": True}, "inconsistent worker"),
