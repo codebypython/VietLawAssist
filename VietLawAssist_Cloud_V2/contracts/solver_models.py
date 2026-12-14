@@ -5,7 +5,7 @@ from enum import Enum
 from fractions import Fraction
 from typing import Any, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 
 
 class ArchetypeMode(str, Enum):
@@ -183,6 +183,24 @@ class HeirShareAllocation(BaseModel):
     legal_basis: List[str] = Field(default_factory=list)
 
 
+class DirectIntestateShare(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    amount: str
+
+
+class RepresentedIntestateShare(DirectIntestateShare):
+    root: str
+    parent: str
+    branch_amount: str
+
+
+class InheritanceRepresentation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direct: List[DirectIntestateShare]
+    represented: List[RepresentedIntestateShare]
+
+
 class InheritanceSolverResult(BaseModel):
     """Verified deterministic output from inheritance_v2 solver."""
 
@@ -196,6 +214,14 @@ class InheritanceSolverResult(BaseModel):
     conservation_verified: bool
     steps: List[str] = Field(default_factory=list)
     citations: List[str] = Field(default_factory=list)
+    representation_basis: Optional[InheritanceRepresentation] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unused_representation(self, handler):
+        result = handler(self)
+        if self.representation_basis is None:
+            result.pop("representation_basis", None)
+        return result
 
 
 class CrimeSeverity(str, Enum):

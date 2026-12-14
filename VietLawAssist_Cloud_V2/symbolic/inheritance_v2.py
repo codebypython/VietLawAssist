@@ -175,16 +175,18 @@ def apply_patches(state: InheritanceCaseState, patches: Sequence[PatchOperation]
     return InheritanceCaseState.model_validate(mutated.model_dump())
 
 
-def _collect_representation_leaves(node: HeirNode) -> List[HeirNode]:
-    """Recursively collect living descendants eligible under Art. 652 BLDS 2015."""
-    leaves: List[HeirNode] = []
+def _representation_weights(node: HeirNode, *, child_depth: int = 1) -> Dict[str, Fraction]:
+    """Divide each eligible branch by per stirpes under Art. 652, through great-grandchildren."""
+    subbranches: List[Dict[str, Fraction]] = []
     for child in node.children:
         if child.status == HeirStatus.ALIVE:
-            leaves.append(child)
-        elif child.status == HeirStatus.PREDECEASED:
-            leaves.extend(_collect_representation_leaves(child))
-        # UNWORTHY_621, DISCLAIMED_620, DISINHERITED do NOT pass representation
-    return leaves
+            subbranches.append({child.id: Fraction(1)})
+        elif child.status == HeirStatus.PREDECEASED and child_depth == 1:
+            if weights := _representation_weights(child, child_depth=2):
+                subbranches.append(weights)
+        # A living parent takes the share. Refusal and disqualification do
+        # not make a descendant eligible to represent a parent under Art. 652.
+    return {leaf: share / len(subbranches) for weights in subbranches for leaf, share in weights.items()}
 
 
 def _is_art_644_forced_heir(node: HeirNode) -> bool:
@@ -214,9 +216,9 @@ def _collect_intestate_order_branches(
     order_num: int,
     legal_basis_map: Dict[str, List[str]],
     allow_representation: bool,
-) -> Tuple[List[Tuple[str, List[str]]], bool, bool, bool]:
+) -> Tuple[List[Tuple[str, Dict[str, Fraction]]], bool, bool, bool]:
     """Collect statutory branches for a given inheritance order (1, 2, or 3)."""
-    branches: List[Tuple[str, List[str]]] = []
+    branches: List[Tuple[str, Dict[str, Fraction]]] = []
     rep_used = False
     has_620 = False
     has_621 = False
@@ -237,26 +239,26 @@ def _collect_intestate_order_branches(
             continue
 
         if h.status == HeirStatus.ALIVE:
-            branches.append((h.id, [h.id]))
+            branches.append((h.id, {h.id: Fraction(1)}))
             legal_basis_map[h.id].append(
                 f"Điều 651(1)({order_clause}) BLDS 2015 (Hàng thừa kế {order_label})"
             )
         elif h.status == HeirStatus.DISINHERITED:
             # Counts in N for Art. 644 intestate baseline, receives 0 from intestate remainder
-            branches.append((h.id, []))
+            branches.append((h.id, {}))
             legal_basis_map[h.id].append("Bị truất quyền hưởng di sản theo di chúc")
         elif (
             allow_representation
             and h.status == HeirStatus.PREDECEASED
             and h.relation == HeirRelation.CHILD
         ):
-            leaves = _collect_representation_leaves(h)
-            if leaves:
+            weights = _representation_weights(h)
+            if weights:
                 rep_used = True
-                branches.append((h.id, [lf.id for lf in leaves]))
+                branches.append((h.id, weights))
                 legal_basis_map[h.id].append("Chết trước/cùng thời điểm (phát sinh thừa kế thế vị)")
-                for lf in leaves:
-                    legal_basis_map[lf.id].append(
+                for leaf in weights:
+                    legal_basis_map[leaf].append(
                         f"Điều 652 BLDS 2015 (Thừa kế thế vị phần của {h.name})"
                     )
             else:
@@ -516,15 +518,30 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
             steps.append("Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).")
 
     state_escheat_frac = Fraction(0, 1)
+    represented = []
+    direct = []
     if remainder > 0:
         receiving_branches = [(bid, leaves) for bid, leaves in active_branches if leaves]
         if receiving_branches:
             citations.append("Điều 660 BLDS 2015")
             branch_share = remainder / len(receiving_branches)
-            for _, leaves in receiving_branches:
-                per_leaf = branch_share / len(leaves)
-                for lid in leaves:
-                    intestate_shares[lid] += per_leaf
+            has_representation = any(branch not in weights for branch, weights in receiving_branches)
+            for branch, weights in receiving_branches:
+                root = node_by_id[branch]
+                if has_representation and branch in weights:
+                    direct.append({"name": root.name, "amount": estate_money_text(branch_share)})
+                for heir_id, weight in weights.items():
+                    portion = branch_share * weight
+                    intestate_shares[heir_id] += portion
+                    if branch != heir_id:
+                        parent = next(
+                            (child.name for child in root.children if any(node.id == heir_id for node in child.children)),
+                            root.name,
+                        )
+                        represented.append({
+                            "name": node_by_id[heir_id].name, "root": root.name, "parent": parent,
+                            "amount": estate_money_text(portion), "branch_amount": estate_money_text(branch_share),
+                        })
         else:
             state_escheat_frac = remainder
             citations.append("Điều 622 BLDS 2015")
@@ -622,12 +639,12 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     seen_emit: set[str] = set()
     for h in state.heirs:
         if h.status == HeirStatus.PREDECEASED and h.relation == HeirRelation.CHILD:
-            leaves = _collect_representation_leaves(h)
+            leaves = _representation_weights(h)
             if leaves:
-                for lf in leaves:
-                    if lf.id not in seen_emit:
-                        emit_ids.append(lf.id)
-                        seen_emit.add(lf.id)
+                for heir_id in leaves:
+                    if heir_id not in seen_emit:
+                        emit_ids.append(heir_id)
+                        seen_emit.add(heir_id)
                 continue
         if h.id not in seen_emit:
             emit_ids.append(h.id)
@@ -675,4 +692,5 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         conservation_verified=conservation_ok,
         steps=steps,
         citations=list(dict.fromkeys(citations)),
+        representation_basis={'direct': direct, 'represented': represented} if represented else None,
     )

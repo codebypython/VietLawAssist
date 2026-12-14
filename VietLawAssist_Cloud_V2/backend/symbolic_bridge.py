@@ -3099,6 +3099,24 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     state = InheritanceCaseState.model_validate(data["case_state"]) if data.get("case_state") else None
     exact_net = state.compute_net_estate_fraction() if state else Fraction(outcome["net_estate_vnd"])
     settlement = settlement_explanation(state) if state else ""
+    representation_basis = outcome.get("representation_basis")
+    representation_steps = []
+    if representation_basis:
+        for direct in representation_basis["direct"]:
+            representation_steps.append(
+                f"{direct['name']} hưởng trực tiếp {direct['amount']} đồng trong phần chia theo pháp luật."
+            )
+        for branch in representation_basis["represented"]:
+            subbranch = (f" qua nhánh của {branch['parent']}" if branch["parent"] != branch["root"] else "")
+            relationship = (
+                f"{branch['name']} là con của {branch['parent']}. " if subbranch else ""
+            )
+            representation_steps.append(
+                f"{relationship}{branch['name']} thế vị phần của {branch['root']}{subbranch}, "
+                f"nhận {branch['amount']} đồng trong suất {branch['branch_amount']} đồng của nhánh."
+            )
+        for root in dict.fromkeys(row["root"] for row in representation_basis["represented"]):
+            representation_steps.append(f"{root} đã qua đời trước hoặc cùng thời điểm và không trực tiếp hưởng di sản.")
     steps = {}
     for step in outcome["steps"]:
         match = re.match(r"Bước ([1-5]) \([^)]*\): (.*)", step)
@@ -3112,6 +3130,10 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         ("Tổng kết", steps.get(5, "Tổng phân bổ: 0 đồng.")),
     )
     arithmetic_steps = [f"Bước {i}. {title}: {description}" for i, (title, description) in enumerate(sections, 1)]
+    if representation_steps:
+        # These are actual shares of the legal remainder. Step 2 can be a
+        # hypothetical baseline for the compulsory share when a will exists.
+        arithmetic_steps[3] += " " + " ".join(representation_steps)
     rows = outcome["allocations"]
     lines = [f"**{step.partition(':')[0]}:**{step.partition(':')[2]}" for step in arithmetic_steps]
     if rows:
@@ -3148,6 +3170,8 @@ def _render_inheritance(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "verdict": verdict,
         **({"assumptions": assumptions, "estate_conservation": data["estate_conservation"]} if assumptions else {}),
         "arithmetic_steps": arithmetic_steps,
+        **({"representation_basis": representation_basis, "representation_steps": representation_steps}
+           if representation_steps else {}),
         **({"estate_settlement": settlement} if settlement else {}),
         **({"exact_net_estate_vnd": str(exact_net)} if exact_net.denominator != 1 else {}),
         "structured_table": rows,

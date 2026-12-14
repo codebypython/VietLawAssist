@@ -93,9 +93,51 @@ def _money_mentions(text: str) -> set[int]:
     return set(_money_values(text))
 
 
+_BRANCH_CLAIM = re.compile(
+    r"\b(?:the vi|(?:(?:cha|me|bo|con|chau|chat) (?:ruot |de |nuoi )?cua|(?:la|lam) (?:cha|me|bo|con|chau|chat))|"
+    r"hang (?:thu |thua ke thu )?nhat|(?:chet|mat|qua doi) (?:truoc|sau|cung)|"
+    r"(?:huong|nhan) truc tiep|truc tiep (?:huong|nhan)|(?:khong|chua) (?:duoc )?(?:huong|nhan))\b"
+)
+
+
+def _representation_issue(draft: str, question: str, reference: str, proof: Mapping) -> str | None:
+    """Check the verified branch description and any additional claims about those people."""
+    stages = _STEPS.split(draft)
+    steps = tuple(map(normalize_for_search, proof["representation_steps"]))
+    step_four = normalize_for_search(stages[8])
+    if any(f" {step} " not in f" {step_four} " for step in steps):
+        return "Ghi đủ các câu đã kiểm chứng tại Bước 4 về người hưởng trực tiếp và từng nhánh hưởng thế vị."
+    tree = proof["representation_basis"]
+    people = {row["name"] for row in tree["direct"]}
+    for row in tree["represented"]:
+        people.update((row["name"], row["parent"], row["root"]))
+    names = re.compile(r"(?<!\w)(?:" + "|".join(
+        re.escape(name_key(person)) for person in sorted(people) if name_key(person)
+    ) + r")(?!\w)")
+    given_sentences = {
+        normalize_for_search(line)
+        for text in (question, reference)
+        for line in re.split(r"\.(?!\d)|[!?\n;]", text)
+    }
+    # The model can add statutory explanation and clarify stage labels. When it
+    # makes further person-specific relationship claims, keep them tied to the
+    # question or the verified branch statements.
+    prose = allocation_ledger(draft).prose
+    for raw in re.split(r"\.(?!\d)|[!?\n;]", prose):
+        line = normalize_for_search(raw)
+        if not line or not names.search(name_key(raw)) or not _BRANCH_CLAIM.search(line):
+            continue
+        if line in steps or line in given_sentences:
+            continue
+        return "Giữ nguyên quan hệ gia đình, thời điểm qua đời và vai trò hưởng trực tiếp hoặc hưởng thế vị đã kiểm chứng."
+    return None
+
+
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
+    if anchor.get("representation_steps") and (issue := _representation_issue(draft, question, reference, anchor)):
+        return issue
     if anchor.get("status") == "CONDITIONAL" or anchor.get("assumptions"):
         normalized = normalize_for_search(draft)
         assumptions = anchor.get("assumptions", ())
