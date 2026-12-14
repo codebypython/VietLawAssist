@@ -242,6 +242,37 @@ class BoundedWorker:
         self.completed += 1
 
 
+def check_first_deployment(name):
+    """A new, uniquely named one-shot P18 deployment may have only a single revision."""
+    if not re.fullmatch("vietlaw-p18-research-[0-9a-f]{32}", name):
+        raise ValueError("A fresh P18 research app is required")
+    process = subprocess.run([sys.executable, "-B", "-m", "modal", "app", "history", name, "--json",
+                              "--env", RESEARCH_ENVIRONMENT, "--profile", RESEARCH_WORKSPACE],
+                             capture_output=True, timeout=15)
+    if process.returncode or len(process.stdout) > 50000:
+        raise ValueError("Cannot confirm deployment history")
+    versions = json.loads(process.stdout)
+    if not (isinstance(versions, list) and len(versions) == 1 and isinstance(versions[0], dict)
+            and versions[0].get("version") == "v1"):
+        raise ValueError("An ambiguous or updated deployment is not P18")
+
+
+async def research_class(modal, name, version):
+    """Some Modal versions expose class metadata but cannot resolve the versioned .* method."""
+    cls = modal.Cls.from_name(name, "VietLawInferenceWorker",
+                              environment_name=RESEARCH_ENVIRONMENT, version=version)
+    try:
+        await cls.hydrate.aio()
+    except modal.exception.NotFoundError as exc:
+        if version != 1 or "Function 'VietLawInferenceWorker.*'" not in str(exc):
+            raise
+        await asyncio.to_thread(check_first_deployment, name)
+        cls = modal.Cls.from_name(name, "VietLawInferenceWorker", environment_name=RESEARCH_ENVIRONMENT)
+        await cls.hydrate.aio()
+        await asyncio.to_thread(check_first_deployment, name)
+    return cls
+
+
 async def modal_worker(config: dict):
     os.environ["MODAL_PROFILE"] = config["profile"]
     import modal
@@ -250,9 +281,7 @@ async def modal_worker(config: dict):
     await workspace.hydrate.aio()
     if workspace.name != RESEARCH_WORKSPACE or config["environment"] != RESEARCH_ENVIRONMENT:
         raise RuntimeError("Modal credentials do not resolve to the P18 research workspace")
-    cls = modal.Cls.from_name(config["app"], "VietLawInferenceWorker",
-                              environment_name=config["environment"], version=config["deployment_version"])
-    await cls.hydrate.aio()
+    cls = await research_class(modal, config["app"], config["deployment_version"])
     if cls.object_id != config["class_id"]:
         raise RuntimeError("Modal class does not match the research binding")
     return cls()

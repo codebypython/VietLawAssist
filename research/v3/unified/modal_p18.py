@@ -210,8 +210,7 @@ async def _execute(home, output, credits_left):
     runner.write_json(output / "reservation.json", receipt)
 
     async def body():
-        worker = modal.Cls.from_name(name, "VietLawInferenceWorker", environment_name=ENVIRONMENT, version=1)
-        await worker.hydrate.aio()
+        worker = await runner.research_class(modal, name, 1)
         live = dict(profile=WORKSPACE, environment=ENVIRONMENT, app=name, class_id=worker.object_id,
                     deployment_version=1, worker_source_sha256=pin["source_sha256"],
                     model_revision=pin["revision"], expires_at_unix=expires,
