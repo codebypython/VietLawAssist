@@ -66,3 +66,46 @@ def test_guarantee_topic_does_not_override_explicit_other_statutes():
                   "Điều 463 BLDS quy định gì về vay tiền có bảo lãnh?"):
         parsed = parse_legal_query(query, mode=ArchetypeMode.QHPL_STRUCTURE)
         assert "BLDS2015_D340" not in governing_articles(parsed)
+
+
+def _study_retrieval(query, mode, docs):
+    from engine.tests.test_v3_retrieval import Legacy
+    from VietLawAssist_Cloud_V2.rag.unified import UnifiedRetriever
+    base = Legacy(docs)
+    base.store.get_doc_by_id = lambda key, **kw: next((d for d in docs if d.doc_id == key), None)
+    return UnifiedRetriever(base).retrieve(query, mode=mode, as_of=date(2026, 12, 14))
+
+
+def test_multiple_explicit_study_topics_are_retained_before_optional_material():
+    from engine.tests.test_v3_packing import textbook
+    ids = ["TH_CH04_SEC01_QPPL_STRUCTURE", "TH_CH04_SEC03_QHPL_ELEMENTS", "PR_GT_PLDC_VPPL_ELEMENTS"]
+    result = _study_retrieval(
+        "Phân biệt quy phạm pháp luật, quan hệ pháp luật và vi phạm pháp luật.",
+        ArchetypeMode.FREE_CHAT, [textbook(key, "Các thành phần.") for key in ids],
+    )
+    assert set(ids) <= set(result.telemetry["required_evidence_ids"])
+
+
+def test_bequest_keeps_protected_share_rule_even_if_no_claimant_qualifies():
+    from engine.tests.test_v3_retrieval import article
+    result = _study_retrieval(
+        "Di chúc của ông Bình có di tặng cho bạn. Cả hai con đã thành niên. Chia di sản.",
+        ArchetypeMode.CIVIL_INHERIT, [article(i) for i in (612, 644, 646, 650, 651)],
+    )
+    assert "BLDS2015_D644" in result.telemetry["required_evidence_ids"]
+
+
+def test_statutory_illustration_depends_on_retrieved_lesson_text():
+    from engine.tests.test_v3_packing import textbook
+    from engine.tests.test_v3_retrieval import article
+    def retrieve(lesson):
+        return _study_retrieval(
+            "Giải thích sự biến pháp lý.", ArchetypeMode.GENERAL_THEORY,
+            [textbook("TH_CH04_SEC04_LEGAL_EVENTS", lesson),
+             *[article(n) for n in (155, 156, 157, 158, 159, 611)]],
+        )
+    example = retrieve("Cái chết tự nhiên làm phát sinh quan hệ mở thừa kế.")
+    assert example.telemetry["top_k_ids"][0] == "TH_CH04_SEC04_LEGAL_EVENTS"
+    assert "BLDS2015_D611" in example.telemetry["top_k_ids"]
+    other = retrieve("Thiên tai có thể gây thiệt hại cho tài sản được bảo hiểm.")
+    assert "BLDS2015_D611" not in other.telemetry["top_k_ids"]

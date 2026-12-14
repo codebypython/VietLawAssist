@@ -19,7 +19,7 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
-from VietLawAssist_Cloud_V2.rag.unified_topics import course_topics, governing_articles, guarantee_articles
+from VietLawAssist_Cloud_V2.rag.unified_topics import course_topics, governing_articles, guarantee_articles, primary_study_topics
 
 
 _THEORY = {
@@ -407,6 +407,23 @@ class UnifiedRetriever:
                     course_candidates[doc_id] = doc
         if mode == ArchetypeMode.CRIMINAL_AGE:
             required_rank.extend(issue_articles)
+        if mode == ArchetypeMode.CIVIL_INHERIT and "BLDS2015_D644" in issue_articles:
+            # The protected-share analysis also applies when it rules out a
+            # claimant and the allocation itself has no deduction to cite.
+            required_rank.append("BLDS2015_D644")
+        if not parsed.citations and not parsed.mentioned_laws and not parsed.historical_laws:
+            named_topics = [key for key in primary_study_topics(parsed) if key in course_candidates]
+            if len(named_topics) > 1:
+                required_rank.extend(named_topics)
+            # A lesson's example is optional. Bind the illustration to a
+            # verified edition without turning the question into an estate case.
+            events = course_candidates.get("TH_CH04_SEC04_LEGAL_EVENTS")
+            if (events and mode in _THEORY and not parsed.out_of_corpus_law_mentioned
+                    and re.search(r"\bchet\b.{0,95}\bmo thua ke\b", normalize_for_search(events.content))):
+                key = "BLDS2015_D611"
+                example = candidates.get(key) or self._catalog_article(key, as_of)
+                if example is not None:
+                    issue_articles.setdefault(key, example)
 
         if mode == ArchetypeMode.QHPL_STRUCTURE and (guarantees := guarantee_articles(parsed)):
             # The loan and its guarantee may fill the whole retrieval budget.

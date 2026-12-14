@@ -231,6 +231,12 @@ _PRIMARY_STUDY_TOPICS = (
 )
 
 
+def primary_study_topics(parsed: ParsedQuery) -> list[str]:
+    if parsed.mode not in {ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}:
+        return []
+    return _selected(parsed.normalized_ascii, _PRIMARY_STUDY_TOPICS)
+
+
 def course_topics(parsed: ParsedQuery) -> list[str]:
     q = parsed.normalized_ascii
     docs: list[str] = []
@@ -242,6 +248,5 @@ def course_topics(parsed: ParsedQuery) -> list[str]:
     elif parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
         docs.append("PR_GT_PLDC_VPPL_ELEMENTS")
     docs.extend(_selected(q, _THEORY_TOPICS))
-    if parsed.mode in {ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}:
-        docs.extend(_selected(q, _PRIMARY_STUDY_TOPICS))
+    docs.extend(primary_study_topics(parsed))
     return list(dict.fromkeys(docs))
