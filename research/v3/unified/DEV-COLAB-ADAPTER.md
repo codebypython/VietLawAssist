@@ -21,3 +21,20 @@ python -B -m research.v3.unified.dev_colab_adapter --artifact-root $export --rea
 ~~~
 
 Các trường mang hậu tố quota trong receipt.json giữ định dạng dùng chung. Giá trị Colab là SHA lease Colab. Hiệu quả adapter vẫn phải đo riêng trên D80.
+
+## Chuyển tệp trên Colab Free
+
+Notebook cho phép nạp tệp bằng bảng Files và tải ZIP kết quả ngay trong ô huấn luyện. Dùng Python 3.11 với bản gốc VLA-V2-Segments-010.ipynb đã khóa. Lệnh sau chỉ tạo tệp notebook mới trên máy.
+
+~~~powershell
+python -B -m research.v3.unified.colab_transfer VLA-V2-Segments-010.ipynb VLA-V2-Segments-011.ipynb
+~~~
+
+Ghi SHA-256 của notebook mới vào tham số --notebook-sha khi chuẩn bị gói và dùng chính notebook đó khi xác minh chuỗi. Hai ô xác định máy T4 và nạp launcher giữ nguyên. Mỗi phiên phải có mã phiên, thời hạn và gói riêng. Không dùng lại gói của một phiên đã ngắt.
+
+1. Xem tình trạng GPU miễn phí trong Resources. Chỉ nhận gói sau khi ô 1 xác nhận T4. Khi nhà cung cấp báo giới hạn, dừng cấp phiên.
+2. Chạy ô 2. Tải gói riêng vào /content qua Files. Khi tiếp tục từ một chặng đã xác minh, tải thêm ZIP checkpoint đã tạo bằng lệnh capsule.
+3. Chạy ô 3 và nhập SHA-256 từ biên nhận. Tab cần mở để trình duyệt nhận ZIP. Ô 4 chỉ yêu cầu tải lại tệp trong phiên còn kết nối.
+4. So khớp mã băm trên máy và chạy inspect-live trước khi ngắt máy. Ghi trạng thái đóng thực tế và kiểm lại chuỗi. Chỉ dùng readback đạt để cấp gói tiếp theo. ZIP chẩn đoán hoặc tệp chưa xác minh không chứng minh huấn luyện hoàn thành.
+
+Colab Free có thể thu hồi máy trước khi xuất được ZIP. Nếu không giữ được checkpoint, ghi nhận chặng thiếu kết quả và tiếp tục từ mốc gần nhất đã kiểm tra. Với chặng đầu bị mất phải cấp lại cặp mới.
