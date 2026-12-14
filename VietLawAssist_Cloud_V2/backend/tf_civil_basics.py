@@ -130,6 +130,34 @@ _TRANSFER = re.compile(
     r"ben (?P<kind>cam co|the chap) (?P<neg>khong )?(?:(?:bat buoc )?phai )?(?:ban )?giao "
     r"tai san(?: (?P=kind))? cho ben nhan (?P=kind)"
 )
+_COLLATERAL_BASIS = re.compile(
+    r"^theo (?:(?:dinh nghia|quy dinh) (?:tai )?)?"
+    r"(?:khoan (?P<clause>[1-9]\d?) )?dieu (?P<article>309|317) "
+    r"(?:blds|bo luat dan su)(?: (?:nam )?2015)? "
+)
+_COLLATERAL_KIND = r"cam co|the chap"
+_COLLATERAL_TRANSFER = re.compile(
+    rf"(?:(?:khi xac lap (?P<time_kind>{_COLLATERAL_KIND})|"
+    rf"(?P<definition_kind>{_COLLATERAL_KIND})(?: tai san)? "
+    r"(?:la viec|(?P<definition_negative>khong )?(?:doi(?: hoi)?|yeu cau))) )?"
+    rf"ben (?P<kind>{_COLLATERAL_KIND}) (?P<negative>khong )?"
+    r"(?:(?:bat buoc )?(?:phai|can(?: phai)?) )?(?:ban )?giao "
+    r"tai san(?: (?P=kind))?(?: thuoc (?:quyen )?so huu cua minh)? "
+    r"cho ben nhan(?: (?P=kind)| bao dam)?"
+)
+_COLLATERAL_SOURCES = {"cam co": (309, None), "the chap": (317, 1)}
+_PLEDGE_RULE = (
+    "Khi xác lập cầm cố, bên cầm cố giao tài sản thuộc quyền sở hữu của mình cho bên nhận cầm cố "
+    "để bảo đảm thực hiện nghĩa vụ. Việc giao tài sản không làm chuyển quyền sở hữu."
+)
+_MORTGAGE_RULE = (
+    "Khi xác lập thế chấp, bên thế chấp dùng tài sản thuộc sở hữu của mình để bảo đảm thực hiện "
+    "nghĩa vụ mà không giao tài sản đó cho bên nhận thế chấp."
+)
+_DELIVERY_EXAMPLE = (
+    "An vay tiền của Bình và dùng xe đạp của mình để bảo đảm việc trả nợ. Nếu cầm cố, An giao xe cho Bình. "
+    "Nếu thế chấp, An không giao xe cho Bình khi xác lập."
+)
 _OWNERSHIP = r"quyen (?:chiem huu|su dung|dinh doat)"
 _PROPERTY = r"(?:quyen tai san|giay to co gia|vat|tien)"
 _SALE = (
@@ -312,6 +340,42 @@ def _security(text: str) -> CivilTest | None:
     )
 
 
+def collateral_transfer_proposition(text: str, comparison: str | None = None) -> CivilTest | None:
+    """Resolve one claim about delivery to the correct secured party at formation."""
+    basis = _COLLATERAL_BASIS.match(text)
+    assertion = text[basis.end():] if basis else text
+    match = _COLLATERAL_TRANSFER.fullmatch(assertion)
+    if not match:
+        return None
+    kind = match["kind"]
+    if (match["definition_kind"] or match["time_kind"] or kind) != kind:
+        return None
+    if match["definition_negative"] and match["negative"]:
+        return None
+    article, clause = _COLLATERAL_SOURCES[kind]
+    if basis and (
+        int(basis["article"]) != article or (basis["clause"] and int(basis["clause"]) != clause)
+    ):
+        return None
+    other_sources = ()
+    rules = [_PLEDGE_RULE if kind == "cam co" else _MORTGAGE_RULE]
+    if comparison is not None:
+        if comparison == kind:
+            return None
+        other_sources = (_COLLATERAL_SOURCES[comparison],)
+        rules.append(_MORTGAGE_RULE if kind == "cam co" else _PLEDGE_RULE)
+        example = _DELIVERY_EXAMPLE
+    elif kind == "cam co":
+        example = "Để cầm cố đồng hồ bảo đảm khoản vay, người vay giao đồng hồ của mình cho bên nhận cầm cố."
+    else:
+        example = "Một người thế chấp ô tô của mình để vay ngân hàng và vẫn giữ xe trong thời gian vay."
+    asserts_delivery = not (match["definition_negative"] or match["negative"])
+    return CivilTest(
+        article, asserts_delivery == (kind == "cam co"), " ".join(rules), example,
+        clause=clause, additional_sources=other_sources,
+    )
+
+
 def _residence(text: str) -> CivilTest | None:
     usual = re.fullmatch(
         r"noi cu tru (?:cua ca nhan )?la noi (?:nguoi do |ca nhan do |ca nhan )?thuong xuyen sinh song", text,
@@ -387,7 +451,7 @@ def basic_proposition(text: str, *, explicit: bool) -> CivilTest | None:
         text = text[basis.end():]
     decision = (
         _transactions(text, explicit) or _property(text) or _security(text)
-        or _residence(text) or _representation(text) or _termination(text)
+        or collateral_transfer_proposition(text) or _residence(text) or _representation(text) or _termination(text)
     )
     if not decision:
         return None

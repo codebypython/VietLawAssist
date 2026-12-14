@@ -3,7 +3,9 @@
 import re
 from collections.abc import Sequence
 
-from VietLawAssist_Cloud_V2.backend.tf_civil_basics import basic_proposition, basic_source, passage_matches
+from VietLawAssist_Cloud_V2.backend.tf_civil_basics import (
+    basic_proposition, basic_source, collateral_transfer_proposition, passage_matches,
+)
 from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as _ExamFact, scenario_decisions
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
@@ -651,13 +653,49 @@ def _split_exam_statement(raw_query: str) -> tuple[tuple[_ExamFact, ...], tuple[
     return tuple(parts[:max(start, 0)]), tuple(parts[start + 1:])
 
 
+_COLLATERAL_COMPARISON = re.compile(
+    r"(?:(?:hay |vui long )?(?:minh hoa|(?:neu|cho|lay) (?:mot )?vi du)(?: de)? "
+    r"(?:(?:diem|su) khac biet voi|diem phan biet voi|phan biet voi|su khac nhau voi) )"
+    r"(?P<kind>cam co|the chap)(?: tai san)?"
+)
+
+
+def _collateral_candidate(
+    parsed: ParsedQuery, facts: tuple[_ExamFact, ...], statements: tuple[_ExamFact, ...],
+) -> CivilTest | None:
+    if facts or len(statements) not in (1, 2) or (len(statements) == 1 and not parsed.has_quoted_provision):
+        return None
+    if re.search(r"[¬≠=<>!∧∨⇒]", parsed.raw_query):
+        return None
+    assertion = statements[0].normalized
+    if parsed.has_quoted_provision:
+        # The format for a quoted exam claim starts with an explicit question.
+        # Quoted excerpts supplied as legal authority do not establish the claim.
+        quotes = list(_QUOTED.finditer(parsed.raw_query))
+        if len(quotes) != 1:
+            return None
+        quote = quotes[0]
+        prefix = normalize_for_search(parsed.raw_query[:quote.start()])
+        if (
+            not _QUESTION_INTRODUCTION.fullmatch(prefix)
+            or normalize_for_search(quote[0][1:-1]) != assertion
+        ):
+            return None
+    comparison = None
+    if len(statements) == 2:
+        match = _COLLATERAL_COMPARISON.fullmatch(statements[1].normalized)
+        if not match:
+            return None
+        comparison = match["kind"]
+    return collateral_transfer_proposition(assertion, comparison)
+
+
 def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if (
         parsed.mode != ArchetypeMode.TRUE_FALSE
         or parsed.historical_laws
         or parsed.out_of_corpus_law_mentioned
         or set(parsed.mentioned_laws) - {"BLDS2015"}
-        or parsed.has_quoted_provision
     ):
         return None
     if len(re.findall(r"\b(?:dung hay sai|dung sai|sai hay dung|nhan dinh (?:sau|tiep theo))\b", parsed.normalized_ascii)) > 2:
@@ -669,6 +707,18 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if split is None:
         return None
     facts, statements = split
+    if candidate := _collateral_candidate(parsed, facts, statements):
+        if all(
+            ref.law_code in (None, "BLDS2015") and any(
+                ref.article_number == article and ref.clause_number in (None, clause)
+                for article, clause in candidate.required_sources
+            )
+            for ref in parsed.citations
+        ):
+            return candidate
+        return None
+    if parsed.has_quoted_provision:
+        return None
     # Keep a single preceding claim when the verdict question comes last.
     if len(facts) + len(statements) == 1 and not re.search(r"[¬≠=<>!∧∨⇒]", parsed.raw_query):
         single = (facts or statements)[0]
