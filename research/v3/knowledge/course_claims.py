@@ -117,7 +117,7 @@ _PAIR = (
 
 # A uniform degree of expression is a stronger claim than coexistence.
 _SIDES = r"tinh (giai cap|xa hoi) va (?:tinh )?(giai cap|xa hoi)"
-_UNIFORM = r"(?:ngang nhau|bang nhau|(?:the hien|bieu hien) o muc do (?:nhu|bang) nhau)"
+_UNIFORM = r"(?:ngang nhau|bang nhau|(?:duoc )?(?:the hien|bieu hien) o muc do (?:nhu|bang|ngang) nhau)"
 _DIFFERENT = r"(?:khac nhau|(?:the hien|bieu hien) o muc do khac nhau)"
 _CONTEXT = r"(?:tuy (?:vao )?(?:tung )?kieu nha nuoc)"
 
@@ -202,6 +202,61 @@ def _functions(text):
     return None
 
 
+_NATURE_SUBJECT = r"(?:ban chat (?:cua )?)?nha nuoc"
+_ASPECT = r"tinh (giai cap|xa hoi)"
+_PAIR_REASON = ("Tính giai cấp và tính xã hội cùng tồn tại trong bản chất của Nhà nước. "
+                "Việc thừa nhận một mặt không loại trừ mặt kia.")
+
+
+def _judgment(text):
+    """Evaluate the inner proposition first. Only one explicit judgment is allowed."""
+    deny = re.fullmatch(rf"(?:khong the noi (?:rang )?|khong dung khi cho rang )({_NATURE_SUBJECT} .+)", text)
+    report = re.fullmatch(rf"noi (?:rang )?({_NATURE_SUBJECT} .+) la (dung|sai)", text)
+    if not (deny or report):
+        return None
+    inner = (deny or report)[1]
+    # Restrict the quoted predicate to nature. No further wrappers or open conditions.
+    if not re.fullmatch(rf"{_NATURE_SUBJECT} (?:chi |vua |co |mang |dong thoi ).+", inner):
+        return None
+    claim = _predicate(inner, inner)
+    if not claim or claim.doc_id != NATURE:
+        return None
+    rejects = bool(deny or report[2] == "sai")
+    action = "bác bỏ" if rejects else "tán thành"
+    inner_truth = "đúng" if claim.verdict else "sai"
+    why = (f"Mệnh đề bên trong {inner_truth}. {claim.reason} "
+           f"Nhận định được hỏi {action} mệnh đề đó.")
+    return Claim(NATURE, claim.verdict != rejects, claim.first, why)
+
+
+def _coexistence(text):
+    """Keep the same subject on both sides and require two distinct aspects."""
+    m = re.fullmatch(rf"{_ASPECT}(?: cua nha nuoc)? (khong (?:he )?)?loai tru "
+                     rf"{_ASPECT}(?: cua nha nuoc)?", text)
+    if m and "cua nha nuoc" in text and m[1] != m[3]:
+        return Claim(NATURE, bool(m[2]), m[1], _PAIR_REASON)
+
+    # A premise asserting one aspect cannot prove the other absent.
+    premise = rf"{_NATURE_SUBJECT} (?:co|mang) {_ASPECT}"
+    m = re.fullmatch(rf"(?:(?:vi|do) )?{premise} nen {_NATURE_SUBJECT} "
+                     rf"(chi|khong(?: con)?) (?:co|mang) {_ASPECT}", text)
+    if m and (m[2] == "chi" or m[1] != m[3]):
+        return Claim(NATURE, False, m[1],
+                     f"Vế đầu đúng khi ghi nhận {ASPECTS[m[1]]}. "
+                     "Sai ở bước suy ra Nhà nước chỉ có một mặt. " + _PAIR_REASON)
+
+    m = re.fullmatch(rf"(?:tuy )?{_NATURE_SUBJECT} (?:tuy )?(?:co|mang) {_ASPECT} nhung "
+                     rf"(?:{_NATURE_SUBJECT} )?(van|khong(?: con)?) (?:co|mang) {_ASPECT}", text)
+    if m and m[1] != m[3]:
+        return Claim(NATURE, m[2] == "van", m[1], _PAIR_REASON)
+
+    m = re.fullmatch(rf"{_NATURE_SUBJECT} khong (?:chi|nhung) (?:co|mang) {_ASPECT} ma "
+                     rf"(?:no|nha nuoc) con (?:co|mang) {_ASPECT}", text)
+    if m and m[1] != m[2]:
+        return Claim(NATURE, True, m[1], _PAIR_REASON)
+    return None
+
+
 def parse_state(raw):
     text = strip_prompt(raw)
     text = re.sub(r"^theo (?:quan diem|hoc thuyet) (?:cua )?(?:chu nghia )?mac (?:le nin|lenin) ", "", text)
@@ -233,7 +288,7 @@ def parse_state(raw):
                      + claim.reason, claim.illustration)
     if text.startswith("co phai ") and text.endswith(" khong"):
         text = text[8:-6]
-    if result := _degree(text) or _functions(text):
+    if result := _degree(text) or _functions(text) or _judgment(text) or _coexistence(text):
         return result
     if m := re.fullmatch(
             r"tinh (giai cap|xa hoi) va tinh (giai cap|xa hoi) "
@@ -248,6 +303,10 @@ def parse_state(raw):
             return None
         return Claim(FUNCTIONS, False, m[1], "Hai chức năng có thể bổ trợ cho nhau trong cùng một vấn đề.")
     text = re.sub(r"^(?:(?:moi|tat ca cac) nha nuoc deu|(?:bat (?:ky|cu) )?nha nuoc nao cung) ", "nha nuoc ", text)
+    return _predicate(text, raw)
+
+
+def _predicate(text, raw):
     match = re.fullmatch(
         r"(?:(ban chat|chuc nang)(?: cua)? )?nha nuoc (.+)", text)
     if not match:
@@ -270,6 +329,7 @@ def parse_state(raw):
         if topic and (topic == "ban chat") != (doc == NATURE):
             continue
         if doc == NATURE:
+            pred = re.sub(r"^chi (co|mang) duy nhat (?=tinh )", r"chi \1 ", pred)
             pred = re.sub(r"^(?:co|gom|bao gom) (?:hai|2) (?:thuoc tinh|mat) la (?=tinh (?:giai cap|xa hoi) va )", "", pred)
         if not topic and "la" in pred.split():
             continue  # a subject is not identical to one of its attributes

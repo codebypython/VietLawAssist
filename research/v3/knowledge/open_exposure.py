@@ -55,6 +55,10 @@ def _pins(version):
         return FIXTURES,RUNS
     if version==2:
         return CURRENT_FIXTURES,CURRENT_RUNS
+    if version==5:
+        fixtures,runs=_pins(4)
+        return ({**fixtures,"open_polarity.py":"3689d27913852a60fc08eafd74ee73534dee619fbf39c716338050a26a042f1d"},
+                {**runs,"theory-025":"a8cba75a1027a7d1b0e73b6374477826400d63db80d2f908f5f2799ce00dbb33"})
     if version==4:
         fixtures,runs=_pins(3)
         return ({**fixtures,"open_locators.py":"8387d2bc6213bebd34d9ab683c470a830348a8763704d168a20f3592615bc5ed"},
@@ -209,6 +213,11 @@ def _compile(sources, evidence, version):
         application+=tuple(literals(files["open_locators.py"],"CASES",first=True))
         require(len(application)==285,"024 locator scope")
     replay_ranges={"meaning-022":(163,210),"inheritance-024":(210,279),"inheritance-024b":(210,285)}
+    if version>=5:
+        new=files["open_polarity.py"]
+        application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
+        require(len(application)==322,"025 application scope")
+        replay_ranges["theory-025"]=(285,322)
     inputs,answers=set(),set()
     for name,raw in evidence:
         run=json.loads(raw,object_pairs_hook=unique)
@@ -246,8 +255,8 @@ def _compile(sources, evidence, version):
                     MappingProxyType({k:tuple(v) for k,v in posting.items()}))
 
 
-def load_registry(*, version=4):
-    require(type(version) is int and version in (1,2,3,4),"unknown open registry version")
+def load_registry(*, version=5):
+    require(type(version) is int and version in (1,2,3,4,5),"unknown open registry version")
     package=Path(__file__).absolute().parent
     tests=package.parents[2]/"engine/tests/v3_knowledge"
     home=Path.home()/".codex/vietlaw-v3/03-knowledge/evidence"
@@ -259,7 +268,8 @@ def load_registry(*, version=4):
         return tests if name.startswith("open_") else package
 
     sources=tuple((k,read_pinned(folder(k),k,h)) for k,h in pins.items())
-    paths={"inheritance-024b":"inheritance-024/bound.json",
+    paths={"theory-025":"theory-025/exposed.json",
+           "inheritance-024b":"inheritance-024/bound.json",
            "inheritance-024":"inheritance-024/exposed.json","meaning-022":"meaning-022/exposed.json"}
     results=tuple((k,read_pinned(home,paths.get(k,k+"/live.json"),h)) for k,h in runs.items())
     return _compile(sources,results,version)
@@ -297,7 +307,7 @@ def check_entries(entries, report):
         return None
 
 
-def diagnostic(*, version=4):
+def diagnostic(*, version=5):
     from .leakage import open_registry
     reg=load_registry(version=version)
     pins,runs=_pins(version)

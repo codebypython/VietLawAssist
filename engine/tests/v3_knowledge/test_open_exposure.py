@@ -120,7 +120,9 @@ def test_evidence_complete_and_no_release_claim():
     previous=diagnostic(version=3)
     assert previous["application_replays"]==279 and previous["copies_caught"]==279
     assert previous["registry_sha256"]!=registry.identity
-    assert report["application_replays"]==285 and report["copies_caught"]==285
+    fourth=diagnostic(version=4)
+    assert fourth["application_replays"]==285 and fourth["copies_caught"]==285
+    assert report["application_replays"]==322 and report["copies_caught"]==322
     assert report["registrations"]==272 and report["sealed_access"] is False
     assert report["registry_sha256"]==registry.identity and not report["release_eligible"]
     assert report["human_reviews"]==0 and report["approved_rows"]==0

@@ -186,6 +186,40 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_025(root):
+    scope=root/"evidence/theory-025"
+    if not (scope/"live.json").is_file():
+        return ""
+    live=load_json(scope/"live.json")
+    reg=load_json(scope/"registry.json")
+    rows=live["prior"]+live["checks"]
+    samples=load_json(scope/"ly-luan.json")["edge"]
+    require(len(rows)==322 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and reg["copies_caught"]==322 and len(live["edge"])==6 and len(samples)==2
+            and not live["changed"],"025 open checks")
+    full=sum(r["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in r["labels"] for r in rows)
+    held=sum(r["outcome"]=="abstain" for r in rows)
+    body=f"""<h2>Đợt 025 · Nhận định lý luận và phạm vi phủ định</h2>
+<p>Câu của Kiên được trả lời ĐÚNG với học liệu Chương 1. Không có trích dẫn dân sự.
+<a href="evidence/theory-025/ly-luan-1350.png">Xem giao diện Đúng/Sai</a> ·
+<a href="evidence/theory-025/ly-luan-390.png">Xem giao diện hẹp ở chế độ tự động</a>.</p>
+<p>322 lượt qua API cục bộ có {full} lượt trả lời đủ các ý nhận diện được,
+{len(rows)-full-held} lượt trả lời một phần và {held} lượt chưa đủ căn cứ.
+285 lượt cũ giữ nguyên. Đã chạy 6 trường hợp mới và 2 lượt câu ban đầu qua Edge, kiểm lại sau tải trang.
+Ứng dụng dùng quy tắc trên CPU. Đây là phép kiểm phát triển, chưa đo độ chính xác trên bộ mù.</p>
+<p><a href="evidence/theory-025/NOTES.md">Cách thử và giới hạn</a> ·
+<a href="evidence/theory-025/live.json">Kiểm API và giao diện</a> ·
+<a href="evidence/theory-025/registry.json">Loại trừ câu thử</a></p>"""
+    backup=root/"evidence/backup-025/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-025" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-025/checkpoint.dpapi")==meta["sha256"],"backup 025")
+        body+=f'<p><a href="evidence/backup-025/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_024(root):
     scope=root/"evidence/inheritance-024"
     if not (scope/"live.json").is_file():
@@ -787,6 +821,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_025(root)}
 {progress_024(root)}
 {progress_023(root)}
 {progress_022(root)}
