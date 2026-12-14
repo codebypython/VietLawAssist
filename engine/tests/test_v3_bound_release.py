@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from engine.tests.test_v3_comparison import digest, release_payload
-from engine.tests.test_v3_dev_matrix import collect_stage, collection, edit, put
+from engine.tests.test_v3_dev_matrix import collect_stage, collection, edit, put, rebind_collection
 from engine.tests.test_v3_stage_binding import args
 from engine.tests.test_v3_stage_load import shard_captures
 from research.v3.unified import dev_collect, heldout_runner, heldout_scores, release_check
@@ -80,6 +80,7 @@ def candidate(tmp_path, monkeypatch, collection, args):
         for row, prediction in zip(observations, predictions, strict=True):
             row.update(model_eligible=bool(row["model_attempts"]), final_sha256=release_check.digest(json_bytes(prediction)))
         files["observations"] = put(arm_dir / "observations.jsonl", observations, lines=True)
+        rebind_collection(arm_dir, files, "provenance", "final", "observations")
     matrix_pin = put(matrix_root / "matrix.json", matrix_doc)
     observation_rows = read_lines(matrix_root / "C2" / "observations.jsonl")
     serving_rows = [dict(row, request_id=f"base-awq-synthetic-{i:02d}") for i, row in enumerate(observation_rows)]

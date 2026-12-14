@@ -26,7 +26,8 @@ def inputs(collection):
         else:
             output = variants / arm
             output.mkdir(parents=True)
-            for filename in ("runtime.json", "observations.jsonl", "provenance.json"):
+            for filename in ("runtime.json", "observations.jsonl", "provenance.json",
+                             "reservation.json", "identity.json", "close.json", "collection.json"):
                 shutil.copyfile(root / filename, output / filename)
         for stage in dev_matrix.STAGES:
             if files.get(stage) is None:
@@ -62,6 +63,8 @@ def test_packages_byte_identical_evidence_and_comparison(inputs, capsys):
         source / "judge/C0/draft/grades.jsonl"
     ).read_bytes()
     assert not (output / "C0/repair.predictions.jsonl").exists()
+    for receipt in ("reservation.json", "identity.json", "close.json", "collection.json"):
+        assert (output / "C0" / receipt).read_bytes() == (source / "collected/C0" / receipt).read_bytes()
     data, report = dev_matrix.assemble(output, pin)
     assert (output / "comparison-input.json").read_bytes() == dev_matrix.json_bytes(data)
     report["comparison_input_sha256"] = dev_matrix.digest(dev_matrix.json_bytes(data))
@@ -71,7 +74,7 @@ def test_packages_byte_identical_evidence_and_comparison(inputs, capsys):
 @pytest.mark.parametrize(("relative", "updates", "lines", "message"), [
     ("p18-run/results/report.json", {"fixture": True}, False, "P18 is simulated"),
     ("p18-run/close.json", {"stop_confirmed": False}, False, "P18 teardown"),
-    ("collected/C2/observations.jsonl", {"simulation": True}, True, "inconsistent worker"),
+    ("collected/C2/observations.jsonl", {"simulation": True}, True, "collection does not bind"),
     ("judge/C1/final/summary.json", {"smoke": True}, False, "grade summary or coverage"),
     ("judge/C3/draft/grades.jsonl", {"judge_model_observed": "another-model"}, True, "mismatched grade"),
     ("d80.scoring.jsonl", {"gold": "changed"}, True, "SHA-256 mismatch"),
@@ -98,13 +101,16 @@ def test_rejects_missing_grade_even_if_predictions_exist(inputs, capsys):
     assert not (source / "output").exists()
 
 
-def test_rejects_missing_close_even_if_all_grades_exist(inputs, capsys):
+@pytest.mark.parametrize("relative", ["p18-run/close.json", "collected/C4/close.json",
+                                    "collected/C3/identity.json", "collected/C2/reservation.json",
+                                    "collected/C1/collection.json"])
+def test_rejects_missing_receipt_even_if_all_grades_exist(inputs, capsys, relative):
     source, _, argv = inputs
-    (source / "p18-run/close.json").unlink()
+    (source / relative).unlink()
     with pytest.raises(SystemExit) as error:
         dev_assemble.main(argv)
     assert error.value.code == 2
-    assert "close.json" in capsys.readouterr().err
+    assert Path(relative).name in capsys.readouterr().err
     assert not (source / "output").exists()
 
 

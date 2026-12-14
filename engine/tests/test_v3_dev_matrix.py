@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from research.v3.unified import dev_matrix as matrix
+from research.v3.unified import dev_collect
 from research.v3.unified import judge
 from research.v3.unified.judge_remote import Rubric, validate_grade
 from research.v3.unified.judge_schema import Case, Prediction
@@ -139,12 +140,14 @@ def collection(tmp_path, monkeypatch):
         "binding": put(p18 / "binding.json", binding), "reservation": put(p18 / "reservation.json", reservation),
         "close": put(p18 / "close.json", close),
     }
-    for arm in matrix.ARMS[1:]:
+    for arm_number, arm in enumerate(matrix.ARMS[1:], start=1):
         root = tmp_path / arm
         adapter = matrix.digest(arm.encode()) if arm in {"C3", "C4"} else None
+        adapter_config = matrix.digest(f"config:{arm}".encode()) if adapter else None
+        worker_id = f"ta-123456789{arm_number}"
         lock = {
             "arm": arm, "repository": matrix.REPOSITORY, "revision": REV, "origin": "modal_l4",
-            "workspace": "vietlawassist-research", "environment": "vla-v3-staging",
+            "workspace": "vietlawassist-research", "environment": "vla-v3-research",
             "precision": "bf16", "seed": 3407, "dispatch_sha256": dispatch,
             "rag": arm != "C0", "postcheck": arm in {"C2", "C3", "C4"},
             "training_recipe": {"C3": "SFT", "C4": "RAFT-SFT"}.get(arm), "adapter_sha256": adapter,
@@ -166,9 +169,14 @@ def collection(tmp_path, monkeypatch):
                 "id": row["id"], "family_id": row["family_id"], "mode": row["mode"],
                 "request_id": f"-{arm}-req-{i:02d}", "origin": "modal_l4", "simulation": False,
                 "runtime_sha256": lock_pin, "question_sha256": matrix.digest(row["question"].encode()),
-                "worker_container_id": "worker-1234" if i == 0 else None,
+                "worker_container_id": worker_id if i == 0 else None,
                 "observed_revision": REV if i == 0 else None,
                 "observed_adapter_sha256": adapter if i == 0 else None,
+                "observed_adapter_config_sha256": adapter_config if i == 0 else None,
+                "http": 200, "model_eligible": i == 0, "answer_source": pred["answer_source"],
+                "attempts": ([{"attempt": 1, "prompt_sha256": H, "text_sha256": H, "max_tokens": 2048,
+                               "prompt_tokens": 100, "generated_tokens": 10, "finish_reason": "stop",
+                               "elapsed_ms": 10.2}] if i == 0 else []),
                 "context_sha256": H if i == 0 else None, "solver_result_sha256": H,
                 "model_attempts": int(i == 0), "draft": i == 0, "repair": False,
                 "draft_sha256": matrix.digest(matrix.json_bytes(pred)) if i == 0 else None,
@@ -181,9 +189,45 @@ def collection(tmp_path, monkeypatch):
             "observations": put(root / "observations.jsonl", observations, lines=True),
             "provenance": put(root / "provenance.json", {
                 "dispatch_sha256": dispatch, "scoring_sha256": cohort, "seed": 3407,
+                "package_sha256": H, "package_git": "2" * 40, "git": "3" * 40,
+                "worktree_dirty": True,
+                "inputs_sha256": H if arm in {"C0", "C1"} else None,
+                "adapter_receipt_sha256": matrix.digest(f"receipt:{arm}".encode()) if adapter else None,
+                "sources": dict.fromkeys(("dev_matrix", "dev_trace", "dev_worker", "dev_collect",
+                                          "dev_adapter", "dev_inputs", "modal_p18", "stage_bundle"), H),
                 "p18": {key: pin for key, pin in files["P18"].items() if key != "final"},
             }),
         }
+        owner = f"{arm_number:032x}"
+        app_id = f"ap-123456789{arm_number}"
+        scope = {"app": "vietlaw-d80-research-" + owner, "owner_tag": owner,
+                 "workspace": lock["workspace"], "environment": lock["environment"]}
+        lease_start = 1800002400 + 7200 * (arm_number - 1)
+        planned = {"observed_revision": REV, "precision": "bf16",
+                   "observed_adapter_sha256": adapter, "observed_adapter_config_sha256": adapter_config,
+                   **dict.fromkeys(("base_weights_sha256", "tokenizer_sha256", "decoding_sha256"), H)}
+        identity = {**planned, "app_id": app_id, "worker_container_id": worker_id, "software_sha256": H}
+        reservation = {**scope, "seconds": 7200, "expires_at_unix": lease_start + 7200,
+                       "checked_credits": "10", "metered_start": "0.50", "expected": planned,
+                       "inventory_sha256": dev_collect.INVENTORY}
+        close = {**scope, "app_id": app_id, "attached": True, "stop_confirmed": True,
+                 "stop_status": "stopped", "tasks": 0, "billing_status": "recorded",
+                 "failure": None, "operator_check_required": False,
+                 "time_unix": lease_start + 3600, "metered_start": "0.50",
+                 "metered_at_close_subject_to_lag": "0.75", "metered_delta_subject_to_lag": "0.25"}
+        for label, value in (("reservation", reservation), ("identity", identity), ("close", close)):
+            files[arm][label] = put(root / f"{label}.json", value)
+        files[arm]["collection"] = put(root / "collection.json", {
+            "arm": arm, "simulation": False, "acceptance_evidence": False, "cases": 80,
+            "stages": {"draft": 1, "repair": 0, "final": 80}, "http": {"200": 80},
+            "attempts": 1, "eligible": 1, "eligible_without_attempt": 0,
+            "sources": {"llm": 1, "scope_greeting": 79}, "seed": 3407,
+            "oracle_diagnostic_only": False, "provenance_sha256": files[arm]["provenance"],
+            "files": {**{key: files[arm][key] for key in ("runtime", "observations")},
+                      "draft": {"predictions": emitted["predictions"]},
+                      "repair": None, "final": {"predictions": final["predictions"]}},
+            "modal": {f"{key}.json": files[arm][key] for key in ("reservation", "identity", "close")},
+        })
     return tmp_path, {
         "version": matrix.MATRIX_VERSION, "phase": "D80", "seed": 3407, "arms": files,
         "dispatch_sha256": dispatch, "cohort_sha256": cohort,
@@ -207,6 +251,21 @@ def edit(root: Path, name: str, updates: dict, *, lines=True) -> str:
         value = json.loads(raw)
         value.update(updates)
     return put(path, value, lines=lines)
+
+
+def rebind_collection(root, files, *members):
+    """Rehash the outer reference to isolate validation of receipt semantics."""
+    report = json.loads((root / "collection.json").read_bytes())
+    for member in members:
+        if member == "provenance":
+            report["provenance_sha256"] = files[member]
+        elif member in {"runtime", "observations"}:
+            report["files"][member] = files[member]
+        elif member in {"reservation", "identity", "close"}:
+            report["modal"][f"{member}.json"] = files[member]
+        elif member in matrix.STAGES:
+            report["files"][member] = {"predictions": files[member]["predictions"]} if files[member] else None
+    files["collection"] = put(root / "collection.json", report)
 
 
 def test_pairs_real_format_by_family_and_stage(collection):
@@ -234,6 +293,20 @@ def test_pairs_real_format_by_family_and_stage(collection):
     ("P18", "reservation", {"seconds": 60}, "P18.*reservation"),
     ("P18", "binding", {"class_id": "cs-0123456789"}, "P18.*binding"),
     ("C1", "provenance", {"p18": {"close": H}}, "C1.*P18"),
+    ("C1", "provenance", {"package_sha256": "f" * 64}, "package"),
+    ("C0", "reservation", {"seconds": 7201}, "C0.*lease"),
+    ("C0", "reservation", {"checked_credits": "0.3"}, "C0.*billing"),
+    ("C0", "reservation", {"checked_credits": True}, "C0.*billing"),
+    ("C1", "reservation", {"workspace": "public"}, "C1.*reservation"),
+    ("C2", "identity", {"worker_container_id": "ta-0123456789"}, "inconsistent worker"),
+    ("C2", "identity", {"observed_adapter_sha256": H}, "C2.*identity"),
+    ("C4", "close", {"app_id": "ap-0123456789"}, "C4.*teardown"),
+    ("C4", "close", {"tasks": True}, "C4.*teardown"),
+    ("C3", "close", {"operator_check_required": True}, "C3.*teardown"),
+    ("C4", "close", {"metered_at_close_subject_to_lag": "21.02"}, "C4.*billing"),
+    ("C2", "close", {"metered_delta_subject_to_lag": "999"}, "C2.*billing"),
+    ("C3", "collection", {"attempts": 2}, "C3.*collection"),
+    ("C3", "collection", {"simulation": True}, "C3.*collection"),
     ("C0", "observations", {"simulation": True}, "inconsistent worker"),
     ("C3", "observations", {"observed_adapter_sha256": H}, "inconsistent worker"),
     ("C3", "observations", {"context_sha256": "a" * 64}, "Controlled context"),
@@ -246,6 +319,8 @@ def test_rejects_conflicts_even_if_collection_rehashed(collection, arm, member, 
     lines = member == "observations"
     name = f"{member}.{'jsonl' if lines else 'json'}"
     manifest["arms"][arm][member] = edit(root / arm, name, updates, lines=lines)
+    if arm != "P18" and member != "collection":
+        rebind_collection(root / arm, manifest["arms"][arm], member)
     with pytest.raises(ValueError, match=message):
         assemble(collection)
 
@@ -264,9 +339,10 @@ def test_rejects_missing_p18_receipt_pin(collection):
         assemble(collection)
 
 
-def test_rejects_legacy_matrix_version(collection):
+@pytest.mark.parametrize("version", [1, 2])
+def test_rejects_legacy_matrix_version(collection, version):
     _, manifest = collection
-    manifest["version"] = 1
+    manifest["version"] = version
     with pytest.raises(ValueError, match="Complete D80 comparison"):
         assemble(collection)
 
@@ -324,4 +400,44 @@ def test_manifest_rejects_unrelated_observed_judge_model(collection):
     _, manifest = collection
     manifest["judge"]["observed_model"] = "unrelated-provider-model"
     with pytest.raises(ValueError, match="Judge identity mismatch"):
+        assemble(collection)
+
+
+
+def test_rejects_close_replaced_without_repinning_collection(collection):
+    root, manifest = collection
+    closed = json.loads((root / "C2/close.json").read_bytes())
+    manifest["arms"]["C2"]["close"] = edit(root / "C2", "close.json",
+                                             {"time_unix": closed["time_unix"] + 1}, lines=False)
+    with pytest.raises(ValueError, match="C2.*collection"):
+        assemble(collection)
+
+
+def test_rejects_same_modal_app_id_across_arms(collection):
+    root, manifest = collection
+    pins = manifest["arms"]["C2"]
+    for member in ("identity", "close"):
+        pins[member] = edit(root / "C2", f"{member}.json", {"app_id": "ap-1234567891"}, lines=False)
+        rebind_collection(root / "C2", pins, member)
+    with pytest.raises(ValueError, match="Modal app was reused"):
+        assemble(collection)
+
+
+
+def test_rejects_overlapping_modal_allocations(collection):
+    root, manifest = collection
+    pins = manifest["arms"]["C1"]
+    pins["reservation"] = edit(root / "C1", "reservation.json",
+                               {"expires_at_unix": 1800012500}, lines=False)
+    pins["close"] = edit(root / "C1", "close.json", {"time_unix": 1800008500}, lines=False)
+    for member in ("reservation", "close"):
+        rebind_collection(root / "C1", pins, member)
+    with pytest.raises(ValueError, match="allocations overlap"):
+        assemble(collection)
+
+
+def test_rejects_absent_pinned_variant_receipt(collection):
+    _, manifest = collection
+    del manifest["arms"]["C3"]["collection"]
+    with pytest.raises(ValueError, match="C3.*incomplete Modal receipts"):
         assemble(collection)

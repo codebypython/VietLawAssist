@@ -50,6 +50,8 @@ def copy_variant(source: Path, grading: Path, destination: Path) -> dict:
         "runtime": copy_evidence(source / "runtime.json", destination / "runtime.json"),
         "observations": copy_evidence(source / "observations.jsonl", observed),
         "provenance": copy_evidence(source / "provenance.json", destination / "provenance.json"),
+        **{key: copy_evidence(source / name, destination / name)
+           for key, name in matrix.VARIANT_RECEIPTS.items()},
     }
     rows = matrix.table(observed.read_bytes(), context=f"{source.name} observations")
     for stage in matrix.STAGES:

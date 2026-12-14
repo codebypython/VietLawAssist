@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime
+from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -20,7 +21,15 @@ from .judge_schema import Case, MODES, Prediction, strict_json
 ARMS = ("P18", "C0", "C1", "C2", "C3", "C4")
 STAGES = ("draft", "repair", "final")
 SEEDS = {3407, 3408, 3409}
-MATRIX_VERSION = 2
+MATRIX_VERSION = 3
+VARIANT_RECEIPTS = {key: key + ".json" for key in ("reservation", "identity", "close", "collection")}
+MAX_VARIANT_LEASE_SECONDS = 7200
+APP_ID = re.compile(r"ap-[A-Za-z0-9]{10,64}")
+WORKER_ID = re.compile(r"ta-[A-Za-z0-9]{10,64}")
+OWNER_TAG = re.compile(r"[a-f0-9]{32}")
+RUNTIME_PINS = ("base_weights_sha256", "tokenizer_sha256", "decoding_sha256", "software_sha256")
+COLLECTOR_SOURCES = {"dev_matrix", "dev_trace", "dev_worker", "dev_collect", "dev_adapter",
+                     "dev_inputs", "modal_p18", "stage_bundle"}
 REPOSITORY = "Qwen/Qwen2.5-7B-Instruct"
 PIN = re.compile(r"[a-f0-9]{64}")
 COMMIT = re.compile(r"[a-f0-9]{40}")
@@ -346,9 +355,128 @@ def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
     return ArmScores(runtime_sha256=digest(json_bytes(runtime)), final=grades), runtime
 
 
+def _variant_receipts(root: Path, arm: str, files: dict, lock: dict, provenance: dict):
+    from .dev_collect import INVENTORY
+    from . import modal_p18
+
+    reservation, identity, closed, report = (
+        object_at(root, name, files[key]) for key, name in VARIANT_RECEIPTS.items()
+    )
+    owner = reservation.get("owner_tag")
+    scope = {
+        "app": "vietlaw-d80-research-" + str(owner), "owner_tag": owner,
+        "workspace": modal_p18.WORKSPACE, "environment": modal_p18.ENVIRONMENT,
+    }
+    require(isinstance(owner, str) and OWNER_TAG.fullmatch(owner) is not None
+            and all(reservation.get(key) == value for key, value in scope.items())
+            and all(lock[key] == scope[key] for key in ("workspace", "environment"))
+            and reservation.get("inventory_sha256") == INVENTORY,
+            f"{arm}: invalid Modal reservation scope or inventory")
+    seconds, expires = reservation.get("seconds"), reservation.get("expires_at_unix")
+    require(type(seconds) is int and 0 < seconds <= MAX_VARIANT_LEASE_SECONDS
+            and type(expires) is int and expires > seconds,
+            f"{arm}: invalid Modal lease")
+    starts = expires - seconds
+    observed = {
+        "observed_revision": lock["revision"], "precision": lock["precision"],
+        "observed_adapter_sha256": lock["adapter_sha256"],
+        "observed_adapter_config_sha256": identity.get("observed_adapter_config_sha256"),
+        **{key: lock[key] for key in RUNTIME_PINS if key != "software_sha256"},
+    }
+    adapter_cfg = observed["observed_adapter_config_sha256"]
+    require(reservation.get("expected") == observed
+            and all(key in identity and identity[key] == value for key, value in observed.items())
+            and (PIN.fullmatch(str(adapter_cfg)) is not None if lock["adapter_sha256"] else adapter_cfg is None)
+            and identity.get("software_sha256") == lock["software_sha256"]
+            and APP_ID.fullmatch(str(identity.get("app_id"))) is not None
+            and WORKER_ID.fullmatch(str(identity.get("worker_container_id"))) is not None,
+            f"{arm}: Modal identity differs from reservation or runtime")
+    stop_time = closed.get("time_unix")
+    require(all(closed.get(key) == value for key, value in scope.items())
+            and closed.get("app_id") == identity["app_id"] and closed.get("attached") is True
+            and closed.get("stop_confirmed") is True and closed.get("stop_status") == "stopped"
+            and type(closed.get("tasks")) is int and closed["tasks"] == 0
+            and closed.get("billing_status") == "recorded"
+            and closed.get("operator_check_required") is False
+            and "failure" in closed and closed["failure"] is None
+            and type(stop_time) is int and starts <= stop_time <= expires,
+            f"{arm}: Modal teardown is incomplete, mismatched, or outside the lease")
+    try:
+        values = (reservation.get("metered_start"), closed.get("metered_at_close_subject_to_lag"),
+                  closed.get("metered_delta_subject_to_lag"), reservation.get("checked_credits"),
+                  closed.get("metered_start"))
+        require(all(isinstance(value, str) for value in values), "Expected serialized USD amounts")
+        start, end, delta, credits, close_start = map(modal_p18.usd, values)
+        require(close_start == start and start <= end < modal_p18.STOP_USD,
+                "Billing meters disagree or exceed the stop threshold")
+        available = min(credits, modal_p18.CAP_USD - start)
+        reserved = Decimal("0.25") + Decimal(seconds) * Decimal("1.10") / 3600
+        require(delta == end - start and delta <= credits and reserved <= available,
+                "Inconsistent charges or insufficient available credit")
+    except ValueError as exc:
+        raise ValueError(f"{arm}: Modal billing or reservation amounts do not reconcile") from exc
+    stage_pins = {}
+    for stage in STAGES:
+        if files[stage] is not None:
+            require(isinstance(files[stage], dict) and "predictions" in files[stage],
+                    f"{arm}: {stage} prediction pin is missing")
+        stage_pins[stage] = {"predictions": files[stage]["predictions"]} if files[stage] is not None else None
+    require(report.get("arm") == arm and report.get("simulation") is False
+            and report.get("acceptance_evidence") is False
+            and report.get("oracle_diagnostic_only") is False and report.get("seed") == lock["seed"]
+            and report.get("provenance_sha256") == files["provenance"] == digest(json_bytes(provenance))
+            and report.get("modal") == {VARIANT_RECEIPTS[key]: files[key]
+                                       for key in VARIANT_RECEIPTS if key != "collection"}
+            and report.get("files") == {"runtime": files["runtime"], "observations": files["observations"],
+                                        **stage_pins},
+            f"{arm}: collection does not bind the Modal receipts and output files")
+    run = {**scope, "app_id": identity["app_id"], "worker_container_id": identity["worker_container_id"],
+           "started_at": starts, "stopped_at": stop_time}
+    return identity, report, run
+
+
+def _attempt_receipts_match(value, count: int) -> bool:
+    if not isinstance(value, list) or len(value) != count:
+        return False
+    for ordinal, item in enumerate(value, start=1):
+        if not isinstance(item, dict):
+            return False
+        requested = item.get("max_tokens")
+        prompt = item.get("prompt_tokens")
+        generated = item.get("generated_tokens")
+        elapsed = item.get("elapsed_ms")
+        if (type(item.get("attempt")) is not int or item["attempt"] != ordinal
+                or type(requested) is not int or not 1 <= requested <= 2048
+                or type(prompt) is not int or not 0 < prompt <= 8192 - requested
+                or type(generated) is not int or not 0 <= generated <= requested
+                or type(elapsed) not in (int, float) or not 0 <= elapsed <= MAX_VARIANT_LEASE_SECONDS * 1000
+                or item.get("finish_reason") not in ("stop", "length", "abort")
+                or any(PIN.fullmatch(str(item.get(key))) is None for key in ("prompt_sha256", "text_sha256"))):
+            return False
+    return True
+
+
+def _check_variant_totals(arm: str, report: dict, rows: dict, expected: dict):
+    def counters(key):
+        return dict(Counter(str(row[key]) for row in rows.values()))
+    totals = {
+        "cases": len(rows), "stages": {stage: len(expected[stage]) for stage in STAGES},
+        "http": counters("http"), "sources": counters("answer_source"),
+        "attempts": sum(row["model_attempts"] for row in rows.values()),
+        "eligible": sum(row["model_eligible"] is True for row in rows.values()),
+        "eligible_without_attempt": sum(row["model_eligible"] is True and not row["model_attempts"]
+                                        for row in rows.values()),
+    }
+    for key, value in totals.items():
+        require(json_bytes(report.get(key)) == json_bytes(value),
+                f"{arm}: collection totals differ from records ({key})")
+
+
 def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
-             dispatch: str, judge: dict, seed: int, baseline_pins: dict) -> tuple[ArmScores, dict, dict]:
-    require(set(files) == {"runtime", "observations", "provenance", *STAGES}, f"{arm}: incomplete evidence paths")
+             dispatch: str, judge: dict, seed: int, baseline_pins: dict) -> tuple[ArmScores, dict, dict, dict]:
+    expected_files = {"runtime", "observations", "provenance", *STAGES}
+    require(expected_files <= files.keys() <= expected_files | VARIANT_RECEIPTS.keys(),
+            f"{arm}: incomplete evidence paths")
     provenance = object_at(root, "provenance.json", files["provenance"])
     require(provenance.get("p18") == baseline_pins and provenance.get("dispatch_sha256") == dispatch
             and provenance.get("scoring_sha256") == judge["cohort_sha256"] and provenance.get("seed") == seed,
@@ -367,8 +495,8 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
         and all(PIN.fullmatch(str(lock.get(k))) for k in components)
         and lock.get("origin") == "modal_l4"
         and lock.get("workspace") == "vietlawassist-research"
-        and lock.get("environment") in {"vla-v3-research", "vla-v3-staging"}
-        and lock.get("precision") in {"fp16", "bf16", "awq"}
+        and lock.get("environment") == "vla-v3-research"
+        and lock.get("precision") == "bf16"
         and lock.get("seed") == seed and lock.get("dispatch_sha256") == dispatch
         and lock.get("rag") is (arm != "C0")
         and lock.get("postcheck") is (arm in {"C2", "C3", "C4"})
@@ -377,6 +505,19 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
              else lock.get("adapter_sha256") is None),
         f"{arm}: runtime lock mismatch",
     )
+    require(set(files) == expected_files | VARIANT_RECEIPTS.keys(), f"{arm}: incomplete Modal receipts")
+    sources = provenance.get("sources")
+    inputs = provenance.get("inputs_sha256")
+    adapter_receipt = provenance.get("adapter_receipt_sha256")
+    require(PIN.fullmatch(str(provenance.get("package_sha256"))) is not None
+            and all(COMMIT.fullmatch(str(provenance.get(key))) is not None for key in ("package_git", "git"))
+            and type(provenance.get("worktree_dirty")) is bool
+            and isinstance(sources, dict) and COLLECTOR_SOURCES <= sources.keys()
+            and all(PIN.fullmatch(str(pin)) is not None for pin in sources.values())
+            and (PIN.fullmatch(str(inputs)) is not None if arm in {"C0", "C1"} else inputs is None)
+            and (PIN.fullmatch(str(adapter_receipt)) is not None if requires_adapter else adapter_receipt is None),
+            f"{arm}: package or collector provenance is incomplete")
+    identity, report, run_receipt = _variant_receipts(root, arm, files, lock, provenance)
     rows = table(read(root, "observations.jsonl", files["observations"]), context=arm)
     require(rows.keys() == cases.keys(), f"{arm}: incomplete observation roster")
     expected = {stage: set() for stage in STAGES}
@@ -391,18 +532,23 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
         require(
             isinstance(run, str) and ID.fullmatch(run) is not None and run not in request_ids
             and row.get("origin") == "modal_l4" and row.get("simulation") is False
-            and row.get("mode") == case.mode
+            and row.get("mode") == case.mode and row.get("as_of") == case.as_of
             and row.get("runtime_sha256") == files["runtime"]
             and row.get("question_sha256") == question_sha and row.get("family_id") == case.family_id
             and (active or missing)
             and (not active or (
-                ID.fullmatch(str(row.get("worker_container_id"))) is not None
+                row.get("worker_container_id") == identity["worker_container_id"]
                 and PIN.fullmatch(str(row.get("context_sha256"))) is not None
                 and row.get("observed_revision") == lock["revision"]
-                and row.get("observed_adapter_sha256") == lock.get("adapter_sha256")
+                and row.get("observed_adapter_sha256") == identity["observed_adapter_sha256"]
+                and row.get("observed_adapter_config_sha256") == identity["observed_adapter_config_sha256"]
             ))
             and (not missing or all(row.get(field) is None for field in
-                                    ("worker_container_id", "observed_revision", "observed_adapter_sha256")))
+                                    ("worker_container_id", "observed_revision", "observed_adapter_sha256",
+                                     "observed_adapter_config_sha256")))
+            and {"observed_adapter_config_sha256", "http", "answer_source", "model_eligible"} <= row.keys()
+            and (row["model_eligible"] is None or type(row["model_eligible"]) is bool)
+            and _attempt_receipts_match(row.get("attempts"), attempt)
             and type(row.get("draft")) is bool and type(row.get("repair")) is bool
             and (not row["draft"] or active) and (not row["repair"] or (attempt == 2 and row["draft"])),
             f"{arm}: inconsistent worker or stage receipt",
@@ -413,6 +559,7 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
             if row[stage]:
                 expected[stage].add(key)
     require(expected["draft"], f"{arm}: no actual model drafts")
+    _check_variant_totals(arm, report, rows, expected)
     grades = {}
     for stage in STAGES:
         if not expected[stage]:
@@ -428,7 +575,10 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
             require(row.get(f"{stage}_sha256") == digest(json_bytes(pred))
                     and pred.get("model_attempted") is bool(row["model_attempts"]),
                     f"{arm} {stage}: predictions are not bound to the observation")
-    return ArmScores(runtime_sha256=files["runtime"], **grades), lock, rows
+    return ArmScores(runtime_sha256=files["runtime"], **grades), lock, rows, {
+        **run_receipt, **{key: provenance.get(key) for key in ("package_sha256", "package_git",
+                                                              "inputs_sha256", "adapter_receipt_sha256")}
+    }
 
 
 def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
@@ -454,13 +604,28 @@ def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
     require(observed == requested or observed.startswith(requested + "-"), "Judge identity mismatch")
     judge = {**judge, "cohort_sha256": cohort}
     cases = roster(read(root, "d80.dispatch.jsonl", dispatch), read(root, "d80.scoring.jsonl", cohort))
-    scores, runtimes, observations = {}, {}, {}
+    scores, runtimes, observations, receipts = {}, {}, {}, {}
     scores["P18"], runtimes["P18"] = _p18(root / "P18", files["P18"], cases, dispatch, judge)
     baseline_pins = {key: files["P18"][key] for key in P18_RESULTS.keys() | P18_RECEIPTS.keys()}
     for arm in ARMS[1:]:
-        scores[arm], runtimes[arm], observations[arm] = _variant(
+        scores[arm], runtimes[arm], observations[arm], receipts[arm] = _variant(
             root / arm, arm, files[arm], cases, dispatch, judge, seed, baseline_pins
         )
+    p18_close = object_at(root / "P18", "close.json", files["P18"]["close"])
+    runs = list(receipts.values())
+    app_ids = {p18_close["app_id"], *(run["app_id"] for run in runs)}
+    require(len(app_ids) == len(ARMS) and len({run["app"] for run in runs}) == len(runs)
+            and len({run["worker_container_id"] for run in runs}) == len(runs),
+            "A Modal app was reused or a worker was shared across arms")
+    latest_close = p18_close["time_unix"]
+    for run in sorted(runs, key=lambda value: value["started_at"]):
+        require(run["started_at"] >= latest_close, "Modal allocations overlap or predate P18 closure")
+        latest_close = run["stopped_at"]
+    require(len({(run["package_sha256"], run["package_git"]) for run in runs}) == 1
+            and receipts["C0"]["inputs_sha256"] == receipts["C1"]["inputs_sha256"],
+            "Comparison arms differ in the locked package or direct input receipt")
+    require(receipts["C3"]["adapter_receipt_sha256"] != receipts["C4"]["adapter_receipt_sha256"],
+            "C3 and C4 require distinct adapter receipts")
     base_fields = ("repository", "revision", "base_weights_sha256", "tokenizer_sha256",
                    "decoding_sha256", "software_sha256", "precision")
     control_fields = ("corpus_sha256", "solver_sha256", "prompt_sha256", "postcheck_sha256")
