@@ -1,4 +1,4 @@
-"""Verify and extract one registered Kaggle V2 adapter for D80 research."""
+"""Intake Kaggle V2 exports and verify pinned Kaggle or Colab V2 handoffs."""
 from __future__ import annotations
 
 import argparse
@@ -182,6 +182,10 @@ def verify_adapter_receipt(receipt_path: Path, receipt_sha256: str, *, arm: str,
     data = _pinned_json(receipt_path, receipt_sha256, "D80 adapter receipt")
     if (data.get("arm"), data.get("seed")) != (arm, seed) or type(data.get("seed")) is not int:
         raise ValueError("D80 adapter receipt differs from the requested arm or seed")
+    if data.get("origin") == "colab_v2_t4":
+        from .dev_colab_adapter import verify_exported_receipt
+
+        return verify_exported_receipt(root, data, arm=arm, seed=seed)
     plan = qlora.schedule(448, qlora.Recipe("V2", seed, "T4"))
     allowed = {(s.step, s.epoch) for s in plan if s.validate}
     if (
