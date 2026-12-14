@@ -99,6 +99,27 @@ def open_metadata(path):
     return database
 
 
+def _civil_checkpoint_link(base, receipt, prior):
+    """K06/008 pins checkpoint 022, which in turn pins K06/007.
+
+    This one historical link is immutable. Future receipts must name their
+    immediate predecessor directly. An incomplete snapshot is never merged.
+    """
+    from .recovery import checked_path
+    path=checked_path(base,"coordination/03/K06/008/receipt.json")
+    require(digest(path)=="f7ad8e83abf7014ef2fc72ccf68b621d556e610c4de895138bf1b1356fb35fe1"
+            and receipt==load_json(path),"unrecognized civil receipt")
+    name="03-knowledge/evidence/checkpoint-022.json"
+    pins=[item for item in receipt["inputs"] if item["path"]==name]
+    require(len(pins)==1 and pins[0]["sha256"]==
+            "1c8a4f03f373e0304fb3b427c47d40214c575569ca46e6e27751ba44b43c0880",
+            "unrecognized predecessor checkpoint")
+    check_files(base,pins)
+    snap=load_json(checked_path(base,name))
+    require(snap["owner"]=="03" and snap["plan"]==PLAN,"invalid predecessor scope")
+    return [item for item in snap["files"] if item["path"]==prior]
+
+
 def snapshot_outputs(base, receipt, task, attempt, needed):
     """Follow only digest-pinned same-task predecessor receipts for an unchanged draft.
 
@@ -121,6 +142,9 @@ def snapshot_outputs(base, receipt, task, attempt, needed):
         attempt = f"{int(attempt)-1:03}"
         prior = f"coordination/03/{task}/{attempt}/receipt.json"
         links = [r for r in receipt["inputs"] if r["path"] == prior]
+        if task=="K06" and attempt=="007":
+            require(not links, "unexpected direct link in sealed receipt")
+            links=_civil_checkpoint_link(base, receipt, prior)
         require(len(links) == 1, "missing or ambiguous predecessor")
         check_files(base, links)
         path = checked_path(base, prior)

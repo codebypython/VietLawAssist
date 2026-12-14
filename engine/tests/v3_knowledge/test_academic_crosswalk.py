@@ -93,3 +93,27 @@ def test_draft_snapshot_requires_a_verified_complete_predecessor(tmp_path):
     publish(parent,dict(draft,owner="04"),mutable=True)
     with pytest.raises(ValueError):
         snapshot_outputs(tmp_path,overlay,"K07","004",needed)
+
+
+def test_civil_receipt_link_through_frozen_checkpoint(tmp_path):
+    from research.v3.knowledge.academic_crosswalk import snapshot_outputs
+    from research.v3.knowledge.recovery import load_json
+    base=Path.home()/".codex/vietlaw-v3"
+    rel="coordination/03/K06/008/receipt.json"
+    receipt=load_json(base/rel)
+    snapshot="03-knowledge/legal-snapshot/legal.sqlite"
+    manifest="03-knowledge/legal-snapshot/MANIFEST.json"
+    expected=(snapshot,manifest)
+    assert set(snapshot_outputs(base,receipt,"K06","008",expected))==set(expected)
+    for bad in (dict(receipt,inputs=[]),dict(receipt,inputs=receipt["inputs"]*2),
+                dict(receipt,outputs=[{"path":manifest}]),
+                dict(receipt,inputs=[dict(receipt["inputs"][-1],sha256="f"*64)])):
+        with pytest.raises(ValueError):
+            snapshot_outputs(base,bad,"K06","008",expected)
+    checkpoint=receipt["inputs"][-1]["path"]
+    for link in (rel,checkpoint):
+        (tmp_path/link).parent.mkdir(parents=True,exist_ok=True)
+        (tmp_path/link).write_bytes((base/link).read_bytes())
+    (tmp_path/checkpoint).write_bytes((tmp_path/checkpoint).read_bytes()+b" ")
+    with pytest.raises(ValueError):
+        snapshot_outputs(tmp_path,receipt,"K06","008",expected)

@@ -186,6 +186,38 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_024(root):
+    scope=root/"evidence/inheritance-024"
+    if not (scope/"live.json").is_file():
+        return ""
+    live=load_json(scope/"live.json")
+    reg=load_json(scope/"registry.json")
+    rows=live["prior"]+live["checks"]
+    require(len(rows)==279 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and reg["copies_caught"]==279 and len(live["edge"])==9
+            and not live["changed"],"024 open checks")
+    full=sum(r["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in r["labels"] for r in rows)
+    held=sum(r["outcome"]=="abstain" for r in rows)
+    body=f"""<h2>Đợt 024 · Đối chiếu nhận định thừa kế</h2>
+<p>Đã thử 279 lượt trên dịch vụ tại máy. Có {full} lượt đủ các ý đã nhận diện,
+{len(rows)-full-held} lượt trả lời một phần và {held} lượt chưa đủ căn cứ.
+Đây là các câu thử công khai trong quá trình phát triển. Không tính điểm mô hình.</p>
+<p>47 câu đơn mới được trả lời với căn cứ. 21 câu cần thêm dữ kiện hoặc kiểm lại điều khoản.
+Một đề ghép có bốn trong năm ý được trả lời. 210 lượt cũ giữ nguyên kết luận, nguồn và nội dung.
+Đã kiểm 9 lượt trên Edge và đối chiếu lại sau khi tải trang.</p>
+<p><a href="evidence/inheritance-024/NOTES.md">Phạm vi và ví dụ</a> ·
+<a href="evidence/inheritance-024/live.json">Kiểm giao diện và API</a> ·
+<a href="evidence/inheritance-024/registry.json">Chống lặp 279 lượt thử</a></p>"""
+    backup=root/"evidence/backup-024/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-024" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-024/checkpoint.dpapi")==meta["sha256"],"backup 024")
+        body+=f'<p><a href="evidence/backup-024/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_023(root):
     scope=root/"evidence/statutes-023"
     if not (scope/"review.json").is_file():
@@ -755,6 +787,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_024(root)}
 {progress_023(root)}
 {progress_022(root)}
 {progress_021(root)}

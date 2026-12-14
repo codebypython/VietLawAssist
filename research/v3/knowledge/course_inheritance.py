@@ -299,6 +299,8 @@ def recognize(query):
     from .course_civil import split_reference
     if len(query)>2500:
         return None
+    from .inheritance_conditions import normalize_ratio, classify_conditions
+    query=normalize_ratio(query)
     raw=re.sub(r"(?<![\w./])2\s*/\s*3(?![\w/]|[.]\d)","hai phần ba",query)
     # Canonicalize an article heading only for the full named code and citation.
     # The ordinary article/year checks below still apply, including to wrong articles.
@@ -310,7 +312,7 @@ def recognize(query):
         story=re.sub(r" (?:dung hay sai|dung khong)(?:[?] giai thich)?$","",story)
         if proof:=contextual(story):
             return proof
-    proof=classify(text)
+    proof=classify(text) or classify_conditions(text,cited=bool(ref))
     if not ref or not proof:
         return proof
     if proof.article==644 and proof.verdict is None and (ref["point"] or ref["clause"]):
@@ -326,8 +328,13 @@ def recognize(query):
 def unresolved(query,mode):
     """Leave estate calculations and requests to edit a case on the existing solver path."""
     text=" ".join(fold(query).split())
+    if re.search(r"\bcon (?:chua |da )?thanh nien\b",text) and re.search(
+            r"\b(?:kha nang lao dong|duoc bao ve)\b",text):
+        return True
     if not re.search(r"\b(?:di san|di chuc|thua ke|hang thua ke|huong the vi)\b",text):
         return False
+    if text.startswith(("dia diem mo thua ke ", "phan di san bat buoc ", "nguoi du dieu kien huong phan ")):
+        return True
     if mode=="TRUE_FALSE" or re.search(r"\b(?:dung hay sai|dung/sai|dung khong)\b",text):
         return True
     if re.search(r"\b(?:trieu|ty dong|vnd|tinh|hay chia|phan chia cho|ong [a-z]|ba [a-z]|"
