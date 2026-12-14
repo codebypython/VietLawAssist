@@ -186,6 +186,38 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_026(root):
+    folder=root/"drafts/transition-026"
+    scope=root/"evidence/transition-026"
+    if not (folder/"queue.json").is_file():
+        return ""
+    from . import civil_transition as ct
+    packet=load_json(folder/"queue.json")
+    rows=load_json(scope/"technical.json")
+    ct.verify_output(root,packet,rows,load_json(folder/"A.json"),load_json(folder/"B.json"))
+    require((folder/"REVIEW.html").read_bytes()==ct.review_page(packet).encode(),"026 reviewer page")
+    missing=sum(row["code"]=="MISSING" for row in rows)
+    mixed=sum(row["code"]=="MIXED_REVIEW" for row in rows)
+    body=f"""<h2>Đợt 026 · Điều khoản chuyển tiếp của Bộ luật Dân sự</h2>
+<p>Đối chiếu Điều 688 và 689, tách hai đoạn trong cùng điểm a khoản 1.
+Trên {len(rows)} tình huống kỹ thuật có {missing} trường hợp cần thêm dữ kiện và {mixed} trường hợp
+cần rà riêng khi nội dung và hình thức không cùng mức phù hợp. Hai phiếu độc lập đang trống.</p>
+<p>Đã so 16 vị trí từ hai bản dữ liệu với nội dung chuẩn hóa và định vị 9 phần để kiểm tra.
+Chưa xác nhận hiệu lực cho từng vụ việc, quyền sử dụng hoặc nhãn huấn luyện.
+Không thay đổi bản chat 025.</p>
+<p><a href="drafts/transition-026/REVIEW.html">Mở phiếu và dữ kiện</a> ·
+<a href="evidence/transition-026/NOTES.md">Giới hạn và cách chạy lại</a> ·
+<a href="evidence/transition-026/online.log">Đối chiếu nguồn</a></p>"""
+    backup=root/"evidence/backup-026/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-026" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"] and not meta["release_eligible"]
+                and digest(root/"backups/local-026/checkpoint.dpapi")==meta["sha256"],"backup 026")
+        body+=f'<p><a href="evidence/backup-026/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_025(root):
     scope=root/"evidence/theory-025"
     if not (scope/"live.json").is_file():
@@ -821,6 +853,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_026(root)}
 {progress_025(root)}
 {progress_024(root)}
 {progress_023(root)}
