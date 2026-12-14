@@ -13,7 +13,6 @@ from . import p18_baseline
 from .comparison import compare_arms
 from .comparison_contract import ArmScores, Grade, ResearchInput
 from .dev_release import json_bytes
-from .judge_remote import ensure_independent
 from .judge_schema import Case, MODES, NUMERIC_MODES, Prediction, strict_json
 
 ARMS = ("P18", "C0", "C1", "C2", "C3", "C4")
@@ -133,9 +132,8 @@ def _stage(root: Path, stage: str, files: dict, expected: set[str], cases: dict[
     return rows, digest(raw), predictions
 
 
-def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
-         judge: dict) -> tuple[ArmScores, dict]:
-    require(set(manifest) == {"manifest", "report", "observations", "final"}, "P18 evidence incomplete")
+def baseline_run(root: Path, manifest: dict, cases: dict[str, Case], cohort: str):
+    """Check the original SSE observations before any judge calls or further GPU use."""
     run = object_at(root, "manifest.json", manifest["manifest"])
     report = object_at(root, "report.json", manifest["report"])
     rows = table(read(root, "observations.jsonl", manifest["observations"]), context="P18 observations")
@@ -173,6 +171,13 @@ def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
         and report.get("recorded_cases") == 80,
         "P18 is simulated, incomplete, or different from the pinned runtime",
     )
+    return report, rows, worker
+
+
+def _p18(root: Path, manifest: dict, cases: dict[str, Case], cohort: str,
+         judge: dict) -> tuple[ArmScores, dict]:
+    require(set(manifest) == {"manifest", "report", "observations", "final"}, "P18 evidence incomplete")
+    report, rows, worker = baseline_run(root, manifest, cases, cohort)
     grades, pred_sha, predictions = _stage(root, "final", manifest["final"], set(cases), cases,
                                            judge["cohort_sha256"], judge, worker["revision"])
     require(pred_sha == report.get("judge_predictions_sha256")
@@ -268,6 +273,9 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
 
 
 def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
+    # Delay backend-dependent imports until grading to keep collection isolated.
+    from .judge_remote import ensure_independent
+
     manifest = object_at(root, "matrix.json", manifest_sha256)
     seed = manifest.get("seed")
     files, judge = manifest["arms"], manifest["judge"]
