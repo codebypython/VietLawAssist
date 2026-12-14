@@ -186,6 +186,37 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_022(root):
+    scope=root/"evidence/meaning-022"
+    if not (scope/"live.json").is_file():
+        return ""
+    live=load_json(scope/"live.json")
+    reg=load_json(scope/"registry.json")
+    rows=live["prior"]+live["checks"]
+    require(len(rows)==210 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and reg["copies_caught"]==210 and len(live["edge"])==8, "022 open checks")
+    full=sum(r["outcome"]=="answer" and "CHƯA ĐỦ CĂN CỨ." not in r["labels"] for r in rows)
+    held=sum(r["outcome"]=="abstain" for r in rows)
+    body=f"""<h2>Đợt 022 · Chấm nhận định và kiểm căn cứ</h2>
+<p>Ứng dụng cục bộ phản hồi 210 lượt. Có {full} lượt trả lời đủ các ý đã nhận diện,
+{len(rows)-full-held} lượt trả lời một phần và {held} lượt chưa đủ căn cứ.
+Đây là kiểm thử phát triển trên CPU, không đo độ chính xác của mô hình hoặc chấm pháp lý độc lập.</p>
+<p>33 câu đơn có đáp án dự kiến trong nhóm mới được trả lời theo Chương 1. 13 câu được giữ lại.
+Một đề ghép tách riêng căn cứ từng ý. Đã kiểm giao diện và tải lại 8 lượt.
+Đã chặn 210 bản sao đầu vào trong bộ kiểm rò rỉ.</p>
+<p><a href="evidence/meaning-022/NOTES.md">Câu thử và giới hạn</a> ·
+<a href="evidence/meaning-022/live.json">Kết quả ứng dụng</a> ·
+<a href="evidence/meaning-022/registry.json">Đối chiếu câu đã dùng</a></p>"""
+    backup=root/"evidence/backup-022/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-022" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-022/checkpoint.dpapi")==meta["sha256"],"backup 022")
+        body+=f'<p><a href="evidence/backup-022/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_021(root):
     scope=root/"evidence/originals-021"
     if not (scope/"review.json").is_file():
@@ -699,6 +730,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_022(root)}
 {progress_021(root)}
 {progress_020(root)}
 {progress_019(root)}

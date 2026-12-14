@@ -39,6 +39,13 @@ RUNS = {
     "citation-011": "d65d413fc282f776decd129cdb07d31edcbd10aeef3b4c308369c87f3e8dc637",
     "reasoning-009": "cba4ff680482e53a16fd93ccdbc41264b43feb91f9b840029662cf3424d9f843",
 }
+# 022 changes one expectation, retaining the exact 020 input for historical audits.
+CURRENT_FIXTURES = {
+    **FIXTURES,
+    "open_inheritance.py": "1a58e40c37e8995e25f3caeba163260d08ca9ddbda72bbbca4a222f7f53394eb",
+    "open_meaning.py": "8270a542d8a90b7a48a12170381c9062490f8fa342d1a5ced4830df991fd16e4",
+}
+CURRENT_RUNS = {**RUNS, "meaning-022": "a0de5dd5cae2f4a099941ec7b6de0e1940228c2094563d15f67832fc3e9791fb"}
 COPY = "OPEN_PROBE_COPY"
 REVIEW = "OPEN_PROBE_REVIEW"
 
@@ -171,18 +178,28 @@ class Registry:
         return {REVIEW} if uncertain else set()
 
 
-@lru_cache(maxsize=1)
-def _compile(sources, evidence):
+@lru_cache(maxsize=2)
+def _compile(sources, evidence, version):
     files=dict(sources)
     application=_application(files)
     require(len(application)==163,"application scope")
+    if version==2:
+        new=files["open_meaning.py"]
+        application+=tuple(literals(new,"CASES",first=True))+(literals(new,"MIX"),)
+        require(len(application)==210,"022 application scope")
     inputs,answers=set(),set()
     for name,raw in evidence:
         run=json.loads(raw,object_pairs_hook=unique)
         require(not run["llm"] and not run["release_eligible"],"invalid probe scope")
         records=run.get("prior",[])+run["checks"]
-        if name=="questions-019":
+        if name=="meaning-022":
             require([r["input_sha256"] for r in records]==[_hash(q) for q in application],
+                    "022 replay changed")
+            require([r["input_sha256"] for r in run["before"]]==[_hash(q) for q in application[163:]],
+                    "022 baseline changed")
+            records.extend(r for r in run["before"] if r["status"]==200)
+        if name=="questions-019":
+            require([r["input_sha256"] for r in records]==[_hash(q) for q in application[:163]],
                     "application replay changed")
         for r in records+run.get("edge",[]):
             q=r["input_sha256"]
@@ -199,20 +216,29 @@ def _compile(sources, evidence):
     for i,gs in enumerate(grams):
         for g in gs:
             posting[g].append(i)
-    key=_hash(json.dumps(dict(version=1,policy=POLICY,files=FIXTURES,runs=RUNS,
+    pins,runs=(FIXTURES,RUNS) if version==1 else (CURRENT_FIXTURES,CURRENT_RUNS)
+    key=_hash(json.dumps(dict(version=version,policy=POLICY,files=pins,runs=runs,
                               tokens=sorted(exact),masked=sorted(masked)),sort_keys=True))
     return Registry(key,application,exact,masked,frozenset(inputs),frozenset(answers),grams,
                     MappingProxyType({k:tuple(v) for k,v in posting.items()}))
 
 
-def load_registry():
+def load_registry(*, version=2):
+    require(version in (1,2),"unknown open registry version")
     package=Path(__file__).absolute().parent
     tests=package.parents[2]/"engine/tests/v3_knowledge"
     home=Path.home()/".codex/vietlaw-v3/03-knowledge/evidence"
-    sources=tuple((k,read_pinned(tests if k.startswith("open_") else package,k,h))
-                  for k,h in FIXTURES.items())
-    runs=tuple((k,read_pinned(home,k+"/live.json",h)) for k,h in RUNS.items())
-    return _compile(sources,runs)
+    pins,runs=(FIXTURES,RUNS) if version==1 else (CURRENT_FIXTURES,CURRENT_RUNS)
+
+    def folder(name):
+        if version==1 and name=="open_inheritance.py":
+            return home/"meaning-022"
+        return tests if name.startswith("open_") else package
+
+    sources=tuple((k,read_pinned(folder(k),k,h)) for k,h in pins.items())
+    results=tuple((k,read_pinned(home,k+("/exposed.json" if k=="meaning-022" else "/live.json"),h))
+                  for k,h in runs.items())
+    return _compile(sources,results,version)
 
 
 def check_entries(entries, report):
@@ -247,16 +273,17 @@ def check_entries(entries, report):
         return None
 
 
-def diagnostic():
+def diagnostic(*, version=2):
     from .leakage import open_registry
-    reg=load_registry()
+    reg=load_registry(version=version)
+    pins,runs=(FIXTURES,RUNS) if version==1 else (CURRENT_FIXTURES,CURRENT_RUNS)
     rows=open_registry()
     holds=[]
     for r in rows:
         flags=reg.flags(dict(question=r["issue"],facts=[r["graph"]]))
         if flags:
             holds.append(dict(family=r["family_id"],split=r["split"],flags=sorted(flags)))
-    return dict(owner="03",registry_sha256=reg.identity,fixtures=FIXTURES,runs=RUNS,
+    return dict(owner="03",registry_sha256=reg.identity,fixtures=pins,runs=runs,
                 application_replays=len(reg.application),
                 copies_caught=sum(COPY in reg.flags(dict(question=q)) for q in reg.application),
                 views=len(reg.exact),input_digests=len(reg.raw_inputs),answer_digests=len(reg.raw_answers),

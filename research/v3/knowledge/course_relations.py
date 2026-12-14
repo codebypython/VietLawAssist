@@ -228,4 +228,4 @@ def in_scope_unresolved(query):
         return True
     return bool(re.search(r"\b(?:quan he xa hoi|quy pham xa hoi|vi pham dao duc|hanh vi trai phap luat"
                           r"|phap luat va dao duc|dao duc va phap luat|phap luat la cong cu|"
-                          r"tinh giai cap|tinh xa hoi|ban chat (?:cua )?nha nuoc)\b",text))
+                          r"chuc nang doi noi|chuc nang doi ngoai|tinh giai cap|tinh xa hoi|ban chat (?:cua )?nha nuoc)\b",text))

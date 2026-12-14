@@ -71,8 +71,11 @@ class Reference:
     clause: str | None = None
     point: str | None = None
     day: str | None = None
+    guidance: str = ""
 
     def message(self):
+        if self.reason == "CONFLICT" and self.guidance:
+            return "Căn cứ bạn ghi chưa đủ để kết luận. " + self.guidance
         if self.reason == "REVIEW" and self.law==PENAL and (self.number,self.clause,self.point)==("174","1","d"):
             return "Đã nhận diện điểm d khoản 1. Nhãn điểm này còn chênh lệch giữa hai bản lưu. Cần kiểm tra bản gốc."
         if self.reason=="LAW_REQUIRED" and self.number=="174":
@@ -94,6 +97,37 @@ def _day(text):
         return date.fromisoformat(s).isoformat()
     except ValueError:
         return "invalid"
+
+
+def conflict_guidance(body, ref):
+    """Point to the question to check, never turn a different citation into an answer."""
+    from .course_claims import parse_state
+
+    if parse_state(body):
+        return ("Đây là nhận định lý luận về Nhà nước. Hãy bỏ phần dẫn điều luật và gửi "
+                "riêng nhận định để đối chiếu với học liệu Chương 1.")
+    if ref.law != CIVIL or ref.day:
+        return ""
+    rule = civil_form(body)
+    if not rule:
+        return ""
+    if rule.article == 644 and rule.verdict is None and ref.number == "644":
+        return ("Bạn hỏi về tất cả các nhóm người được hưởng. Hãy kiểm tra toàn bộ quy định "
+                "và các trường hợp bị loại trừ. Một điểm hoặc một khoản chỉ cho biết một phần.")
+    if ref.number == str(rule.article) and ref.clause and ref.clause != str(rule.clause):
+        if rule.article == 620 and rule.clause == 2:
+            return ("Bạn đang hỏi về hình thức từ chối nhận di sản. Hãy tra riêng yêu cầu về "
+                    "việc lập văn bản và thông báo, tách khỏi điều kiện được từ chối.")
+        if rule.article == 20 and rule.clause == 2:
+            return ("Hãy tách mốc tuổi thành niên khỏi quy định về năng lực hành vi dân sự "
+                    "đầy đủ. Khi kiểm tra từ “luôn”, cần xét cả ngoại lệ.")
+    if rule.article == 644 and ref.number == "651":
+        return ("Hãy tách hàng thừa kế theo pháp luật khỏi phạm vi người được hưởng di sản "
+                "không phụ thuộc vào nội dung di chúc. Gửi riêng câu hỏi về nhóm thứ hai.")
+    if rule.article == 612 and ref.number == "644":
+        return ("Bạn hỏi về thành phần di sản. Hãy tra khái niệm di sản và phân biệt tài sản "
+                "riêng với phần của người chết trong tài sản chung.")
+    return ""
 
 
 def inspect_reference(query):
@@ -135,7 +169,7 @@ def inspect_reference(query):
         return issue("EDITION")
     body, explicit = split_reference(query)
     if explicit and (course_proposition(body) or civil_form(body)) and not civil_form(query):
-        return issue("CONFLICT")
+        return replace(ref, reason="CONFLICT", guidance=conflict_guidance(body, ref))
     if code == RULES and n in {"54","55","57"}:
         if not day:
             return issue("DATE_REQUIRED")

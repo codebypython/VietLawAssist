@@ -70,6 +70,7 @@ class Claim:
     verdict: bool
     first: str
     reason: str
+    illustration: str = ""
 
     def render(self, docs):
         matches = [d for d in docs if d.doc_id == self.doc_id]
@@ -97,19 +98,108 @@ class Claim:
                        "để kiểm soát dịch qua biên giới là hoạt động đối ngoại.")
         section = "Bản chất của Nhà nước" if self.doc_id == NATURE else "Chức năng của Nhà nước"
         return (f"{label}\n\n**Căn cứ lý luận.** Pháp luật đại cương, Chương 1, mục {section}. {basis}\n\n"
-                f"**Giải thích.** {self.reason}\n\n**Ví dụ.** {example}")
+                f"**Giải thích.** {self.reason}\n\n**Ví dụ.** {self.illustration or example}")
 
 
 # Paired constructions distinguish “không chỉ ... mà còn” from negative predicates.
 _PAIR = (
     (r"khong (?:chi|nhung) {a} ma (?:con )?{b}", True),
     (r"vua {a} vua {b}", True),
+    (r"vua {a} vua khong {b}", False),
+    (r"vua khong {a} vua {b}", False),
     (r"(?:khong the|khong) dong thoi {a} va {b}", False),
     (r"khong {a} (?:cung |va cung |va )khong {b}", False),
     (r"chi {a} (?:ma |va |chu |hoan toan |ma hoan toan )?khong {b}", False),
     (r"{a} (?:nhung |va |ma )?khong {b}", False),
     (r"(?:dong thoi )?{a} (?:va |lan |dong thoi ){b}", True),
 )
+
+
+# A uniform degree of expression is a stronger claim than coexistence.
+_SIDES = r"tinh (giai cap|xa hoi) va (?:tinh )?(giai cap|xa hoi)"
+_UNIFORM = r"(?:ngang nhau|bang nhau|(?:the hien|bieu hien) o muc do (?:nhu|bang) nhau)"
+_DIFFERENT = r"(?:khac nhau|(?:the hien|bieu hien) o muc do khac nhau)"
+_CONTEXT = r"(?:tuy (?:vao )?(?:tung )?kieu nha nuoc)"
+
+
+def _degree(text):
+    sense = None
+    m = re.fullmatch(
+        rf"(?:(?:trong|o) (?:moi|tat ca cac) (?:kieu )?nha nuoc )?"
+        rf"{_SIDES}(?: cua nha nuoc)? "
+        rf"(luon(?: luon)?|luc nao cung|deu|khong phai luc nao cung) {_UNIFORM}", text)
+    if m and "nha nuoc" in text and m[1] != m[2]:
+        # “đều” alone is not necessarily a universal quantifier over states.
+        if m[3] != "deu" or text.startswith(("trong ", "o ")):
+            sense = m[3].startswith("khong phai")
+    for form in (rf"{_CONTEXT} {_SIDES} co the {_DIFFERENT}",
+                 rf"(?:muc do (?:the hien|bieu hien) cua )?{_SIDES} co the {_DIFFERENT} {_CONTEXT}"):
+        if (pair := re.fullmatch(form, text)) and pair[1] != pair[2]:
+            sense = True
+    if sense is not None:
+        return Claim(NATURE, sense, "giai cap",
+                     "Cùng tồn tại chỉ có nghĩa là có cả hai mặt. Tùy kiểu nhà nước, mức độ biểu hiện "
+                     "và sự ưu tiên dành cho từng mặt có thể khác nhau. Vì thế, không thể khẳng định "
+                     "hai mặt luôn ngang nhau, cũng không thể suy ra chúng luôn khác nhau.",
+                     "Khi tổ chức cứu trợ sau lũ cho nhiều nhóm dân cư, Nhà nước thể hiện rõ "
+                     "vai trò xã hội. Khi bảo vệ lợi ích của giai cấp nắm quyền, mặt giai cấp "
+                     "thể hiện rõ hơn. Không có một tỷ lệ cố định cho hai mặt.")
+
+
+_FIELD = r"(doi noi|doi ngoai)"
+_STATE = r"(?: cua nha nuoc)?"
+_ACTIVITIES = (
+    (r"(?:bao dam|giu gin|duy tri) trat tu (?:cong cong|an toan xa hoi)(?: trong nuoc)?",
+     "doi noi", "Giữ gìn trật tự trong nước"),
+    (r"(?:phat trien (?:giao duc|y te)|bao ve moi truong|bao dam an sinh xa hoi) trong nuoc",
+     "doi noi", "Hoạt động quản lý trong nước này"),
+    (r"(?:thiet lap|duy tri|phat trien) quan he ngoai giao"
+     r"(?: voi (?:cac )?(?:quoc gia|nuoc) khac)?",
+     "doi ngoai", "Quan hệ ngoại giao giữa các quốc gia"),
+    (r"hop tac (?:kinh te|quoc te) voi (?:cac )?(?:quoc gia|nuoc) khac",
+     "doi ngoai", "Hợp tác với các nước khác"),
+)
+
+
+def _functions(text):
+    if m := re.fullmatch(rf"moi hoat dong cua nha nuoc deu (?:thuoc|la) chuc nang {_FIELD}", text):
+        other = "doi noi" if m[1] == "doi ngoai" else "doi ngoai"
+        return Claim(FUNCTIONS, False, m[1],
+                     f"Từ “mọi” loại bỏ {ASPECTS[other]}. Chỉ cần một hoạt động thuộc nhóm đó "
+                     "là đủ để bác bỏ nhận định.")
+    if m := re.fullmatch(
+            rf"(?:hai )?(?:chuc nang )?{_FIELD} va (?:chuc nang )?{_FIELD}{_STATE} (.+)", text):
+        if m[1] == m[2]:
+            return None
+        if re.fullmatch(r"la (?:hai mat (?:cua )?)?ban chat (?:cua )?nha nuoc", m[3]):
+            return Claim(FUNCTIONS, False, m[1],
+                         "Đối nội và đối ngoại phân loại những việc Nhà nước làm theo phạm vi "
+                         "hoạt động. Nhận định đã nhầm chức năng với bản chất của Nhà nước.")
+        linked = re.fullmatch(r"(?:co moi quan he mat thiet|gan bo mat thiet)(?: voi nhau)?"
+                              r"|tac dong qua lai(?: lan nhau)?", m[3])
+        separate = re.fullmatch(r"(?:hoan toan )?doc lap(?: voi nhau)?|khong lien quan den nhau", m[3])
+        if linked or separate:
+            return Claim(FUNCTIONS, bool(linked), m[1],
+                         "Đối nội và đối ngoại gắn bó với nhau. Nhu cầu trong nước định hướng "
+                         "hoạt động đối ngoại. Hợp tác quốc tế lại hỗ trợ các nhiệm vụ trong nước.")
+    if m := re.fullmatch(rf"chuc nang {_FIELD}{_STATE} (khong )?(?:giu vai tro )?"
+                         rf"quyet dinh (?:doi voi )?chuc nang {_FIELD}{_STATE}", text):
+        if m[1] != m[3]:
+            return Claim(FUNCTIONS, (m[1] == "doi noi") != bool(m[2]), m[1],
+                         "Theo cách phân loại trong học phần, chức năng đối nội giữ vai trò "
+                         "quyết định đối với chức năng đối ngoại. Đối ngoại tạo điều kiện thuận lợi "
+                         "cho đối nội. Tác động qua lại không có nghĩa là có thể đảo chiều quan hệ này.")
+    for activity, actual, subject in _ACTIVITIES:
+        m = re.fullmatch(
+            rf"(?:viec )?{activity} (khong )?(?:la (?:mot )?hoat dong (?:thuoc chuc nang )?"
+            rf"|(?:thuoc|la) chuc nang |phai la chuc nang ){_FIELD}{_STATE}", text)
+        if m and (" phai la " not in text or m[1]):
+            reason = ("giải quyết công việc trong phạm vi một quốc gia" if actual == "doi noi"
+                      else "gắn với quan hệ giữa Nhà nước và các chủ thể quốc tế")
+            return Claim(FUNCTIONS, (m[2] == actual) != bool(m[1]), actual,
+                         f"{subject} {reason}, nên thuộc {ASPECTS[actual]}. "
+                         "Tiêu chí phân loại là phạm vi quan hệ mà hoạt động hướng tới.")
+    return None
 
 
 def parse_state(raw):
@@ -125,6 +215,10 @@ def parse_state(raw):
                     r"(?:nen|do do|vi vay) (?:ve ban chat )?nha nuoc chi co tinh xa hoi", text):
         return Claim(NATURE,False,"xa hoi","Việc lo công việc chung thể hiện tính xã hội. "
                      "Từ đó không thể suy ra Nhà nước chỉ có tính xã hội vì còn mặt giai cấp.")
+    if m := re.fullmatch(r"khong co nha nuoc nao chi (?:co|mang) tinh (giai cap|xa hoi)", text):
+        return Claim(NATURE, True, m[1],
+                     "Câu này phủ định khả năng một nhà nước chỉ có duy nhất một mặt. "
+                     "Tính giai cấp và tính xã hội luôn cùng tồn tại.")
     if text.startswith("khong phai "):
         positive = text.removeprefix("khong phai ")
         if positive.startswith(("khong phai ", "co phai ")) or " khong " in positive:
@@ -136,10 +230,11 @@ def parse_state(raw):
                      "Cụm “không phải” phủ định toàn bộ mệnh đề phía sau. "
                      + ("Mệnh đề đó đúng, nên phủ định của nó sai. " if claim.verdict
                         else "Mệnh đề đó sai, nên phủ định của nó đúng. ")
-                     + ("Cả hai mặt của bản chất Nhà nước cùng tồn tại." if claim.doc_id == NATURE
-                        else "Nhà nước thực hiện cả chức năng đối nội và đối ngoại."))
+                     + claim.reason, claim.illustration)
     if text.startswith("co phai ") and text.endswith(" khong"):
         text = text[8:-6]
+    if result := _degree(text) or _functions(text):
+        return result
     if m := re.fullmatch(
             r"tinh (giai cap|xa hoi) va tinh (giai cap|xa hoi) "
             r"(la hai mat cua ban chat (?:cua )?nha nuoc|cua nha nuoc (?:khong loai tru nhau|loai tru nhau|co loai tru nhau khong))", text):
@@ -169,7 +264,7 @@ def parse_state(raw):
                      "Hai mặt này cùng tồn tại.")
     pred = re.sub(r"^luon (?:luon )?", "", pred)
     for doc, keys, noun, verb in [
-        (NATURE, ("giai cap", "xa hoi"), r"(?:tinh|ban chat)", r"(?:co|mang|the hien|bao gom|gom|la)"),
+        (NATURE, ("giai cap", "xa hoi"), r"(?:tinh|ban chat|mat)", r"(?:co|mang|the hien|bao gom|gom|la)"),
         (FUNCTIONS, ("doi noi", "doi ngoai"), "chuc nang", r"(?:co|thuc hien|bao gom|gom|la)"),
     ]:
         if topic and (topic == "ban chat") != (doc == NATURE):
