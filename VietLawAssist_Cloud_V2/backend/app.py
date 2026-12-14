@@ -646,6 +646,11 @@ def create_app(
         }
         if civil_structure:
             qppl_scope_matches = civil_structure_scope(req.query, qppl.reason)
+        if qppl is not None and qppl.classroom is not None:
+            qppl_scope_matches = (
+                not trusted_context and scope_kind == "default"
+                and inspect_qppl(req.query, ()).answer == qppl.answer
+            )
         symbolic = follow_up.rejection
         if (trace and question.missing_fields and not local_reply and not context_seed
                 and not follow_up.case and not symbolic):
@@ -1392,9 +1397,13 @@ def create_app(
                     expanded_docs = []
                     if qppl.outcome == "answer" and qppl_scope_matches:
                         proposed_audit = audit_answer(qppl.answer)["guardrail"]
-                        if (
+                        citation_coverage_ok = (
+                            proposed_audit["total_citations"] == 0 if qppl.classroom is not None else
                             proposed_audit["total_citations"] > 0
                             and proposed_audit["verified_count"] == proposed_audit["total_citations"]
+                        )
+                        if (
+                            citation_coverage_ok
                             and proposed_audit["claim_entailment"] != "CONTRADICTED"
                             and not proposed_audit.get("grounding_issue")
                             and matches_exact_qppl_answer(solving_query, bundle.evidence, qppl.answer)

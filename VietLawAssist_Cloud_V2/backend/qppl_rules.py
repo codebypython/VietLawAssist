@@ -10,6 +10,7 @@ from VietLawAssist_Cloud_V2.backend.civil_compensation import compensation_secti
 from VietLawAssist_Cloud_V2.backend.qppl_clause_structure import (
     Rule, matching_registration_timing, split_statutory_clause,
 )
+from VietLawAssist_Cloud_V2.backend.qppl_classroom import ClassroomClause, classroom_clause
 from VietLawAssist_Cloud_V2.backend.qppl_found_property import found_property_address_branch, found_property_sections
 from VietLawAssist_Cloud_V2.backend.qppl_roles import concurrent_role_sections
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -67,6 +68,7 @@ class QPPLDecision:
     early: bool = False
     audit_no_sanction: bool = False
     self_contained_penalty: bool = False
+    classroom: ClassroomClause | None = None
 
 
 def _normal(text: str) -> str:
@@ -77,6 +79,13 @@ def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
     """Check the actor and the scope of the rule before accepting a generated draft."""
     if decision.outcome != "answer" or text == decision.answer:
         return None
+    if decision.classroom is not None:
+        sections = _answer_sections(text.replace("**", "").replace("__", ""), _BAREM_SECTION)
+        issue = decision.classroom.scope_issue(
+            sections.get("giả định", []),
+            [normalize_for_search(part) for part in sections.get("quy định", [])],
+        )
+        return issue or _direct_sanction_grounding_issue(text)
     if decision.audit_no_sanction:
         return _direct_sanction_grounding_issue(text)
     if decision.reason == "delayed_acceptance":
@@ -207,13 +216,13 @@ def _split_validity_conditions(text: str) -> Rule | None:
     )
 
 
-def _render(rule: Rule, reference: str) -> str:
+def _render(rule: Rule, reference: str | None) -> str:
     heading = "Quy định (ngầm định)" if rule.implicit else "Quy định"
     return "\n\n".join((
         f"**Giả định**\n\n{rule.condition.rstrip('.')}.",
         f"**{heading}**\n\n{rule.disposition}",
         f"**Chế tài**\n\n{rule.sanction}",
-        f"**Căn cứ:** {reference}.",
+        f"**Căn cứ:** {reference}." if reference else "**Căn cứ**\n\nCâu mô phỏng trong đề.",
     ))
 
 
@@ -245,6 +254,14 @@ def _block_request(block: re.Match[str]) -> bool:
 
 
 def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
+    if (clause := classroom_clause(query)) is not None and not requests_qppl_application(query):
+        disposition = f"{clause.actor} {clause.modal} {clause.action}."
+        if clause.excluded:
+            disposition += f" Cách xử sự này không áp dụng trong trường hợp {clause.excluded}."
+        if clause.permission and normalize_for_search(clause.action).startswith("de nghi "):
+            disposition += " Đoạn trích xác định quyền đề nghị. Kết quả giải quyết chưa được xác định."
+        rule = Rule(clause.actor, disposition, "Câu mô phỏng không nêu chế tài trực tiếp.")
+        return QPPLDecision("answer", _render(rule, None), "classroom_rule", classroom=clause)
     parsed = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)
     compare_reward = reward_contrast(parsed)
     if parsed.out_of_corpus_law_mentioned or (len(parsed.citations) != 1 and not compare_reward):
