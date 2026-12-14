@@ -1,8 +1,8 @@
-"""Parse one explicit rule in a classroom quotation."""
+"""Analyse explicit conduct and consequences in a classroom quotation."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
@@ -11,7 +11,8 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 
 _QUOTE = re.compile(r'“([^”\r\n]+)”|"([^"\r\n]+)"|‘([^’\r\n]+)’')
 _FRAME = re.compile(
-    r"\b(?:de(?: bai)?|van ban|quy pham|quy tac|quy dinh|dieu khoan|cau|dieu \d+) (?:gia dinh|mo phong)\b"
+    r"\b(?:de(?: bai)?|van ban|quy pham|quy tac|quy dinh|dieu khoan|(?:hai )?cau|dieu \d+) (?:gia dinh|mo phong)\b"
+    r"|\bgia su (?:quy tac|quy dinh|dieu khoan|van ban) (?:ghi|viet|neu)\b"
 )
 _TASK = re.compile(r"\b(?:gia dinh|quy dinh|che tai|bo phan|phan nao|cau truc|co cau)\b")
 _OUTSIDE_SCOPE = re.compile(
@@ -51,6 +52,8 @@ class ClassroomClause:
     modal: str
     action: str
     excluded: str | None
+    companions: tuple[tuple[str, str], ...] = ()
+    consequence: ClassroomConsequence | None = None
 
     @property
     def permission(self) -> bool:
@@ -60,7 +63,23 @@ class ClassroomClause:
     def delegation(self) -> bool:
         return self.permission and normalize_for_search(self.action).startswith("uy quyen ")
 
-    def scope_issue(self, conditions: list[str], dispositions: list[str]) -> str | None:
+    def scope_issue(self, conditions: list[str], dispositions: list[str], sanctions: list[str]) -> str | None:
+        if self.consequence:
+            issue = self.consequence.grounding_issue(conditions, dispositions, sanctions)
+            if issue or self.consequence.kind == "fine":
+                return issue
+        dispositions = [normalize_for_search(part) for part in dispositions]
+        for _, action in self.companions:
+            words = normalize_for_search(action).split()
+            if any(normalize_for_search(action) in piece for piece in _pieces(conditions)):
+                return "Đặt từng yêu cầu xử sự trong phần Quy định. Giả định nêu chủ thể và điều kiện áp dụng."
+            # The first two content words are sufficient for this coverage
+            # check. Leave nonliteral paraphrases to the model and the rubric.
+            head = " ".join(words[:2])
+            if not any(head in p for p in dispositions) and any(
+                normalize_for_search(self.action) in p for p in dispositions
+            ):
+                return "Tách và trình bày đủ các yêu cầu xử sự trong phần Quy định."
         action = normalize_for_search(self.action)
         modal = normalize_for_search(self.modal)
         if self.delegation:
@@ -86,35 +105,193 @@ class ClassroomClause:
                 return "Nêu cách xử sự áp dụng trong trường hợp thông thường. Chỉ loại đúng trường hợp ngoại lệ nêu trong câu."
         return None
 
+_PARALLEL = re.compile(rf"(?P<head>.+?)\s+và\s+(?P<modal>{_MODALITY})\s*(?P<tail>[^,;.!?:]+)\.?\Z", re.I)
+_PREDICATE = re.compile(r"^(?:trước|sau|kể từ|trong vòng|mỗi|định kỳ)\s+", re.I)
+_EXPLICIT_REMEDY = re.compile(
+    r"^(?:khôi phục|khắc phục|thu hồi|trả lại|hoàn trả|gỡ bỏ|dỡ bỏ|tiêu hủy|bồi thường)\b", re.I,
+)
+_REMEDY = re.compile(
+    r"(?P<actor>.+?)\s+vi phạm\s+(?:khoản|điều|quy định|quy tắc)\s+trên\s+"
+    r"(?P<effect>(?:phải|bị buộc|buộc phải) (?P<act>[^.,;!?]+))\.?\Z", re.I,
+)
+_REFERENCE = re.compile(
+    r"(?P<actor>.+?)\s+không\s+(?P<breach>[^,;.!?]+?)\s+"
+    r"(?P<effect>bị (?:xử lý|xử phạt) theo (?:điều|khoản) [^.,;!?]+)\.?\Z", re.I,
+)
+_FINE = re.compile(
+    r"(?P<effect>Phạt tiền (?P<amount>\d+(?:[.,]\d+)*\s*(?:triệu\s+|nghìn\s+|ngàn\s+)?đồng))\s+đối với\s+"
+    r"(?P<who>[^,;.!?]+?) sau thời hạn quy định\.?\Z", re.I,
+)
+_LATE_CONDUCT = re.compile(
+    r"(?P<actor>.*?)\s+(?P<act>(?:trả|nộp|gửi|giao|hoàn thành|thực hiện)\s+[^,;.!?]+)\Z", re.I,
+)
+_PRESENCE = re.compile(
+    r"\b(?:bi (?:xu (?:ly|phat)|phat|tuoc|buoc|tich thu)|"
+    r"buoc (?:phai|thuc hien|tieu huy|go bo|khac phuc)|"
+    r"phat (?:tien|tu|canh cao)|canh cao|tuoc (?:giay phep|quyen)|tich thu|dinh chi)\b"
+)
+_SANCTION_KIND = re.compile(r"\b(?:phat (?:tien|tu)|tuoc (?:giay phep|quyen)|tich thu|dinh chi|canh cao)\b")
+_DENIED = re.compile(r"\b(?:khong|chua) (?:co|neu|ghi|quy dinh|ap dung|de cap|xac dinh|biet)\b")
+_REMEDY_PARAPHRASE = re.compile(
+    r"\b(?:loai bo|xoa bo|thu lai|nhan lai|tra ve|go xuong|do bo|huy bo|huy sach)\b"
+)
+_LATE_INVERTED = re.compile(r"\b(?:cam|khong (?:duoc|the))\b.{0,96}\b(?:trong|dung) (?:thoi )?han\b")
+_ABSENCE = re.compile(
+    r"^(?:khong|chua) (?:co|neu|quy dinh|the hien|xac dinh)(?: (?:mot|che tai|xu ly|hinh phat|truc tiep))*$"
+)
+_SPLIT_SENTENCE = re.compile(r"[!?;]+|\.(?!\d)")
 
-def classroom_clause(query: str) -> ClassroomClause | None:
-    """Recognize a simple self-contained exercise without treating its numbering as law."""
-    quotes = list(_QUOTE.finditer(query))
-    if len(quotes) != 1 or len(query) > 1600:
+
+@dataclass(frozen=True)
+class ClassroomConsequence:
+    condition: str
+    effect: str
+    kind: str
+    remedy_action: str = ""
+    implied_conduct: str = ""
+    fine_amount: str = ""
+
+    def render(self) -> str:
+        text = f"Khi {self.condition}, {self.effect}."
+        if self.kind == "reference":
+            text += " Đoạn trích dẫn chiếu cách xử lý. Hình thức và mức xử lý cụ thể chưa được nêu."
+        return text
+
+    def grounding_issue(self, conditions: list[str], dispositions: list[str], sanctions: list[str]) -> str | None:
+        cond = list(_pieces(conditions))
+        disp = list(_pieces(dispositions))
+        penalty = list(_pieces(sanctions))
+        remedy = re.escape(normalize_for_search(self.remedy_action))
+        embedded = re.compile(rf"\b(?:phai|buoc|buoc phai) {remedy}\b") if remedy else _PRESENCE
+        if any(embedded.search(piece) and not _DENIED.search(piece) for piece in cond + disp):
+            return "Đặt hậu quả phát sinh khi vi phạm trong phần Chế tài. Giữ Giả định và Quy định của yêu cầu ban đầu riêng."
+        if not penalty or any(_ABSENCE.fullmatch(piece) for piece in penalty):
+            return "Câu thứ hai hoặc phần sau của trích đoạn nêu hậu quả khi vi phạm. Trình bày hậu quả đó trong mục Chế tài."
+        if self.kind in {"reference", "remedy"} and any(
+            _SANCTION_KIND.search(piece) and not _DENIED.search(piece)
+            and not re.search(r"\bmuc phat .{0,25}\b(?:chua|khong) (?:co|neu|duoc neu)\b", piece)
+            for piece in penalty
+        ):
+            return "Giữ đúng hậu quả nêu trong đề. Chi tiết về hình thức xử lý hoặc tiền phạt cần có căn cứ trong đoạn trích."
+        if self.kind == "reference" and not any(
+            re.search(r"\b(?:xu ly|xu phat|che tai|hau qua)\b.+\b(?:theo|dan chieu|dieu khac)\b", p)
+            or re.search(r"\bdan chieu\b.+\b(?:xu ly|xu phat|che tai|hau qua)\b", p)
+            for p in penalty
+        ):
+            return "Xác định chế tài dưới dạng dẫn chiếu tới điều xử lý trong cùng văn bản."
+        if self.kind == "remedy":
+            head = " ".join(normalize_for_search(self.remedy_action).split()[:2])
+            if not any(head in p or _REMEDY_PARAPHRASE.search(p) for p in penalty):
+                return "Nêu biện pháp khắc phục cụ thể trong câu trích, thay vì chỉ nêu tên chung của chế tài."
+        if self.kind == "fine" and any(_LATE_INVERTED.search(piece) for piece in disp):
+            return "Khoản phạt gắn với việc quá hạn. Quy định được hàm ý là thực hiện đúng hạn."
         return None
-    quote = quotes[0]
-    frame = normalize_for_search(query[:quote.start()])
-    task = normalize_for_search(query[quote.end():])
-    if not _FRAME.search(frame) or not _TASK.search(task) or _OUTSIDE_SCOPE.search(frame + " " + task):
+
+
+def _pieces(texts: list[str]):
+    for text in texts:
+        for piece in _SPLIT_SENTENCE.split(text):
+            if piece := normalize_for_search(piece):
+                yield piece
+
+
+def _consequence(clause: ClassroomClause, sentence: str) -> ClassroomConsequence | None:
+    actor_type = _ACTOR.match(clause.actor)
+    if actor_type is None or clause.excluded:
         return None
-    outside = query[:quote.start()] + " " + query[quote.end():]
-    if re.search(r"\bnếu\b", outside, re.IGNORECASE):
+    if match := _REFERENCE.fullmatch(sentence):
+        if normalize_for_search(match["actor"]) not in {
+            normalize_for_search(actor_type[0]), normalize_for_search(clause.actor),
+        }:
+            return None
+        if normalize_for_search(clause.modal) not in {"phai", "co nghia vu", "co trach nhiem"}:
+            return None
+        # Match the failed act to the main obligation. A lead verb describing
+        # the organisation of the act does not make the act a separate duty.
+        action = normalize_for_search(clause.action)
+        action = re.sub(r"^(?:to chuc|tien hanh|thuc hien) ", "", action)
+        if not (action == normalize_for_search(match["breach"])
+                or action.startswith(normalize_for_search(match["breach"]) + " ")):
+            return None
+        if _NESTED_SCOPE.search(match["effect"].removeprefix("bị xử lý").removeprefix("bị xử phạt")):
+            return None
+        return ClassroomConsequence(f'{match["actor"]} không {match["breach"]}', match["effect"], "reference")
+    if match := _REMEDY.fullmatch(sentence):
+        if normalize_for_search(match["actor"]) not in {
+            normalize_for_search(actor_type[0]), normalize_for_search(clause.actor),
+        } or not _EXPLICIT_REMEDY.match(match["act"]) or _NESTED_SCOPE.search(match["act"]):
+            return None
+        if normalize_for_search(clause.modal) not in {"khong duoc", "phai", "co nghia vu", "co trach nhiem"}:
+            return None
+        return ClassroomConsequence(f'{match["actor"]} vi phạm yêu cầu nêu trên', match["effect"], "remedy", match["act"])
+    return None
+
+
+def _fine_clause(text: str) -> ClassroomClause | None:
+    match = _FINE.fullmatch(text)
+    late = _LATE_CONDUCT.fullmatch(match["who"]) if match else None
+    if late is None or not _ACTOR.match(late["actor"]) or _NESTED_SCOPE.search(match["who"]):
         return None
-    parsed = parse_legal_query(outside)
-    if parsed.out_of_corpus_law_mentioned or any(ref.law_code for ref in parsed.citations):
-        return None
-    text = " ".join(next(value for value in quote.groups() if value).split())
-    if not text or len(text) > 360 or "..." in text or "…" in text:
-        return None
+    return ClassroomClause(
+        late["actor"], "", "", None,
+        consequence=ClassroomConsequence(
+            match["who"] + " sau thời hạn quy định", match["effect"], "fine",
+            implied_conduct=late["act"], fine_amount=match["amount"].lower(),
+        ),
+    )
+
+
+def _conduct(text: str) -> ClassroomClause | None:
     if exception := _EXCEPTION.fullmatch(text):
         text, excluded = exception["main"], exception["excluded"]
     else:
         excluded = None
-    match = _OPERATIVE.fullmatch(text)
+    parallel = _PARALLEL.fullmatch(text) if excluded is None else None
+    match = _OPERATIVE.fullmatch(parallel["head"] if parallel else text)
     if match is None or not _ACTOR.match(match["actor"]):
         return None
     if match["modal"].casefold() == "không phải" and re.match(r"là\b", match["action"], re.I):
         return None
     if any(_NESTED_SCOPE.search(part) for part in (match["actor"], match["action"], excluded or "")):
         return None
-    return ClassroomClause(match["actor"], match["modal"].strip(), match["action"].strip(), excluded)
+    companions = ()
+    if parallel:
+        tail = parallel["tail"]
+        if _NESTED_SCOPE.search(tail) or _ACTOR.match(tail.strip()) or _PREDICATE.match(tail):
+            return None
+        companions = ((parallel["modal"].strip(), tail.strip()),)
+    return ClassroomClause(match["actor"], match["modal"].strip(), match["action"].strip(), excluded, companions)
+
+
+def classroom_clause(query: str) -> ClassroomClause | None:
+    quotes = list(_QUOTE.finditer(query))
+    if len(quotes) not in (1, 2) or len(query) > 1600:
+        return None
+    frame = normalize_for_search(query[:quotes[0].start()])
+    task = normalize_for_search(query[quotes[-1].end():])
+    if not _FRAME.search(frame) or not _TASK.search(task):
+        return None
+    if _OUTSIDE_SCOPE.search(re.sub(r"^gia su ", "", frame) + " " + task):
+        return None
+    if len(quotes) == 2 and not re.fullmatch(r"[\s,;:.]*", query[quotes[0].end():quotes[1].start()]):
+        return None
+    outside = query[:quotes[0].start()] + " " + query[quotes[-1].end():]
+    if re.search(r"\bnếu\b", outside, re.IGNORECASE):
+        return None
+    parsed = parse_legal_query(outside)
+    if parsed.out_of_corpus_law_mentioned or any(ref.law_code for ref in parsed.citations):
+        return None
+    text = " ".join(
+        " ".join(next(value for value in quote.groups() if value).split()) for quote in quotes
+    )
+    if not text or len(text) > 650 or "..." in text or "…" in text:
+        return None
+    if fine := _fine_clause(text):
+        return fine if len(quotes) == 1 else None
+    sentences = re.split(r"(?<=[.])\s+(?=[A-ZÀ-Ỹ])", text)
+    if len(sentences) == 1 and len(quotes) == 1:
+        return _conduct(text) if len(text) <= 360 else None
+    if len(sentences) != 2 or not (clause := _conduct(sentences[0])):
+        return None
+    consequence = _consequence(clause, sentences[1])
+    return replace(clause, consequence=consequence) if consequence else None

@@ -3606,7 +3606,10 @@ def resolve_symbolic_reply(
                 required = civil.required_sources if civil else civil_test_source_requirements(parsed)
                 if required and basic_source(*required[0]):
                     consistent = False
-                    if civil and db_path is not None:
+                    before_effective = (
+                        (125, 2) in required and as_of is not None and as_of < date(2017, 1, 1)
+                    )
+                    if civil and db_path is not None and not before_effective:
                         with CorpusStore(db_path) as store:
                             consistent = indexed_passages_match(store, civil)
                     if not consistent:

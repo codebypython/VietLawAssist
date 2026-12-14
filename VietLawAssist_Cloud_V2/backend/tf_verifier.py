@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from VietLawAssist_Cloud_V2.backend.tf_civil_basics import (
     basic_proposition, basic_source, collateral_transfer_proposition, passage_matches,
 )
+from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_test
 from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as _ExamFact, scenario_decisions
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
@@ -660,6 +661,46 @@ _COLLATERAL_COMPARISON = re.compile(
 )
 
 
+def _single_exam_claim(parsed: ParsedQuery, assertion: str) -> bool:
+    if parsed.has_quoted_provision:
+        # The format for a quoted exam claim starts with an explicit question.
+        # Quoted excerpts supplied as legal authority do not establish the claim.
+        quotes = list(_QUOTED.finditer(parsed.raw_query))
+        if len(quotes) != 1:
+            return False
+        quote = quotes[0]
+        prefix = normalize_for_search(parsed.raw_query[:quote.start()])
+        if (
+            not _QUESTION_INTRODUCTION.fullmatch(prefix)
+            or normalize_for_search(quote[0][1:-1]) != assertion
+        ):
+            return False
+    return True
+
+
+_MINOR_EXAMPLE_REQUEST = re.compile(
+    r"(?:hay |vui long )?(?:neu|cho|lay|minh hoa) (?:mot )?"
+    r"(?:ngoai le|vi du|phan vi du)(?: cu the)?"
+)
+
+
+def _minor_candidate(
+    parsed: ParsedQuery, facts: tuple[_ExamFact, ...], statements: tuple[_ExamFact, ...],
+) -> CivilTest | None:
+    if facts or len(statements) not in (1, 2):
+        return None
+    if not re.search(r"\b(?:dung hay sai|dung sai|sai hay dung)\b", parsed.normalized_ascii):
+        return None
+    if re.search(r"[¬≠=<>∧∨⇒]", parsed.raw_query):
+        return None
+    if len(statements) == 2 and not _MINOR_EXAMPLE_REQUEST.fullmatch(statements[1].normalized):
+        return None
+    assertion = statements[0].normalized
+    if not _single_exam_claim(parsed, assertion):
+        return None
+    return minor_transaction_test(assertion)
+
+
 def _collateral_candidate(
     parsed: ParsedQuery, facts: tuple[_ExamFact, ...], statements: tuple[_ExamFact, ...],
 ) -> CivilTest | None:
@@ -668,19 +709,8 @@ def _collateral_candidate(
     if re.search(r"[¬≠=<>!∧∨⇒]", parsed.raw_query):
         return None
     assertion = statements[0].normalized
-    if parsed.has_quoted_provision:
-        # The format for a quoted exam claim starts with an explicit question.
-        # Quoted excerpts supplied as legal authority do not establish the claim.
-        quotes = list(_QUOTED.finditer(parsed.raw_query))
-        if len(quotes) != 1:
-            return None
-        quote = quotes[0]
-        prefix = normalize_for_search(parsed.raw_query[:quote.start()])
-        if (
-            not _QUESTION_INTRODUCTION.fullmatch(prefix)
-            or normalize_for_search(quote[0][1:-1]) != assertion
-        ):
-            return None
+    if not _single_exam_claim(parsed, assertion):
+        return None
     comparison = None
     if len(statements) == 2:
         match = _COLLATERAL_COMPARISON.fullmatch(statements[1].normalized)
@@ -707,7 +737,7 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if split is None:
         return None
     facts, statements = split
-    if candidate := _collateral_candidate(parsed, facts, statements):
+    if candidate := (_collateral_candidate(parsed, facts, statements) or _minor_candidate(parsed, facts, statements)):
         if all(
             ref.law_code in (None, "BLDS2015") and any(
                 ref.article_number == article and ref.clause_number in (None, clause)

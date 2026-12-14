@@ -7,7 +7,10 @@ import re
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
-from VietLawAssist_Cloud_V2.backend.tf_verifier import tf_verdict_issue
+from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
+from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements, tf_verdict_issue
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 
 
@@ -318,6 +321,12 @@ def review_draft(*, mode: str, question: str, draft: str, reference: str,
             expected = _verdict(reference)
         if expected is not None and _verdict(draft) is not expected:
             return "Giữ kết luận ĐÚNG hoặc SAI đã đối chiếu với căn cứ."
+        if anchor and anchor.get("status") == "VERIFIED" and {"BLDS2015_D21", "BLDS2015_D125"} <= set(
+            anchor.get("source_ids", ())
+        ):
+            sources = civil_test_source_requirements(parse_legal_query(question, mode=ArchetypeMode.TRUE_FALSE))
+            if len(sources) == 3 and sources[0][0] == 21 and sources[1:] == ((125, 1), (125, 2)):
+                return minor_transaction_explanation_issue(draft, sources[0][1])
     if mode == "CIVIL_INHERIT" and anchor is not None:
         return _inheritance_issue(draft, reference, question, anchor)
     if mode == "CRIMINAL_AGE" and anchor is not None:

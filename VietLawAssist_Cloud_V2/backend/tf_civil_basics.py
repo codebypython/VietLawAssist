@@ -10,6 +10,36 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 # Reviewed passages of 91/2015/QH13. Compare whole clauses, including negations.
 _SOURCE = "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942"
 _TEXT = {
+    (21, 2): (
+        "Giao dịch dân sự của người chưa đủ sáu tuổi do người đại diện theo pháp luật "
+        "của người đó xác lập, thực hiện."
+    ),
+    (21, 3): (
+        "Người từ đủ sáu tuổi đến chưa đủ mười lăm tuổi khi xác lập, thực hiện giao dịch dân sự phải "
+        "được người đại diện theo pháp luật đồng ý, trừ giao dịch dân sự phục vụ nhu cầu sinh hoạt "
+        "hàng ngày phù hợp với lứa tuổi."
+    ),
+    (21, 4): (
+        "Người từ đủ mười lăm tuổi đến chưa đủ mười tám tuổi tự mình xác lập, thực hiện giao dịch dân sự, "
+        "trừ giao dịch dân sự liên quan đến bất động sản, động sản phải đăng ký và giao dịch dân sự "
+        "khác theo quy định của luật phải được người đại diện theo pháp luật đồng ý."
+    ),
+    (125, 1): (
+        "Khi giao dịch dân sự do người chưa thành niên, người mất năng lực hành vi dân sự, người có "
+        "khó khăn trong nhận thức, làm chủ hành vi hoặc người bị hạn chế năng lực hành vi dân sự xác lập, "
+        "thực hiện thì theo yêu cầu của người đại diện của người đó, Tòa án tuyên bố giao dịch đó vô hiệu "
+        "nếu theo quy định của pháp luật giao dịch này phải do người đại diện của họ xác lập, thực hiện "
+        "hoặc đồng ý, trừ trường hợp quy định tại khoản 2 Điều này."
+    ),
+    (125, 2): (
+        "Giao dịch dân sự của người quy định tại khoản 1 Điều này không bị vô hiệu trong trường hợp sau đây: "
+        "a) Giao dịch dân sự của người chưa đủ sáu tuổi, người mất năng lực hành vi dân sự nhằm đáp ứng nhu cầu thiết yếu hàng ngày của người đó; "
+        "b) Giao dịch dân sự chỉ làm phát sinh quyền hoặc chỉ miễn trừ nghĩa vụ cho người chưa thành niên, "
+        "người mất năng lực hành vi dân sự, người có khó khăn trong nhận thức, làm chủ hành vi, người bị hạn chế "
+        "năng lực hành vi dân sự với người đã xác lập, thực hiện giao dịch với họ; "
+        "c) Giao dịch dân sự được người xác lập giao dịch thừa nhận hiệu lực sau khi đã thành niên hoặc sau khi "
+        "khôi phục năng lực hành vi dân sự."
+    ),
     (40, 1): "Nơi cư trú của cá nhân là nơi người đó thường xuyên sinh sống.",
     (40, 2): (
         "Trường hợp không xác định được nơi cư trú của cá nhân theo quy định tại khoản 1 Điều này "
@@ -66,6 +96,13 @@ _TEXT = {
 }
 
 
+_ARTICLE_125_2 = _TEXT[125, 2]
+_ARTICLE_125_2_LEAD, _ARTICLE_125_2_A, _ARTICLE_125_2_B, _ARTICLE_125_2_C = re.split(
+    r" [abc]\) ", _ARTICLE_125_2, maxsplit=3,
+)
+_ARTICLE_125_2_POINTS = dict(zip("abc", (_ARTICLE_125_2_A, _ARTICLE_125_2_B, _ARTICLE_125_2_C), strict=True))
+
+
 def basic_source(article: int, clause: int | None) -> bool:
     return (article, clause) in _TEXT
 
@@ -102,7 +139,17 @@ def indexed_sources_match(store: CorpusStore, sources: tuple[tuple[int, int | No
                 return False
         elif label != f"{prefix} - Khoản {clause}":
             return False
-        if not separator or " ".join(body.split()) != _TEXT[article, clause]:
+        expected = _TEXT[article, clause]
+        if (article, clause) == (125, 2):
+            expected = _ARTICLE_125_2_LEAD
+            for point, point_body in _ARTICLE_125_2_POINTS.items():
+                point_row = store.get_clause_by_id(f"{parent}_K2_P{point}")
+                if (not point_row or point_row.article_id != parent or point_row.article_number != article
+                        or point_row.law_code != "BLDS2015" or point_row.clause_number != clause
+                        or " ".join(point_row.content.split())
+                        != f"{prefix} - Khoản 2 - Điểm {point}] {expected} {point_body}"):
+                    return False
+        if not separator or " ".join(body.split()) != expected:
             return False
     return True
 

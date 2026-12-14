@@ -83,9 +83,24 @@ def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
         sections = _answer_sections(text.replace("**", "").replace("__", ""), _BAREM_SECTION)
         issue = decision.classroom.scope_issue(
             sections.get("giả định", []),
-            [normalize_for_search(part) for part in sections.get("quy định", [])],
+            sections.get("quy định", []),
+            sections.get("chế tài", []),
         )
-        return issue or _direct_sanction_grounding_issue(text)
+        consequence = decision.classroom.consequence
+        if issue:
+            return issue
+        if consequence is not None:
+            if consequence.fine_amount:
+                amount = _fine_amount_in_vnd(consequence.fine_amount)
+                shown = {
+                    _fine_amount_in_vnd(value[0])
+                    for part in sections.get("chế tài", ())
+                    for value in _FINE_AMOUNTS.finditer(_schedule_text(part))
+                }
+                if amount is not None and shown != {amount}:
+                    return "Ghi đúng khoản tiền phạt nêu trong đoạn trích và đặt khoản tiền trong mục Chế tài."
+            return None
+        return _direct_sanction_grounding_issue(text)
     if decision.audit_no_sanction:
         return _direct_sanction_grounding_issue(text)
     if decision.reason == "delayed_acceptance":
@@ -255,12 +270,25 @@ def _block_request(block: re.Match[str]) -> bool:
 
 def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
     if (clause := classroom_clause(query)) is not None and not requests_qppl_application(query):
-        disposition = f"{clause.actor} {clause.modal} {clause.action}."
+        consequence = clause.consequence
+        if consequence is not None and consequence.kind == "fine":
+            rule = Rule(
+                consequence.condition,
+                f"Quy định được hàm ý là {consequence.implied_conduct} đúng thời hạn. "
+                "Mốc thời hạn cụ thể cần điều khoản về thời hạn.",
+                consequence.effect + ".",
+            )
+            return QPPLDecision("answer", _render(rule, None), "classroom_rule", classroom=clause)
+        disposition = " ".join(
+            f"{clause.actor} {modal} {action}."
+            for modal, action in ((clause.modal, clause.action), *clause.companions)
+        )
         if clause.excluded:
             disposition += f" Cách xử sự này không áp dụng trong trường hợp {clause.excluded}."
         if clause.permission and normalize_for_search(clause.action).startswith("de nghi "):
             disposition += " Đoạn trích xác định quyền đề nghị. Kết quả giải quyết chưa được xác định."
-        rule = Rule(clause.actor, disposition, "Câu mô phỏng không nêu chế tài trực tiếp.")
+        sanction = consequence.render() if consequence else "Câu mô phỏng không nêu chế tài trực tiếp."
+        rule = Rule(clause.actor, disposition, sanction)
         return QPPLDecision("answer", _render(rule, None), "classroom_rule", classroom=clause)
     parsed = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)
     compare_reward = reward_contrast(parsed)
