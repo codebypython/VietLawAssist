@@ -424,19 +424,43 @@ def _later_order_heirs(query: str) -> List[HeirNode]:
     return nodes
 
 
+def _descendants(heirs):
+    for heir in heirs:
+        yield heir
+        yield from _descendants(heir.children)
+
+
 def _attach_representative_children(groups: Sequence[re.Match[str]], heirs: List[HeirNode]) -> None:
-    for group in groups:
-        parent = next((h for h in heirs if h.name == group["parent"]), None)
-        descendants = _children_from_text(f"{group['count']} con là {group['children']}")
-        if parent is None or parent.relation != HeirRelation.CHILD or parent.children:
-            raise IncompleteLegalFacts("nhánh cha hoặc mẹ của các cháu hưởng thế vị")
-        timing_text = re.sub(r"\bcòn sống\b", " ", group["children"], flags=re.IGNORECASE)
-        if re.search(r"\b(?:chết|mất|còn|không|cùng|đã)\b", timing_text, re.IGNORECASE):
-            raise IncompleteLegalFacts("các cháu trong nhánh thế vị còn sống tại thời điểm mở thừa kế")
-        for child in descendants:
-            child.id = f"{parent.id}_{child.id}"
-            child.relation = HeirRelation.GRANDCHILD_REPRESENTATION
-        parent.children = descendants
+    unmatched = list(groups)
+    positions = {heir.name.casefold(): (heir, 0) for heir in heirs}
+    while unmatched:
+        before = len(unmatched)
+        for group in tuple(unmatched):
+            position = positions.get(group["parent"].casefold())
+            if position is None:
+                continue
+            parent, depth = position
+            if parent.children or depth >= 2 or depth == 0 and parent.relation != HeirRelation.CHILD:
+                raise IncompleteLegalFacts("nhánh cha hoặc mẹ của các cháu, chắt hưởng thế vị")
+            timing_text = re.sub(r"\bcòn sống\b", " ", group["children"], flags=re.IGNORECASE)
+            if re.search(r"\b(?:chết|mất|còn|không|cùng|đã)\b", timing_text, re.IGNORECASE):
+                raise IncompleteLegalFacts("các cháu hoặc chắt còn sống tại thời điểm mở thừa kế")
+            children = _children_from_text(f"{group['count']} con là {group['children']}")
+            count = group["count"].casefold()
+            expected = int(count) if count.isdecimal() else _CHILD_COUNT[count]
+            if not children or expected != len(children):
+                raise IncompleteLegalFacts(f"số lượng và tên đầy đủ các con của {parent.name}")
+            for child in children:
+                name = child.name.casefold()
+                if name in positions:
+                    raise IncompleteLegalFacts("cha hoặc mẹ duy nhất trong từng nhánh thừa kế")
+                child.id = f"{parent.id}_{child.id}"
+                child.relation = HeirRelation.GRANDCHILD_REPRESENTATION
+                positions[name] = (child, depth + 1)
+            parent.children = children
+            unmatched.remove(group)
+        if len(unmatched) == before:
+            raise IncompleteLegalFacts("nhánh cha hoặc mẹ của các cháu, chắt hưởng thế vị")
 
 
 _DECLARED_CHILD = re.compile(
@@ -721,6 +745,11 @@ def _bind_children_after_named_death(query: str, names: set[str], owner: str | N
     # supply the antecedent for an adjacent demonstrative.
     parts = re.split(r"([.!?](?=\s|$)|;)", query)
     original = parts[:]
+    # Numbered named rosters can appear before or after the death statement.
+    # They establish candidates for antecedents, while the tree binds them.
+    names = set(names)
+    for group in _SEPARATE_CHILD_BRANCH.finditer(query):
+        names.update(h.name for h in _children_from_text(f"{group['count']} con là {group['descendants']}"))
     for i in range(0, len(parts), 2):
         clause = original[i]
         inline = _LEAVES_CHILDREN.search(clause)
@@ -744,7 +773,9 @@ def _bind_children_after_named_death(query: str, names: set[str], owner: str | N
         if count is None:
             roster = re.sub(r"(?i)\s+(?:đều\s+)?còn sống\s*$", "", match["descendants"])
             count = str(len(_roster_names(roster)))
-        branch = f" ({stated_parents[0]} có {count} con là {match['descendants'].strip()})"
+        roster = match["descendants"].strip()
+        names.update(child.name for child in _children_from_text(f"{count} con là {roster}"))
+        branch = f" ({stated_parents[0]} có {count} con là {roster})"
         parts[i] = source + "." + branch if inline else branch
     return "".join(parts)
 
@@ -927,7 +958,7 @@ def _stated_alive_at_opening(query: str, name: str, deceased: str | None) -> boo
 
 
 def _case_death_orders(query: str, deceased: Optional[str], heirs: Sequence[HeirNode]):
-    people = [*heirs, *(child for heir in heirs for child in heir.children)]
+    people = list(_descendants(heirs))
     try:
         return read_death_orders(query, deceased, (h.name for h in people))
     except DeathOrderUnclear as exc:
@@ -937,7 +968,7 @@ def _case_death_orders(query: str, deceased: Optional[str], heirs: Sequence[Heir
 def _reject_unmapped_child_deaths(
     query: str, heirs: Sequence[HeirNode], deceased: str | None,
 ) -> None:
-    direct_names = {h.name.casefold() for h in heirs}
+    direct_names = {h.name.casefold() for h in _descendants(heirs)}
     if deceased:
         direct_names.add(deceased.casefold())
     declared = {
@@ -962,13 +993,36 @@ def _later_estate_issue(name: str) -> IncompleteLegalFacts:
     )
 
 
+def _alive_in_representation_roster(query: str, name: str, deceased: str | None) -> bool:
+    if _stated_alive_at_opening(query, name, deceased):
+        return True
+    for group in _PARENT_CHILDREN.finditer(query):
+        if re.search(r"\b(?:đều\s+)?còn sống\s*$", group["children"], re.IGNORECASE):
+            roster = _children_from_text(f"{group['count']} con là {group['children']}")
+            if any(person.name.casefold() == name.casefold() for person in roster):
+                return True
+    return False
+
+
 def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Optional[str]) -> None:
-    people = [*heirs, *(child for heir in heirs for child in heir.children)]
+    people = list(_descendants(heirs))
     name_index = {person.name.casefold(): person for person in people}
     if len(name_index) != len(people):
         raise IncompleteLegalFacts("tên riêng phân biệt cho từng người thừa kế")
     names = "|".join(re.escape(person.name) for person in people)
     orders, remaining = _case_death_orders(query, deceased, heirs)
+    nested = [node for node in people if node.relation == HeirRelation.GRANDCHILD_REPRESENTATION and node.children]
+    nested_names = {node.name.casefold() for node in nested}
+    for root in heirs:
+        if not any(person.name.casefold() in nested_names for person in root.children):
+            continue
+        for descendant in _descendants(root.children):
+            key = descendant.name.casefold()
+            if key in nested_names:
+                if orders.get(key) not in (DeathOrder.BEFORE, DeathOrder.SAME):
+                    raise IncompleteLegalFacts(f"thời điểm {descendant.name} qua đời so với thời điểm mở thừa kế")
+            elif key not in orders and not _alive_in_representation_roster(query, descendant.name, deceased):
+                raise IncompleteLegalFacts(f"{descendant.name} còn sống vào thời điểm mở thừa kế hay không")
     for status, statement in _STATUS_STATEMENTS.items():
         if not names:
             break
@@ -986,14 +1040,16 @@ def _apply_named_heir_statuses(query: str, heirs: List[HeirNode], deceased: Opti
 
     for name, order in orders.items():
         person = name_index[name]
-        if person.relation == HeirRelation.GRANDCHILD_REPRESENTATION:
+        if person.relation == HeirRelation.GRANDCHILD_REPRESENTATION and (
+            name not in nested_names or order not in (DeathOrder.BEFORE, DeathOrder.SAME)
+        ):
             raise IncompleteLegalFacts(f"nhánh thừa kế tiếp theo của {person.name} và người còn sống khi mở thừa kế")
         if order == DeathOrder.AFTER:
             # This heir received a share at the first opening. Their descendants
             # cannot represent them in that estate.
             person.children = []
             continue
-        if _stated_alive_at_opening(query, person.name, deceased):
+        if _alive_in_representation_roster(query, person.name, deceased):
             raise IncompleteLegalFacts(
                 f"{person.name} còn sống lúc mở thừa kế hay đã qua đời trước, cùng thời điểm hay sau đó"
             )
@@ -2117,8 +2173,7 @@ def extract_inheritance_state_from_query(
     direct_children = anonymous_children or _children_from_text(_PARENT_CHILDREN.sub(" ", clean_q))
     heirs.extend(direct_children)
     _attach_representative_children(descendant_groups, heirs)
-    named_children = {child.name.casefold() for child in direct_children}
-    named_children.update(child.name.casefold() for parent in direct_children for child in parent.children)
+    named_children = {child.name.casefold() for child in _descendants(direct_children)}
     for raw_name in re.findall(rf"(?i:\bcháu\s+)({_PERSON})", clean_q):
         if raw_name.casefold() not in named_children:
             raise IncompleteLegalFacts(f"quan hệ giữa {raw_name} và người để lại di sản")
@@ -2132,8 +2187,7 @@ def extract_inheritance_state_from_query(
         h.relation in {HeirRelation.FATHER, HeirRelation.MOTHER} for h in heirs
     ):
         raise IncompleteLegalFacts("danh sách cha mẹ còn sống khi mở thừa kế")
-    named_heirs = {h.name.casefold() for h in heirs}
-    named_heirs.update(c.name.casefold() for h in heirs for c in h.children)
+    named_heirs = {h.name.casefold() for h in _descendants(heirs)}
     deceased_names = {
         name for name in _opening_person_names(clean_q) if name.casefold() not in named_heirs
     }
@@ -2159,7 +2213,9 @@ def extract_inheritance_state_from_query(
     if any(h.name == deceased for h in heirs):
         raise IncompleteLegalFacts("người để lại di sản và từng người hưởng di sản")
     def can_inherit(node: HeirNode) -> bool:
-        return node.status == HeirStatus.ALIVE or any(c.status == HeirStatus.ALIVE for c in node.children)
+        return node.status == HeirStatus.ALIVE or any(
+            child.status == HeirStatus.ALIVE for child in _descendants(node.children)
+        )
 
     first_order_eligible = any(can_inherit(h) for h in heirs if h.relation in _FIRST_ORDER_RELATIONS)
     second_order_eligible = any(can_inherit(h) for h in later_heirs if h.relation != HeirRelation.UNCLE_AUNT)
@@ -2414,10 +2470,10 @@ def run_inheritance_verification(
     pending_second_estates = []
     has_later_death = DeathOrder.AFTER in orders.values()
     first_only = first_estate_only(clean_q, state.deceased_name)
-    for child in (child for heir in state.heirs for child in heir.children):
-        if child.name.casefold() in orders:
-            raise IncompleteLegalFacts(f"nhánh thừa kế tiếp theo của {child.name} và người còn sống khi mở thừa kế")
-    for heir in state.heirs:
+    for heir in _descendants(state.heirs):
+        if heir.relation == HeirRelation.GRANDCHILD_REPRESENTATION and heir.name.casefold() in orders:
+            if not heir.children or orders[heir.name.casefold()] not in (DeathOrder.BEFORE, DeathOrder.SAME):
+                raise IncompleteLegalFacts(f"nhánh thừa kế tiếp theo của {heir.name} và người còn sống khi mở thừa kế")
         order = orders.get(heir.name.casefold())
         if order is None:
             continue
