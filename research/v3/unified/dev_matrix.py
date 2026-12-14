@@ -634,6 +634,15 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
                 expected[stage].add(key)
     require(expected["draft"], f"{arm}: no actual model drafts")
     _check_variant_totals(arm, report, rows, expected)
+    grades = _grade_variant(root, arm, files, cases, judge, lock, rows, expected, capture)
+    return ArmScores(runtime_sha256=files["runtime"], **grades), lock, rows, {
+        **run_receipt, **{key: provenance.get(key) for key in ("package_sha256", "package_git",
+                                                              "inputs_sha256", "adapter_receipt_sha256")}
+    }
+
+
+def _grade_variant(root, arm, files, cases, judge, lock, rows, expected, capture):
+    """Verify grades and bind each prediction to its native observation."""
     grades = {}
     for stage in STAGES:
         if not expected[stage]:
@@ -653,17 +662,18 @@ def _variant(root: Path, arm: str, files: dict, cases: dict[str, Case],
                 attempt = row["attempts"][ATTEMPT_STAGES.index(stage)]
                 require(digest(pred["answer"].encode("utf8")) == attempt["capture"]["visible_sha256"],
                         f"{arm} {stage}: prediction and visible attempt text differ")
-    return ArmScores(runtime_sha256=files["runtime"], **grades), lock, rows, {
-        **run_receipt, **{key: provenance.get(key) for key in ("package_sha256", "package_git",
-                                                              "inputs_sha256", "adapter_receipt_sha256")}
-    }
+    return grades
 
 
-def assemble(root: Path, manifest_sha256: str) -> tuple[dict, dict]:
+def assemble(root: Path, manifest_sha256: str, *, allow_colab_development: bool = False) -> tuple[dict, dict]:
     # Delay backend-dependent imports until grading to keep collection isolated.
     from .judge_remote import ensure_independent
 
     manifest = object_at(root, "matrix.json", manifest_sha256)
+    if "colab_plan_sha256" in manifest:
+        require(allow_colab_development, "Colab development matrix requires explicit opt-in")
+        from . import dev_colab
+        return dev_colab.assemble(root, manifest, manifest_sha256)
     seed = manifest.get("seed")
     files, judge = manifest["arms"], manifest["judge"]
     dispatch, cohort = manifest["dispatch_sha256"], manifest["cohort_sha256"]
@@ -752,11 +762,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("collection", type=Path)
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--colab-development", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.output.exists():
             raise FileExistsError("Output already exists")
-        data, report = assemble(args.collection, args.manifest_sha256)
+        data, report = assemble(args.collection, args.manifest_sha256,
+                                allow_colab_development=args.colab_development)
         report["comparison_input_sha256"] = digest(json_bytes(data))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.output.parent) as scratch:
