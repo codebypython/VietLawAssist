@@ -53,3 +53,7 @@ python -B -m pytest -q @tests
 Worker tiếp theo khôi phục vào thư mục tạm riêng, đọc mọi tệp và xác minh SHA-256. Bộ huấn luyện nhận thư mục đầu ra trống và điểm khôi phục đã kiểm tra. Những bước sau checkpoint chưa lưu trọn vẹn có thể phải chạy lại. Nếu đã có mốc cuối, bộ đọc đối chiếu trạng thái và nhật ký thực để hoàn tất biên nhận. Khi ứng dụng đã hoàn tất, tải lại theo đúng tác vụ cuối cùng trong RPC. Đối chiếu danh sách tác vụ trong RPC và mã băm thành phần trong local.json trước khi xuất shortlist.
 
 Một lượt đã đóng vì lỗi cần giữ nguyên hồ sơ. Tuyệt đối không gán mã lượt mới cho checkpoint mất nhật ký, ước lượng tốc độ từng bước từ thời gian phiên hoặc cấp lại lượt khi chưa đối soát lần trước.
+
+## Dữ liệu trả về khi tắt mạng
+
+Worker lưu danh mục đầy đủ trong finished.json trên Volume riêng. RPC chỉ trả thông tin nhận dạng và mã băm trong envelope.json để dữ liệu vừa trong bản tin Modal. Bộ điều phối đọc lại danh mục, kiểm mã băm toàn bộ và mã băm biên nhận trước khi lưu rpc.json. Tệp này chứa danh mục đã xác minh. Nếu giao vận bị ngắt trước khi có envelope, cần đối chiếu mã băm ở log GPU với biên nhận trên Volume, kiểm ứng dụng, tác vụ và đủ tệp, lưu riêng biên bản khôi phục trước khi tiếp tục.

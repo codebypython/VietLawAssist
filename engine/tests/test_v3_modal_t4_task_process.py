@@ -112,3 +112,30 @@ def test_runner_output_reconciliation(tmp_path,monkeypatch):
     assert result["initial_start_unix"]==102
     assert len(result["attempts"])==2 and len(count)==3
     assert result["files"].keys()=={"run-receipt.json"}
+
+
+def test_rpc_always_fits_inline(tmp_path):
+    from research.v3.unified.modal_t4 import controller as ctl
+
+    response = dict(meta(), files={f"update-{n:06d}.json": "b"*64 for n in range(1,113)})
+    response["files"]["run-receipt.json"] = "a"*64
+    response.update(exit_code=0, success=True)
+    raw = json.dumps(response, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+    pointer = tp.pointer(response)
+    assert len(raw) > 9000 and len(json.dumps(pointer)) < 1024
+    volume = SimpleVolume(response["owner_tag"], raw)
+    assert ctl.resolve_pointer(pointer, volume, dict(owner_tag=response["owner_tag"]), response["app_id"]) == response
+    for field in ("owner_tag","app_id","task_id","job_sha256","artifact_sha256","finished_sha256"):
+        with pytest.raises(ValueError):
+            ctl.resolve_pointer(dict(pointer,**{field:"mismatch"}),volume,dict(owner_tag=response["owner_tag"]),response["app_id"])
+    with pytest.raises(ValueError):
+        ctl.resolve_pointer(pointer,SimpleVolume(response["owner_tag"],raw+b" "),dict(owner_tag=response["owner_tag"]),response["app_id"])
+
+
+class SimpleVolume:
+    def __init__(self,owner,data):
+        self.owner,self.data=owner,data
+
+    def read_file(self,name):
+        assert name==self.owner+"/finished.json"
+        return [self.data[:10],self.data[10:]]

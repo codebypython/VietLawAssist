@@ -1,6 +1,7 @@
 """Bound replay of one registered, time-limited training invocation on Modal."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,15 @@ def write_record(path, data):
         json.dump(data, stream, ensure_ascii=False, sort_keys=True, allow_nan=False)
         stream.flush()
         os.fsync(stream.fileno())
+
+
+def pointer(record):
+    """Only return the small checksum envelope. The full inventory stays on the private Volume."""
+    raw = json.dumps(record, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
+    name = "run-receipt.json" if "run-receipt.json" in record["files"] else "gpu-probe.json"
+    return dict(schema="modal-t4-finished/1", owner_tag=record["owner_tag"], app_id=record["app_id"],
+                task_id=record["task_id"], job_sha256=record["job_sha256"],
+                finished_sha256=hashlib.sha256(raw).hexdigest(), artifact_sha256=record["files"][name])
 
 
 def begin(prefix, meta, issued):

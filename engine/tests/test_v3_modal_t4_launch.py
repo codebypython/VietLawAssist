@@ -116,7 +116,9 @@ def test_launch_reads_back_and_can_retrieve_same_closed_app(tmp_path, monkeypatc
         reply.update(attempt, attempts=[attempt], output_task=task_id, initial_start_unix=job["issued_unix"],
                      finished_unix=job["issued_unix"]+10, exit_code=0)
         assert job["arm"] == "C3"
-        return SimpleNamespace(object_id="fc-0123456789abcde", get=lambda **options: reply)
+        from research.v3.unified.modal_t4.task_process import pointer
+        store[f"{owner}/finished.json"] = ctl.json.dumps(reply, sort_keys=True).encode()
+        return SimpleNamespace(object_id="fc-0123456789abcde", get=lambda **options: pointer(reply))
 
     def app_run(**settings):
         assert settings == {"detach": True, "environment_name": ctl.ENVIRONMENT}
@@ -141,7 +143,7 @@ def test_launch_reads_back_and_can_retrieve_same_closed_app(tmp_path, monkeypatc
                     app=stopped if phase == "after" else None, observed_unix=1770004012,
                     budget=dict(billed_cost_usd="0", metered_cost_usd="2.00"))
 
-    volume = SimpleNamespace(object_id=volume_id, hydrate=Mock(),
+    volume = SimpleNamespace(object_id=volume_id, hydrate=Mock(), read_file=lambda key: [store[key]],
                              read_file_into_fileobj=lambda key, stream: stream.write(store[key]))
     modal = SimpleNamespace(__version__="1.7.0", enable_output=nullcontext,
                             Volume=SimpleNamespace(from_name=Mock(return_value=volume)))
@@ -154,7 +156,9 @@ def test_launch_reads_back_and_can_retrieve_same_closed_app(tmp_path, monkeypatc
                  "--output-root", str(output), "--wallet", str(path), "--reserved-usd", ".23"])
     assert order == ["before", "app", "spawn", "stop", "after"]
     target = output / run_id / "C3-train"
+    assert ctl.read(target / "envelope.json")["finished_sha256"] == ctl.digest(store[f"{owner}/finished.json"])
     assert {entry.name for entry in target.iterdir()} == {
+        "envelope.json",
         "before.json", "local.json", "job.json", "app.json", "call.json", "rpc.json", "stopped.json", "after.json",
         "result", "readback.json",
     }

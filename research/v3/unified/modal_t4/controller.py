@@ -117,6 +117,21 @@ def file_list(files):
         require(valid_file(name) and isinstance(pin, str) and PIN.fullmatch(pin), "Unexpected artifact or hash")
 
 
+def resolve_pointer(envelope, volume, job, app_id):
+    """Verify every retrieved byte against a pin returned directly over RPC."""
+    require(envelope.get("schema") == "modal-t4-finished/1"
+            and envelope.get("app_id") == app_id and envelope.get("owner_tag") == job["owner_tag"],
+            "Unexpected training reply")
+    raw = b"".join(volume.read_file(f"{job['owner_tag']}/finished.json"))
+    require(0 < len(raw) < 100_000 and digest(raw) == envelope["finished_sha256"],
+            "Provider result differs from RPC pin")
+    import json
+    from .task_process import pointer
+    result = json.loads(raw)
+    require(envelope == pointer(result), "Different worker or receipt")
+    return result
+
+
 def verify_rpc(meta, job, app_id, runner_pin):
     name = "gpu-probe.json" if job["phase"] == "probe" else "run-receipt.json"
     require(meta["success"] is True and meta["app_id"] == app_id and meta["owner_tag"] == job["owner_tag"]
@@ -247,10 +262,10 @@ def resources(modal, owner, seconds, *, bundle, wheel_lock):
         if job["deadline_unix"] - time.time() - 35 < 300:
             raise TimeoutError("Insufficient time left")
         sys.path.insert(0, str(path))
-        from task_process import execute
+        from task_process import execute, pointer
 
         meta = dict(job_sha256=job_pin, owner_tag=owner, app_id=expected_app, task_id=os.environ["MODAL_TASK_ID"],
                     runner_sha256=runner_pin, component_pins=components, started_unix=int(time.time()))
-        return execute(job, job_bytes, meta, volume)
+        return pointer(execute(job, job_bytes, meta, volume))
 
     return app, train_one, volume
