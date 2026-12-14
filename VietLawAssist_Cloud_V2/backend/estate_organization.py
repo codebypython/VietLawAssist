@@ -305,10 +305,10 @@ def _allocate(net, org_money, personal_money, org_label, beneficiary, children,
     articles = [611, 612, 613, 643, 644, 650, 651] if legal_pool else [611, 612, 613, 643, 644]
     estate = f"Di sản ròng là {net:,} đồng tài sản riêng. Đề xác định không có nghĩa vụ tài sản hay chi phí."
     if assumptions:
-        estate = f"Đề đã cho di sản ròng {net:,} đồng. Phép chia giả định " + ", ".join(assumptions) + "."
+        estate = f"Đề đã cho di sản ròng {net:,} đồng."
         legal_text = legal_text.replace("con đẻ", "con")
         protection_text = protection_text.replace("con đẻ", "con")
-    return _reply(
+    answer, anchor = _reply(
         [
             estate,
             legal_text,
@@ -322,3 +322,6 @@ def _allocate(net, org_money, personal_money, org_label, beneficiary, children,
         _format_rows(rows, net),
         **({"assumptions": assumptions} if assumptions else {}),
     )
+    if assumptions:
+        answer = "Bảng chia dưới đây chỉ áp dụng nếu " + ", ".join(assumptions) + ".\n\n" + answer
+    return answer, anchor

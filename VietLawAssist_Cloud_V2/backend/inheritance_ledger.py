@@ -50,14 +50,19 @@ _CASH_VALUE = (
 )
 _CLAIM_TOTAL = re.compile(
     rf"(?im)(?:^|[.!?;]\s+)\s*(?:[-#*]+\s*)?(?:Bước\s+5[^:\n]*:\*{{0,2}}\s*)?"
-    rf"tổng\s+(?:phân bổ|chia|cộng)(?P<rounded>\s+làm tròn)?(?:\s+là|\s*[:=])?\s*"
+    rf"tổng\s+(?:phân bổ|chia|cộng|di sản ròng|"
+    rf"số tiền (?:được )?(?:chia|phân bổ)(?: cho (?:các (?:bên|thừa kế)|(?:từng|mọi) người))?|"
+    rf"(?:các )?phần (?:di sản )?(?:được |cùng )?(?:hưởng|chia|nhận))"
+    rf"(?P<rounded>\s+làm tròn)?(?:\s+là|\s*[:=])?\s*"
     rf"(?P<cash>{_CASH_VALUE}\s*(?:{_UNIT})(?!\w))"
     rf"(?:\s*/\s*(?P<balance>{_CASH_VALUE}\s*(?:{_UNIT})(?!\w)))?"
 )
 
 
 def total_claims_match(text: str, exact: Fraction, rounded: int) -> bool:
-    for match in _CLAIM_TOTAL.finditer(text):
+    # Markdown emphasis can surround a total label or the amount itself.
+    plain = re.sub(r"\*{1,3}|_{1,3}", "", text)
+    for match in _CLAIM_TOTAL.finditer(plain):
         expected = rounded if match["rounded"] else exact
         if any(parse_money_cell(match[field]) != expected for field in ("cash", "balance") if match[field]):
             return False

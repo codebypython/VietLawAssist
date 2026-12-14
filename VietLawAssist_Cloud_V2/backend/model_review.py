@@ -6,6 +6,7 @@ from fractions import Fraction
 import re
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
+from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import verified_assumptions
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements, tf_verdict_issue
@@ -35,11 +36,75 @@ _AGE_LABEL = re.compile(r"\b(?:dac biet nghiem trong|rat nghiem trong|it nghiem 
 _AGE_VERDICT = re.compile(
     r"\b(?P<no>khong |chua )?(?:dap ung|du|dat)(?: (?:dieu kien|moc))? tuoi\b"
 )
-_GUILT = re.compile(
-    r"\b(?:co toi|(?:chac chan |bat buoc )?phai chiu (?:trach nhiem hinh su|tnhs))\b"
+_AGE_LAW_PREFIX = re.compile(
+    r"^(?:theo (?:quy dinh(?: tai| cua)? )?|can cu )?(?:(?:khoan [12] )dieu 12|dieu 12(?: khoan [12])?)"
+    r"(?: cua)?(?: blhs(?: 2015)?| bo luat hinh su(?: 2015)?)?"
+    r"(?: sua doi bo sung 2017)? (?=(?:nguoi|chu the|ca nhan) )"
 )
-_UNQUALIFIED_EXONERATION = re.compile(
-    r"\b(?:khong|chua) (?:(?:phai |can )?chiu|bi truy cuu) (?:trach nhiem hinh su|tnhs)\b"
+_AGE_LAW_SUBJECT = r"(?:nguoi|ca nhan)"
+_LIABILITY = r"(?:trach nhiem hinh su|tnhs)"
+_AGE_LAW_SUBJECT_PREFIX = rf"{_AGE_LAW_SUBJECT} (?:(?:tu |chua )?du |tu |duoi )\d+"
+_VERY_OR_EXTREME = (
+    r"(?:rat nghiem trong (?:hoac |va )?(?:toi (?:pham )?)?dac biet nghiem trong|"
+    r"dac biet nghiem trong (?:hoac |va )(?:toi (?:pham )?)?rat nghiem trong)"
+)
+_AGE_CATALOGUE = (
+    r"(?:(?:thuoc|nam trong|duoc liet ke trong) (?:danh muc|danh sach)"
+    r"(?: (?:tai|cua|o|quy dinh tai))?(?: khoan 2 dieu 12)?(?: blhs(?: 2015)?)?|"
+    r"(?:duoc )?quy dinh tai (?:mot trong )?cac dieu sau day)"
+)
+_AGE_LAW_UNDER_16 = re.compile(
+    rf"^{_AGE_LAW_SUBJECT} tu du 14(?: tuoi)? den duoi 16 tuoi chi (?:phai )?chiu {_LIABILITY}"
+    rf" (?:ve|doi voi) (?:cac )?toi (?:pham )?{_VERY_OR_EXTREME} (?:va )?{_AGE_CATALOGUE}$"
+)
+_AGE_LAW_UNDER_16_GROUP = re.compile(
+    rf"^(?:khoan 2 )?dieu 12(?: blhs(?: 2015)?)? gioi han {_AGE_LAW_SUBJECT} tu du 14(?: tuoi)?"
+    rf" den duoi 16 tuoi o nhom toi (?:pham )?{_VERY_OR_EXTREME} (?:va )?{_AGE_CATALOGUE}$"
+)
+_AGE_LAW_16_OR_OLDER = re.compile(
+    rf"^{_AGE_LAW_SUBJECT} tu du 16 tuoi(?: tro len)? phai chiu {_LIABILITY} ve (?:moi|tat ca) toi pham"
+    r" (?:tru (?:nhung |cac )?(?:toi pham|truong hop) (?:ma )?(?:bo luat(?: nay)?|blhs|luat)"
+    r" (?:co )?quy dinh khac|tru truong hop co quy dinh khac)$"
+)
+_AGE_LAW_UNDER_14 = re.compile(
+    rf"^{_AGE_LAW_SUBJECT} (?:chua du|duoi) 14 tuoi khong (?:phai )?chiu {_LIABILITY}$"
+)
+_GUILT = re.compile(rf"\b(?:co toi|(?:phai |can )?chiu {_LIABILITY}|bi truy cuu {_LIABILITY})\b")
+_PENDING_LIABILITY = re.compile(
+    r"^(?:(?:ket luan|luu y|can luu y|dong thoi) )?"
+    r"(?:(?:chua|khong) the|chua du can cu de|can xem xet them truoc khi|"
+    r"can them can cu de) (?:ket luan|khang dinh|xac dinh|nhan dinh)\b"
+)
+_SCOPED_AGE_PREDICATE = re.compile(r"\b(?:dieu kien tuoi|moc tuoi|do tuoi)(?: de)? ?$")
+_NEGATION = re.compile(r"\b(?:khong|chua) $")
+_AGE_LEADING_WORD = re.compile(r"\b([^\W\d_]+)(?=\s+\d+\s+tuổi\b)", re.I)
+_AGE_RANGE_WORDS = {"từ", "đến", "dưới", "trên", "tu", "den", "duoi", "tren"}
+_SEVERITY_DEFINITION = re.compile(
+    rf"^toi (?:pham )?{_AGE_LABEL.pattern} la (?:toi (?:pham )?co|loai toi (?:pham )?co|"
+    r"loai co|toi ma|toi pham ma|loai toi ma) .+$"
+)
+_SEVERITY_LIST = re.compile(
+    r"^(?:dieu 9(?: blhs(?: 2015)?)?|bo luat hinh su|toi pham)"
+    r" (?:chia|phan|phan loai|chia toi pham|phan loai toi pham|phan chia|duoc chia)"
+    r" (?:thanh|lam) (?:4 |bon )?(?:loai(?: gom)? )?(?:toi (?:pham )?)?.+$"
+)
+_SEVERITY_THRESHOLD = re.compile(
+    r"\b(?:chua dat|khong dat|duoi nguong|khong thuoc|khong phai|khong duoc xep(?: vao)?)"
+    r"(?: muc(?: do)?| nguong| nhom| loai| toi| pham)* $"
+)
+_SEVERITY_APPLIED = re.compile(
+    r"\b(?:la|thuoc|duoc xep(?: vao)?|xep vao|duoc phan loai(?: la)?|xac dinh la|"
+    r"phan loai(?: la)?|phan loai theo dieu 9(?: blhs(?: 2015)?)?)"
+    r"(?: muc(?: do)?| nhom| loai| toi| pham)* $"
+)
+_SEVERITY_ARTICLE_CONTEXT = re.compile(r"^theo dieu 9(?: blhs(?: 2015)?)? ")
+_SEVERITY_CLASSIFICATION_TITLE = re.compile(
+    r"^(?:buoc \d+ )?phan loai(?: toi pham)?(?: theo (?:dieu 9(?: blhs(?: 2015)?)?|khung(?: hinh)? phat))? "
+)
+_APPLIED_CLAUSE = re.compile(
+    r"(?i)(?:\s*[,–—]\s*|\s+)(?:còn|song|nhưng|trong khi|tuy nhiên|và)\s+"
+    r"(?=(?:khung|hành vi|đây|khoản|trường hợp|tội này)\b)"
+    r"|\b(?:nhưng|tuy nhiên|trái lại|do đó|vì vậy)\b"
 )
 _EXPLICIT_AGE_QUALIFIER = re.compile(
     r"\b(?:ve (?:mat |dieu kien )?tuoi|(?:xet|tinh) (?:rieng |ve )?tuoi|"
@@ -50,14 +115,17 @@ _MAXIMUM_ASSERTION = re.compile(
     rf"\bmuc cao nhat(?: cua khung(?: hinh phat)?)? la "
     rf"(?P<first>{_MAXIMUM_VALUE})(?: hoac (?P<alternative>{_MAXIMUM_VALUE}))?\b"
 )
-_CONDITIONAL_OR_NEGATIVE = re.compile(
-    r"\b(?:khong|chua|neu|chi khi|tuy|co the|can xem xet|can doi chieu)\b"
-)
 _SEVERITIES = {
     "LESS_SERIOUS": "it nghiem trong",
     "SERIOUS": "nghiem trong",
     "VERY_SERIOUS": "rat nghiem trong",
     "EXTREMELY_SERIOUS": "dac biet nghiem trong",
+}
+_SEVERITY_LABELS = {
+    "LESS_SERIOUS": "tội phạm ít nghiêm trọng",
+    "SERIOUS": "tội phạm nghiêm trọng",
+    "VERY_SERIOUS": "tội phạm rất nghiêm trọng",
+    "EXTREMELY_SERIOUS": "tội phạm đặc biệt nghiêm trọng",
 }
 _SECTION = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*{1,2})?\s*(?:phần\s+)?([1-3])\s*[.):]", re.IGNORECASE | re.MULTILINE)
 
@@ -133,16 +201,61 @@ def _representation_issue(draft: str, question: str, reference: str, proof: Mapp
     return None
 
 
+_CONDITIONAL_LEAD = re.compile(
+    r"\b(?:bang chia(?: duoi day)?|ket qua|phep chia)(?: nay)? "
+    r"chi (?:co gia tri |duoc )?ap dung (?:neu|khi)\b"
+)
+_UNCONDITIONAL = re.compile(
+    r"\b(?:khong (?:can (?:thoa man|dap ung|kiem tra)|phu thuoc vao) "
+    r"(?:cac |nhung |bat ky )?(?:gia dinh|dieu kien)|"
+    r"(?:gia dinh|dieu kien)(?: nay| tren)? khong can (?:thoa man|dap ung)|"
+    r"(?:bang chia|ket qua|phep chia)(?: nay)? (?:luon|van) ap dung "
+    r"(?:du|ngay ca khi|ke ca khi))\b"
+)
+
+
+def _conditional_estate_issue(draft: str, anchor: Mapping) -> str | None:
+    terms = verified_assumptions(anchor)
+    generic = "Trình bày đây là phép chia có điều kiện và nêu đủ giả định đã đối chiếu trước Bước 1."
+    if not terms:
+        return generic
+    before = _STEPS.split(draft, maxsplit=1)[0]
+    supplied = set()
+    for line in before.splitlines():
+        if line.startswith((">", "|")):
+            continue
+        for sentence in re.split(r"[.!?]", line):
+            text = normalize_for_search(sentence)
+            prefix = _CONDITIONAL_LEAD.search(text)
+            if not prefix or text[:prefix.start()] not in {"", "vi du tinh theo gia dinh"}:
+                continue
+            # List items and coordinator punctuation may vary. After matching
+            # whole clauses, unknown words indicate a different condition.
+            remainder = f" {text[prefix.end():].strip()} "
+            given = set()
+            for term in terms:
+                key = f" {normalize_for_search(term)} "
+                if key in remainder:
+                    given.add(term)
+                    remainder = remainder.replace(key, " ", 1)
+            if all(word in {"va", "dong", "thoi"} for word in remainder.split()):
+                supplied.update(given)
+    if _UNCONDITIONAL.search(normalize_for_search(draft)):
+        return "Kết luận phải giữ giới hạn của các giả định đã đối chiếu."
+    missing = [term for term in terms if term not in supplied]
+    if missing:
+        return "Trước Bước 1, ghi bảng chia chỉ áp dụng nếu " + ", ".join(missing) + "."
+    return None
+
+
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
-    if anchor.get("representation_steps") and (issue := _representation_issue(draft, question, reference, anchor)):
-        return issue
-    if anchor.get("status") == "CONDITIONAL" or anchor.get("assumptions"):
-        normalized = normalize_for_search(draft)
-        assumptions = anchor.get("assumptions", ())
-        if not assumptions or any(normalize_for_search(a) not in normalized for a in assumptions):
-            return "Nêu đầy đủ giả định và điều kiện áp dụng của phép chia."
+    # Scenario-specific anchors can use a reserve or alternative table
+    # instead of prose assumptions. Keep their existing mechanism.
+    if anchor.get("assumptions") or anchor.get("status") == "CONDITIONAL" and not anchor.get("primary_table_condition"):
+        if issue := _conditional_estate_issue(draft, anchor):
+            return issue
     rows = anchor.get("structured_table")
     if not isinstance(rows, list) or any(
         not isinstance(row, Mapping) or not isinstance(row.get("heir_name"), str)
@@ -202,7 +315,9 @@ def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mappin
     ):
         return "Ghi tổng phân bổ đúng với di sản ròng và số làm tròn đã kiểm chứng."
     if not total_claims_match(ledger.prose, exact_total, total):
-        return "Kết luận tổng phân bổ phải khớp di sản ròng và số làm tròn đã kiểm chứng."
+        return f"Tổng phân bổ đã kiểm chứng là {total:,} đồng. Xóa các tổng tiền tự thêm hoặc ghi đúng số này."
+    if anchor.get("representation_steps") and (issue := _representation_issue(draft, question, reference, anchor)):
+        return issue
     first_step_text = _STEPS.split(draft)[2]
     known_heading = re.compile(r"di sản ròng(?:\s+E)?\s*[=:]\s*", re.IGNORECASE)
     plain_step = re.sub(r"[*_]", "", first_step_text)
@@ -279,6 +394,121 @@ def _supplementary_penalty_issue(draft: str, proof: Mapping) -> str | None:
     return None
 
 
+def _age_law_statement(text: str) -> tuple[bool, str | None]:
+    """Recognize tightly scoped statutory statements before individual review."""
+    rule = _AGE_LAW_PREFIX.sub("", text)
+    if _AGE_LAW_UNDER_14.fullmatch(rule):
+        return True, None
+    if _AGE_LAW_UNDER_16.fullmatch(rule) or _AGE_LAW_UNDER_16_GROUP.fullmatch(text):
+        # A contrary article reference is never a synonym for this catalogue.
+        if re.search(r"\bkhoan 1 dieu 12\b|\bdieu 12 khoan 1\b", text):
+            return True, "Dẫn đúng danh mục tại khoản 2 Điều 12 BLHS."
+        return True, None
+    if _AGE_LAW_16_OR_OLDER.fullmatch(rule):
+        if re.search(r"\bkhoan 2 dieu 12\b|\bdieu 12 khoan 2\b", text):
+            return True, "Đối chiếu đúng khoản 1 Điều 12 BLHS về mốc từ đủ 16 tuổi."
+        return True, None
+    if re.match(_AGE_LAW_SUBJECT_PREFIX, rule) and _GUILT.search(rule):
+        if re.match(rf"^{_AGE_LAW_SUBJECT} tu du 16 tuoi\b", rule):
+            return True, "Nêu mốc tuổi chung và ngoại lệ theo khoản 1 Điều 12 BLHS."
+        return True, (
+            "Khi dẫn khoản 2 Điều 12 BLHS, giữ đủ khoảng từ đủ 14 đến dưới 16 tuổi, "
+            "hai loại tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng và giới hạn danh mục."
+        )
+    if re.match(r"^(?:khoan 2 )?dieu 12(?: blhs(?: 2015)?)? gioi han nguoi tu", text):
+        return True, "Giữ đầy đủ nhóm tuổi, hai loại tội và danh mục của khoản 2 Điều 12 BLHS."
+    return False, None
+
+
+def _individual_liability_issue(text: str, expected_verdict: bool | None) -> str | None:
+    previous_end = 0
+    for claim in _GUILT.finditer(text):
+        before = text[previous_end:claim.start()]
+        previous_end = claim.end()
+        if _SCOPED_AGE_PREDICATE.search(before) or _PENDING_LIABILITY.match(before):
+            continue
+        if _NEGATION.search(before):
+            scope = before + claim[0] + text[claim.end():].split(" va ", 1)[0]
+            if (claim[0] != "co toi" and expected_verdict is False
+                    and _EXPLICIT_AGE_QUALIFIER.search(scope)):
+                continue
+            return "Nêu rõ kết luận chưa đáp ứng điều kiện tuổi đối với khung đang xét."
+        return "Chỉ kết luận điều kiện tuổi. Cần các căn cứ khác trước khi kết luận có tội hoặc phải chịu trách nhiệm hình sự."
+    return None
+
+
+def _age_severity_mentions(text: str) -> tuple[set[str], set[str]]:
+    """Collect labels asserted for the case, and separate labels it excludes."""
+    text = _SEVERITY_ARTICLE_CONTEXT.sub("", text)
+    if (_SEVERITY_DEFINITION.fullmatch(text) or _SEVERITY_LIST.fullmatch(text)
+            or re.match(r"^(?:theo )?(?:khoan 2 )?dieu 12(?: blhs)? (?:quy dinh|noi ve)\b", text)):
+        return set(), set()
+    text = _SEVERITY_CLASSIFICATION_TITLE.sub("", text)
+    asserted: set[str] = set()
+    excluded: set[str] = set()
+    preceding_kind = None
+    previous_end = 0
+    for label in _AGE_LABEL.finditer(text):
+        before = text[:label.start()]
+        connector = text[previous_end:label.start()]
+        if _SEVERITY_THRESHOLD.search(before) or (
+                preceding_kind == "excluded" and re.fullmatch(r" (?:hoac|va) (?:toi (?:pham )?)?", connector)):
+            excluded.add(label[0])
+            preceding_kind = "excluded"
+        elif (_SEVERITY_APPLIED.search(before)
+              or (preceding_kind == "asserted" and re.fullmatch(r" (?:hoac|va) (?:toi (?:pham )?)?", connector))
+              or (before in {"", "toi ", "toi pham "} and not text[label.end():].startswith(" la "))):
+            asserted.add(label[0])
+            preceding_kind = "asserted"
+        else:
+            preceding_kind = None
+        previous_end = label.end()
+    return asserted, excluded
+
+
+def _age_fact_text(clause: str, normalized: str) -> str:
+    """Keep an accented name such as Tú distinct from the range marker từ."""
+    def disambiguate(match: re.Match) -> str:
+        word = match[1]
+        plain = normalize_for_search(word)
+        if plain in _AGE_RANGE_WORDS and word.casefold() not in _AGE_RANGE_WORDS:
+            return word + " có tuổi là"
+        return word
+
+    spelling = _AGE_LEADING_WORD.sub(disambiguate, clause)
+    return normalized if clause == spelling else normalize_for_search(spelling)
+
+
+def _review_age_facts(
+    text: str, subject: str, years: int, month: int | None,
+    maximum: re.Match | None, expected_verdict: bool | None,
+) -> tuple[bool, bool, str | None]:
+    age_found = verdict_found = False
+    subject_found = bool(subject and re.search(rf"\b{re.escape(subject)}\b", text))
+    fact = subject_found or _AGE_FACT.search(text)
+    for match in _AGE.finditer(text):
+        if _AGE_THRESHOLD.search(text[:match.start()]):
+            continue
+        age_claim = int(match[1])
+        months = int(match[2]) if match[2] is not None else None
+        if fact and (age_claim != years or (month is not None and months != month)):
+            return False, False, "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
+        if age_claim == years and (month is None or months == month):
+            age_found = True
+    for conclusion in _AGE_VERDICT.finditer(text):
+        before = text[:conclusion.start()]
+        if re.search(r"\b(?:neu|truong hop|gia su)\b", before) and not subject_found:
+            continue
+        met = conclusion["no"] is None
+        if type(expected_verdict) is bool and met != expected_verdict:
+            return False, False, "Kết luận về điều kiện tuổi phải khớp kết quả đã kiểm chứng."
+        verdict_found |= met is expected_verdict
+    if maximum is not None and (stated := _MAXIMUM_ASSERTION.search(text)):
+        if stated["alternative"] or stated["first"] != maximum["first"]:
+            return False, False, "Phân biệt các hình phạt mà khung cho phép với mức cao nhất của chính khung đó."
+    return age_found, verdict_found, None
+
+
 def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | None:
     years = anchor.get("age_years")
     if type(years) not in (int, float) or not 0 <= years < 200:
@@ -298,54 +528,43 @@ def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | No
     severity = _SEVERITIES.get(anchor.get("severity_resolved", ""))
     subject = normalize_for_search(anchor.get("subject_name") or "")
     age_found = verdict_found = severity_found = False
+    generic_issue = None
+    expected_label = _SEVERITY_LABELS.get(anchor.get("severity_resolved", ""))
+    severity_feedback = (
+        f"Nêu rõ kết quả phân loại của khung đang xét theo Điều 9: {expected_label}."
+        if expected_label else None
+    )
     for sentence in re.split(r"\.(?!\d)|[!?\n;]", draft):
-        text = normalize_for_search(sentence)
-        subject_found = bool(subject and re.search(rf"\b{re.escape(subject)}\b", text))
-        fact = subject_found or _AGE_FACT.search(text)
-        for match in _AGE.finditer(text):
-            if _AGE_THRESHOLD.search(text[:match.start()]):
+        for clause in _APPLIED_CLAUSE.split(sentence):
+            text = normalize_for_search(clause)
+            general_rule, article_issue = _age_law_statement(text)
+            if general_rule:
+                generic_issue = generic_issue or article_issue
                 continue
-            age_claim = int(match[1])
-            months = int(match[2]) if match[2] is not None else None
-            if fact and (age_claim != years or (month is not None and months != month)):
-                return "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
-            if age_claim == years and (month is None or months == month):
-                age_found = True
-        severities = _AGE_LABEL.findall(text)
-        if severity and severities:
-            generic = re.search(
-                r"\b(?:cac loai|gom|bon loai|phan thanh|theo cac muc|dieu kien de|"
-                r"chua dat|khong dat|chi ap dung|chi chiu|phai dat)\b", text,
+            asserted, excluded = _age_severity_mentions(text)
+            if severity:
+                if asserted - {severity} or severity in excluded:
+                    return severity_feedback
+                severity_found |= severity in asserted
+            if anchor.get("criminal_liability_determined") is False:
+                if issue := _individual_liability_issue(text, expected_verdict):
+                    return issue
+            text = _age_fact_text(clause, text)
+            text_age, text_verdict, issue = _review_age_facts(
+                text, subject, years, month, maximum, expected_verdict,
             )
-            if not generic and any(item != severity for item in severities):
-                return "Phân loại mức độ theo đúng khung hình phạt đã đối chiếu."
-            severity_found |= severity in severities
-        for conclusion in _AGE_VERDICT.finditer(text):
-            before = text[:conclusion.start()]
-            if re.search(r"\b(?:neu|truong hop|gia su)\b", before) and not subject_found:
-                continue
-            met = conclusion["no"] is None
-            if type(expected_verdict) is bool and met != expected_verdict:
-                return "Kết luận về điều kiện tuổi phải khớp kết quả đã kiểm chứng."
-            verdict_found |= met is expected_verdict
-        if maximum is not None and (stated := _MAXIMUM_ASSERTION.search(text)):
-            if stated["alternative"] or stated["first"] != maximum["first"]:
-                return "Phân biệt các hình phạt mà khung cho phép với mức cao nhất của chính khung đó."
-        if anchor.get("criminal_liability_determined") is False:
-            exoneration = _UNQUALIFIED_EXONERATION.search(text)
-            if exoneration and not _EXPLICIT_AGE_QUALIFIER.search(text):
-                return "Nêu rõ kết luận chưa đáp ứng điều kiện tuổi đối với khung đang xét."
-            for claim in _GUILT.finditer(text):
-                before = text[:claim.start()]
-                if not _CONDITIONAL_OR_NEGATIVE.search(before):
-                    return "Chỉ kết luận điều kiện tuổi. Cần các căn cứ khác trước khi kết luận có tội hoặc phải chịu trách nhiệm hình sự."
+            if issue:
+                return issue
+            age_found |= text_age
+            verdict_found |= text_verdict
     if not age_found:
         return "Nêu tuổi đã tính tại thời điểm thực hiện hành vi."
     if severity and not severity_found:
-        return "Nêu loại tội phạm theo Điều 9 đã đối chiếu."
+        return " ".join(item for item in (severity_feedback, generic_issue) if item)
     if type(expected_verdict) is bool and not verdict_found:
         return "Nêu kết luận rõ ràng về việc đáp ứng điều kiện tuổi."
-    return None
+    return generic_issue
+
 
 
 def review_draft(*, mode: str, question: str, draft: str, reference: str,

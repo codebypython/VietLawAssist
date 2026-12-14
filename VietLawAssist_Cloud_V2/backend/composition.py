@@ -1,5 +1,6 @@
 """Build the isolated campus writer input and record how the final answer was obtained."""
 
+from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import verified_assumptions
 from VietLawAssist_Cloud_V2.backend.source_provenance import applicability
 from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
 
@@ -35,6 +36,8 @@ def writer_anchor(anchor):
             "age_requirement_met", "criminal_liability_determined", "assessment_scope", "severity_resolved",
             "estate_settlement", "exact_net_estate_vnd", "penalty_classification", "representation_steps")
     output = {k: anchor[k] for k in keys if k in anchor}
+    if anchor.get("mode") == "CIVIL_INHERIT" and (terms := verified_assumptions(anchor)):
+        output["assumptions"] = list(terms)
     if anchor.get("structured_table") and anchor.get("mode") == "CIVIL_INHERIT":
         output["structured_table"] = [
             {k: row[k] for k in ("heir_name", "amount_vnd", "exact_fraction", "forced_heir_644_topup_vnd") if k in row}
@@ -45,7 +48,7 @@ def writer_anchor(anchor):
 
 WRITER_GUIDANCE = (
     "\nSoạn lời giải hoàn chỉnh, ngắn gọn bằng tiếng Việt. Dữ kiện đối chiếu là kết quả kiểm tra "
-    "từ bộ giải. Giữ chính xác kết luận, các điều, khoản, số tiền và điều kiện áp dụng. "
+    "từ bộ giải. Giữ nguyên kết luận, căn cứ, số tiền. Nêu đủ giả định trước Bước 1. "
     "Chỉ dùng căn cứ đã cung cấp. Không đổi chủ thể hoặc đảo phủ định trong câu kết. "
     "Không nhắc đến quy trình nội bộ. Trình bày đủ các phần theo dạng bài, không lặp đoạn. "
     "Với thừa kế, ghi đủ Bước 1 đến Bước 5, bảng cuối ghi nguyên tên từng người và số tiền đầy đủ "
@@ -54,6 +57,7 @@ WRITER_GUIDANCE = (
     "từ lời giải bộ giải. Nếu có mục estate_settlement, giữ nguyên đoạn này trong Bước 1. "
     "Nếu có representation_steps, ghi nguyên các câu này trong Bước 4. "
     "Không tự suy ra quan hệ cha mẹ, tình trạng sống hoặc người hưởng thế vị. "
+
     "Với tuổi chịu TNHS nêu chính xác tuổi và tháng đã tính, loại tội, kết luận rõ đáp ứng hoặc "
     "không đáp ứng điều kiện tuổi. Không kết luận có tội. Khi dữ kiện có phần đối chiếu hình phạt bổ sung, "
     "nêu khoản và điều đã kiểm chứng, phân biệt với mức cao nhất của khung hình phạt chính. "
