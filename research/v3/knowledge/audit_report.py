@@ -186,6 +186,34 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_020(root):
+    scope=root/"evidence/readiness-020"
+    if not (scope/"review.json").is_file():
+        return ""
+    review=load_json(scope/"review.json")
+    probes=load_json(scope/"exposure.json")
+    counts=load_json(scope/"sections.json")["counts"]
+    require(review["items"]==74 and not review["release_eligible"]
+            and probes["copies_caught"]==163,"020 registry")
+    body=f"""<h2>Đợt 020 · Kiểm nguồn và tách câu đã dùng khi phát triển</h2>
+<p>Đã thử lại 163 câu từng dùng để sửa ứng dụng. Bộ kiểm phát hiện đủ 163 bản sao.
+272 thiết kế ban đầu vẫn chờ dữ liệu thật và đối soát kín. Bản chạy ứng dụng giữ mốc 019.</p>
+<p>Trong 55 mục về lao động và gia đình, {counts["with_candidates"]} mục có ít nhất một điều luật
+đề xuất để rà. {counts["explicit_gaps"]} mục còn lại cần bổ sung nguồn hoặc kiểm lý luận.
+Đã định vị 8 dẫn chiếu dân sự. Chưa xác nhận hiệu lực, quyền hay phê duyệt chuyên môn.</p>
+<p><a href="drafts/readiness-020/REVIEW.html">74 mục rà soát</a> ·
+<a href="evidence/readiness-020/NOTES.md">Bằng chứng và giới hạn</a> ·
+<a href="evidence/readiness-020/exposure.json">Bộ kiểm trùng</a></p>"""
+    backup=root/"evidence/backup-020/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-020" and meta["acl_ok"] and meta["full_readback"]
+                and not meta["independent_media"]
+                and digest(root/"backups/local-020/checkpoint.dpapi")==meta["sha256"],"backup 020")
+        body+=f'<p><a href="evidence/backup-020/readback.json">Sao lưu cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_019(root):
     scope=root/"evidence/questions-019"
     if not (scope/"live.json").is_file():
@@ -647,6 +675,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_020(root)}
 {progress_019(root)}
 {progress_018(root)}
 {progress_017(root)}

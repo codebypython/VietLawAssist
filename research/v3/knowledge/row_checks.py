@@ -429,6 +429,8 @@ def validate_rows(rows, version, *, plan_dir=None, verify_claim=None, today=None
         if len({split for split, _ in members}) > 1:
             for _, index in members:
                 report(index, "CROSS_SPLIT")
+    from .open_exposure import check_entries
+    exposure=check_entries(entries,report)
     _overlap(entries, report)
     difficulty = {key: 0 for key in ("easy", "medium", "hard")}
     scenario_families = defaultdict(set)
@@ -443,7 +445,7 @@ def validate_rows(rows, version, *, plan_dir=None, verify_claim=None, today=None
             report(None, "SCENARIO_COVERAGE")
         hashes = [review_digest(row) for _, row, _ in entries]
         if _proof(verify_claim, "inventory_isolation", dict(row_sha256=hashes,
-                  family_registry=True, distinct_legacy_and_private=True,
+                  family_registry=True, distinct_legacy_and_private=True, open_registry_sha256=exposure,
                   version=version, scope=scope, target=target, today=day)) is not True:
             report(None, "ISOLATION")
     return ValidationReport(tuple(sorted(issues, key=lambda item: (

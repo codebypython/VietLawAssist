@@ -202,6 +202,62 @@ def _read_payload(root, envelope):
     return rows
 
 
+def _development_folder(release_id):
+    require(isinstance(release_id,str) and re.fullmatch(r"dev_[0-9]{3,}",release_id)
+            and int(release_id[4:])>0,"development path")
+    return Path.home()/".codex/vietlaw-v3/03-knowledge/releases/dev"/release_id
+
+
+def _comparison_views(row):
+    from .open_exposure import forms
+    from .leakage import words, _grams
+    text=row.get("question",row.get("prompt"))
+    items=forms(text)
+    require(items,"missing development text")
+    keys={tuple(words(key,[])) for key in items}
+    answers={tuple(words(row[k])) for k in ("answer","chosen","rejected") if k in row}
+    require(answers and all(answers) and all(keys),"empty comparison")
+    identities={(k,row[k].casefold()) for k in ("id","family_id","source_group") if k in row}
+    return identities,keys,[_grams(x) for x in keys if len(x)>=5],answers
+
+
+def check_development_split(rows,dev_rows,binding,verify_claim):
+    """Check actual dev and candidate rows in RAM; no private test material."""
+    from .leakage import POLICY,exact_score
+    from .intake import review_digest
+    from .row_checks import _proof
+    require(rows and dev_rows,"empty inventory")
+    reference=[(_comparison_views(x),review_digest(x)) for x in dev_rows]
+    for row in rows:
+        identity,masked,grams,answers=_comparison_views(row)
+        for (other,questions,shingles,responses),peer in reference:
+            require(not (identity & other or masked & questions or answers & responses),
+                    "development overlap")
+            score=max((exact_score(x,y) for x in grams for y in shingles),default=0)
+            require(score<POLICY["jaccard"],"development overlap")
+            if score>=POLICY["manual_from"]:
+                pair=sha256((review_digest(row)+"\n"+peer+"\n").encode()).hexdigest()
+                require(_proof(verify_claim,"development_overlap_review",
+                               dict(binding,pair_sha256=pair)) is True,"development comparison")
+
+
+def verify_development(root,envelope,rows,binding,verify_claim):
+    """Read only the named immutable DEV, including for a staged train build."""
+    ref=load_json(root/"DEVELOPMENT-REF.json")
+    check_schema("dev_ref",ref)
+    folder=_development_folder(ref["release_id"])
+    no_links(folder)
+    dev=verify(folder,verify_claim=verify_claim)
+    require(dev.manifest["version"]=="DEV" and dev.manifest["release_id"]==ref["release_id"]
+            and dev.manifest_sha256==envelope.manifest["dev_digest"]==ref["manifest_sha256"]
+            and dev.marker_sha256==ref["ready_sha256"]
+            and dev.manifest["fixture_sha256"]==envelope.manifest["fixture_sha256"],"wrong DEV")
+    binding.update(dev_manifest_sha256=dev.manifest_sha256,dev_ready_sha256=dev.marker_sha256)
+    check_development_split(rows,_read_payload(folder,dev),binding,verify_claim)
+    require(inspect_envelope(folder)==dev,"changed DEV")
+    return dev
+
+
 def verify(root, *, verify_claim=None):
     """Full gate accepts only a separately trusted owner-side evidence resolver.
 
@@ -226,9 +282,13 @@ def verify(root, *, verify_claim=None):
                "commitment": m["benchmark_commitment"], "version": m["version"]}
     gates = ["approved_code", "source_index_and_spans", "rubric_and_reports", "active_rights",
              "independent_signatures", "backup_readback", "split_and_custody", "prior_incidents"]
+    from .open_exposure import load_registry
+    binding["open_registry_sha256"]=load_registry().identity
+    dev=None
     if m["version"] == "DEV":
         gates.append("development_qrels_and_synthetic_load")
     else:
+        dev=verify_development(root,envelope,rows,binding,verify_claim)
         gates.extend(["dev_reference_readback", "sealed_commitment"])
     if m["version"] in {"V2", "V3", "DPO"}:
         require(m["parent_digest"], "missing parent")
@@ -237,6 +297,9 @@ def verify(root, *, verify_claim=None):
         gates.append("optional_approval")
     for gate in gates:
         require(verify_claim(gate, dict(binding)) is True, "package evidence missing")
+    if dev is not None:
+        require(inspect_envelope(_development_folder(dev.manifest["release_id"]))==dev,
+                "changed DEV")
     require(inspect_envelope(root) == envelope, "package changed")
     return envelope
 
