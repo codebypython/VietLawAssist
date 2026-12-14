@@ -83,3 +83,12 @@ def test_modules_follow_local_imports_and_exclude_training(tmp_path, monkeypatch
     (backend / "entry.py").write_text(f"from {stage.CLOUD}.training import example\n")
     with pytest.raises(ValueError, match="outside the package allowlist"):
         stage._modules(tmp_path)
+
+
+def test_student_entry_required_for_browser_stage(package):
+    root, digest = package
+    entry = root / "webroot" / stage.CLOUD / "deploy" / "student_web.py"
+    assert entry.is_file()
+    entry.unlink()
+    with pytest.raises(ValueError, match="Missing runtime"):
+        stage.verify(root, digest)

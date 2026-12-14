@@ -1,3 +1,5 @@
+export type ClauseNumber = number | string;
+
 export interface ApiError extends Error {
   status?: number;
   code?: string;
@@ -80,6 +82,8 @@ export interface CourseSource {
   edition?: string;
 }
 export interface Hit extends CourseSource {
+  as_of?: string;
+  clause_number?: ClauseNumber;
   book?: import("../context/textbook").BookCitation;
   fixture?: boolean;
   effective_date?: string;
@@ -152,7 +156,7 @@ export interface Provenance extends ModelUse, ChatMetadata {
     source_id: string;
     quote: string;
     claim: string;
-    clause_number?: number;
+    clause_number?: ClauseNumber;
     point?: string;
   }[];
   missing_citations?: string[];
@@ -231,7 +235,7 @@ export interface StatuteRequest {
   snapshot?: Hit;
   quote?: string;
   articleId?: string;
-  clauses?: number[];
+  clauses?: ClauseNumber[];
   articleNumber?: number;
   lawCode?: string;
   context?: string;
@@ -241,6 +245,9 @@ export interface StatuteRequest {
 }
 
 export interface StatuteArticle {
+  as_of?: string;
+  clause_number?: ClauseNumber;
+  edition_id?: string;
   document_number?: string;
   source_url?: string;
   deprecation_warning?: string;
@@ -329,7 +336,7 @@ export interface Citation {
   verified?: boolean;
   is_verified?: boolean;
   details?: string;
-  clause_number?: number;
+  clause_number?: ClauseNumber;
 }
 export interface Audit {
   audited_text: string;

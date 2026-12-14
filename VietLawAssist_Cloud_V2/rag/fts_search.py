@@ -244,7 +244,7 @@ class CorpusStore:
         law_code: Optional[str],
         article_number: int,
         *,
-        clause_number: Optional[int] = None,
+        clause_number: int | str | None = None,
         include_inactive: bool = False,
     ) -> List[RetrievedDoc]:
         """Return articles matching the requested law, article and optional numbered clause."""
@@ -255,7 +255,8 @@ class CorpusStore:
             params.append(law_code)
         clause_filter = ""
         if clause_number is not None:
-            if clause_number < 1:
+            # The legacy SQLite schema stores numbered clauses only.
+            if not isinstance(clause_number, int) or clause_number < 1:
                 return []
             clause_filter = """
                 AND EXISTS (

@@ -2692,6 +2692,8 @@ def extract_criminal_age_from_query(
                     and not parsed.out_of_corpus_law_mentioned and len(parsed.citations) == 1):
                 ref = parsed.citations[0]
                 if ref.article_number == alias_article and ref.law_code is None:
+                    if isinstance(ref.clause_number, str):
+                        raise IncompleteLegalFacts("khoản Bộ luật Hình sự áp dụng và mức cao nhất của khung hình phạt")
                     offense_clause = ref.clause_number
     if offense_article in ART_12_CLAUSE_2_CATALOG:
         offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
@@ -3688,7 +3690,7 @@ def _asserts_witness_sufficiency(text: str) -> bool:
 
 
 def _grounding_issue(
-    parsed: ParsedQuery, text: str, verified_refs: set[tuple[Optional[str], Optional[int]]]
+    parsed: ParsedQuery, text: str, verified_refs: set[tuple[Optional[str], int | str | None]]
 ) -> tuple[Optional[str], bool]:
     if (
         parsed.mode == ArchetypeMode.QPPL_STRUCTURE

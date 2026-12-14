@@ -5,7 +5,7 @@ from datetime import date
 import re
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
+from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_MARKER, ClauseNumber, parse_clause_number
 from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
@@ -57,10 +57,10 @@ def order_at_event(query: ParsedQuery) -> bool:
     return bool(day and date(2022, 1, 1) <= day < date(2025, 12, 15))
 
 
-def extract_points(content: str, number: int, points: tuple[str, ...]) -> str:
+def extract_points(content: str, number: ClauseNumber, points: tuple[str, ...]) -> str:
     """Return the clause lead and complete, uniquely identified points in text order."""
-    clauses = list(CLAUSE_LINE_RE.finditer(content))
-    wanted = [i for i, mark in enumerate(clauses) if int(mark[1]) == number]
+    clauses = list(CLAUSE_LINE_MARKER.finditer(content))
+    wanted = [i for i, mark in enumerate(clauses) if parse_clause_number(mark[1]) == number]
     if len(wanted) != 1:
         return ""
     idx = wanted[0]

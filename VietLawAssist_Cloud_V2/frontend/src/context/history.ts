@@ -9,6 +9,7 @@ import type {
 
 import { evidenceOnly, modelUse, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
+import { parseClauseNumber } from "./article-lookup.ts";
 import { publicChatMetadata, validRequestId } from "./chat-metadata.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
@@ -74,6 +75,8 @@ const action = (v: unknown): CaseAction => (v === "continue" || v === "new" ? v 
 function hits(raw?: Hit[]) {
   return Array.isArray(raw)
     ? raw.filter(Boolean).map((h) => ({
+        as_of: string(h.as_of),
+        clause_number: parseClauseNumber(h.clause_number),
         effective_date: string(h.effective_date),
         document_number: string(h.document_number),
         as_of_status: string(h.as_of_status),
@@ -206,12 +209,12 @@ export function publicTurn(t: Turn): Turn {
                   m.guardrail.citations.some((c) => c?.verified === false)),
               citations: (Array.isArray(m.guardrail.citations) ? m.guardrail.citations : [])
                 .filter(
-                  (c) => c?.verified === true && c.article_id && number(c.clause_number) != null,
+                  (c) => c?.verified === true && c.article_id && parseClauseNumber(c.clause_number) != null,
                 )
                 .map((c) => ({
                   article_id: string(c.article_id),
                   verified: true,
-                  clause_number: number(c.clause_number),
+                  clause_number: parseClauseNumber(c.clause_number),
                 })),
             }
           : undefined,
@@ -237,7 +240,7 @@ export function publicTurn(t: Turn): Turn {
               source_id,
               quote,
               claim,
-              clause_number: number(clause_number),
+              clause_number: parseClauseNumber(clause_number),
               point: string(point),
             }))
         : [],

@@ -19,7 +19,7 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
-from VietLawAssist_Cloud_V2.rag.unified_topics import course_topics, governing_articles
+from VietLawAssist_Cloud_V2.rag.unified_topics import course_topics, governing_articles, guarantee_articles
 
 
 _THEORY = {
@@ -98,6 +98,20 @@ def _academic_metadata(raw: Mapping[str, object]) -> dict[str, object]:
         if key in raw
     }
     return {**retained, "citation_role": "academic", "is_current_law": False}
+
+
+def estate_reference_year(query: str) -> int | None:
+    """Return a single opening year only when the estate question omits the exact date."""
+    text = normalize_for_search(query)
+    if not re.search(r"\b(?:di san|thua ke|di chuc)\b", text):
+        return None
+    if _EVENT_DATE.search(text) or _DATE_FIRST.search(text):
+        return None
+    years = set(re.findall(
+        r"\b(?:chet|qua doi|tu vong|mat|mo thua ke)(?: cung thoi diem)?(?: vao)? nam ((?:19|20)\d{2})\b",
+        text,
+    ))
+    return int(years.pop()) if len(years) == 1 else None
 
 
 def format_unified_context(
@@ -208,11 +222,13 @@ class UnifiedRetriever:
             selected = edition(norm)
             if selected is not None:
                 return selected
+        today = vietnam_today()
+        snapshot_date = min(today, getattr(self.legal, "checked_through", today))
+        if year := estate_reference_year(query):
+            return snapshot_date if year == snapshot_date.year else date(year, 12, 31)
         if inherited is not None and not observed:
             return inherited
-        today = vietnam_today()
-        snapshot_date = getattr(self.legal, "checked_through", today)
-        return min(today, snapshot_date)
+        return snapshot_date
 
     def _resolve(
         self, doc: RetrievedDoc, as_of: date, revision: date | None,
@@ -291,7 +307,7 @@ class UnifiedRetriever:
         scopes = [ref["clause_number"] for ref in refs if ref["doc_id"] == doc.doc_id]
         if not scopes or None in scopes:
             return doc
-        numbers = [number for number in dict.fromkeys(scopes) if isinstance(number, int)]
+        numbers = [number for number in dict.fromkeys(scopes) if isinstance(number, (int, str))]
         comparison = doc.comparison_content
         # The solver examines one primary clause and the tied-reward exception.
         # Keep every point and condition belonging to the primary clause.
@@ -392,6 +408,21 @@ class UnifiedRetriever:
         if mode == ArchetypeMode.CRIMINAL_AGE:
             required_rank.extend(issue_articles)
 
+        if mode == ArchetypeMode.QHPL_STRUCTURE and (guarantees := guarantee_articles(parsed)):
+            # The loan and its guarantee may fill the whole retrieval budget.
+            # The generic course outline then yields to the controlling laws.
+            required_rank = list(dict.fromkeys([*guarantees, *required_rank]))
+            guide = "TH_CH04_SEC03_QHPL_ELEMENTS"
+            if len(required_rank) > top_k and guide in required_rank:
+                required_rank.remove(guide)
+
+        # The older element guide duplicates the newer course outline. Leave
+        # room for the contract-specific duty when the facts concern liability.
+        old_guide = "TH_CH05_SEC03_VPPL_FOUR_ELEMENTS"
+        new_guide = "PR_GT_PLDC_VPPL_ELEMENTS"
+        if mode == ArchetypeMode.VPPL_ELEMENTS and new_guide in course_candidates and old_guide in required_rank:
+            required_rank = [new_guide if key == old_guide else key for key in required_rank]
+            candidates.pop(old_guide, None)
         candidates = {**issue_articles, **course_candidates, **candidates}
         required = list(dict.fromkeys([*selected, *required_rank]))
         for doc_id in required_rank:
@@ -420,8 +451,11 @@ class UnifiedRetriever:
         # Leave a slot for a matching academic source without displacing laws
         # that the legal rules explicitly mark as required.
         if course_candidates and mode in _COURSE_BALANCE and len(selected) < top_k:
-            doc_id = next(iter(course_candidates))
-            selected.setdefault(doc_id, course_candidates[doc_id])
+            # A named contract or safeguard should not be displaced by a
+            # general guide that was already selected for another legal issue.
+            if len(issue_articles) + len(selected) < top_k or not issue_articles:
+                doc_id = next(iter(course_candidates))
+                selected.setdefault(doc_id, course_candidates[doc_id])
 
         if academic_candidates and len(selected) < top_k and (
             not course_candidates or (mode in _THEORY and not parsed.citations and not parsed.mentioned_laws)

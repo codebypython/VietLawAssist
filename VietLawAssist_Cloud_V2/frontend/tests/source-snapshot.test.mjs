@@ -55,7 +55,7 @@ test("a missing verification link or source date cannot confirm a current citati
 });
 import assert from "node:assert/strict";
 import * as evidence from "../src/context/evidence.ts";
-import { publicTurn } from "../src/context/history.ts";
+import { currentKey, publicTurn, restore } from "../src/context/history.ts";
 
 const id = "BLDS2015_D651";
 const article = {
@@ -171,4 +171,64 @@ test("track each cited point, even with multiple points in one claim", () => {
   assert.deepEqual(out.links.map((l) => l.point).sort(), ["a", "đ"]);
   assert.equal(new Set(out.links.map((l) => l.href)).size, 2);
   assert.ok(out.links.every((l) => out.markdown.includes(l.href)));
+});
+
+test("restore dated lettered citations with their own excerpts and no integer fallback", () => {
+  for (const [code, article, clause, day, label, snippet] of [
+    ["PCTN2018", 8, "3a", "2026-12-14", "Luật Phòng, chống tham nhũng 2018", "Ngăn chặn, hủy bỏ thông tin"],
+    ["VBQPPL2015", 4, "8a", "2021-03-01", "Luật Ban hành văn bản quy phạm pháp luật 2015", "Thông tư liên tịch"],
+  ]) {
+    const answer = "Khoản " + clause + " Điều " + article + " " + label;
+    const id = code + "_D" + article;
+    const hit = {
+      doc_id: id, article_id: id, doc_type: "article",
+      law_code: code, article_number: article,
+      verification_source: "https://vbpl.vn/",
+      verification_status: "verified_official",
+      as_of_status: "active_in_snapshot", effective_date: "2020-01-01",
+      as_of: day, clause_number: clause,
+      content: clause[0] + ". Khoản khác.\n" + clause + ". " + snippet + ".\n" +
+        (Number(clause[0]) + 1) + ". Đoạn khác.",
+    };
+    const link = {
+      claim: answer, source_id: id, quote: snippet, clause_number: clause.toUpperCase(),
+    };
+    const build = (changes = {}, linkChanges = {}) => {
+      const turn = stored(null, answer);
+      const proof = {
+        ...turn,
+        provenance: {
+          as_of: day, statutory_hits: [{ ...hit, ...changes }],
+          claim_links: [{ ...link, ...linkChanges }],
+          verified_parts: { source_ids: [id] },
+        },
+      };
+      const result = restore((key) => key === currentKey ? JSON.stringify({
+        activeId: "study", sessions: [{ id: "study", title: "Tra cứu", turns: [proof] }],
+      }) : null);
+      assert.equal(result.sessions[0]?.turns?.length, 1);
+      return result.sessions[0].turns[0];
+    };
+    const restored = build();
+    assert.equal(restored.provenance.as_of, day);
+    assert.equal(restored.provenance.statutory_hits[0].clause_number, clause);
+    assert.equal(restored.provenance.claim_links[0].clause_number, clause);
+    const view = evidence.annotate(restored);
+    assert.deepEqual(view.links.map((row) => [row.clause, row.quote]), [[clause, snippet]]);
+    assert.equal(view.unresolved, 0);
+    assert.equal(evidence.matchesExcerpt(hit, { clause_number: clause, quote: "Khoản khác" }), false);
+    assert.equal(evidence.matchesExcerpt(hit, { clause_number: Number(clause[0]), quote: snippet }), false);
+
+    for (const rejected of [
+      build({ content: clause[0] + ". " + snippet + "." }),
+      build({}, { quote: "Đoạn khác" }),
+      build({}, { quote: undefined }),
+      build({ verification_status: "curated_unverified" }),
+      build({}, { clause_number: Number(clause[0]) }),
+    ]) {
+      const result = evidence.annotate(rejected);
+      assert.equal(result.links.length, 0);
+      assert.equal(result.unresolved, 1);
+    }
+  }
 });

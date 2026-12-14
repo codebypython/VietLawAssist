@@ -4,7 +4,9 @@ import re
 import unicodedata
 from collections.abc import Iterator, Sequence
 
-from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
+from VietLawAssist_Cloud_V2.data.text_norm import (
+    CLAUSE_LINE_MARKER, CLAUSE_NUMBER_PATTERN, ClauseNumber, normalize_for_search, parse_clause_number,
+)
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, parse_legal_query
 
@@ -23,7 +25,7 @@ _QUOTES = {"“": "”", "‘": "’", "«": "»", '"': '"', "'": "'"}
 _OMISSION = re.compile(r"\[\s*\.{3}\s*\]|\(\s*\.{3}\s*\)|\.{3,}")
 _WORD = re.compile(r"\d+(?:[.,]\d+)+|[^\W_]+")
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
-_CLAUSE_LABEL = re.compile(r"^(?:khoản\s+)?(\d+)[.)]\s+", re.IGNORECASE)
+_CLAUSE_LABEL = re.compile(rf"^(?:khoản\s+)?({CLAUSE_NUMBER_PATTERN})[.)]\s+", re.IGNORECASE)
 _EXAMPLE_LABEL = re.compile(r"^(?:vi du|de bai|bai tap)\b")
 _ASSERTION_WORDS = re.compile(
     r"\b(?:trich dan|nguyen van|quy dinh|nhu sau|sau day|noi dung|doan dau|"
@@ -44,9 +46,15 @@ def _claims(text: str) -> Iterator[tuple[str, str]]:
         normalized = normalize_for_search(heading)
         inside_example = _EXAMPLE_LABEL.match(prior)
         prior = normalized
+        # A quotation with an explicit lettered clause is scoped even when
+        # it uses "Theo khoản 3a..." instead of the words "nguyên văn".
+        lettered_quote = (
+            colon and payload.strip(_MARKUP)[:1] in _QUOTES
+            and any(isinstance(ref.clause_number, str) for ref in parse_legal_query(heading).citations)
+        )
         if (
-            not _HEADING.match(heading)
-            or _NON_ASSERTION.search(normalized)
+            not (_HEADING.match(heading) or lettered_quote)
+            or (_NON_ASSERTION.search(normalized) and not lettered_quote)
             or inside_example
             or line.endswith("?")
         ):
@@ -136,24 +144,23 @@ def _scope(heading: str, evidence: Sequence[RetrievedDoc]) -> tuple[CitationRef,
     return reference, candidates
 
 
-def _passages(doc: RetrievedDoc, clause: int | None) -> Iterator[tuple[str, bool]]:
+def _passages(doc: RetrievedDoc, clause: ClauseNumber | None) -> Iterator[tuple[str, bool]]:
     contents = (doc.content,) if clause is None else (doc.content, doc.comparison_content)
     for content in contents:
         if not content or not content.strip():
             continue
         content = unicodedata.normalize("NFKC", content).strip()
         starts_with_clause_label = content.casefold().startswith("khoản ")
-        content = re.sub(r"(?im)^([ \t]*)khoản[ \t]+(?=\d+[.)])", r"\1", content)
-        marks = list(CLAUSE_LINE_RE.finditer(content))
+        marks = list(CLAUSE_LINE_MARKER.finditer(content))
         if clause is None:
             excerpt = starts_with_clause_label
             if marks:
-                numbers = [int(mark.group(1)) for mark in marks]
-                excerpt = excerpt or numbers != list(range(1, numbers[-1] + 1))
+                numbers = [int(mark[1]) for mark in marks if mark[1].isdecimal()]
+                excerpt = excerpt or not numbers or numbers != list(range(1, numbers[-1] + 1))
             yield f"{doc.title}\n{content}", not excerpt and _is_complete(content)
             continue
         for index, mark in enumerate(marks):
-            if int(mark.group(1)) == clause:
+            if parse_clause_number(mark[1]) == clause:
                 end = marks[index + 1].start() if index + 1 < len(marks) else len(content)
                 passage = content[mark.end():end].strip()
                 if passage:
@@ -172,8 +179,11 @@ def quotation_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
         reference, docs = scope
         clause = reference.clause_number
         if clause is not None and (label := _CLAUSE_LABEL.match(payload)):
-            if int(label.group(1)) == clause:
+            printed = parse_clause_number(label[1])
+            if printed == clause:
                 payload = payload[label.end():]
+            elif isinstance(clause, str) or isinstance(printed, str):
+                return f"Phần trích ghi khoản {printed} nhưng lại dẫn khoản {clause} Điều {reference.article_number}."
         fragments = [words for part in _OMISSION.split(payload) if (words := _tokens(part))]
         if not fragments:
             continue
@@ -248,7 +258,7 @@ def _attributed_rules(text: str) -> Iterator[tuple[str, str, bool]]:
                 yield fields[0], fields[1], False
 
 
-def _complete_source_sentences(docs: Sequence[RetrievedDoc], clause: int | None) -> set[str]:
+def _complete_source_sentences(docs: Sequence[RetrievedDoc], clause: ClauseNumber | None) -> set[str]:
     passages = [
         (passage.removeprefix(f"{doc.title}\n"), complete)
         for doc in docs for passage, complete in _passages(doc, clause)
@@ -276,8 +286,8 @@ def _different_provision(
         elif reference.clause_number is not None:
             alternatives = (
                 (number, f"khoản {number} Điều {doc.article_number}")
-                for mark in CLAUSE_LINE_RE.finditer(doc.content)
-                if (number := int(mark.group(1))) != reference.clause_number
+                for mark in CLAUSE_LINE_MARKER.finditer(doc.content)
+                if (number := parse_clause_number(mark[1])) != reference.clause_number
             )
         else:
             continue

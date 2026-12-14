@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Tuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
+from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_MARKER, ClauseNumber, parse_clause_number
 from VietLawAssist_Cloud_V2.qhpl_roles import GENERAL_SALE_ARTICLES, ROLE_SUPPORTING_ARTICLES, sale_roles
 from VietLawAssist_Cloud_V2.rag.administrative import (
     HELMET_SOURCES, ORDER_LAW, ORDER_SOURCES, order_at_event, relevant_excerpt, single_incident,
@@ -224,12 +224,12 @@ def _course_topic_documents(
     return ()
 
 
-def _selected_clauses(content: str, numbers: set[int]) -> str:
-    matches = list(CLAUSE_LINE_RE.finditer(content))
+def _selected_clauses(content: str, numbers: set[ClauseNumber]) -> str:
+    matches = list(CLAUSE_LINE_MARKER.finditer(content))
     excerpts = []
     found = set()
     for index, match in enumerate(matches):
-        number = int(match.group(1))
+        number = parse_clause_number(match.group(1))
         if number in numbers:
             end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
             excerpts.append(f"Khoản {number}. {content[match.end():end].strip()}")
@@ -464,7 +464,7 @@ class RAGPipelineV2:
         parsed: ParsedQuery = parse_legal_query(query, mode=mode)
         exact_docs: Dict[str, RetrievedDoc] = {}
         exact_references: Dict[str, List[str]] = {}
-        exact_clauses: Dict[str, set[Optional[int]]] = {}
+        exact_clauses: Dict[str, set[ClauseNumber | None]] = {}
         missing_citations: List[str] = []
 
         revision = edition(parsed.normalized_ascii)

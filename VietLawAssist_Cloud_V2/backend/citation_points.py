@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 import re
 
+from VietLawAssist_Cloud_V2.data.text_norm import ClauseNumber
 from VietLawAssist_Cloud_V2.rag.query_parser import (
     _ART_BLOCK_RE,
     _CLAUSE_BEFORE_ART_RE,
     _SEGMENT_SPLIT_RE,
     ParsedQuery,
+    clause_numbers,
     parse_legal_query,
 )
 
@@ -24,10 +26,10 @@ _POINT_TOKEN = re.compile(_POINT_LETTER, re.IGNORECASE)
 _VIEWPOINT = re.compile(r"\bquan\s+$", re.IGNORECASE)
 _NEXT_PROVISION = re.compile(r"\s*,?\s*(?:khoản|khoan|điều|dieu)\s+\d", re.IGNORECASE)
 
-CitationKey = tuple[str | None, int, int | None]
+CitationKey = tuple[str | None, int, ClauseNumber | None]
 
 
-def _point_mentions(segment: str) -> Iterator[tuple[tuple[int, ...], tuple[int, ...], tuple[str, ...]]]:
+def _point_mentions(segment: str) -> Iterator[tuple[tuple[int, ...], tuple[ClauseNumber, ...], tuple[str, ...]]]:
     # Keep character positions while treating Markdown emphasis as spacing.
     segment = re.sub(r"[*_\x60]", " ", segment)
     clause_first = list(_CLAUSE_BEFORE_ART_RE.finditer(segment))
@@ -55,7 +57,7 @@ def _point_mentions(segment: str) -> Iterator[tuple[tuple[int, ...], tuple[int, 
         )
         yield (
             tuple(map(int, re.findall(r"\d+", article_list))),
-            tuple(map(int, re.findall(r"\d+", clause_list))),
+            tuple(clause_numbers(clause_list)),
             points,
         )
 

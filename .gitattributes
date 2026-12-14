@@ -17,3 +17,4 @@ research/v3/unified/** text eol=lf
 engine/tests/test_v3_*.py text eol=lf
 VietLawAssist_Cloud_V2/training/v3/** text eol=lf
 academic_governance/scripts/train_qwen7b_kaggle.py text eol=lf
+academic_governance/scripts/reconstruct_ieee_training_figures.py text eol=lf

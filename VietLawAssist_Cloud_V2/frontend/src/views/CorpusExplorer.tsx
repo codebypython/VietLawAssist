@@ -34,6 +34,8 @@ export default function CorpusExplorer({
           const data = await apiClient.lookupStatute({
             articleNumber: exact.articleNumber,
             lawCode: exact.lawCode || lawCode,
+            clause: typeof exact.clause === "string" ? exact.clause : undefined,
+            point: typeof exact.clause === "string" ? exact.point : undefined,
           });
           const items = lookupRows(data, exact, lawCode);
           return { items, total: items.length };
@@ -149,6 +151,11 @@ export default function CorpusExplorer({
                 onClick={() =>
                   open({
                     articleId: id,
+                    ...(typeof exact?.clause === "string" && {
+                      snapshot: { ...h, content: h.content || ("full_text" in h ? h.full_text : undefined),
+                        doc_id: id, doc_type: "article" },
+                      asOf: h.as_of,
+                    }),
                     clauses: exact?.clause ? [exact.clause] : [],
                     point: exact?.point,
                     context: exact && locationLabel(exact),

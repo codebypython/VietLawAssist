@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { needsDateReview, articleUrl, sourceChanged } from "@/context/evidence";
-import type { StatuteRequest } from "@/api/types";
+import type { ClauseNumber, StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
 import { useBook } from "@/context/LocalBook";
 import {
@@ -13,7 +13,7 @@ import {
   isBook,
 } from "@/context/textbook";
 import "@/views/book-reader.css";
-import { lookupRows } from "@/context/article-lookup";
+import { parseClauseNumber, lookupRows } from "@/context/article-lookup";
 import { useResource } from "@/views/useResource";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 
@@ -170,6 +170,13 @@ function LawDrawer({
   ask: (s: string) => void;
 }) {
   const [keyword, set] = useState("");
+  const saved = request.snapshot;
+  const archived =
+    saved && saved.content?.trim() && (saved.article_id || saved.doc_id) === request.articleId
+      ? saved
+      : undefined;
+  const hasLetteredClause = request.clauses?.some((n) => typeof n === "string");
+  const usesSavedEdition = Boolean(archived && hasLetteredClause);
   const {
     data: current,
     status,
@@ -177,6 +184,18 @@ function LawDrawer({
     refresh,
   } = useResource(
     async () => {
+      if (usesSavedEdition) return null;
+      if (hasLetteredClause) {
+        const clause = request.clauses?.[0];
+        if (request.clauses?.length !== 1 || !request.articleNumber || !request.lawCode)
+          throw Error("Chưa đủ thông tin để tra đúng khoản luật.");
+        const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode, clause,
+          point: request.point, asOf: request.asOf };
+        const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
+        if (rows.length !== 1 || (request.asOf && rows[0]!.as_of !== request.asOf))
+          throw Error("Khoản luật trả về không khớp ngày áp dụng hoặc số khoản.");
+        return rows[0]!;
+      }
       if (request.preview && request.articleNumber && request.lawCode) {
         const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode };
         const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
@@ -194,13 +213,9 @@ function LawDrawer({
         throw Error("Mã văn bản trả về không khớp.");
       return item;
     },
-    JSON.stringify([request.articleId, request.articleNumber, request.lawCode]),
+    JSON.stringify([request.articleId, request.articleNumber, request.lawCode,
+      request.clauses, request.point, request.asOf, usesSavedEdition]),
   );
-  const saved = request.snapshot;
-  const archived =
-    saved && saved.content?.trim() && (saved.article_id || saved.doc_id) === request.articleId
-      ? saved
-      : undefined;
   const a = archived ?? current;
   const activeWarning = request.conflictingVersions || (!!a && needsDateReview(a, request.asOf));
   const changed = !!(archived && current && sourceChanged(archived, current));
@@ -215,11 +230,11 @@ function LawDrawer({
   const mismatch = !!(a && quote && !normalize(raw).includes(quote));
   const href = a && articleUrl(a);
   const section = useRef<HTMLParagraphElement>(null);
-  const segments = raw.split(/\n(?=\s*(?:\d+[.)]|[a-zđ]\))\s)/i);
-  let clause: number | undefined;
+  const segments = raw.split(/\n(?=\s*(?:\d+[a-zđ]?[.)]|[a-zđ]\))\s)/i);
+  let clause: ClauseNumber | undefined;
   const targets = segments.map((part) => {
-    const no = /^\s*(\d+)[.)]\s/.exec(part);
-    if (no) clause = Number(no[1]);
+    const no = /^\s*(\d+[a-zđ]?)[.)]\s/i.exec(part);
+    if (no) clause = parseClauseNumber(no[1]);
     const point = /^\s*([a-zđ])\)\s/i.exec(part)?.[1];
     return !!clause &&
       request.clauses?.includes(clause) &&
@@ -268,7 +283,8 @@ function LawDrawer({
             </div>
           ) : !current ? (
             <p className="sub" role="status">
-              Đang đối chiếu bản lưu với kho hiện tại…
+              {usesSavedEdition ? "Hiển thị đúng bản lưu theo ngày đối chiếu." :
+                "Đang đối chiếu bản lưu với kho hiện tại…"}
             </p>
           ) : null
         ) : (

@@ -1,9 +1,11 @@
-import type { StatuteArticle } from "../api/types";
+import type { ClauseNumber, StatuteArticle } from "../api/types";
 
 const editions: Record<string, [string, string]> = {
   "bộ luật dân sự": ["BLDS", "2015"],
   "bộ luật hình sự": ["BLHS", "2015"],
   "bộ luật lao động": ["BLLD", "2019"],
+  "luật phòng, chống tham nhũng": ["PCTN", "2018"],
+  "luật phòng chống tham nhũng": ["PCTN", "2018"],
   "luật ban hành văn bản quy phạm pháp luật": ["VBQPPL", "2025"],
 };
 const codes = new Map<string, [string, string]>();
@@ -13,11 +15,21 @@ for (const [name, pair] of Object.entries(editions)) {
 }
 codes.set("bllđ", editions["bộ luật lao động"]!);
 codes.set("lbhvbqppl", editions["luật ban hành văn bản quy phạm pháp luật"]!);
-export type Location = { articleNumber: number; lawCode?: string; clause?: number; point?: string };
+export type Location = { articleNumber: number; lawCode?: string; clause?: ClauseNumber; point?: string };
+export function parseClauseNumber(value: unknown): ClauseNumber | undefined {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value !== "string" || !/^\d+[a-zđ]?$/i.test(value)) return;
+  const number = Number.parseInt(value, 10);
+  if (!Number.isSafeInteger(number) || number <= 0) return;
+  const suffix = value.match(/[a-zđ]$/i)?.[0].toLowerCase();
+  return suffix ? String(number) + suffix : number;
+}
+
+export const clausePattern = String.raw`\d+[a-zđ]?`;
 const law = Array.from(codes.keys()).join("|");
 const suffix = "(?: (?:của )?(" + law + ")(?: *(?:năm )?(\\d{4}))?)?";
 const article =
-  "(?:(?:điểm ([a-zđ])\\)? )?khoản ([1-9]\\d{0,2}) )?điều ([1-9]\\d{0,3})(?: khoản ([1-9]\\d{0,2}))?";
+  "(?:(?:điểm ([a-zđ])\\)? )?khoản ([1-9]\\d{0,2}[a-zđ]?) )?điều ([1-9]\\d{0,3})(?: khoản ([1-9]\\d{0,2}[a-zđ]?))?";
 const exact = new RegExp("^" + article + suffix + "[.]?$", "iu");
 // A trailing code may qualify several listed articles. Ranges are intentionally
 // excluded from lookup, since intermediate members were not explicitly named.
@@ -40,11 +52,15 @@ const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/gu, " ")
 function position([, point, before, number, after, name, year]: RegExpMatchArray):
   Location | undefined {
   const code = name && codes.get(name.toLowerCase());
-  if (Number(number) > 2500 || (before && after) || (year && (!code || code[1] !== year))) return;
+  const lawCode = code && (year ? code[0] + year : code.join(""));
+  if (Number(number) > 2500 || (before && after) ||
+      (year && (!code || (code[1] !== year && lawCode !== "VBQPPL2015")))) return;
+  const clause = parseClauseNumber(before || after);
+  if (typeof clause === "string" && !lawCode) return;
   return {
     articleNumber: Number(number),
-    lawCode: code ? code.join("") : undefined,
-    clause: before || after ? Number(before || after) : undefined,
+    lawCode: lawCode || undefined,
+    clause,
     point: point?.toLowerCase(),
   };
 }
@@ -60,11 +76,12 @@ export function parseLookup(text: string) {
 export function sharedClauses(part: string, articleOffset: number) {
   const prefix = part.slice(Math.max(0, articleOffset - 256), articleOffset).trimEnd();
   const match = prefix.match(
-    /khoản[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:khoản[ \t]+)?\d+)+$/iu,
+    /khoản[ \t]+\d+[a-zđ]?(?:(?:[ \t]*,[ \t]*|[ \t]+(?:và|hoặc|đến|tới)[ \t]+|[ \t]*[-–][ \t]*)(?:khoản[ \t]+)?\d+[a-zđ]?)+$/iu,
   );
   if (!match) return;
   if (/đến|tới|[-–]/iu.test(match[0])) return [];
-  return [...new Set(Array.from(match[0].matchAll(/\d+/g), (m) => Number(m[0])))];
+  const clauses = Array.from(match[0].matchAll(/\d+[a-zđ]?/gi), (m) => parseClauseNumber(m[0]));
+  return [...new Set(clauses.filter((clause): clause is ClauseNumber => clause !== undefined))];
 }
 
 // Carry a trailing law name back across an uninterrupted list only.
@@ -104,11 +121,12 @@ export function readAhead(text: string, limit = 4) {
     const numbers = listedArticles(m[3]);
     if (!numbers.length || (numbers.length > 1 && (m[1] || m[2] || m[4]))) continue;
     const ref = position([m[0], m[1], m[2], numbers[0], m[4], m[5], m[6]]);
-    if (!ref?.lawCode) continue;
+    if (!ref?.lawCode || typeof ref.clause === "string") continue;
     const clauses =
       !ref.point && !m[4] ? sharedClauses(input, m.index! + m[0].search(/điều/iu)) : undefined;
     for (const number of numbers) {
       for (const clause of clauses ?? [ref.clause]) {
+        if (typeof clause === "string") continue;
         if (clause != null && (!Number.isInteger(clause) || clause < 1 || clause > 999)) continue;
         const item = { ...ref, articleNumber: Number(number), clause };
         refs.set(locationLabel(item), item);
@@ -143,6 +161,7 @@ export function lookupRows(data: unknown, ref: Location, filter = ""): StatuteAr
       typeof h.law_code === "string" &&
       h.law_code &&
       (!ref.lawCode || ref.lawCode === h.law_code) &&
+      (typeof ref.clause !== "string" || parseClauseNumber(h.clause_number) === ref.clause) &&
       (!filter || filter === h.law_code),
   );
 }

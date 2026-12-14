@@ -104,7 +104,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     InheritanceCaseState,
     PatchOperation,
 )
-from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query
+from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query, parse_clause_number
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason, format_abstain_response
 from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, DenseIndex
 from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
@@ -1529,6 +1529,14 @@ def create_app(
                     as_of=as_of, scope=scope_kind, guardrail=guardrail, missing_fields=missing_fields,
                     calculation=calculation, verified_textbook=bool(final_provenance["verified_parts"].get("textbook_ids")),
                 )
+                if trace and req.as_of is None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
+                    from VietLawAssist_Cloud_V2.rag.unified import estate_reference_year
+                    reference_year = estate_reference_year(req.query if inherited_day else solving_query)
+                    if reference_year and reference_year == as_of.year:
+                        warnings.append(
+                            f"Đề chỉ nêu năm {reference_year}. Ngày {as_of:%d/%m/%Y} là mốc tra cứu văn bản. "
+                            "Cần biết ngày mất thực tế nếu có thay đổi pháp luật trong năm."
+                        )
                 final_provenance["warnings"] = warnings
                 telemetry["warnings"] = warnings
                 if callable(getattr(llm, "queue_ms", None)):
@@ -1851,14 +1859,40 @@ def create_app(
     async def corpus_lookup(
         article_number: int = Query(..., ge=1, le=2500),
         law_code: Optional[str] = Query(None),
-        clause_number: Optional[int] = Query(None, ge=1),
+        clause_number: Optional[str] = Query(None, pattern=r"^[0-9]{1,4}[A-Za-zĐđ]?$"),
         context: Optional[str] = Query(None),
+        as_of: Optional[date] = Query(None),
+        point: Optional[str] = Query(None, pattern=r"^[A-Za-zĐđ]$"),
     ) -> Dict[str, Any]:
         store: CorpusStore = app.state.corpus_store
         lc = law_code.strip().upper() if law_code and law_code.strip() else None
-        hits = store.exact_article_lookup(
-            lc, article_number, clause_number=clause_number, include_inactive=lc is not None
-        )
+        clause = parse_clause_number(clause_number) if clause_number is not None else None
+        if clause is not None and int(re.match(r"\d+", str(clause))[0]) < 1:
+            raise HTTPException(status_code=422, detail="Số khoản phải lớn hơn 0.")
+        if point is not None and clause is None:
+            raise HTTPException(status_code=422, detail="Cần nêu khoản đi cùng điểm.")
+        unified = getattr(app.state, "unified_rag", None)
+        dated = getattr(unified, "legal", None)
+        use_dated = as_of is not None or isinstance(clause, str) or point is not None
+        today = vietnam_today()
+        day = as_of or min(today, getattr(dated, "checked_through", today))
+        if use_dated:
+            if dated is None or ((isinstance(clause, str) or point is not None) and lc is None):
+                hits = []
+            else:
+                if day > dated.checked_through:
+                    hits = []
+                else:
+                    hits = v3_chat.DatedStore(store, dated, day).exact_article_lookup(lc, article_number, clause)
+                    if clause is not None:
+                        hits = [doc.model_copy(update={"content": unit["unit_content"]})
+                                for doc in hits if (unit := dated.lookup(
+                                    doc.doc_id, day, clause=str(clause), point=point.casefold() if point else None,
+                                ))]
+        else:
+            hits = store.exact_article_lookup(
+                lc, article_number, clause_number=clause, include_inactive=lc is not None
+            )
         if not hits:
             label = f"Điều {article_number}" + (f" ({lc})" if lc else "")
             if clause_number is not None:
@@ -1880,6 +1914,11 @@ def create_app(
                 "verification_source": doc.verification_source,
                 "is_active": doc.is_active,
                 "deprecation_warning": doc.deprecation_warning,
+                **(legal_fields(doc, day) | {
+                    "as_of": day.isoformat(), "clause_number": clause,
+                    "edition_id": dated.lookup(doc.doc_id, day)["edition_id"],
+                } if use_dated else {}),
+                **({"point": point.casefold()} if point else {}),
             }
 
         if len(hits) > 1:

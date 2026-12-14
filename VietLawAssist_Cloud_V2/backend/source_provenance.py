@@ -3,7 +3,7 @@ from datetime import date
 import re
 
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
-from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE
+from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_MARKER, ClauseNumber, parse_clause_number
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 
@@ -46,11 +46,11 @@ def legal_fields(doc: RetrievedDoc, as_of: date) -> dict:
     }
 
 
-def _verbatim_excerpt(text: str, clause: int | None, point: str | None) -> str:
+def _verbatim_excerpt(text: str, clause: ClauseNumber | None, point: str | None) -> str:
     if clause is None:
         return text.strip()
-    markers = list(CLAUSE_LINE_RE.finditer(text))
-    matches = [i for i, marker in enumerate(markers) if int(marker[1]) == clause]
+    markers = list(CLAUSE_LINE_MARKER.finditer(text))
+    matches = [i for i, marker in enumerate(markers) if parse_clause_number(marker[1]) == clause]
     if len(matches) != 1:
         return ""
     index = matches[0]
@@ -89,7 +89,7 @@ def claim_links(answer: str, citations: list[dict], docs: list[RetrievedDoc]) ->
             for reference in parsed.citations:
                 clause = reference.clause_number
                 targets = [
-                    known[doc_id] for doc_id, number in sorted(observed, key=lambda pair: (pair[0], pair[1] or 0))
+                    known[doc_id] for doc_id, number in sorted(observed, key=lambda pair: (pair[0], str(pair[1] or "")))
                     if number == clause and known[doc_id].article_number == reference.article_number
                     and (reference.law_code is None or known[doc_id].law_code == reference.law_code)
                 ]

@@ -25,6 +25,7 @@ TOKEN_DIGESTS = {
 STAGING_ENV = "vla-v3-staging"
 MODULE_ROOTS = (
     f"{CLOUD}.deploy.dashboard",
+    f"{CLOUD}.deploy.student_web",
     f"{CLOUD}.deploy.volume_snapshots",
     "research.v3.unified.academic",
     "research.v3.unified.legal_corpus",

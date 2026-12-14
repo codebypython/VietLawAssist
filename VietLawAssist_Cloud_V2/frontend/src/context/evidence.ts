@@ -1,9 +1,11 @@
-import type { CourseSource, Hit } from "../api/types";
+import type { ClauseNumber, CourseSource, Hit } from "../api/types";
 import type { Turn } from "./history";
 import { evidenceOnly, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import {
   articleNumbers,
+  clausePattern,
+  parseClauseNumber,
   listedArticles,
   qualifiedArticles,
   readAhead,
@@ -65,6 +67,8 @@ const family: Record<string, string> = {
   "bộ luật lao động": "BLLĐ",
   "luật ban hành văn bản quy phạm pháp luật": "VBQPPL",
   lbhvbqppl: "VBQPPL",
+  "luật phòng, chống tham nhũng": "PCTN",
+  "luật phòng chống tham nhũng": "PCTN",
 };
 function compact(value: string) {
   return value
@@ -89,7 +93,7 @@ export interface Reference {
   text: string;
   index: number;
   point?: string;
-  clause?: number;
+  clause?: ClauseNumber;
   quote?: string;
   grouped?: boolean;
   groupedArticle?: number;
@@ -97,7 +101,7 @@ export interface Reference {
 // Keep the original answer immutable for follow-up. Only annotate unambiguous references,
 // and never infer a source from its rank or from a matching number in another code.
 const cite = new RegExp(
-  String.raw`(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(\d+)[ \t]+)?điều[ \t]+(${articleNumbers})(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(\d+)(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|VBQPPL|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?`,
+  String.raw`(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(${clausePattern})[ \t]+)?điều[ \t]+(${articleNumbers})(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(${clausePattern})(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|VBQPPL|PCTN|Luật Phòng,?[ \t]+chống tham nhũng|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?`,
   "giu",
 );
 function presentedAnswer(turn: Turn) {
@@ -172,6 +176,11 @@ export function annotate(turn: Turn) {
         if (!claim.trim() || /[\n\x60\[\]]/.test(claim)) return [];
         const index = sources.findIndex((h) => sourceId(h) === source_id && lawHit(h));
         if (index < 0) return [];
+        if (typeof item.clause_number === "string" && (
+          !item.quote || !matchesExcerpt(sources[index], item) ||
+          sources[index].verification_status !== "verified_official" ||
+          !sources[index].verification_source?.trim()
+        )) return [];
         const found = [];
         let start = part.indexOf(claim);
         while (start >= 0) {
@@ -187,7 +196,7 @@ export function annotate(turn: Turn) {
         const end = offset + text.length;
         const rest = part.slice(end);
         const point = rawPoint?.toLowerCase();
-        const clause = rawClause ? Number(rawClause) : undefined;
+        const clause = parseClauseNumber(rawClause);
         const unknownLaw =
           !name &&
           (/^[ \t]+(?:của[ \t]+)?(?:bộ luật|luật|hiến pháp|pháp lệnh|nghị quyết|nghị định|thông tư|quyết định|BL\p{Lu})/iu.test(
@@ -232,6 +241,11 @@ export function annotate(turn: Turn) {
                 (s.item.clause_number ?? undefined) === member &&
                 s.item.point?.toLowerCase() === point,
             );
+            if (typeof member === "string" && (!name || !exact)) {
+              unresolved++;
+              for (const span of local) covered.add(span.key);
+              continue;
+            }
             if (exact) covered.add(exact.key);
             add(end, {
               text: group ? "Khoản " + member + " " + text.slice(text.search(/điều/i)) : text,
@@ -343,14 +357,14 @@ export function needsDateReview(h: Hit, asOf?: string) {
 type Claim = NonNullable<NonNullable<Turn["provenance"]>["claim_links"]>[number];
 
 // Compare against the saved statute, never against a different edition obtained later.
-function extractSegment(hit: Hit, clause?: number, point?: string) {
+function extractSegment(hit: Hit, clause?: ClauseNumber, point?: string) {
   const text = hit.content?.replace(/\r\n?/g, "\n").trim();
   if (!text) return;
   let block = text;
   if (clause != null) {
     const clauses = block
-      .split(/\n(?=[ \t]*\d+[.)][ \t]+)/u)
-      .filter((part) => Number(part.trim().match(/^(\d+)[.)][ \t]+/)?.[1]) === clause);
+      .split(/\n(?=[ \t]*\d+[a-zđ]?[.)][ \t]+)/iu)
+      .filter((part) => parseClauseNumber(part.trim().match(/^(\d+[a-zđ]?)[.)][ \t]+/i)?.[1]) === clause);
     if (clauses.length !== 1) return;
     block = clauses[0];
   }

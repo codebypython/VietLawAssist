@@ -45,7 +45,6 @@ _TRANSACTIONS = (
     ((494, 496, 499), r"muon tai san|muon(?: .{0,40})? mien phi"),
     ((457, 458), r"tang cho|tang [a-z]+ (?:cho|roi|va|(?:mot|hai|ba|bon|nam|sau|\d+) )"),
     ((579, 580), r"chuyen (?:tien |khoan )?nham|tra nham"),
-    ((335, 336, 339, 340), r"bao lanh|cam ket.{0,50}tra thay"),
     ((472, 476, 480, 481), r"hop dong thue tai san|thue (?:nha|phong|thiet bi|tai san)"
      r"|(?:giao|su dung|dung).{0,55}(?:phong|hoi truong|thiet bi|dia diem).{0,65}(?:thu|tra) (?:tien|phi)"
      r"|(?:phong|hoi truong|thiet bi|dia diem).{0,35}(?:su dung|dung).{0,45}(?:thu|tra) (?:tien|phi)"),
@@ -159,6 +158,18 @@ def _violation_articles(q: str, laws: set[str]) -> list[str]:
     return _ids("BLDS2015", _selected(q, _TRANSACTIONS))
 
 
+def guarantee_articles(parsed: ParsedQuery) -> list[str]:
+    """Keep scope, performance and recourse together for a civil guarantee."""
+    q = parsed.normalized_ascii
+    if (parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+            or not set(parsed.mentioned_laws) <= {"BLDS2015"}
+            or _has(q, r"nhap canh|thi thuc|visa|xuat canh|dinh cu")):
+        return []
+    if not _has(q, r"bao lanh|cam ket.{0,50}tra thay"):
+        return []
+    return _ids("BLDS2015", (335, 336, 339, 340))
+
+
 def governing_articles(parsed: ParsedQuery) -> list[str]:
     """Return well supported candidate identifiers. The retriever binds their dates."""
     q = parsed.normalized_ascii
@@ -194,9 +205,12 @@ def governing_articles(parsed: ParsedQuery) -> list[str]:
             numbers.extend((612, 615, 650, 651, 644))
         return _ids("BLDS2015", numbers)
     if parsed.mode == ArchetypeMode.QHPL_STRUCTURE and laws <= {"BLDS2015"}:
-        return _ids("BLDS2015", _selected(q, _TRANSACTIONS))
+        numbers = _selected(q, _TRANSACTIONS)
+        if 138 in numbers and _has(q, r"(?:uy quyen|dai dien).{0,65}mua (?!ban quyen)"):
+            numbers.append(430)
+        return guarantee_articles(parsed) + _ids("BLDS2015", numbers)
     if parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
-        return _violation_articles(q, laws)
+        return guarantee_articles(parsed) + _violation_articles(q, laws)
     if parsed.mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}:
         if laws <= {"BLLD2019"} and _has(q, r"(?:cat|tru|khau tru) luong|phat tien") and _has(q, _WORK_DISCIPLINE):
             return ["BLLD2019_D127"]

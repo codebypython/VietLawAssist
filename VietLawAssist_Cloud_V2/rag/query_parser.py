@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Annotated, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.data.text_norm import (
+    CLAUSE_NUMBER_PATTERN, ClauseNumber, normalize_for_search, normalize_nfc, parse_clause_number,
+)
 
 # Ordered longest-alias-first at runtime to prevent prefix shadowing.
 LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
@@ -154,7 +156,7 @@ _ALIAS_PATTERNS = [
 #   "Điều 494–496"
 #   "dieu 417"
 _LIST_SEPARATOR = r"\s*(?:,|;|và|va)\s*"
-_NUMBER_LIST = rf"\d{{1,4}}(?:{_LIST_SEPARATOR}\d{{1,4}})*"
+_NUMBER_LIST = rf"{CLAUSE_NUMBER_PATTERN}\b(?:{_LIST_SEPARATOR}{CLAUSE_NUMBER_PATTERN}\b)*"
 _ARTICLE_MARKER = r"(?:điều|dieu)"
 _RANGE_SEPARATOR = rf"\s*[-‐‑‒–—−]\s*(?:{_ARTICLE_MARKER}\s+)?"
 _ARTICLE_ENTRY = rf"\d{{1,4}}\b(?:{_RANGE_SEPARATOR}\d+\b)*"
@@ -199,7 +201,7 @@ class CitationRef(BaseModel):
 
     law_code: Optional[str] = None
     article_number: int = Field(ge=0)
-    clause_number: Optional[int] = Field(default=None, ge=0)
+    clause_number: Annotated[int, Field(ge=0)] | Annotated[str, Field(pattern=r"^[0-9]{1,4}[a-zđ]$")] | None = None
     raw_match: str = ""
 
     def label(self, law_name: Optional[str] = None) -> str:
@@ -281,6 +283,10 @@ def _article_numbers(match: re.Match[str], group: int) -> List[int]:
     return numbers
 
 
+def clause_numbers(text: str) -> list[ClauseNumber]:
+    return [parse_clause_number(label) for label in re.findall(CLAUSE_NUMBER_PATTERN, text, re.IGNORECASE)]
+
+
 def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) -> List[CitationRef]:
     seg_ascii = normalize_for_search(segment_nfc)
     seg_hist, _ = _extract_historical_laws(seg_ascii)
@@ -295,13 +301,13 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
         scoped_law = default_law
 
     refs: List[CitationRef] = []
-    seen_pairs: set[Tuple[Optional[str], int, Optional[int]]] = set()
+    seen_pairs: set[Tuple[Optional[str], int, ClauseNumber | None]] = set()
 
     # Track spans consumed by "khoản X Điều Y"
     consumed_spans: List[Tuple[int, int]] = []
     for m in _CLAUSE_BEFORE_ART_RE.finditer(segment_nfc):
         consumed_spans.append(m.span())
-        clause_nums = [int(n) for n in re.findall(r"\d+", m.group(1))]
+        clause_nums = clause_numbers(m[1])
         for art_num in _article_numbers(m, 2):
             for clause_num in clause_nums:
                 key = (scoped_law, art_num, clause_num)
@@ -320,7 +326,7 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
         start, end = m.span()
         if any(cs <= start and end <= ce or (cs <= start < ce) for cs, ce in consumed_spans):
             continue
-        clause_nums = [int(n) for n in re.findall(r"\d+", m.group(2))] if m.group(2) else [None]
+        clause_nums = clause_numbers(m[2]) if m[2] else [None]
         for art_num in _article_numbers(m, 1):
             for clause_num in clause_nums:
                 key = (scoped_law, art_num, clause_num)

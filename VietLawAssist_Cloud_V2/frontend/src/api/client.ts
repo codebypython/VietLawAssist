@@ -1,6 +1,7 @@
 import { checkCitations } from "../context/textbook.ts";
 import type {
   ApiError,
+  ClauseNumber,
   Features,
   Audit,
   PrepReport,
@@ -423,16 +424,25 @@ export const apiClient = {
 
   lookupStatute: ({
     articleNumber,
+    clause,
+    point,
+    asOf,
     lawCode = "",
     context = "",
   }: {
     articleNumber: number;
+    clause?: ClauseNumber;
+    point?: string;
+    asOf?: string;
     lawCode?: string;
     context?: string;
   }) => {
     const params = new URLSearchParams();
     params.set("article_number", String(articleNumber));
     if (lawCode) params.set("law_code", lawCode);
+    if (clause != null) params.set("clause_number", String(clause));
+    if (point) params.set("point", point);
+    if (asOf) params.set("as_of", asOf);
     if (context) params.set("context", context.slice(0, 500));
     return requestJson(`/api/v1/corpus/lookup?${params.toString()}`);
   },

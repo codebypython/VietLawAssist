@@ -7,7 +7,6 @@ from datetime import date
 from functools import lru_cache
 import hashlib
 import json
-import re
 import time
 import uuid
 
@@ -61,6 +60,11 @@ class DatedStore:
 
     def exact_article_lookup(self, law_code, article_number, clause_number=None, **kwargs):
         docs = self.store.exact_article_lookup(law_code, article_number, include_inactive=True)
+        key = f"{law_code}_D{article_number}"
+        if law_code and not any(doc.doc_id == key for doc in docs):
+            dated = self.legal.get_article(key, self.day)
+            if dated is not None:
+                docs = [*docs, dated]
         matches = []
         for doc in docs:
             current = self.legal.resolve(doc, self.day)
@@ -135,10 +139,9 @@ def check_passages(text, citations, sources):
         markers = set()
         for law in (ref["law_code"], None):
             markers.update(points.get((law, ref["article_number"], clause), ()))
-        passages = [re.sub(r"(?im)^[ \t]*khoản\s+(?=\d+\.)", "", body)
-                    for body in (doc.content, doc.comparison_content) if body]
+        passages = (doc.content, doc.comparison_content)
         for point in markers or (None,):
-            if not any(_verbatim_excerpt(content, clause, point) for content in passages):
+            if not any(_verbatim_excerpt(content, clause, point) for content in passages if content):
                 return "Chỉ dẫn khoản, điểm xuất hiện trong đoạn trích đã cung cấp."
     return None
 

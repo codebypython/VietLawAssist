@@ -79,3 +79,17 @@ test("same article number in two laws never defaults to the first answer or chan
   ])
     assert.deepEqual(lookupRows(data, parseLookup("9 BLHS")), []);
 });
+
+test("lettered clauses use the exact law edition and cannot silently prefetch current text", () => {
+  const current = "khoản 3a Điều 8 Luật Phòng, chống tham nhũng 2018";
+  const historical = "Điều 4 khoản 8a Luật Ban hành văn bản quy phạm pháp luật 2015";
+  assert.deepEqual(parseLookup(current), { articleNumber: 8, lawCode: "PCTN2018", clause: "3a", point: undefined });
+  assert.deepEqual(parseLookup(historical), { articleNumber: 4, lawCode: "VBQPPL2015", clause: "8a", point: undefined });
+  assert.equal(parseLookup("khoản 3a Điều 8"), undefined);
+  assert.equal(parseLookup("khoản 3Đ Điều 8 PCTN 2018").clause, "3đ");
+  assert.deepEqual(readAhead(current + ". " + historical), []);
+  const article = { article_id: "VBQPPL2015_D4", article_number: 4, law_code: "VBQPPL2015", clause_number: "8a" };
+  assert.deepEqual(lookupRows(article, parseLookup(historical)), [article]);
+  assert.deepEqual(lookupRows({ ...article, clause_number: 8 }, parseLookup(historical)), []);
+  assert.deepEqual(lookupRows({ ...article, law_code: "VBQPPL2025" }, parseLookup(historical)), []);
+});
