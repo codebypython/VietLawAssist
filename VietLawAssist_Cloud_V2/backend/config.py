@@ -50,6 +50,15 @@ class CloudV2Settings(BaseModel):
     )
     # Standalone solver and earlier clients keep their configured path. Campus opts in.
     model_first: bool = False
+    v3_enabled: bool = Field(default_factory=lambda: os.getenv("VIETLAW_V3_ENABLED") == "1")
+    v3_tokenizer_path: Path = Field(default_factory=lambda: Path(
+        os.getenv("VIETLAW_V3_TOKENIZER_PATH", str(_DEFAULT_RUNTIME_DIR / "tokenizer"))))
+    v3_academic_db: Path | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_ACADEMIC_DB") or None)
+    v3_academic_sha256: str | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_ACADEMIC_SHA256") or None)
+    v3_legal_db: Path | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_LEGAL_DB") or None)
+    v3_legal_sha256: str | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_LEGAL_SHA256") or None)
+    v3_model_revision: str | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_MODEL_REVISION") or None)
+    v3_adapter_id: str | None = Field(default_factory=lambda: os.getenv("VIETLAW_V3_ADAPTER_ID") or None)
     prefer_verified_civil: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_PREFER_VERIFIED_CIVIL", "0") == "1"
     )

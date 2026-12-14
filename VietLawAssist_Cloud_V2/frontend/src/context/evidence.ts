@@ -387,6 +387,7 @@ export function conflictingVersions(h: Hit, p?: Turn["provenance"]) {
       (sourceChanged(h, other) ||
         sourceChanged(other, h) ||
         h.as_of_status !== other.as_of_status ||
+        h.applicability_note !== other.applicability_note ||
         h.deprecation_warning !== other.deprecation_warning ||
         h.document_number !== other.document_number),
   );

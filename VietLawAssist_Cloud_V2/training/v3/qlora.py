@@ -26,7 +26,7 @@ from .inputs import TASKS
 from .masking import IGNORE_INDEX, pad_batch
 from .paired_cpu import _pack_state, _unpack_state
 from .preflight import require_single_gpu
-from .tokenizer_probe import REVISION
+from .tokenizer_probe import MODEL, REVISION
 
 
 # Qwen/Qwen2.5-7B-Instruct at REVISION. Weight hashes are LFS content SHA256,
@@ -371,7 +371,7 @@ def _save(engine, root, identity, step, pin, evaluations, updates):
 
 def _peft_config(config):
     cfg = config.to_dict()
-    cfg["inference_mode"] = True
+    cfg.update(inference_mode=True, base_model_name_or_path=MODEL, revision=REVISION)
     return {k: sorted(v) if isinstance(v, set) else v for k, v in cfg.items()}
 
 

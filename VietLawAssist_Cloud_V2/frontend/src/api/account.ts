@@ -19,6 +19,7 @@ export interface Recent {
 }
 interface StoredTurn {
   query: string;
+  request_id?: string;
   answer?: string;
   mode?: string;
   telemetry?: Telemetry;

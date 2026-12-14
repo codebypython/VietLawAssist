@@ -107,9 +107,68 @@ def _format_rows(rows: list[dict], total: int) -> str:
     return "\n".join(lines)
 
 
+def _inline_dispositions(clauses, parse, missing):
+    """A net estate, two independent gifts and the institution's status in the gift itself."""
+    if not any(re.search(r"\bcho (?:một )?tổ chức (?:đã )?(?:chấm dứt tồn tại|giải thể)", c, re.I)
+               and "di chúc" in c.casefold() for c in clauses):
+        return None
+    opening = re.match(_OPENING, clauses[0], re.I)
+    if not opening or int(opening["year"]) < 2017:
+        raise missing("thời điểm mở thừa kế để áp dụng BLDS 2015")
+    net_fact = re.fullmatch(
+        rf",?\s*(?:(?:có|để lại) )?di sản ròng (?:là )?{_AMOUNT}", clauses[0][opening.end():], re.I,
+    )
+    if not net_fact:
+        raise missing("di sản ròng sau khi thanh toán nghĩa vụ và chi phí")
+    will = re.compile(
+        r"di chúc (?:hợp pháp|hợp lệ|đáp ứng các điều kiện hợp pháp khác)"
+        r"(?: và)? (?:định đoạt|định|dành|để lại) (.+)", re.I,
+    )
+    roster = re.compile(
+        rf"hàng (?:thừa kế )?thứ nhất chỉ (?:có|gồm) (\d+|{'|'.join(_CHILD_COUNTS)}) con(?: đẻ)? (.+?)"
+        r",? (?:đều )?đã thành niên, có khả năng lao động(?:,| và) đủ điều kiện hưởng(?: di sản)?", re.I,
+    )
+    requests = re.compile(r"(?:hãy |xin )?(?:tính|chia|phân chia)(?: (?:di sản|thừa kế|phần mỗi người))?", re.I)
+    facts = [c for c in clauses[1:] if not requests.fullmatch(c)]
+    wills = [m[1] for c in facts if (m := will.fullmatch(c))]
+    lists = [m for c in facts if (m := roster.fullmatch(c))]
+    if len(facts) != 2 or len(wills) != 1 or len(lists) != 1:
+        raise missing("hiệu lực từng phần di chúc, người thay thế và danh sách đầy đủ người hưởng")
+    count = lists[0][1].casefold()
+    count = int(count) if count.isdecimal() else _CHILD_COUNTS[count]
+    children = re.split(r",\s*(?:và )?|\s+và\s+", lists[0][2])
+    if len(children) != count or not all(re.fullmatch(_PERSON, name) for name in children):
+        raise missing("số lượng và tên từng người con")
+    grants = [_GRANT.fullmatch(text) for text in re.split(r",\s*(?:và )?|\s+và\s+(?=\d)", wills[0])]
+    if len(grants) != 2 or not all(grants):
+        raise missing("tách riêng hai phần tiền theo di chúc")
+    ended = re.compile(
+        rf"(?:một )?tổ chức (?:đã )?(?:chấm dứt tồn tại|giải thể)(?: hợp pháp)? trước "
+        rf"(?:(?:khi |ngày )?(?:(?:ông|bà|anh|chị) )?(?:{re.escape(opening['owner'])} )?{_DEATH}"
+        r"|(?:thời điểm )?mở thừa kế)", re.I,
+    )
+    orgs = [g for g in grants if ended.fullmatch(g["recipient"])]
+    people = [(g, m["name"]) for g in grants if (m := _NATURAL_RECIPIENT.fullmatch(g["recipient"]))]
+    if len(orgs) != 1 or len(people) != 1:
+        raise missing("thời điểm chấm dứt tồn tại và người nhận phần còn lại")
+    person, beneficiary = people[0]
+    names = [opening["owner"], beneficiary, *children]
+    if len({name.casefold() for name in names}) != len(names) or any(
+        not all(part[0].isupper() for part in name.split()) for name in names
+    ):
+        raise missing("danh tính riêng biệt và vai trò của từng người")
+    assumptions = [f"{beneficiary} còn sống khi mở thừa kế và nhận di sản",
+                   "di chúc không chỉ định người thay thế", "các con không từ chối nhận di sản"]
+    return _allocate(_money(net_fact, parse), _money(orgs[0], parse), _money(person, parse),
+                     "Tổ chức", beneficiary, children, False, False, missing, assumptions)
+
+
 def organization_reply(query: str, parse, missing) -> tuple[str, dict] | None:
     """Only handle fixed monetary dispositions with an explicit first-order roster."""
     clauses = [clause.strip() for clause in re.split(r"[;.!?](?=\s|$)", query) if clause.strip()]
+    inline = _inline_dispositions(clauses, parse, missing)
+    if inline is not None:
+        return inline
     # The trigger identifies a grant to an organization. Merely mentioning an
     # organization in another part of an inheritance problem leaves routing intact.
     organization_grant = re.compile(rf"\bcho\s+{_ORGANIZATION}\b", re.I)
@@ -174,6 +233,14 @@ def organization_reply(query: str, parse, missing) -> tuple[str, dict] | None:
     if org_alive and protected:
         raise missing("cách phân bổ phần phải trích cho người hưởng bắt buộc giữa các phần di chúc")
 
+    return _allocate(net, org_money, personal_money, org_label, beneficiary, children,
+                     protected, org_alive, missing, [])
+
+
+def _allocate(net, org_money, personal_money, org_label, beneficiary, children,
+              protected, org_alive, missing, assumptions):
+    if net <= 0 or min(org_money, personal_money) <= 0 or org_money + personal_money != net:
+        raise missing("tổng các khoản di chúc so với di sản ròng và phần chưa định đoạt")
     relation = [(name, HeirRelation.CHILD) for name in children]
     legal_pool = 0 if org_alive else org_money
     legal_rows = first_order_shares(legal_pool, relation) if legal_pool else [
@@ -236,9 +303,14 @@ def organization_reply(query: str, parse, missing) -> tuple[str, dict] | None:
            if mandatory_top_up else f"{beneficiary} nhận đủ {personal_final:,} đồng theo di chúc.")
     )
     articles = [611, 612, 613, 643, 644, 650, 651] if legal_pool else [611, 612, 613, 643, 644]
+    estate = f"Di sản ròng là {net:,} đồng tài sản riêng. Đề xác định không có nghĩa vụ tài sản hay chi phí."
+    if assumptions:
+        estate = f"Đề đã cho di sản ròng {net:,} đồng. Phép chia giả định " + ", ".join(assumptions) + "."
+        legal_text = legal_text.replace("con đẻ", "con")
+        protection_text = protection_text.replace("con đẻ", "con")
     return _reply(
         [
-            f"Di sản ròng là {net:,} đồng tài sản riêng. Đề xác định không có nghĩa vụ tài sản hay chi phí.",
+            estate,
             legal_text,
             protection_text,
             personal_text,
@@ -248,4 +320,5 @@ def organization_reply(query: str, parse, missing) -> tuple[str, dict] | None:
         net,
         rows,
         _format_rows(rows, net),
+        **({"assumptions": assumptions} if assumptions else {}),
     )

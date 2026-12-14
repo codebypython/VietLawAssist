@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { accounts, type Detail, type Profile } from "@/api/account";
 import { fromServer } from "./remote";
+import { createRequestId } from "./chat-metadata";
 import { StudyWrites } from "./studyWrites";
 import { readPendingRecord } from "./navigation";
 import { apiClient, describeError } from "@/api/client";
@@ -40,6 +41,8 @@ async function readSavedReply(
   notify: (notice: string) => void,
   confirmedId?: number,
   background = false,
+  requestId?: string,
+  requireRequestMatch = false,
 ) {
   const sid = previous.serverId!;
   const read = <T,>(get: () => Promise<T>) => readWithReconnect(get, signal, notify);
@@ -95,7 +98,7 @@ async function readSavedReply(
     ) continue;
     if (expected !== undefined && expected !== data.last_turn_id) return;
     const stored = fromServer(data);
-    const reply = savedReply(stored, previous, query, data.last_turn_id);
+    const reply = savedReply(stored, previous, query, data.last_turn_id, requestId, requireRequestMatch);
     if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
     return;
   }
@@ -154,6 +157,7 @@ function useNotebook() {
         setProfile(user);
         setFeatures({
           ...r.features,
+          request_replay: r.features?.request_replay === true || r.features?.chat_recovery === true,
           feedback: r.features?.feedback ?? !document.getElementById("account-strip"),
         });
         connect("online");
@@ -356,7 +360,7 @@ function useNotebook() {
         expiresAt: recovered.expiresAt,
         turns: [
           ...s.turns.slice(0, -1),
-          { ...recovered.reply, id: turn.id, action: turn.action },
+          { ...recovered.reply, id: turn.id, action: turn.action, requestId: turn.requestId ?? recovered.reply.requestId },
         ],
       };
     });
@@ -375,6 +379,9 @@ function useNotebook() {
         AbortSignal.any([ctrl.signal, AbortSignal.timeout(15000)]),
         () => {},
         confirmedId,
+        false,
+        turn.requestId,
+        features.request_replay === true,
       );
       if (!recovered || ctrl.signal.aborted) return false;
       applyReply(id, turn, recovered);
@@ -383,14 +390,22 @@ function useNotebook() {
       requests.current.delete(id);
     }
   }
+  function canReplay(t?: Turn) {
+    return Boolean(features.request_replay === true && t?.requestId &&
+      t === last && t.state === "failed" && !t.expired &&
+      !pendingSession && connection === "online" && !conflict);
+  }
   async function submit(retry?: Turn) {
     const { id, serverId, mode, action, draft } = active;
     const query = (retry?.query ?? draft).trim();
     const coordinate = portal && features.reader_sync === true;
-    if (!query || cannotSend || requests.current.has(id) || deleting.current.has(id) ||
+    const repeated = last?.state === "failed" && query === last.query &&
+      (retry === last || (mode === last.mode && action === last.action)) ? last : undefined;
+    const replay = canReplay(repeated);
+    if (!query || (cannotSend && !replay) || requests.current.has(id) || deleting.current.has(id) ||
         (coordinate && studyWrites.inChat)) return;
     if (
-      last?.state === "failed" &&
+      !replay && last?.state === "failed" &&
       query === last.query &&
       !window.confirm("Máy chủ có thể đã lưu lượt này. Gửi lại cùng câu hỏi trong phiên này?")
     )
@@ -400,6 +415,7 @@ function useNotebook() {
     const turn: Turn = {
       id: localId(),
       query,
+      requestId: repeated?.requestId ?? createRequestId(),
       state: "waiting",
       mode: retry?.mode ?? mode,
       action: retry?.action ?? action,
@@ -408,7 +424,7 @@ function useNotebook() {
     };
     update(id, (s) => ({
       ...s,
-      turns: portal && last && localFailure(last) && query === last.query &&
+      turns: last && (replay || (portal && localFailure(last))) && query === last.query &&
         s.turns[s.turns.length - 1]?.id === last.id
         ? [...s.turns.slice(0, -1), turn]
         : [...s.turns, turn],
@@ -438,6 +454,7 @@ function useNotebook() {
         (signal) =>
           apiClient.streamChat({
             query,
+            requestId: turn.requestId,
             sessionId: sid ?? null,
             messages: priorHistory(active),
             archetypeMode: turn.mode,
@@ -445,9 +462,13 @@ function useNotebook() {
             signal,
             onSession: (serverId) => patch({ serverId }, id),
             onStage: (notice) => changeTurn(id, turn.id, { notice }),
+            onProgress: ({ message }) => changeTurn(id, turn.id, { notice: message }),
           }),
         previous && (previous.recordId || hasProof(previous.serverId!))
-          ? (signal) => readSavedReply(previous, query, signal, () => {}, undefined, true)
+          ? (signal) => readSavedReply(
+              previous, query, signal, () => {}, undefined, true, turn.requestId,
+              features.request_replay === true,
+            )
           : undefined,
       );
       ctrl.signal.throwIfAborted();
@@ -470,7 +491,9 @@ function useNotebook() {
       changeTurn(id, turn.id, done);
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
-      const expired = [401, 404, 410].includes((e as ApiError)?.status ?? 0);
+      const error = e as ApiError;
+      const expired = [401, 404, 410].includes(error?.status ?? 0)
+        || error?.code === "request_id_conflict" || error?.code === "request_interrupted";
       if (submitted && !ctrl.signal.aborted && (!(e as ApiError)?.status || gatewayError(e))) {
         changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
         try {
@@ -482,6 +505,10 @@ function useNotebook() {
             query,
             AbortSignal.any([ctrl.signal, AbortSignal.timeout(remaining)]),
             (notice) => changeTurn(id, turn.id, { notice }),
+            undefined,
+            false,
+            turn.requestId,
+            features.request_replay === true,
           );
           if (recovered && !ctrl.signal.aborted) {
             applyReply(id, turn, recovered);
@@ -559,6 +586,7 @@ function useNotebook() {
     rate,
     download,
     cannotSend,
+    canReplay,
     pendingSession,
     studyWrites,
     blockTurn,

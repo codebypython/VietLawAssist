@@ -13,6 +13,7 @@ import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
 import { readAhead, locationLabel } from "@/context/article-lookup";
+import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -174,14 +175,15 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
     <div className="waiting">
       <LoaderCircle className="animate-spin" />
       <div>
-        <span role="status">{notice}…</span> <span className="sub">{seconds} giây</span>
+        <span role="status">{notice}{notice && !/[.!?…]$/.test(notice) ? "…" : ""}</span>{" "}
+        <span className="sub">{seconds} giây</span>
         {seconds >= 8 && !notice?.startsWith("Mất kết nối") && (
           <p className="sub">
             {seconds >= 90
               ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
               : seconds >= 30
                 ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
-                : "Mô hình có thể đang khởi động hoặc chờ đến lượt. Bạn có thể tra cứu trong lúc chờ."}
+                : "Bạn có thể tra cứu trong lúc chờ."}
           </p>
         )}
         <QuestionSources turn={turn} open={open} />
@@ -205,13 +207,24 @@ const fields: Record<string, string> = {
   net_estate_vnd: "Giá trị di sản ròng",
   tai_san_chung_vnd: "Tài sản chung",
   tai_san_rieng_vnd: "Tài sản riêng",
+  separate_assets_vnd: "Tài sản riêng (đồng)",
+  common_assets_vnd: "Tài sản chung (đồng)",
+  joint_assets_vnd: "Tài sản chung (đồng)",
+  debts_vnd: "Nghĩa vụ tài sản (đồng)",
+  debts: "Nghĩa vụ tài sản",
+  spouse: "Vợ hoặc chồng",
+  children: "Các con",
+  parents_alive: "Cha, mẹ còn sống",
+  will_status: "Tình trạng di chúc",
+  deceased: "Người để lại di sản",
   deceased_name: "Người để lại di sản",
   is_intentional: "Hình thức lỗi",
   has_valid_will: "Tình trạng di chúc",
 };
 function displayField(value: string) {
   return (
-    fields[value] || (/^[a-z_0-9.]+$/i.test(value) ? "Cần làm rõ thêm dữ kiện trong đề" : value)
+    Object.prototype.hasOwnProperty.call(fields, value) ? fields[value]
+      : /^[a-z_0-9.]+$/i.test(value) ? "Cần làm rõ thêm dữ kiện trong đề" : value
   );
 }
 type AnswerProps = {
@@ -221,7 +234,7 @@ type AnswerProps = {
 };
 
 function FailedTurn({ turn: t, open, latest }: AnswerProps) {
-  const { submit, create, active, features, cannotSend, blockTurn, recoverTurn } =
+  const { submit, create, active, features, cannotSend, canReplay, blockTurn, recoverTurn } =
     useWorkspaceSessions();
   return (
     <div className="callout" role="alert">
@@ -245,7 +258,7 @@ function FailedTurn({ turn: t, open, latest }: AnswerProps) {
       {latest && (
         <div className="actions">
           {!t.expired && (
-            <button className="soft" disabled={cannotSend} onClick={() => submit(t)}>
+            <button className="soft" disabled={cannotSend && !canReplay(t)} onClick={() => submit(t)}>
               <RefreshCw />
               Thử lại
             </button>
@@ -306,7 +319,9 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
     () => assess(t, evidence),
     [t, evidence],
   );
-  const asOf = t.provenance?.as_of;
+  const asOf = t.provenance?.as_of ?? t.telemetry?.as_of;
+  const interpretation = t.provenance?.interpretation ?? t.telemetry?.interpretation;
+  const coverage = t.provenance?.evidence_coverage ?? t.telemetry?.evidence_coverage;
   const showReference = useCallback((href: string) => {
     const link = evidence.links.find((l) => l.href === href);
     if (!link) return false;
@@ -337,6 +352,20 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           ? "Cần kiểm tra dữ kiện"
           : null);
   const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
+  const structured = Boolean(interpretation || coverage);
+  const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly;
+  const answerBody = t.answer ? (
+    <div className="answer-body">
+      <LegalMarkdownRenderer
+        content={evidence.markdown}
+        preview={evidence.preview}
+        onCitationClick={showReference}
+      />
+    </div>
+  ) : null;
+  const citations = (
+    <CitationPanel evidence={evidence} clauses={t.telemetry?.guardrail?.citations} p={t.provenance} open={open} />
+  );
   return (
     <article className="turn">
       {t.query && <div className="question">{t.query}</div>}
@@ -374,6 +403,8 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                         const heading = document
                           .getElementById(rootId)
                           ?.querySelector<HTMLElement>(".sources h3");
+                        const section = heading?.closest("details");
+                        if (section) section.open = true;
                         heading?.focus({ preventScroll: true });
                         heading?.scrollIntoView({ block: "start" });
                       }}
@@ -407,16 +438,23 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             Đã nhận phản hồi.
           </span>
         )}
-        {t.answer && (
-          <div className="answer-body">
-            <LegalMarkdownRenderer
-              content={evidence.markdown}
-              preview={evidence.preview}
-              onCitationClick={showReference}
-            />
-          </div>
+        {showDetails && structured && (
+          <>
+            <AnswerSection title="Chương trình hiểu đề">
+              <Understanding data={interpretation} mode={mode} displayField={displayField} />
+            </AnswerSection>
+            <AnswerSection title="Căn cứ sử dụng" badge={evidence.sources.length || undefined}>
+              <EvidenceSummary coverage={coverage} asOf={asOf} />
+              {citations}
+            </AnswerSection>
+          </>
         )}
-        {t.state !== "waiting" && t.answer && !scopeOnly && (
+        {showDetails && structured ? (
+          <AnswerSection title={references ? "Phản hồi" : origin?.startsWith("Mô hình") ? "Lời giải của AI" : "Lời giải"} expanded>
+            {answerBody}
+          </AnswerSection>
+        ) : answerBody}
+        {showDetails && (
           <>
             {!references && (law || math || statement || reasons.length > 0) && (
               <div className="scope-line">
@@ -442,12 +480,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
               </div>
             )}
             <ProvenanceInspector turn={t} />
-            <CitationPanel
-              evidence={evidence}
-              clauses={t.telemetry?.guardrail?.citations}
-              p={t.provenance}
-              open={open}
-            />
+            {!structured && citations}
           </>
         )}
       </div>

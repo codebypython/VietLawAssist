@@ -41,6 +41,7 @@ def legal_fields(doc: RetrievedDoc, as_of: date) -> dict:
         "verification_source": doc.verification_source,
         "verification_status": doc.verification_status,
         "as_of_status": applicability(doc, as_of),
+        **({"applicability_note": doc.applicability_note} if doc.applicability_note else {}),
         "is_active": doc.is_active,
     }
 
@@ -105,6 +106,7 @@ def claim_links(answer: str, citations: list[dict], docs: list[RetrievedDoc]) ->
                         "source_id": doc.doc_id,
                         "claim": claim,
                         "quote": quote,
+                        **({"applicability_note": doc.applicability_note} if doc.applicability_note else {}),
                         "clause_number": clause,
                         "point": point,
                     })

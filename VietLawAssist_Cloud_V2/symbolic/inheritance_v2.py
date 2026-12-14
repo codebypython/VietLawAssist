@@ -271,13 +271,13 @@ def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, step
     if state.spouse_name is not None:
         joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
         joint_half = Fraction(joint_net, 2)
-        joint_note = (
-            f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {float(joint_half):,.0f} đ"
-            if joint_half.denominator == 1
-            else f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {joint_half}"
-        )
+        displayed_half = f"{joint_half.numerator:,}" if joint_half.denominator == 1 else str(joint_half)
+        joint_note = f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {displayed_half} đ"
         if state.no_chung_vo_chong_vnd > state.tai_san_chung_vnd:
-            joint_note += " (nợ chung vượt tài sản chung -> trừ 1/2 phần vượt vào tài sản riêng)"
+            joint_note += (
+                " (giả định mỗi bên chịu một nửa phần nợ chung vượt tài sản chung, "
+                "nên trừ phần của người mất vào tài sản riêng)"
+            )
     else:
         joint_note = (
             f"({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) "

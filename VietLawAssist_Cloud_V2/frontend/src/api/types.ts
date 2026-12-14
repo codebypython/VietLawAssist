@@ -1,11 +1,14 @@
 export interface ApiError extends Error {
   status?: number;
+  code?: string;
   retryAfter?: string | null;
   payload?: unknown;
 }
 
 export interface Features {
   session_status?: boolean;
+  request_replay?: boolean;
+  chat_recovery?: boolean;
   inheritance_follow_up?: boolean;
   feedback?: boolean;
   account_history?: boolean;
@@ -82,6 +85,7 @@ export interface Hit extends CourseSource {
   effective_date?: string;
   document_number?: string;
   as_of_status?: string;
+  applicability_note?: string;
   is_active?: number | boolean;
   verification_source?: string;
   verification_status?: string;
@@ -102,7 +106,44 @@ export interface ModelUse {
   model_fallback?: boolean;
   model_fallback_reason?: "unavailable" | "timeout" | "incomplete" | "empty" | "rejected" | null;
 }
-export interface Provenance extends ModelUse {
+export interface ChatProgress {
+  stage: string;
+  message: string;
+  elapsed_ms?: number;
+  request_id?: string;
+}
+export interface InterpretedFact {
+  label: string;
+  value: boolean | number | string | null;
+  status?: string;
+  fromPrevious?: boolean;
+}
+export interface ChatInterpretation {
+  mode?: string;
+  intent?: string;
+  summary?: string;
+  facts?: InterpretedFact[];
+  assumptions?: string[];
+  sub_questions?: string[];
+}
+export interface EvidenceCoverage {
+  packed?: number;
+  total?: number;
+  required?: number;
+  available?: number;
+  missing?: string[];
+}
+export interface ChatMetadata {
+  request_id?: string;
+  interpretation?: ChatInterpretation;
+  evidence_coverage?: EvidenceCoverage;
+  model_revision?: string;
+  adapter_id?: string | null;
+  stage_timings_ms?: Record<string, number>;
+  repaired?: boolean;
+  fallback_reason?: string;
+}
+export interface Provenance extends ModelUse, ChatMetadata {
   textbook298?: import("../context/textbook").BookTrace;
   warnings?: string[];
   session_id?: string;
@@ -129,7 +170,7 @@ export interface Provenance extends ModelUse {
   abstain?: { should_abstain?: boolean };
   answer_source?: string;
 }
-export interface Telemetry extends ModelUse {
+export interface Telemetry extends ModelUse, ChatMetadata {
   raw_llm_used?: boolean;
   model_queue_ms?: number;
   warnings?: string[];

@@ -147,6 +147,7 @@ export function CitationPanel({
               </strong>
               <span className={checked ? "good" : "sub"}>{note}</span>
               {h.deprecation_warning && <span className="caution">{h.deprecation_warning}</span>}
+              {h.applicability_note && <span className="caution">{h.applicability_note}</span>}
             </span>
           </>
         );

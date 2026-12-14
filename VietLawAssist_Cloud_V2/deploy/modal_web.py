@@ -209,12 +209,15 @@ class Restricted:
         now=time.monotonic()
         if chat:
             history=self.recent[identity]
-            while history and now-history[0] >= 60:
+            while history and now - history[0][0] >= 60:
                 history.popleft()
-            if identity in self.busy or len(history)>=8:
+            request_id = scope.get("vietlaw.replay_request_id")
+            retry = request_id is not None and any(previous == request_id for _, previous in history)
+            if identity in self.busy or (not retry and len(history) >= 8):
                 return await fail(429)
             self.busy.add(identity)
-            history.append(now)
+            if not retry:
+                history.append((now, request_id))
         sample = model_wait.set([0.0])
         limit = CAMPUS_REQUEST_SECONDS if getattr(getattr(self.apps[identity], "state", None), "campus_features", False) is True else 135
         token=request_deadline.set(now+limit)

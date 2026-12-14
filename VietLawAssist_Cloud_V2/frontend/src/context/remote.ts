@@ -19,6 +19,7 @@ export function fromServer(data: Detail): Session {
       action: "auto",
       mode: row.mode || telemetry.mode || "AUTO",
       query: row.query,
+      requestId: row.request_id,
       answer: row.answer,
       sessionId: data.session_id,
       notice: incomplete

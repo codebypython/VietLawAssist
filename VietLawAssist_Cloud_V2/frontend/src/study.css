@@ -789,6 +789,56 @@ kbd {
   font-size: 17px;
   line-height: 1.75;
 }
+.answer-section {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 10px;
+  min-width: 0;
+}
+.answer-section > summary {
+  cursor: pointer;
+  display: list-item;
+  padding: 12px 14px;
+}
+.answer-section > summary:hover,
+.answer-section > summary:focus-visible {
+  background: var(--rail);
+  border-radius: 11px;
+}
+.answer-section[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.answer-section-content {
+  min-width: 0;
+  padding: 12px 14px;
+}
+.answer-section-count {
+  margin-inline-start: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.interpreted-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 12px;
+}
+.interpreted-grid > dt {
+  font-weight: 550;
+}
+.interpreted-list {
+  margin-block-start: 12px;
+}
+.interpreted-list > :is(ol, ul) {
+  padding-inline-start: 20px;
+}
+.interpreted-list > ul {
+  list-style: disc;
+}
+.interpreted-list > ol {
+  list-style: decimal;
+}
+.stage-timing {
+  display: contents;
+}
 .technical,
 details {
   font-size: 13px;

@@ -39,6 +39,7 @@ class RetrievedDoc(BaseModel):
     rrf_score: float = 0.0
     rerank_score: float = 0.0
     deprecation_warning: Optional[str] = None
+    applicability_note: Optional[str] = None
 
     def passage_text(self) -> str:
         """Canonical passage text fed to BGE-M3 and bge-reranker-v2-m3."""
@@ -127,6 +128,7 @@ class CorpusStore:
             exact_match=exact_match,
             fts_score=fts_score,
             deprecation_warning=warning,
+            applicability_note=(row["applicability_note"] or None) if "applicability_note" in keys else None,
         )
 
     @staticmethod

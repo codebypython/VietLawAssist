@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from datetime import date
 import hashlib
 import hmac
 import re
@@ -85,7 +86,7 @@ from VietLawAssist_Cloud_V2.backend.source_provenance import (
     claim_links, legal_fields, review_warnings,
 )
 from VietLawAssist_Cloud_V2.backend.study_scope import (
-    LOCAL_REPLIES, STRICT_REFUSAL, STRICT_SCOPE_KINDS, StudyScope,
+    LOCAL_REPLIES, STRICT_REFUSAL, STRICT_SCOPE_KINDS, StudyScope, LocalReply,
     classify_scope, classify_strict_scope, contains_message_control, linked_seed, model_identity,
 )
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
@@ -124,6 +125,8 @@ class ChatMessageItem(BaseModel):
 class ChatRequest(BaseModel):
     query: str
     session_id: Optional[str] = None
+    request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    as_of: date | None = None
     inheritance_case_action: Literal["auto", "continue", "new"] = "auto"
     messages: List[ChatMessageItem] = Field(default_factory=list)
     model_type: Optional[str] = "cloud-v2"
@@ -335,6 +338,17 @@ def create_app(
 ) -> FastAPI:
     """Application factory for VietLawAssist Cloud V2 (--workers 1)."""
     cfg = settings or CloudV2Settings()
+    if cfg.v3_enabled:
+        from . import v3_chat
+        from .evidence_packing import load_qwen_tokenizer, pack_evidence, PackingError, count_prompt_tokens
+        from .request_replay import ChatRequestReplay
+        from .question_understanding import understand
+        from ..rag.unified import UnifiedRetriever
+        cfg = cfg.model_copy(update={
+            "strict_study_scope": True, "model_first": True,
+            "corpus_db_path": cfg.v3_legal_db or cfg.corpus_db_path,
+            "inheritance_follow_up": True, "prefer_verified_civil": True,
+        })
     if textbook298 is not None and textbook298.mode == "offline":
         from .textbook298 import OfflineQwen
         if type(llm_client) is not OfflineQwen or not cfg.strict_study_scope:
@@ -350,33 +364,54 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         executor = ThreadPoolExecutor(max_workers=cfg.thread_pool_workers, thread_name_prefix="vla-v2")
-        c_store = corpus_store or CorpusStore(cfg.corpus_db_path)
-        s_store = session_store or SessionStore(cfg.sessions_db_path)
-        rag = rag_pipeline or _build_default_rag(cfg, c_store)
-        llm = llm_client or CloudLLMClient(
-            cfg.vllm_base_url,
-            cfg.vllm_model,
-            api_key=cfg.vllm_api_key,
-            timeout=cfg.request_timeout_sec,
-            ready_timeout=cfg.ready_timeout_sec,
-            wake_timeout=cfg.wake_timeout_sec,
-        )
-
-        app_instance.state.settings = cfg
-        app_instance.state.executor = executor
-        app_instance.state.corpus_store = c_store
-        app_instance.state.session_store = s_store
-        app_instance.state.rag_pipeline = rag
-        app_instance.state.llm_client = llm
-        app_instance.state.metrics = TelemetryTracker()
-
+        c_store, s_store = corpus_store, session_store
+        app_instance.state.chat_replay = None
         try:
+            c_store = corpus_store or CorpusStore(cfg.corpus_db_path)
+            s_store = session_store or SessionStore(cfg.sessions_db_path)
+            rag = rag_pipeline or _build_default_rag(cfg, c_store)
+            llm = llm_client or CloudLLMClient(
+                cfg.vllm_base_url,
+                cfg.vllm_model,
+                api_key=cfg.vllm_api_key,
+                timeout=cfg.request_timeout_sec,
+                ready_timeout=cfg.ready_timeout_sec,
+                wake_timeout=cfg.wake_timeout_sec,
+            )
+
+            app_instance.state.settings = cfg
+            app_instance.state.executor = executor
+            app_instance.state.corpus_store = c_store
+            app_instance.state.session_store = s_store
+            app_instance.state.rag_pipeline = rag
+            app_instance.state.llm_client = llm
+            app_instance.state.metrics = TelemetryTracker()
+            if cfg.v3_enabled:
+                asset_times = tuple(
+                    asset.stat().st_mtime_ns if asset.exists() else None
+                    for asset in (cfg.v3_tokenizer_path / "tokenizer.json", cfg.v3_tokenizer_path / "tokenizer_config.json")
+                )
+                app_instance.state.tokenizer = v3_chat.shared_tokenizer(
+                    load_qwen_tokenizer, cfg.v3_tokenizer_path, asset_times,
+                )
+                academic_index = editions = None
+                if cfg.v3_academic_db:
+                    from research.v3.unified.academic import AcademicIndex
+                    academic_index = AcademicIndex(cfg.v3_academic_db, expected_sha256=cfg.v3_academic_sha256)
+                if cfg.v3_legal_db:
+                    from research.v3.unified.legal_corpus import LegalCorpus
+                    editions = LegalCorpus(cfg.v3_legal_db, expected_sha256=cfg.v3_legal_sha256)
+                app_instance.state.unified_rag = UnifiedRetriever(rag, academic=academic_index, legal=editions)
+                app_instance.state.chat_replay = ChatRequestReplay(s_store.db_path)
+
             yield
         finally:
+            if app_instance.state.chat_replay is not None:
+                await app_instance.state.chat_replay.close()
             executor.shutdown(wait=True, cancel_futures=False)
-            if owns_corpus:
+            if owns_corpus and c_store is not None:
                 c_store.close()
-            if owns_sessions:
+            if owns_sessions and s_store is not None:
                 s_store.close()
 
     app = FastAPI(
@@ -416,7 +451,8 @@ def create_app(
             "version": "2.0.0",
             "corpus_sha256": store.corpus_sha256,
             "docs": "/docs",
-            "features": {"inheritance_follow_up": cfg.inheritance_follow_up, "session_status": True},
+            "features": {"inheritance_follow_up": cfg.inheritance_follow_up, "session_status": True,
+                         **({"request_replay": True} if cfg.v3_enabled else {})},
         }
 
     @app.get("/health/live", tags=["Health"])
@@ -454,6 +490,11 @@ def create_app(
 
     @app.post("/api/v1/chat", tags=["Chat"])
     async def chat_v2(req: ChatRequest, response: Response, request: Request):
+        if cfg.v3_enabled:
+            return await v3_chat.dispatch(app, req, request, _answer, _sse_line, active_chats, SSE_KEEPALIVE_SECONDS)
+        return await _answer(req, response, request)
+
+    async def _answer(req, response, request, trace=None):
         store: CorpusStore = app.state.corpus_store
         s_store: SessionStore = app.state.session_store
         rag: RAGPipelineV2 = app.state.rag_pipeline
@@ -462,13 +503,24 @@ def create_app(
         started = time.perf_counter()
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
-        request.scope["vietlaw.chat_session"] = session_id
-        active_chats[session_id] += 1
+        if not trace:
+            request.scope["vietlaw.chat_session"] = session_id
+            active_chats[session_id] += 1
         strict = cfg.strict_study_scope
         as_of = vietnam_today() if strict else None
         requested_mode = (req.archetype_mode or "AUTO").strip().upper()
         resolved_mode = detect_archetype_mode(req.query, req.archetype_mode)
-        if strict:
+        v3_seed = None
+        if trace:
+            retriever = app.state.unified_rag
+            earlier = []
+            if req.inheritance_case_action != "new":
+                earlier = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
+                v3_seed = linked_seed(list(reversed(earlier)), accept_verified_rule=True)
+            question = understand(req.query, requested_mode, previous_question=v3_seed["content"] if v3_seed else None)
+            trace.interpretation = question.as_dict()
+            scope, resolved_mode = question.scope, question.mode
+        elif strict:
             scope = classify_strict_scope(req.query)
         else:
             scope = classify_scope(
@@ -476,11 +528,11 @@ def create_app(
             )
             if cfg.inheritance_follow_up and req.inheritance_case_action != "auto":
                 scope = StudyScope("default")
-        route_query = scope.legal_query or req.query
+        route_query = question.route_query if trace else scope.legal_query or req.query
         local_scope = scope.kind in STRICT_SCOPE_KINDS
         if local_scope:
             resolved_mode = ArchetypeMode.FREE_CHAT
-        elif scope.legal_query:
+        elif not trace and scope.legal_query:
             resolved_mode = detect_archetype_mode(route_query, req.archetype_mode)
         follow_up = FollowUpPlan(route_query)
         if cfg.inheritance_follow_up and not local_scope and (
@@ -507,7 +559,11 @@ def create_app(
         context_seed = None
         trusted_context = None
         linked_tail_id = None
-        if scope_kind == "followup":
+        if trace and question.previous_used and v3_seed:
+            context_seed = v3_seed
+            linked_tail_id = earlier[0]["id"]
+            trusted_context = v3_seed["content"]
+        elif scope_kind == "followup":
             if req.session_id and req.session_id.strip():
                 turns = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
                 context_seed = linked_seed(list(reversed(turns)), accept_verified_rule=cfg.model_first)
@@ -532,7 +588,26 @@ def create_app(
         elif scope.evidence_hint:
             solving_query = f"{solving_query}\nCăn cứ đối chiếu: {scope.evidence_hint}"
 
+        if trace:
+            tail = follow_up.case.assistant_turn_id if follow_up.case else linked_tail_id
+            inherited_day = v3_chat.linked_day(earlier[0], tail) if earlier and tail is not None else None
+            as_of = retriever.resolve_as_of(
+                req.query if inherited_day else solving_query, req.as_of, inherited=inherited_day,
+            )
+            if retriever.legal:
+                store = v3_chat.DatedStore(store, retriever.legal, as_of)
+
         local_reply = LOCAL_REPLIES.get(scope_kind)
+        if trace and not local_reply and retriever.legal and as_of > retriever.legal.checked_through:
+            local_reply = LocalReply(
+                "retrieval_abstain", "abstain",
+                f"Kho luật mới được kiểm tra đến {retriever.legal.checked_through:%d/%m/%Y}. "
+                "Mình chưa thể xác nhận văn bản áp dụng cho ngày bạn hỏi.",
+            )
+            trace.prompt_blocked = "source_not_applicable"
+        if trace and scope_kind == "missing_context" and question.missing_fields:
+            local_reply = LocalReply("missing_context", "clarification", "Bạn bổ sung giúp mình " +
+                                     ", ".join(question.missing_fields) + " nhé.")
         if strict and scope_kind == "off_topic":
             local_reply = STRICT_REFUSAL
         elif strict and scope_kind == "model_identity":
@@ -540,16 +615,24 @@ def create_app(
         prep_report = preprocess_query_report(req.query)
         if local_reply:
             off_topic = local_reply.outcome == "abstain"
+            horizon = trace and trace.prompt_blocked == "source_not_applicable"
             bundle = EvidenceBundle(
                 query=req.query, mode=resolved_mode, corpus_sha256=store.corpus_sha256,
                 abstain=AbstainDecision(
                     should_abstain=off_topic,
-                    reason=AbstainReason.ABSTAIN_OFF_TOPIC if off_topic else AbstainReason.PASS_LOCAL_SCOPE,
+                    reason=(AbstainReason.ABSTAIN_MISSING_ARTICLE if horizon
+                            else AbstainReason.ABSTAIN_OFF_TOPIC if off_topic else AbstainReason.PASS_LOCAL_SCOPE),
                     message_vi=local_reply.answer,
                 ),
             )
         else:
-            bundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
+            if trace:
+                trace.advance("retrieval")
+                bundle = await _run_blocking(app.state.unified_rag.retrieve, solving_query,
+                                             mode=resolved_mode, as_of=as_of)
+                trace.advance("solver")
+            else:
+                bundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
         explicit_missing = bundle.abstain.should_abstain and (
             bool(bundle.missing_citations) or bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW
         )
@@ -564,6 +647,11 @@ def create_app(
         if civil_structure:
             qppl_scope_matches = civil_structure_scope(req.query, qppl.reason)
         symbolic = follow_up.rejection
+        if (trace and question.missing_fields and not local_reply and not context_seed
+                and not follow_up.case and not symbolic):
+            symbolic = SymbolicReply("clarification", "Bạn bổ sung giúp mình " +
+                                     ", ".join(question.missing_fields) + " nhé.",
+                                     missing_fields=question.missing_fields)
         if qppl is not None and qppl.early and not explicit_missing and local_reply is None:
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
         if symbolic is None and not explicit_missing and local_reply is None:
@@ -894,20 +982,47 @@ def create_app(
             and source in {"symbolic", "evidence_rule"} and not abstained and not explicit_missing
             and not symbolic.missing_fields and not symbolic.inheritance_progress
             and (not anchor or anchor.get("status") not in {"CONDITIONAL", "PARTIAL_EXTRACTION"})
-            and scope_kind != "mixed"
+            and (scope_kind != "mixed" or trace is not None)
         )
 
+        reference_ids = set()
         required_ids = set()
         if compose:
             reference_audit = anchor_refs if anchor is not None else rule_audit
             required_ids = {c["article_id"] for c in (reference_audit or {}).get("citations", ())
                             if c.get("verified") and c.get("article_id")}
             reference_ids = required_ids | ({course_id} if course_id else set())
-            model_bundle = reference_bundle(bundle, evidence, reference_ids)
+            model_bundle = (bundle.model_copy(update={"evidence": evidence}) if trace
+                            else reference_bundle(bundle, evidence, reference_ids))
         else:
             model_bundle = bundle
 
+        if trace:
+            reference_ids.update(bundle.telemetry.get("required_evidence_ids", []))
+            trace.coverage = {"available": len(evidence), "packed": 0, "required": len(reference_ids)}
+            legal_ids = {doc.doc_id for doc in evidence if doc.doc_type == "article"}
+            required_ids.update(ref["doc_id"] for ref in bundle.telemetry.get("resolved_explicit_refs", ()))
+            if verified_inheritance is not None:
+                required_ids.update(c["article_id"] for c in anchor_refs["citations"]
+                                    if c.get("verified") and c.get("article_id"))
+            required_laws = required_ids | (reference_ids & legal_ids)
+            if not local_reply and (not v3_chat.references_applicable(evidence, required_laws, as_of)
+                                    or (retriever.legal and as_of > retriever.legal.checked_through)):
+                # A calculation grounded in a later edition cannot be used as a historical answer.
+                compose, abstained, source = False, True, "retrieval_abstain"
+                symbolic, anchor, verified_inheritance, rule_audit = None, None, None, None
+                provenance_payload["abstain"].update(
+                    should_abstain=True, message_vi="Chưa đủ căn cứ đã xác minh tại ngày áp dụng."
+                )
+                provenance_payload.update(statutory_hits=[], textbook_hits=[])
+                evidence = []
+                bundle = bundle.model_copy(update={"abstain": bundle.abstain.model_copy(update={
+                    "should_abstain": True, "message_vi": "Chưa đủ căn cứ đã xác minh tại ngày áp dụng.",
+                })})
+                trace.prompt_blocked = "source_not_applicable"
+
         async def finish_reply():
+            nonlocal model_bundle
             ttft_ms = None
             answer = ""
             prompt_tokens = 0
@@ -959,6 +1074,10 @@ def create_app(
                             mode=review_mode.value, question=solving_query, draft=text,
                             reference=symbolic.answer, anchor=anchor,
                         )
+                    if trace and not problem:
+                        problem = v3_chat.check_passages(text, report["citations"], model_bundle.evidence)
+                    if trace and not problem:
+                        problem = v3_chat.rubric_issue(review_mode.value, text)
                     if problem and not report.get("grounding_issue"):
                         report["grounding_issue"] = problem
                 if expand and cfg.prefer_verified_civil:
@@ -988,6 +1107,8 @@ def create_app(
             async def _collect_stream(messages_in: List[Dict[str, str]]) -> Tuple[str, Optional[Dict[str, Any]]]:
                 nonlocal ttft_ms, prompt_tokens, completion_tokens, finish_reason, upstream_done, raw_llm_used
                 nonlocal model_attempted
+                if trace:
+                    trace.advance("repair" if model_attempted else "generation")
                 model_attempted = True
                 finish_reason = None
                 upstream_done = False
@@ -995,20 +1116,29 @@ def create_app(
                 parts: List[str] = []
                 stream_err: Optional[Dict[str, Any]] = None
                 try:
-                    async for item in llm.stream_chat(messages=messages_in, temperature=temperature):
-                        kind = item["type"]
-                        if kind == "usage":
-                            prompt_tokens += item["prompt_tokens"]
-                            completion_tokens += item["completion_tokens"]
-                        elif kind == "finish":
-                            finish_reason = item["finish_reason"]
-                            upstream_done = item["done"]
-                        elif kind == "delta" and item.get("content"):
-                            raw_llm_used = True
-                            if ttft_ms is None:
-                                ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
-                            parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
-                    parts.extend(text for channel, text in fsm.flush() if channel == "answer")
+                    timeout = max(0.0, trace.deadline - time.perf_counter()) if trace else None
+                    async with asyncio.timeout(timeout):
+                        async for item in llm.stream_chat(messages=messages_in, temperature=temperature):
+                            kind = item["type"]
+                            if trace and kind == "error":
+                                stream_err = {
+                                    "type": "error", "code": "LLM_UNAVAILABLE",
+                                    "message": "Mô hình tạm thời chưa thể soạn lời giải.",
+                                    "retryable": True,
+                                }
+                                break
+                            if kind == "usage":
+                                prompt_tokens += item["prompt_tokens"]
+                                completion_tokens += item["completion_tokens"]
+                            elif kind == "finish":
+                                finish_reason = item["finish_reason"]
+                                upstream_done = item["done"]
+                            elif kind == "delta" and item.get("content"):
+                                raw_llm_used = True
+                                if ttft_ms is None:
+                                    ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
+                                parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
+                        parts.extend(text for channel, text in fsm.flush() if channel == "answer")
                 except (TimeoutError, ConnectionError) as exc:
                     stream_err = {
                         "type": "error",
@@ -1023,6 +1153,8 @@ def create_app(
                         "message": "Mô hình chưa trả được câu trả lời. Bạn có thể thử lại.",
                         "retryable": exc.retryable,
                     }
+                if trace:
+                    trace.advance("verification")
                 return "".join(parts).strip(), stream_err
 
             if local_reply:
@@ -1043,29 +1175,64 @@ def create_app(
                 if compose:
                     guidance = symbolic.answer
                     answer_source = "llm"
-                llm_messages = build_messages(
-                    query=route_query if strict else req.query,
-                    mode=review_mode,
-                    evidence_bundle=model_bundle,
-                    symbolic_anchor=writer_anchor(anchor) if compose else None,
-                    history=(
-                        [{"role": "user", "content": trusted_context}] if trusted_context
-                        else [] if strict
-                        else [{"role": m.role, "content": m.content} for m in req.messages]
-                    ),
-                    separate_untrusted_data=strict,
-                    case_guidance=guidance,
-                )
-                if compose:
-                    llm_messages[0]["content"] += WRITER_GUIDANCE
-                if not strict and analysis and analysis.guidance:
-                    llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
-                if scope_kind == "mixed":
-                    llm_messages[0]["content"] += (
-                        "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
-                        "Nêu ngắn giới hạn đối với phần ngoài môn."
+                def render_messages(context_bundle):
+                    llm_messages = build_messages(
+                        query=route_query if strict else req.query,
+                        mode=review_mode,
+                        evidence_bundle=context_bundle,
+                        symbolic_anchor=writer_anchor(anchor) if compose else None,
+                        history=(
+                            [{"role": "user", "content": trusted_context}] if trusted_context
+                            else [] if strict
+                            else [{"role": m.role, "content": m.content} for m in req.messages]
+                        ),
+                        separate_untrusted_data=strict,
+                        case_guidance=guidance,
                     )
-                if academic and scope_kind in {"default","natural_evidence","linked_followup"}:
+                    if compose:
+                        llm_messages[0]["content"] += WRITER_GUIDANCE
+                    if not strict and analysis and analysis.guidance:
+                        llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
+                    if scope_kind == "mixed":
+                        llm_messages[0]["content"] += (
+                            "\n\n[PHẠM VI YÊU CẦU] Chỉ giải đáp phần thuộc Pháp luật Đại cương. "
+                            "Nêu ngắn giới hạn đối với phần ngoài môn."
+                        )
+                    if trace:
+                        llm_messages[0]["content"] += (
+                            f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
+                            "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi mã nguồn đã cấp. "
+                            "Giữ nguyên điều kiện và ngoại lệ, nêu rõ các giả định."
+                        )
+                        if question.assumptions:
+                            data = json.loads(llm_messages[-1]["content"])
+                            data["gia_dinh"] = list(question.assumptions)
+                            llm_messages[-1]["content"] = encode_prompt_data(data)
+                    return llm_messages
+
+                if trace:
+                    trace.advance("packing")
+                    try:
+                        packed = await _run_blocking(
+                            pack_evidence, app.state.tokenizer, model_bundle,
+                            required_ids=reference_ids, render=render_messages, reserve_tokens=2048,
+                            solver_law_ids=(
+                                {c["article_id"] for c in anchor_refs["citations"]
+                                 if c.get("verified") and c.get("article_id")}
+                                if compose and anchor is not None else ()
+                            ),
+                        )
+                        model_bundle = packed.bundle
+                        trace.coverage.update(packed.coverage())
+                        trace.coverage["packed"] = len(packed.kept_ids)
+                        llm_messages = packed.messages
+                    except PackingError as exc:
+                        trace.prompt_blocked = exc.code
+                        trace.coverage["missing_ids"] = list(exc.missing_ids)
+                        llm_messages = []
+                else:
+                    llm_messages = render_messages(model_bundle)
+                if not trace and academic and scope_kind in {"default","natural_evidence","linked_followup"}:
                     from .textbook298 import GUIDE, Unavailable
                     try:
                         book_material = academic_only or await _run_blocking(textbook298.select, solving_query)
@@ -1078,9 +1245,15 @@ def create_app(
                         llm_messages[0]["content"] += GUIDE
                         if academic_only:
                             llm_messages[0]["content"] += " Chỉ giải thích khái niệm. Không viện dẫn điều luật hoặc kết luận hiệu lực."
-                candidate, error = await _collect_stream(llm_messages)
+                if trace and trace.prompt_blocked:
+                    fallback_reason = trace.prompt_blocked
+                    candidate = ""
+                else:
+                    candidate, error = await _collect_stream(llm_messages)
 
-                if error is not None:
+                if trace and trace.prompt_blocked:
+                    status = "fallback"
+                elif error is not None:
                     answer_source = "unavailable"
                     status = "error"
                 elif finish_reason == "length":
@@ -1109,7 +1282,6 @@ def create_app(
                     contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
 
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
-                        self_repair_attempted = True
                         if defer_provenance:
                             rejected_draft_audits.append({"stage": "draft", **guardrail})
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
@@ -1142,7 +1314,22 @@ def create_app(
                                     "yeu_cau_doi_chieu": repair_messages[-1]["content"],
                                 })},
                             ]
-                        repaired_candidate, repair_err = await _collect_stream(repair_messages)
+                        repair_block = None
+                        if trace:
+                            try:
+                                if count_prompt_tokens(app.state.tokenizer, repair_messages) + 2048 > 8192:
+                                    repair_block = "repair_token_budget"
+                            except PackingError as exc:
+                                repair_block = exc.code
+                            if trace.deadline - time.perf_counter() < 1.0:
+                                repair_block = "repair_deadline"
+                        if repair_block:
+                            fallback_reason = repair_block
+                            status = "fallback"
+                            repaired_candidate, repair_err = "", None
+                        else:
+                            self_repair_attempted = True
+                            repaired_candidate, repair_err = await _collect_stream(repair_messages)
                         if (repair_err is None and upstream_done and finish_reason == "stop" and repaired_candidate
                                 and not (book_material and textbook298.copies_reference(repaired_candidate, book_material))
                                 and not (strict and contains_message_control(repaired_candidate))):
@@ -1163,7 +1350,9 @@ def create_app(
                                 status = "fallback"
                         else:
                             status = "fallback"
-                            if repair_err:
+                            if repair_block:
+                                pass
+                            elif repair_err:
                                 fallback_reason = failure_reason(repair_err, status)
                             elif not upstream_done or finish_reason != "stop":
                                 fallback_reason = "incomplete"
@@ -1206,6 +1395,8 @@ def create_app(
                 if status not in {"answer", "clarification"}:
                     if status != "error":
                         answer_source = "evidence_only"
+                    elif trace:
+                        answer_source = "unavailable"
                     expanded_docs = []
                     sources = [doc.title for doc in bundle.evidence[:3]]
                     answer = "Chưa kiểm chứng được câu trả lời đầy đủ."
@@ -1233,6 +1424,8 @@ def create_app(
             if strict and scope_kind == "mixed" and status == "answer":
                 answer += "\n\n" + STRICT_REFUSAL.answer
 
+            if trace:
+                trace.advance("saving")
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
             generated_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
             telemetry = {
@@ -1267,6 +1460,13 @@ def create_app(
                     "model_fallback": fallback_used,
                     "model_fallback_reason": (fallback_reason or "rejected") if fallback_used else None,
                 }
+                if trace:
+                    model_info.update(trace.metadata(
+                        cfg, attempted=model_attempted, repaired=self_repair_succeeded,
+                        fallback=fallback_reason if status != "answer" or fallback_used else None,
+                        eligible=compose or source == "llm",
+                        source=answer_source,
+                    ))
                 telemetry.update(model_info)
             if pending is not None:
                 telemetry["inheritance_pending"] = pending
@@ -1278,6 +1478,11 @@ def create_app(
             final_provenance = {
                 **provenance_payload, **model_info, "answer_source": answer_source, "user_turn_id": user_turn_id,
             }
+            if trace:
+                academic_meta = bundle.telemetry.get("academic_citations", {})
+                final_provenance["textbook_hits"] = [
+                    {**hit, **academic_meta.get(hit["doc_id"], {})} for hit in textbook_hits
+                ]
             if textbook298 is not None:
                 from .textbook298 import Unavailable
                 supported = status == "answer" and answer_source in {"llm","llm_repaired"}
@@ -1348,6 +1553,9 @@ def create_app(
                 "answer": answer,
                 "telemetry": telemetry,
             }, error
+
+        if trace:
+            return await finish_reply()
 
         if not req.stream:
             payload, error = await finish_reply()

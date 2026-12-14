@@ -16,6 +16,7 @@ import type {
   Chapter,
   Unit,
   Hit,
+  ChatProgress,
   ChatResult,
   Provenance,
   Telemetry,
@@ -30,8 +31,18 @@ const interrupted = () => new Error("Chưa nhận đủ lời giải. Máy chủ
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+const replayErrors = new Map([
+  ["request_id_conflict", {status: 409, message: "Mã lượt này gắn với một câu hỏi khác. Hãy mở bài mới."}],
+  ["request_id_expired", {status: 410, message: "Lượt này đã hết hạn lưu. Hãy mở bài mới."}],
+  ["request_interrupted", {status: 409, message: "Máy chủ đã ghi nhận lượt bị gián đoạn. Kiểm tra lịch sử trước khi mở bài mới."}],
+  ["request_in_progress", {status: 429, message: "Máy chủ đang xử lý hoặc lưu lượt trước. Vui lòng chờ rồi thử lại."}],
+  ["request_storage_unconfirmed", {status: 503, message: "Máy chủ chưa xác nhận lưu lượt. Hãy kiểm tra lại lịch sử."}],
+  ["chat_interrupted", {status: 500, message: "Máy chủ chưa hoàn tất lượt này. Hãy kiểm tra lịch sử."}],
+]);
 export function describeError(error: unknown): string {
   const e = error as ApiError;
+  const known = e?.code && replayErrors.get(e.code);
+  if (known) return known.message;
   const delay = Number(e?.retryAfter);
   switch (e?.status) {
     case 401:
@@ -88,6 +99,12 @@ async function request<T>(
       err.retryAfter = res.headers.get("Retry-After");
       if (url === "/health/ready" && res.status === 503)
         err.payload = await res.json().catch(() => null);
+      if (url === "/api/v1/chat" && [409, 410, 429, 503].includes(res.status)
+          && res.headers.get("Content-Type")?.startsWith("application/json")) {
+        const error: unknown = await res.json().catch(() => null);
+        if (object(error) && typeof error.code === "string"
+            && replayErrors.get(error.code)?.status === res.status) err.code = error.code;
+      }
       throw err;
     }
     return await consume(res);
@@ -121,6 +138,9 @@ export interface StreamChatParams {
   inheritanceCaseAction?: CaseAction;
   signal?: AbortSignal;
   timeoutMs?: number;
+  requestId?: string;
+  asOf?: string;
+  onProgress?: (progress: ChatProgress) => void;
   onSession?: (id: string) => void;
   onStage?: (stage: string) => void;
 }
@@ -157,6 +177,31 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
   let anchor: SymbolicAnchor | undefined, error: StreamErrorPayload | undefined;
   let sid: string | undefined;
   let completed = false;
+  let lastProgressMs = -1;
+  let seenProgress = false;
+  function acceptRequest(id: unknown) {
+    if (id != null && (typeof id !== "string" || (params.requestId && id !== params.requestId)))
+      throw invalid();
+  }
+  function progress(event: unknown) {
+    if (!object(event)) return;
+    acceptRequest(event.request_id);
+    const {stage, message, elapsed_ms, request_id} = event;
+    if (answer !== undefined || telemetry || error ||
+        typeof stage !== "string" || !stage.trim() ||
+        typeof message !== "string" || !message.trim()) return;
+    const elapsed = typeof elapsed_ms === "number" && Number.isFinite(elapsed_ms) && elapsed_ms >= 0
+      ? elapsed_ms : undefined;
+    if (elapsed !== undefined && elapsed < lastProgressMs) return;
+    lastProgressMs = elapsed ?? lastProgressMs;
+    seenProgress = true;
+    params.onProgress?.({
+      stage: stage.trim(),
+      message: message.trim().slice(0, 240),
+      elapsed_ms: elapsed,
+      request_id: typeof request_id === "string" ? request_id : undefined,
+    });
+  }
   function acceptSession(id: unknown) {
     if (id === undefined) return;
     if (
@@ -177,17 +222,22 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
       throw invalid();
     }
     if (!object(event) || typeof event.type !== "string") throw invalid();
+    acceptRequest(event.request_id);
     switch (event.type) {
+      case "progress":
+        progress(event.data ?? event);
+        break;
       case "provenance":
         if (!object(event.data)) throw invalid();
+        acceptRequest(event.data.request_id);
         acceptSession(event.data.session_id);
         if (telemetry?.final_provenance) break;
         provenance = event.data;
-        params.onStage?.("Đã nhận thông tin nguồn, đang chờ lời giải");
+        if (!seenProgress) params.onStage?.("Đã nhận thông tin nguồn, đang chờ lời giải");
         break;
       case "symbolic_anchor":
         anchor = event;
-        params.onStage?.("Đã nhận kết quả kiểm tra, đang chờ lời giải");
+        if (!seenProgress) params.onStage?.("Đã nhận kết quả kiểm tra, đang chờ lời giải");
         break;
       case "answer":
         if (answer !== undefined || typeof event.content !== "string") throw invalid();
@@ -196,10 +246,12 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
         break;
       case "telemetry":
         if (!object(event.data) || telemetry) throw invalid();
+        acceptRequest(event.data.request_id);
         telemetry = event.data;
         if (telemetry.final_provenance !== undefined) {
           if (!object(telemetry.final_provenance)) throw invalid();
           provenance = telemetry.final_provenance;
+          acceptRequest(provenance.request_id);
           acceptSession(provenance.session_id);
         }
         break;
@@ -228,7 +280,27 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
           .filter((l) => l.startsWith("data:"))
           .map((l) => l.slice(5).trimStart())
           .join("\n");
+        const name = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
+        if (!data) continue;
+        if (name === "progress") {
+          let event: unknown;
+          try {
+            event = JSON.parse(data);
+          } catch {
+            throw invalid();
+          }
+          progress(object(event) && event.type === "progress" ? event.data ?? event : event);
+          continue;
+        }
         if (data.trim() === "[DONE]") {
+          if (answer === undefined && error) {
+            completed = true;
+            const known = replayErrors.get(error.code);
+            const terminal: ApiError = new Error(known?.message ?? "Máy chủ chưa trả được lời giải hoàn chỉnh.");
+            terminal.status = known?.status ?? 500;
+            terminal.code = known ? error.code : undefined;
+            throw terminal;
+          }
           if (answer === undefined || !telemetry || !provenance || !sid) throw interrupted();
           if (provenance.textbook298) await checkCitations(provenance,answer);
           completed = true;
@@ -291,6 +363,8 @@ export const apiClient = {
         signal: params.signal,
         body: JSON.stringify({
           query: params.query,
+          request_id: params.requestId,
+          as_of: params.asOf,
           session_id: params.sessionId,
           messages: params.messages,
           model_type: params.modelType ?? "cloud-v2",

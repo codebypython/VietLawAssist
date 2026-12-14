@@ -1,0 +1,233 @@
+"""Map commonly taught legal issues to their governing sources before ranking."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+import re
+from typing import TypeVar
+
+from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
+
+
+_OFFENSES = (
+    (123, r"giet nguoi"),
+    (134, r"co y gay thuong tich"),
+    (168, r"cuop tai san"),
+    (170, r"cuong doat tai san"),
+    (171, r"cuop giat tai san"),
+    (173, r"trom cap(?: tai san)?"),
+    (174, r"lua dao chiem doat(?: tai san)?"),
+    (175, r"lam dung tin nhiem chiem doat(?: tai san)?"),
+)
+_INHERITANCE = (
+    ((619, 652), r"chet cung thoi diem|chet dong thoi|khong xac dinh duoc ai chet truoc"),
+    ((620, 650, 651), r"tu choi (?:nhan|huong|bang van ban)(?: di san| thua ke)?"),
+    ((621,), r"khong duoc quyen huong|bi truat quyen huong"),
+    ((650, 651, 652), r"the vi|(?:con|chau|cha|me|bo|ong|ba) (?:chet|mat) truoc"
+     r"|(?:chet|mat) truoc.{0,50}co (?:mot |hai |ba )?con"),
+    ((643, 650, 651), r"di chuc(?: .{0,65})? khong co hieu luc|cham dut ton tai"),
+    ((646, 644, 650, 651), r"di tang"),
+    ((644, 651), r"suat bat buoc|phan (?:huong )?bat buoc|khong phu thuoc vao noi dung di chuc"),
+    ((615, 658), r"mai tang|nghia vu tai san|(?:khoan |tra |thanh toan |co )no\b"),
+    ((650, 651), r"khong (?:de lai |co |lap )?(?:mot )?di chuc|theo phap luat|hang (?:thua ke|thu nhat|thu hai)"),
+    ((659,), r"di chuc hop le|phan chia theo di chuc"),
+)
+_TRANSACTIONS = (
+    ((138, 139, 141, 142), r"dai dien.{0,55}(?:chua ro|khong biet|khong co|chua co).{0,35}(?:uy quyen|tham quyen)"
+     r"|(?:chua ro|khong biet).{0,50}(?:co uy quyen|co tham quyen)"),
+    ((138, 139, 141), r"(?:uy quyen|pham vi dai dien).{0,45}(?:giao ket|mua|ben thue|hop dong)"
+     r"|(?:giao ket|ky hop dong).{0,45}(?:pham vi dai dien|theo uy quyen)"),
+    ((430, 439), r"giao (?:hang )?sai chung loai|giao nham chung loai"
+     r"|hang khac voi loai.{0,30}(?:ghi|quy dinh|thoa thuan)"
+     r"|(?:nguoi|ben) giao (?:lai )?(?:dem|mang).{0,75}(?:ghi ro|thoa thuan).{0,12}loai hang"),
+    ((554, 557, 555), r"gui giu|nhan giu.{0,40}hop dong"),
+    ((494, 496, 499), r"muon tai san|muon(?: .{0,40})? mien phi"),
+    ((457, 458), r"tang cho|tang [a-z]+ (?:cho|roi|va|(?:mot|hai|ba|bon|nam|sau|\d+) )"),
+    ((579, 580), r"chuyen (?:tien |khoan )?nham|tra nham"),
+    ((335, 336, 339, 340), r"bao lanh|cam ket.{0,50}tra thay"),
+    ((472, 476, 480, 481), r"hop dong thue tai san|thue (?:nha|phong|thiet bi|tai san)"
+     r"|(?:giao|su dung|dung).{0,55}(?:phong|hoi truong|thiet bi|dia diem).{0,65}(?:thu|tra) (?:tien|phi)"
+     r"|(?:phong|hoi truong|thiet bi|dia diem).{0,35}(?:su dung|dung).{0,45}(?:thu|tra) (?:tien|phi)"),
+    ((463, 466), r"(?:hop dong vay|vay tien|vay tai san|vay \d+ (?:dong|trieu|nghin|ngan|ty))"),
+    ((430,), r"hop dong mua(?: ban)?|mua.{0,45}(?:cua hang|ben ban|nguoi ban)"),
+    ((457, 458), r"(?:cho|tang) (?:mot |hai |ba )?mon qua.{0,25}(?:da |chap nhan )?nhan"),
+)
+_CIVIL_PROPOSITIONS = (
+    ((475,), r"cho thue lai"),
+    ((630, 633), r"di chuc (?:bang )?van ban.{0,65}(?:cong chung|chung thuc)"),
+    ((117, 119), r"(?:hinh thuc|loi noi).{0,55}giao dich dan su|giao dich dan su.{0,55}(?:hinh thuc|loi noi)"),
+    ((351, 360, 361), r"(?:vi pham|khong thuc hien) nghia vu.{0,55}(?:boi thuong|thiet hai)"),
+)
+_PLEDGE_AND_MORTGAGE = r"cam co.{0,140}the chap|the chap.{0,140}cam co"
+_CONTRACT_BREACH = (
+    r"vi pham (?:hop dong|nghia vu)|(?:tre|qua|cham) han"
+    r"|(?:hop dong|ben (?:mua|ban)|theo thoa thuan).{0,130}(?:den han|dung hen|da thoa thuan|boi thuong)"
+    r"|(?:den han|dung hen).{0,80}(?:khong (?:tra|giao)|giu lai|tu choi)"
+)
+_FORCE_MAJEURE = (
+    r"bat kha khang|khong the (?:luong truoc|du bao|du doan).{0,40}(?:khac phuc|ngan chan)"
+)
+_PROPERTY_HARM = (
+    r"(?:lam|gay|khien).{0,12}(?:vo|hu hong|hong|rach|mop|nut).{0,22}"
+    r"(?:tre|kinh|xe|thiet bi|cua hang|tai san|hang hoa)|hu hai tai san"
+)
+_INJURY_HARM = r"bi thuong|bi nga.{0,18}thuong|ton hai (?:ve )?suc khoe|thuong tat|thuong tich"
+_RED_LIGHT = r"den do|tin hieu den.{0,30}(?:dang do|mau do)"
+_WORK_DISCIPLINE = r"ky luat lao dong|noi quy(?: lao dong)?|ky luat noi bo"
+_EMPLOYMENT = (
+    r"ky luat lao dong|noi quy lao dong|nguoi (?:su dung )?lao dong|hop dong lao dong"
+    r"|nhan vien|cong nhan|doanh nghiep|nguoi lam cong"
+)
+
+_THEORY_TOPICS = (
+    (("TH_CH01_SEC01_STATE_ORIGIN", "TB_CH01_1.1.1"),
+     r"nguon goc.{0,30}nha nuoc|nha nuoc.{0,30}ra doi|(?:hinh thanh|ra doi) nha nuoc"),
+    (("TH_CH01_SEC02_STATE_NATURE", "TB_CH01_1.1.2_1.1.3"), r"ban chat.{0,20}nha nuoc|tinh giai cap.{0,30}tinh xa hoi"),
+    (("TH_CH01_SEC03_STATE_CHARACTERISTICS", "TB_CH01_1.1.2_1.1.3"),
+     r"dac trung.{0,20}nha nuoc|quyen luc cong(?: cong)?|nha nuoc.{0,65}quyen luc.{0,35}(?:lanh tho|cu dan)"),
+    (("TH_CH01_SEC04_STATE_FUNCTIONS",), r"doi noi.{0,40}doi ngoai|chuc nang.{0,20}nha nuoc"),
+    (("TH_CH01_SEC05_STATE_FORMS", "TB_CH01_1.1.4_1.1.5_1.1.6"), r"chinh the|hinh thuc nha nuoc|cau truc lanh tho"),
+    (("TH_CH03_SEC02_LAW_ATTRIBUTES", "TB_CH02_2.1.1_2.1.4"),
+     r"thuoc tinh.{0,20}phap luat|tinh xac dinh.{0,22}ve hinh thuc|tinh quy pham pho bien"),
+    (("TB_CH02_2.2.1_2.2.2", "TH_CH02_SEC01_APPARATUS_PRINCIPLES"),
+     r"moi quan he giua nha nuoc va phap luat|moi quan he giua phap luat va nha nuoc"
+     r"|(?:nha nuoc|phap luat).{0,30}(?:tac dong|chi phoi).{0,30}(?:phap luat|nha nuoc)"),
+    (("TB_CH02_2.3.4_2.3.5",),
+     r"hieu luc theo thoi gian|ap dung hoi to|(?:phien ban|ban cu|ban moi).{0,30}(?:van ban|hieu luc|ap dung)"
+     r"|van ban.{0,20}(?:phien ban|ban cu|ban moi)"),
+    (("TH_CH03_SEC03_LAW_AND_MORALS",), r"phap luat.{0,35}dao duc|dao duc.{0,35}phap luat"),
+    (("TB_CH03_3.2.1_3.2.2", "PR_TMU_PLDC_CH3_QPPL"), r"thuc hien phap luat|su dung.{0,26}thi hanh|tuan thu.{0,26}ap dung"),
+    (("TH_CH04_SEC04_LEGAL_EVENTS",), r"su kien phap ly|su bien phap ly"),
+    (("TH_CH04_SEC01_QPPL_STRUCTURE", "TH_CH04_SEC02_QPPL_EXPRESSION"), r"co cau quy pham|gia dinh.{0,30}che tai"),
+    (("TH_CH04_SEC03_QHPL_ELEMENTS",), r"cau thanh quan he phap luat|chu the.{0,30}khach the"),
+    (("PR_GT_PLDC_VPPL_ELEMENTS",), r"mat chu quan|mat khach quan|bon mat.{0,30}vi pham|cau thanh vi pham phap luat"),
+)
+
+
+_T = TypeVar("_T", int, str)
+
+
+def _has(query: str, expression: str) -> bool:
+    return re.search(rf"\b(?:{expression})\b", query) is not None
+
+
+def _selected(query: str, rules: Iterable[tuple[tuple[_T, ...], str]]) -> list[_T]:
+    return [value for values, expression in rules if _has(query, expression) for value in values]
+
+
+def _ids(law: str, article_numbers: Iterable[int]) -> list[str]:
+    return [f"{law}_D{number}" for number in dict.fromkeys(article_numbers)]
+
+
+def _violation_articles(q: str, laws: set[str]) -> list[str]:
+    if laws <= {"XLVPHC2012", "TTATGTDB2024", "ND1682024"} and _has(q, _RED_LIGHT):
+        if _has(q, r"(?:nguoi )?lai (?:xe|o to)|dieu khien (?:xe|o to)|tin hieu giao thong"):
+            return ["XLVPHC2012_D2", "TTATGTDB2024_D11"]
+
+    if laws <= {"BLLD2019"} and _has(q, _WORK_DISCIPLINE) and (laws or _has(q, _EMPLOYMENT)):
+        if _has(q, r"tu y (?:bo|nghi) (?:viec|ca)|sa thai|vang mat.{0,25}khong (?:co )?ly do"):
+            return _ids("BLLD2019", (122, 125))
+        return _ids("BLLD2019", (122, 124))
+
+    if laws <= {"BLHS2015", "BLDS2015"} and _has(q, r"trom cap(?: tai san)?"):
+        offense = _ids("BLHS2015", (10, 173))
+        if laws != {"BLHS2015"}:
+            offense.append("BLDS2015_D584")
+        return offense
+
+    if not laws <= {"BLDS2015"}:
+        return []
+    if _has(q, _FORCE_MAJEURE):
+        articles = [156, 351]
+        if _has(q, r"gui giu|bao quan|hang gui"):
+            articles.append(557)
+        return _ids("BLDS2015", articles)
+    if _has(q, r"hop dong|nghia vu|ben (?:mua|ban|nhan giu|gui tai san)") and _has(q, _CONTRACT_BREACH):
+        articles = [351, 360, 364]
+        if _has(q, r"gui giu|nhan giu|bao quan|hang gui"):
+            articles.append(557)
+        return _ids("BLDS2015", articles)
+    if _has(q, _PROPERTY_HARM):
+        return _ids("BLDS2015", (584, 364, 589))
+    if _has(q, _INJURY_HARM) and _has(q, r"loai tru.{0,20}hinh su|boi thuong.{0,25}suc khoe"):
+        articles = [584, 364]
+        if _has(q, r"nguoi lao dong|cong nhan|nhan vien|nguoi lam cong"):
+            articles.append(600)
+        articles.append(590)
+        return _ids("BLDS2015", articles)
+    return _ids("BLDS2015", _selected(q, _TRANSACTIONS))
+
+
+def governing_articles(parsed: ParsedQuery) -> list[str]:
+    """Return well supported candidate identifiers. The retriever binds their dates."""
+    q = parsed.normalized_ascii
+    laws = set(parsed.mentioned_laws)
+    if parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
+        return []
+    if parsed.mode == ArchetypeMode.CRIMINAL_AGE and laws <= {"BLHS2015", "BLTTHS2015"}:
+        numbers = [9, 12]
+        numbers.extend(number for number, expression in _OFFENSES if _has(q, expression))
+        # Article 32 defines principal and additional penalties. It is useful
+        # when the question explicitly asks about the consequence of that distinction.
+        if _has(q, r"hinh phat bo sung|hinh phat chinh.{0,40}bo sung"
+                    r"|(?:khoan tien|muc phat).{0,55}(?:nang|thay doi|doi) loai toi"):
+            numbers.append(32)
+        return _ids("BLHS2015", numbers)
+
+    if (parsed.mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}
+            and laws <= {"BLDS2015"} and _has(q, _PLEDGE_AND_MORTGAGE)
+            and all(ref.law_code == "BLDS2015" and ref.article_number in {309, 317} for ref in parsed.citations)):
+        return _ids("BLDS2015", (309, 317))
+    if parsed.citations:
+        return []
+
+    if parsed.mode == ArchetypeMode.CIVIL_INHERIT and laws <= {"BLDS2015", "HNGD2014"}:
+        if not _has(q, r"di san|thua ke|di chuc"):
+            return []
+        numbers = _selected(q, _INHERITANCE)
+        if _has(q, r"di san|tai san rieng|tai san chung|nha chung"):
+            numbers.append(612)
+        if "di chuc" in q and _has(q, r"chua thanh nien|khong co kha nang lao dong"):
+            numbers.extend((644, 651))
+        if _has(q, r"chua (?:ro|co|xac dinh).{0,110}di chuc"):
+            numbers.extend((612, 615, 650, 651, 644))
+        return _ids("BLDS2015", numbers)
+    if parsed.mode == ArchetypeMode.QHPL_STRUCTURE and laws <= {"BLDS2015"}:
+        return _ids("BLDS2015", _selected(q, _TRANSACTIONS))
+    if parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
+        return _violation_articles(q, laws)
+    if parsed.mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}:
+        if laws <= {"BLLD2019"} and _has(q, r"(?:cat|tru|khau tru) luong|phat tien") and _has(q, _WORK_DISCIPLINE):
+            return ["BLLD2019_D127"]
+        if laws <= {"HP2013"} and _has(q, r"quyen luc nha nuoc.{0,80}(?:thong nhat|phan cong|kiem soat)"):
+            return _ids("HP2013", (2, 69, 102))
+        if laws <= {"BLHS2015"} and _has(q, r"vo y vi (?:qua tu tin|cau tha)"):
+            return ["BLHS2015_D11"]
+        if laws <= {"BLDS2015"}:
+            return _ids("BLDS2015", _selected(q, _CIVIL_PROPOSITIONS))
+    return []
+
+
+_PRIMARY_STUDY_TOPICS = (
+    (("TH_CH04_SEC01_QPPL_STRUCTURE",), r"qppl|quy pham phap luat"),
+    (("TH_CH04_SEC03_QHPL_ELEMENTS",), r"qhpl|quan he phap luat"),
+    (("PR_GT_PLDC_VPPL_ELEMENTS",), r"vppl|vi pham phap luat|vo y vi (?:qua tu tin|cau tha)"
+     r"|ly tri.{0,22}y chi"),
+)
+
+
+def course_topics(parsed: ParsedQuery) -> list[str]:
+    q = parsed.normalized_ascii
+    docs: list[str] = []
+    if parsed.mode == ArchetypeMode.QPPL_STRUCTURE:
+        docs.extend(("TH_CH04_SEC01_QPPL_STRUCTURE", "TB_CH03_3.1.1_3.1.2", "TH_CH04_SEC02_QPPL_EXPRESSION"))
+    elif parsed.mode == ArchetypeMode.QHPL_STRUCTURE:
+        docs.append("TH_CH04_SEC04_LEGAL_EVENTS" if _has(q, r"su (?:kien|bien) (?:phat sinh|phap ly)")
+                    else "TH_CH04_SEC03_QHPL_ELEMENTS")
+    elif parsed.mode == ArchetypeMode.VPPL_ELEMENTS:
+        docs.append("PR_GT_PLDC_VPPL_ELEMENTS")
+    docs.extend(_selected(q, _THEORY_TOPICS))
+    if parsed.mode in {ArchetypeMode.FREE_CHAT, ArchetypeMode.GENERAL_THEORY}:
+        docs.extend(_selected(q, _PRIMARY_STUDY_TOPICS))
+    return list(dict.fromkeys(docs))

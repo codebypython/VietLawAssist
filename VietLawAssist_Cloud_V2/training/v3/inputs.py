@@ -112,7 +112,7 @@ def _prompt(row: Mapping[str, object], evidence: list[Evidence]) -> str:
             f"[{source} / {span}]\n{item.text}" for item in evidence for source, span in (item.key,)
         ))
     method = row.get("label_method")
-    if method not in ("manual_verified", "solver_verified"):
+    if method not in ("manual_verified", "solver_verified", "auto_verified", "spot_checked"):
         raise TrainingInputError("training row has no verified label method")
     solver = row.get("solver")
     if solver is None and method == "solver_verified":

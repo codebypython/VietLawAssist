@@ -9,6 +9,7 @@ import type {
 
 import { evidenceOnly, modelUse, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
+import { publicChatMetadata, validRequestId } from "./chat-metadata.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
 export const currentKey =
@@ -21,6 +22,7 @@ export type Turn = {
   state: "waiting" | "failed" | "done";
   notice?: string;
   startedAt?: number;
+  requestId?: string;
   expired?: boolean;
   answer?: string;
   anchor?: SymbolicAnchor;
@@ -75,6 +77,7 @@ function hits(raw?: Hit[]) {
         effective_date: string(h.effective_date),
         document_number: string(h.document_number),
         as_of_status: string(h.as_of_status),
+        applicability_note: string(h.applicability_note),
         is_active: typeof h.is_active === "boolean" ? h.is_active : number(h.is_active),
         verification_source: string(h.verification_source),
         verification_status: string(h.verification_status),
@@ -172,6 +175,7 @@ export function publicTurn(t: Turn): Turn {
     notice: string(t.notice),
     expired: t.expired === true,
     sessionId: string(t.sessionId),
+    requestId: validRequestId(t.requestId ?? m?.request_id ?? p?.request_id),
     rating: t.rating === 1 || t.rating === -1 ? t.rating : undefined,
     answer: string(t.answer)?.replace(
       /(?:<\{?think\b[^>]*>|\{think>)[\s\S]*?(?:<\/\{?think\s*>|$)/gi,
@@ -180,6 +184,7 @@ export function publicTurn(t: Turn): Turn {
     anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
       ...modelUse(m),
+      ...publicChatMetadata(m),
       raw_llm_used: typeof m.raw_llm_used === "boolean" ? m.raw_llm_used : undefined,
       warnings: [...new Set([...list(m.warnings), ...list(p?.warnings)])],
       model_queue_ms: number(m.model_queue_ms),
@@ -219,6 +224,7 @@ export function publicTurn(t: Turn): Turn {
     },
     provenance: p && {
       ...modelUse(p),
+      ...publicChatMetadata(p),
       warnings: list(p.warnings),
       session_id: string(p.session_id),
       mode: string(p.mode),
@@ -286,6 +292,8 @@ export function savedReply(
   previous: Session,
   query: string,
   lastId?: number,
+  requestId?: string,
+  requireRequestMatch = false,
 ): Turn | undefined {
   const prefix = historyPrefix(previous.turns);
   if (
@@ -306,6 +314,7 @@ export function savedReply(
   const answer = stored.turns[stored.turns.length - 1];
   if (
     answer.query !== query ||
+    (requestId && (requireRequestMatch || answer.requestId) && answer.requestId !== requestId) ||
     answer.state !== "done" ||
     !answer.answer?.trim() ||
     answer.telemetry?.turn_id !== lastId ||
@@ -392,7 +401,7 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
     const previous = { ...local, turns: historyPrefix(local.turns.slice(0, -1)) };
     const priorId = previous.turns[previous.turns.length - 1]?.telemetry?.turn_id;
     // A delayed read must not discard the failed turn, its message or retry controls.
-    const recovered = savedReply(incoming, previous, latest.query, remoteId);
+    const recovered = savedReply(incoming, previous, latest.query, remoteId, latest.requestId);
     if (
       !recovered &&
       incoming.turns.length < local.turns.length &&

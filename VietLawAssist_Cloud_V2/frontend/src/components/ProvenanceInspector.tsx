@@ -1,4 +1,5 @@
 import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
+import { fallbackLabel, timeLabel } from "@/views/reasoning/v3-labels";
 import { isStatement, verifiedRule } from "@/context/evidence";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
@@ -101,6 +102,11 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
   const a = t.anchor,
     m = t.telemetry,
     p = t.provenance;
+  const modelRevision = m?.model_revision ?? p?.model_revision;
+  const adapter = m?.adapter_id === null ? null : m?.adapter_id ?? p?.adapter_id;
+  const stages = m?.stage_timings_ms ?? p?.stage_timings_ms;
+  const repaired = m?.repaired ?? p?.repaired;
+  const fallback = m?.fallback_reason ?? p?.fallback_reason;
   const calculation = p?.verified_parts?.symbolic_calculation;
   const uncertain =
     (calculation === "complete" && !verifiedRule(t)) ||
@@ -146,7 +152,8 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
         </section>
       )}
       {m && (
-        <details className="technical" data-no-export>
+        <details className={p?.interpretation || m.interpretation || p?.evidence_coverage || m.evidence_coverage
+          ? "technical answer-section" : "technical"} data-no-export>
           <summary>Chi tiết xử lý</summary>
           <dl>
             <dt>Dạng bài</dt>
@@ -177,6 +184,20 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
                     ? "Một phần"
                     : "Không có thông tin"}
             </dd>
+            {modelRevision && <><dt>Phiên bản mô hình</dt><dd>{modelRevision}</dd></>}
+            {(adapter || (adapter === null && modelRevision)) && (
+              <><dt>Adapter</dt><dd>{adapter ?? "Dùng mô hình gốc"}</dd></>
+            )}
+            {repaired != null && (
+              <><dt>Bản sửa được chấp nhận</dt><dd>{repaired ? "Có" : "Không"}</dd></>
+            )}
+            {fallback && <><dt>Lý do dùng phương án dự phòng</dt><dd>{fallbackLabel(fallback)}</dd></>}
+            {stages && Object.entries(stages).map(([stage, ms]) => (
+              <div className="stage-timing" key={stage}>
+                <dt>{timeLabel(stage)}</dt>
+                <dd>{(ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} giây</dd>
+              </div>
+            ))}
             {m.model_queue_ms != null && (
               <>
                 <dt>Chờ tại VietLaw</dt>

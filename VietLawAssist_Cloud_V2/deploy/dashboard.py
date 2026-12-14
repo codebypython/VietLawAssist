@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import unicodedata
 import json
+import os
 import re
 import secrets
 import shutil
@@ -16,6 +17,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import parse_qs
+from uuid import UUID
 import zlib
 
 from anyio import CancelScope
@@ -59,6 +61,31 @@ SYNC_ERROR = {"type": "error", "code": "HISTORY_UNCONFIRMED", "message": SYNC_WA
 
 def unavailable(message=SYNC_WARNING):
     return JSONResponse({"detail": message}, status_code=503, headers={"retry-after": "3"})
+
+
+def _v3_accounts() -> frozenset[str]:
+    if os.getenv("VIETLAW_V3_ENABLED") != "1":
+        return frozenset()
+    configured = os.getenv("VIETLAW_V3_ACCOUNTS")
+    accounts = frozenset(USERS if configured is None else (slot.strip() for slot in configured.split(",")))
+    if not accounts.issubset(USERS):
+        raise ValueError("VIETLAW_V3_ACCOUNTS must contain valid student account slots")
+    return accounts
+
+
+def _replay_request_id(body: bytes) -> str | None:
+    # The backend owns validation. Only a canonical UUID gets detached handling
+    # and can share a gateway rate-limit entry with an earlier retry.
+    try:
+        payload = json.loads(body)
+        request_id = payload.get("request_id") if isinstance(payload, dict) else None
+        if isinstance(request_id, str) and len(request_id) == 36:
+            parsed = UUID(request_id)
+            if parsed.version == 4 and str(parsed) == request_id:
+                return request_id
+    except (ValueError, RecursionError):
+        pass
+    return None
 
 
 class Snapshots:
@@ -132,6 +159,8 @@ def workspace(root):
 class Portal:
     def __init__(self,root,origin,worker,expires,backing,*,campus=False,admin=None,textbook298=None,
                  public_guide=False,reader_sync=False,account_security=False):
+        self.v3_accounts = _v3_accounts()
+        self.replay_tasks: set[asyncio.Task] = set()
         self.account_security = bool(account_security and campus
                                      and getattr(pages, "security_available", lambda: False)())
         self.account_type = AccountStore
@@ -205,9 +234,14 @@ class Portal:
                     sessions_db_path=self.path(user),
                     frontend_dist_dir=self.root/"VietLawAssist_Cloud_V2/frontend/dist",
                     inheritance_follow_up=True,prefer_verified_civil=True,load_neural_models=False,
-                    allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="")
+                    allowed_origins=[],vllm_model=MODEL,vllm_base_url="private-rpc",vllm_api_key="",
+                    v3_enabled=user in self.v3_accounts)
                 if self.campus:
                     settings = settings.model_copy(update={"strict_study_scope": True, "model_first": True, "request_timeout_sec": CAMPUS_REQUEST_SECONDS + 2})
+                if user in self.v3_accounts:
+                    settings = settings.model_copy(update={
+                        "strict_study_scope": True, "model_first": True,
+                    })
                 self.apps[user]=create_app(settings=settings,llm_client=self.llm,**({"textbook298":self.textbook298} if self.textbook298 is not None else {}))
                 if self.campus:
                     self.apps[user].state.campus_features = True
@@ -221,7 +255,14 @@ class Portal:
                             if not await self.purge_history(uid):
                                 raise RuntimeError("Cannot confirm retention cleanup")
                     await original(event)
-            await self.inner(scope,receive,send)
+            async def lifecycle_receive():
+                event = await receive()
+                if event["type"] == "lifespan.shutdown" and self.replay_tasks:
+                    # The account snapshot must close after the mutations it protects.
+                    await asyncio.gather(*tuple(self.replay_tasks), return_exceptions=True)
+                return event
+
+            await self.inner(scope, lifecycle_receive, send)
 
     def path(self,key):
         if key not in USERS and key!="accounts":
@@ -296,6 +337,35 @@ class Portal:
         self.auth_uncertain = False
         return True
 
+    async def recoverable_chat(self, scope, receive, send, user):
+        """Finish one admitted turn under the account mutation lock after disconnect."""
+        emit = True
+
+        async def send_if_connected(event):
+            nonlocal emit
+            if emit:
+                try:
+                    await send(event)
+                except (OSError, ClientDisconnect):
+                    emit = False
+
+        # Only this task can write the registered account's history during the
+        # generation. The request's body was already drained from the socket.
+        task = asyncio.create_task(self.mutate_history(scope, receive, send_if_connected, user))
+        self.replay_tasks.add(task)
+
+        def completed(done):
+            self.replay_tasks.discard(done)
+            if not done.cancelled():
+                # The caller still receives a failure while connected.
+                done.exception()
+
+        task.add_done_callback(completed)
+        try:
+            await asyncio.shield(task)
+        finally:
+            emit = False
+
     async def mutate_history(self, scope, receive, send, user):
         """Keep status requests independent while serializing chat and delete per user."""
         lock = self.history_locks[user]
@@ -305,6 +375,25 @@ class Portal:
 
         streaming = attempted = replaced = False
 
+        if user in self.v3_accounts and scope.get("vietlaw.account_namespace") == user:
+            async def persist_claim():
+                nonlocal attempted
+                confirmed = await self.sync_history(user)
+                attempted = not confirmed
+                return confirmed
+
+            async def persist_result():
+                nonlocal attempted
+                # The backend commits the final journal entry before calling
+                # this callback and handles a failed snapshot confirmation.
+                attempted = True
+                return await self.sync_history(user)
+
+            scope.update({
+                "vietlaw.persist_replay_claim": persist_claim,
+                "vietlaw.persist_replay_result": persist_result,
+            })
+
         async def before_delivery(event):
             nonlocal streaming, attempted, replaced
             if replaced:
@@ -312,7 +401,7 @@ class Portal:
             if event["type"] == "http.response.start":
                 content_type = dict(event.get("headers", ())).get(b"content-type", b"")
                 streaming = content_type.startswith(b"text/event-stream")
-                if not streaming and (event["status"] < 300 or event["status"] == 503):
+                if not streaming and not attempted and (event["status"] < 300 or event["status"] == 503):
                     attempted = True
                     if not await self.sync_history(user):
                         replaced = True
@@ -920,6 +1009,7 @@ class Portal:
                     "features":{"inheritance_follow_up":True,"session_status":True,
                                 "account_history":True,"admin_portal":bool(self.admin),"feedback":True,
                                 "reader_sync":self.reader_sync,
+                                **({"request_replay": True} if user in self.v3_accounts else {}),
                                 **({"account_security": True} if self.account_security else {})}}))
         if path=="/api/v1/feedback":
             return await fail(403)
@@ -942,7 +1032,23 @@ class Portal:
             await output(event)
 
         inner_scope = dict(scope, headers=headers)
-        if (method == "POST" and path == "/api/v1/chat") or (
+        chat = method == "POST" and path == "/api/v1/chat"
+        if chat and user in self.v3_accounts:
+            inner_scope["vietlaw.account_namespace"] = user
+            request_id = _replay_request_id(body)
+            if request_id:
+                inner_scope["vietlaw.replay_request_id"] = request_id
+            detached = asyncio.Event()
+
+            async def replay_body():
+                if not sent:
+                    return await replay()
+                # Starlette waits for a transport disconnect on ASGI 2.3.
+                # Only the completed response ends this internal stream.
+                await detached.wait()
+
+            return await self.recoverable_chat(inner_scope, replay_body, guarded, user)
+        if chat or (
             method == "DELETE" and path.startswith("/api/v1/chat/session/")
         ):
             return await self.mutate_history(inner_scope, replay, guarded, user)

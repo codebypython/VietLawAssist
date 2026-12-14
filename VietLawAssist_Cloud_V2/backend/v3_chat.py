@@ -1,0 +1,251 @@
+"""V3 chat transport. Publish only the final, durably stored answer."""
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict
+from datetime import date
+from functools import lru_cache
+import hashlib
+import json
+import re
+import time
+import uuid
+
+from fastapi import HTTPException
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from .request_replay import ReplayError, ReplayResult, request_fingerprint
+from .source_provenance import _verbatim_excerpt, applicability
+from .citation_points import cited_points
+from ..rag.query_parser import parse_legal_query
+from ..data.text_norm import normalize_for_search
+
+_STAGES = {
+    "interpretation": "Đang xác định yêu cầu và dữ kiện.",
+    "retrieval": "Đang tra cứu văn bản và học liệu.",
+    "solver": "Đang đối chiếu dữ kiện với quy định.",
+    "packing": "Đang chọn căn cứ cho lời giải.",
+    "generation": "Đang soạn lời giải.",
+    "verification": "Đang kiểm tra lời giải.",
+    "repair": "Đang sửa lời giải theo kết quả kiểm tra.",
+    "saving": "Đang lưu lời giải đã kiểm tra.",
+    "replay": "Đang khôi phục lượt đã gửi.",
+}
+
+
+@lru_cache(maxsize=1)
+def shared_tokenizer(loader, directory, asset_times):
+    # One immutable tokenizer for the ten account apps. A changed asset causes a fresh hash check.
+    return loader(directory)
+
+
+def linked_day(last_turn, expected_id):
+    """Reuse only the date saved with the linked assistant response in this account."""
+    if not last_turn or last_turn.get("role") != "assistant" or last_turn.get("id") != expected_id:
+        return None
+    try:
+        metadata = json.loads(last_turn.get("provenance_json") or "{}")
+        return date.fromisoformat(metadata["as_of"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+class DatedStore:
+    """Run all legal lookups for a chat against the same checked edition as retrieval."""
+
+    def __init__(self, store, legal, day):
+        self.store, self.legal, self.day = store, legal, day
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
+
+    def exact_article_lookup(self, law_code, article_number, clause_number=None, **kwargs):
+        docs = self.store.exact_article_lookup(law_code, article_number, include_inactive=True)
+        matches = []
+        for doc in docs:
+            current = self.legal.resolve(doc, self.day)
+            if current is None:
+                continue
+            if clause_number is not None and self.legal.lookup(
+                doc.doc_id, self.day, clause=str(clause_number)
+            ) is None:
+                continue
+            matches.append(current)
+        return matches
+
+
+class ChatTrace:
+    def __init__(self, request_id: str, timeout: float):
+        self.request_id = request_id
+        self.started = self.last = time.perf_counter()
+        self.deadline = self.started + timeout
+        self.stage = None
+        self.durations = defaultdict(float)
+        self.queue = asyncio.Queue()
+        self.interpretation = {}
+        self.coverage = {}
+        self.prompt_blocked = None
+
+    def advance(self, stage):
+        now = time.perf_counter()
+        if self.stage:
+            self.durations[self.stage] += 1000 * (now - self.last)
+        self.last = now
+        self.stage = stage
+        if stage:
+            self.queue.put_nowait({"type": "progress", "data": {
+                "request_id": self.request_id, "stage": stage, "message": _STAGES[stage],
+                "elapsed_ms": round((now - self.started) * 1000),
+            }})
+
+    def metadata(self, settings, *, attempted, repaired, fallback, eligible, source):
+        return {
+            "request_id": self.request_id,
+            "interpretation": self.interpretation,
+            "evidence_coverage": self.coverage,
+            "model_eligible": eligible,
+            "packing_blocked": bool(self.prompt_blocked),
+            "model_attempted": attempted,
+            "model_authored": source in ("llm", "llm_repaired") and attempted and not fallback,
+            "model_revision": settings.v3_model_revision if attempted else None,
+            "adapter_id": settings.v3_adapter_id if attempted else None,
+            "repaired": repaired,
+            "fallback_reason": self.prompt_blocked or fallback,
+            "stage_timings_ms": {key: round(ms, 2) for key, ms in self.durations.items()},
+        }
+
+
+def references_applicable(docs, required_ids, as_of: date):
+    available = {d.doc_id for d in docs if d.doc_type == "article"
+                 and applicability(d, as_of) == "active_in_snapshot"}
+    return required_ids <= available
+
+
+def check_passages(text, citations, sources):
+    """A verified article ID alone cannot establish that a cited point was supplied."""
+    docs = {doc.doc_id: doc for doc in sources if doc.doc_type == "article"}
+    points = cited_points(parse_legal_query(text))
+    for ref in citations:
+        if not ref.get("verified") or ref.get("clause_number") is None:
+            continue
+        doc = docs.get(ref["article_id"])
+        if not doc:
+            return "Chỉ dùng các điều luật đã cung cấp."
+        clause = ref["clause_number"]
+        markers = set()
+        for law in (ref["law_code"], None):
+            markers.update(points.get((law, ref["article_number"], clause), ()))
+        passages = [re.sub(r"(?im)^[ \t]*khoản\s+(?=\d+\.)", "", body)
+                    for body in (doc.content, doc.comparison_content) if body]
+        for point in markers or (None,):
+            if not any(_verbatim_excerpt(content, clause, point) for content in passages):
+                return "Chỉ dẫn khoản, điểm xuất hiện trong đoạn trích đã cung cấp."
+    return None
+
+
+def rubric_issue(mode, text):
+    """Minimum checks independent of whether a reference solver was available."""
+    norm = normalize_for_search(text)
+    terms = {
+        "QPPL_STRUCTURE": ("giả định", "quy định", "chế tài"),
+        "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
+        "VPPL_ELEMENTS": ("khách quan", "chủ quan", "chủ thể", "khách thể", "lý trí", "ý chí"),
+        "CRIMINAL_AGE": ("Điều 9", "Điều 12"),
+    }
+    missing = [term for term in terms.get(mode, ()) if normalize_for_search(term) not in norm]
+    if missing:
+        return "Cần phân tích rõ " + ", ".join(missing) + "."
+    if mode == "TRUE_FALSE":
+        first = normalize_for_search(text.strip().splitlines()[0])
+        if not ({"dung", "sai"} & set(first.split())) or "vi du" not in norm:
+            return "Nêu Đúng hoặc Sai ngay dòng đầu và đưa ví dụ hoặc phản ví dụ."
+    return None
+
+
+def _public_error(exc):
+    if isinstance(exc, ReplayError):
+        return {"code": exc.code, "message": str(exc), "retryable": exc.status_code in (429, 503)}
+    return {"code": "chat_interrupted", "message": "Không thể hoàn tất lượt này. Hãy kiểm tra lịch sử.", "retryable": False}
+
+
+async def dispatch(app, req, request, run, sse, active, heartbeat):
+    """One SQLite database per account. The gateway selects the app before dispatch."""
+    request_id = req.request_id or str(uuid.uuid4())
+    session = (req.session_id or "").strip() or "sess_" + hashlib.sha256(request_id.encode()).hexdigest()
+    if not req.query.strip():
+        raise HTTPException(422, "Vui lòng nhập câu hỏi.")
+    req = req.model_copy(update={"session_id": session, "request_id": request_id})
+    trace = ChatTrace(request_id, app.state.settings.request_timeout_sec)
+    stamp = req.model_dump(mode="json", exclude={"messages", "stream"})
+    stamp["account"] = request.scope.get("vietlaw.account_namespace")
+
+    async def produce():
+        active[session] += 1
+        try:
+            trace.advance("interpretation")
+            payload, error = await run(req, None, request, trace)
+            payload["request_id"] = request_id
+            return ReplayResult(payload, error)
+        finally:
+            trace.advance(None)
+            active[session] -= 1
+            if not active[session]:
+                del active[session]
+
+    try:
+        ticket = await app.state.chat_replay.start(
+            request_id, session, request_fingerprint(stamp), produce,
+            persist_claim=request.scope.get("vietlaw.persist_replay_claim"),
+            persist_result=request.scope.get("vietlaw.persist_replay_result"),
+        )
+        if not req.stream:
+            result = await ticket.result()
+            if result.error:
+                return JSONResponse(status_code=503, content={
+                    **result.payload, "error": result.error, "detail": result.error["message"],
+                })
+            return result.payload
+    except ReplayError as exc:
+        return JSONResponse(status_code=exc.status_code, content={**_public_error(exc), "detail": str(exc)})
+
+    async def progress():
+        if ticket.replayed:
+            trace.advance("replay")
+        subscriber = asyncio.create_task(ticket.result())
+        event = None
+        try:
+            while not subscriber.done():
+                event = asyncio.create_task(trace.queue.get())
+                done, _ = await asyncio.wait({subscriber, event}, timeout=heartbeat,
+                                             return_when=asyncio.FIRST_COMPLETED)
+                if event in done:
+                    yield sse(event.result())
+                else:
+                    event.cancel()
+                    await asyncio.gather(event, return_exceptions=True)
+                if not done:
+                    yield ": pending\n\n"
+            while not trace.queue.empty():
+                yield sse(trace.queue.get_nowait())
+            result = subscriber.result()
+            payload = result.payload
+            yield sse({"type": "provenance", "data": payload["provenance"]})
+            if payload.get("symbolic_anchor"):
+                yield sse({"type": "symbolic_anchor", **payload["symbolic_anchor"]})
+            if result.error:
+                yield sse(result.error)
+            yield sse({"type": "answer", "content": payload["answer"]})
+            yield sse({"type": "telemetry", "data": payload["telemetry"]})
+        except (ReplayError, HTTPException) as exc:
+            yield sse({"type": "error", **_public_error(exc)})
+        finally:
+            # Cancelling this subscriber never cancels the shielded producer.
+            tasks = [t for t in (subscriber, event) if t is not None]
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(progress(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

@@ -116,7 +116,7 @@ def _allocation_table(text: str) -> tuple[dict[str, int], dict[str, Fraction], b
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
-    if anchor.get("status") == "CONDITIONAL":
+    if anchor.get("status") == "CONDITIONAL" or anchor.get("assumptions"):
         normalized = normalize_for_search(draft)
         assumptions = anchor.get("assumptions", ())
         if not assumptions or any(normalize_for_search(a) not in normalized for a in assumptions):

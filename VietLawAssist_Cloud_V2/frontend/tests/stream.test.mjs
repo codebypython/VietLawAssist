@@ -144,6 +144,53 @@ for (const [name, frames] of Object.entries({
 })) {
   test(name, () => assert.rejects(send(frames)));
 }
+test("progress is reported before commit, matches the request and cannot move backwards", async () => {
+  const requestId = "f607a31a-8004-4f30-aa4e-384b2cf92c66";
+  const stages = [];
+  const progress = (elapsed_ms, message) => ({
+    type: "progress", data: { stage: "retrieval", elapsed_ms, message, request_id: requestId },
+  });
+  const result = await send([
+    progress(17, "Đang tìm căn cứ"), p,
+    progress(1, "Đến muộn"), answer, progress(50, "Sau câu trả lời"),
+    { ...metrics, data: { ...metrics.data, request_id: requestId } }, done,
+  ], {
+    requestId, onProgress: (value) => stages.push(value),
+    onStage: (message) => stages.push(message),
+  });
+  assert.equal(send.body.request_id, requestId);
+  assert.equal(result.telemetry.request_id, requestId);
+  assert.deepEqual(stages, [
+    {stage: "retrieval", elapsed_ms: 17, message: "Đang tìm căn cứ", request_id: requestId},
+    "Đang nhận kết quả cuối",
+  ]);
+  const wrong = { ...p, data: { ...p.data, request_id: requestId.replace("f607", "e607") } };
+  await assert.rejects(send([wrong, answer, metrics, done], { requestId }));
+});
+
+test("named progress frame with direct data is accepted", async () => {
+  let reported;
+  const data = JSON.stringify({stage: "understand", message: "Đang phân tích đề"});
+  const frames = [p, answer, metrics, done].map((item) =>
+    "data: " + (typeof item === "string" ? item : JSON.stringify(item)) + "\n\n",
+  ).join("");
+  globalThis.fetch = async () => new Response(
+    "id: ready\n\nevent: progress\ndata: " + data + "\n\n" + frames,
+    {headers: {"Content-Type": "text/event-stream"}},
+  );
+  await apiClient.streamChat({
+    query: "Đề", sessionId: null, messages: [], onProgress: (progress) => {reported = progress;},
+  });
+  assert.equal(reported.message, "Đang phân tích đề");
+});
+
+test("terminal replay failure is explicit and omits the worker error details", async () => {
+  await assert.rejects(
+    send([{type: "error", code: "request_id_expired", message: "PRIVATE"}, done]),
+    {code: "request_id_expired", status: 410, message: "Lượt này đã hết hạn lưu. Hãy mở bài mới."},
+  );
+});
+
 test("HTML is never a valid response", async () => {
   await assert.rejects(send([p, answer, metrics, done], {}, "text/html"));
   globalThis.fetch = async () =>

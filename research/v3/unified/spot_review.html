@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Rà mẫu VietLawAssist V3</title>
+<style>
+:root{color-scheme:light;--paper:#f3f3ee;--surface:#fff;--ink:#172622;--muted:#52645d;--line:#d6ded7;--accent:#136654;--soft:#e4f0e9;--warm:#f7ebd2;--warm-ink:#644408;--radius:13px;--shadow:0 8px 28px #19382c0e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}button,select{cursor:pointer}button{min-height:42px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #a46616;outline-offset:3px}
+button:disabled{cursor:default;opacity:.48}p{margin:.3em 0 .8em}h1,h2,h3{line-height:1.24;margin:0}h1{font:700 clamp(2rem,5vw,3.45rem)/1.13 Georgia,serif;letter-spacing:-.035em}h2{font-size:1.27rem}h3{font-size:1rem}
+.wrap{max-width:1390px;margin:auto;padding-inline:clamp(16px,4vw,58px)}body>header{color:white;background:#103c33;padding:clamp(28px,6vh,60px) 0 27px}
+.kicker{text-transform:uppercase;letter-spacing:.13em;font-size:.76rem;font-weight:700;color:#bce1ce;margin-bottom:7px}body>header p{color:#ddede7;max-width:690px;margin-block:10px 0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:17px 0}.stat,.box{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow)}
+.stat{padding:12px 16px;text-align:left}.stat:hover,.stat[aria-pressed="true"]{border-color:var(--accent);background:var(--soft)}.stat strong,.stat span{display:block}.stat strong{font-size:1.16rem}.stat span{font-size:.82rem;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(260px,310px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:38px}
+.queue{padding:15px;position:sticky;top:12px}label{display:block;font-weight:650;margin-bottom:4px}input,select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:white;padding:8px 10px}input{margin-bottom:8px}
+.list{display:flex;flex-direction:column;gap:6px;margin:13px 0;height:clamp(200px,49vh,505px);overflow:auto;padding:4px 5px 4px 3px;scrollbar-color:#a4b8ab transparent}.case-btn{border:1px solid transparent;text-align:left;background:white;border-radius:8px;padding:8px;width:100%;font-size:.86rem;line-height:1.45;display:block}.case-btn:hover{background:var(--paper)}.case-btn[aria-current="true"]{background:var(--soft);border-color:#7aac9b}.case-btn strong,.case-btn span{display:block}.case-btn span,.meta,.small{color:var(--muted);font-size:.82rem}
+.toolbar,.nav,.badges,.decisions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.toolbar{margin-top:11px}.btn{background:white;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:650}.btn:hover{background:var(--soft);border-color:var(--accent)}.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{color:var(--ink)}.nav{justify-content:space-between;margin-top:12px}
+.progress-gauge{width:100%;height:7px;accent-color:var(--accent);margin-block:5px}.detail{padding:clamp(17px,3vw,34px)}.badge{display:inline-flex;align-items:center;border-radius:999px;background:var(--soft);padding:2px 10px;font-weight:650;font-size:.78rem}.warning{background:var(--warm);color:var(--warm-ink)}
+.case-header{padding-bottom:18px;border-bottom:1px solid var(--line)}.case-header h2{margin:10px 0 8px}.section{margin-top:19px}.read{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 0}.answer{background:#f5f8f5;border-radius:9px;padding:12px 16px}.review-form{border-top:1px solid var(--line);padding-top:14px}.status-option{border-radius:8px;padding:6px 11px;background:white;border:1px solid var(--line);font-weight:650}.status-option[aria-pressed="true"]{background:var(--soft);border-color:var(--accent)}.status-option[value="revise"][aria-pressed="true"]{background:var(--warm);border-color:#9f7440}
+details{margin:11px 0;border:1px solid var(--line);border-radius:8px;padding:8px 12px}summary{cursor:pointer;font-weight:650}.evidence-list details{background:#fafbf8}.criteria,.warnings{padding-left:23px;margin-block:8px}.criteria li,.warnings li{margin-bottom:6px}textarea{resize:vertical;min-height:80px}.empty{padding:28px}.anchor{padding:12px 15px;margin-bottom:26px}code{overflow-wrap:anywhere}#notice{min-height:2.3em;margin-top:8px}.legend{margin-top:14px;padding:10px 14px;background:var(--soft);border-radius:8px}.visually-hidden{width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);position:absolute;white-space:nowrap}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.queue{position:static}.list{height:200px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <p class="kicker">VietLawAssist · Bản V3</p>
+  <h1>Rà mẫu đáp án</h1>
+  <p>Đọc đề, đối chiếu căn cứ rồi chọn kết quả cho từng ca. Nếu đề hoặc đáp án cần sửa, ghi rõ điểm cần xử lý trước khi xuất phiếu.</p>
+</div></header>
+<main class="wrap">
+  <section class="stats" id="stats" aria-label="Lọc theo bộ dữ liệu"></section>
+  <div class="layout">
+    <aside class="queue box" aria-label="Danh sách ca">
+      <label for="search">Tìm đề hoặc mã ca</label>
+      <input id="search" type="search" autocomplete="off" placeholder="Ví dụ điều 644">
+      <label for="filter">Lọc theo tình trạng</label>
+      <select id="filter">
+        <option value="all">Tất cả</option>
+        <option value="unreviewed">Chưa rà hoặc còn thiếu ghi chú</option>
+        <option value="prior">Các ca đã sửa sau chấm</option>
+        <option value="revise">Cần chỉnh sửa</option>
+        <option value="clarify">Cần đối chiếu thêm</option>
+        <option value="approve">Đạt theo mẫu</option>
+      </select>
+      <div class="list" id="list" aria-label="Các đề được chọn"></div>
+      <label for="progress">Tiến độ rà</label>
+      <progress class="progress-gauge" id="progress"></progress>
+      <div class="small" id="progressText"></div>
+      <label class="section" for="reviewer">Tên người rà</label>
+      <input id="reviewer" type="text" autocomplete="off" maxlength="80" placeholder="Nhập tên của bạn">
+      <div class="toolbar">
+        <button type="button" class="btn primary" id="export">Xuất phiếu JSON</button>
+        <button type="button" class="btn" id="import">Mở phiếu đã lưu</button>
+        <input hidden type="file" id="importFile" accept=".json,application/json">
+      </div>
+      <p class="small" id="notice" role="status"></p>
+    </aside>
+    <article class="detail box" id="detail" aria-label="Nội dung ca"></article>
+  </div>
+  <details class="anchor box">
+    <summary>Phiên bản dữ liệu và tiêu chí rà</summary>
+    <p>Mẫu được chọn theo từng dạng đề ở mỗi bộ. Các ca có nhận xét cần xử lý ở lần chấm trước đều nằm trong danh sách. Với ca trùng giữa V1 và V2, một lựa chọn áp dụng cho cả hai bộ được ghi dưới mã ca.</p>
+    <p>Kết quả giám khảo GPT độc lập được thực hiện ngoại tuyến trên đáp án tham chiếu. Phiếu của người rà ghi lựa chọn và ghi chú cho từng ca, kèm mã băm để đối chiếu.</p>
+    <div id="hashes" class="small"></div>
+  </details>
+</main>
+<script type="application/json" id="review-data">__VIETLAW_REVIEW_DATA__</script>
+<script>
+"use strict";
+const model = JSON.parse(document.getElementById("review-data").textContent);
+const ui = id => document.getElementById(id);
+const statuses = {approve:"Đạt theo mẫu", revise:"Cần chỉnh sửa", clarify:"Cần đối chiếu thêm"};
+const modes = {
+  TRUE_FALSE:"Đúng / Sai", CRIMINAL_AGE:"Tuổi chịu TNHS", CIVIL_INHERIT:"Thừa kế",
+  QPPL_STRUCTURE:"Quy phạm pháp luật", QHPL_STRUCTURE:"Quan hệ pháp luật",
+  VPPL_ELEMENTS:"Cấu thành vi phạm", GENERAL_THEORY:"Lý luận chung", FREE_CHAT:"Hỏi đáp",
+};
+const actions = {answer:"Trả lời", clarify:"Hỏi bổ sung", refuse:"Từ chối", limit:"Giới hạn phạm vi", greet:"Chào hỏi"};
+const byKey = new Map(model.items.map(item => [item.key, item]));
+const storageKey = model.schema + ":" + model.bundle_sha256;
+const decimals = new Intl.NumberFormat("vi-VN", {maximumFractionDigits:2});
+let decisions = new Map();
+let active = model.items[0]?.key;
+let cohort = "all";
+let visible = [];
+
+function node(tag, text, css) {
+  const result = document.createElement(tag);
+  if (text !== null && text !== undefined) result.textContent = text;
+  if (css) result.className = css;
+  return result;
+}
+function button(text, css, action) {
+  const result = node("button", text, css);
+  result.type = "button";
+  result.addEventListener("click", action);
+  return result;
+}
+function reviewed(entry) {
+  return !!entry && Object.hasOwn(statuses, entry.status) &&
+    (entry.status === "approve" || !!entry.note.trim());
+}
+function notice(text) {
+  ui("notice").textContent = text;
+}
+function serialise() {
+  return {
+    schema: model.schema, bundle_sha256: model.bundle_sha256,
+    exported_at: new Date().toISOString(), reviewer: ui("reviewer").value.trim(),
+    cohorts: model.cohorts, resume_case_key: active ?? null,
+    entries: model.items.filter(item => decisions.has(item.key)).map(item => ({
+      key:item.key, decision:decisions.get(item.key),
+      memberships:Object.fromEntries(Object.entries(item.membership).map(([name, member]) => [
+        name,{id:member.id, packet_sha256:member.packet_sha256, row_sha256:member.row_sha256},
+      ])),
+    })),
+    totals: {
+      required:model.items.length,
+      reviewed:model.items.filter(item => reviewed(decisions.get(item.key))).length,
+    },
+  };
+}
+function importState(payload) {
+  if (payload?.schema !== model.schema || payload.bundle_sha256 !== model.bundle_sha256 ||
+      !Array.isArray(payload.entries) || payload.entries.length > model.items.length) {
+    throw Error("Phiếu thuộc một phiên bản khác hoặc sai định dạng.");
+  }
+  const imported = new Map();
+  for (const entry of payload.entries) {
+    const item = byKey.get(entry?.key);
+    const choice = entry?.decision;
+    if (!item || imported.has(item.key) || typeof choice?.status !== "string" ||
+        (choice.status !== "" && !Object.hasOwn(statuses, choice.status)) ||
+        typeof choice.note !== "string" || choice.note.length > 2000) {
+      throw Error("Phiếu có mã ca trùng, mã ca chưa biết hoặc quyết định không hợp lệ.");
+    }
+    for (const [name, member] of Object.entries(item.membership)) {
+      const importedMember = entry.memberships?.[name];
+      if (importedMember?.id !== member.id || importedMember.packet_sha256 !== member.packet_sha256 ||
+          importedMember.row_sha256 !== member.row_sha256) {
+        throw Error("Mã băm của ca trong phiếu không khớp.");
+      }
+    }
+    imported.set(item.key, {status:choice.status, note:choice.note});
+  }
+  if (typeof payload.reviewer !== "string" || payload.reviewer.length > 80) {
+    throw Error("Tên người rà trong phiếu không hợp lệ.");
+  }
+  ui("reviewer").value = payload.reviewer;
+  decisions = imported;
+  if (byKey.has(payload.resume_case_key)) active = payload.resume_case_key;
+}
+function persist() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(serialise()));
+    notice("Đã lưu lựa chọn trong trình duyệt này.");
+  } catch {
+    notice("Trình duyệt chưa cấp chỗ lưu. Xuất phiếu JSON để giữ tiến độ.");
+  }
+}
+function percentage(part, total) {
+  return decimals.format(100 * part / total) + "%";
+}
+function renderStats() {
+  const filters = Object.entries(model.cohorts).map(([name, details]) => [
+    name, details.sampled_count + "/" + details.total_count + " ca mẫu · " +
+      percentage(details.sampled_count,details.total_count),
+  ]);
+  filters.unshift(["all", model.items.length + " ca cần rà"]);
+  ui("stats").replaceChildren(...filters.map(([name, caption]) => {
+    const control = button("", "stat", () => {cohort = name; renderAll();});
+    control.append(node("strong", name === "all" ? "Tất cả" : name), node("span", caption));
+    control.setAttribute("aria-pressed", String(cohort === name));
+    return control;
+  }));
+}
+function searchKey(text) {
+  return text.normalize("NFD").toLowerCase().replace(/\p{M}/gu,"").replaceAll("đ","d");
+}
+function renderQueue() {
+  const terms = searchKey(ui("search").value.trim()).split(/\s+/);
+  const filter = ui("filter").value;
+  visible = model.items.filter(item => {
+    const value = decisions.get(item.key);
+    const state = value?.status ?? "";
+    const text = searchKey([item.id, item.prompt.question, item.prompt.answer, ...item.prompt.required_sources].join(" "));
+    return (cohort === "all" || Object.hasOwn(item.membership, cohort)) &&
+      terms.every(term => text.includes(term)) &&
+      (filter === "all" || (filter === "prior" && item.prior_issue) ||
+        (filter === "unreviewed" && !reviewed(value)) || filter === state);
+  });
+  if (!visible.some(item => item.key === active)) active = visible[0]?.key;
+  const selected = ui("list").querySelector("[aria-current=true]")?.dataset.key;
+  const scroll = ui("list").scrollTop;
+  ui("list").replaceChildren(...visible.map(item => {
+    const result = button("", "case-btn", () => {active = item.key; renderQueue(); renderCase(true);});
+    const status = decisions.get(item.key)?.status;
+    const label = item.prompt.question;
+    result.append(node("strong", label.length > 100 ? label.slice(0, 99) + "…" : label));
+    result.append(node("span", Object.keys(item.membership).join(" · ") + " / " +
+      (statuses[status] ?? "Chưa rà") + (item.prior_issue ? " / Đã sửa" : "")));
+    result.dataset.key = item.key;
+    if (item.key === active) result.setAttribute("aria-current", "true");
+    return result;
+  }));
+  if (selected === active) ui("list").scrollTop = scroll;
+  else ui("list").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest",inline:"nearest",container:"nearest"});
+  if (!visible.length) ui("list").append(node("p","Không tìm thấy ca phù hợp.","small"));
+  const done = model.items.filter(item => reviewed(decisions.get(item.key))).length;
+  ui("progress").max = model.items.length;
+  ui("progress").value = done;
+  ui("progressText").textContent = done + "/" + model.items.length + " ca đã ghi đầy đủ kết quả";
+}
+function section(title, text, css) {
+  const container = node("section", "", "section");
+  container.append(node("h3", title), node("p", text, "read " + (css || "")));
+  return container;
+}
+function assessment(item) {
+  const record = item.grade.assessment;
+  const summary = "Chấm độc lập · " + decimals.format(item.grade.rubric_score) + "/10";
+  const block = node("details");
+  block.append(node("summary", summary), node("p", record.reason, "read"));
+  const criteria = node("ul", "", "criteria");
+  for (const criterion of item.prompt.fixed_rubric) {
+    const grade = record.criteria[criterion.id];
+    if (!grade) continue;
+    const line = node("li");
+    line.append(node("strong", decimals.format(grade.score) + "/" + decimals.format(criterion.max_points) + " · "),
+      document.createTextNode(criterion.label + " — " + grade.reason));
+    criteria.append(line);
+  }
+  block.append(criteria);
+  for (const issue of record.issues) block.append(node("p", issue.reason, "meta"));
+  const previous = Object.values(item.membership).find(member => member.previous_review)?.previous_review;
+  if (previous) {
+    const old = node("details");
+    old.append(node("summary", "Nhận xét trước khi sửa"), node("p", previous.reason, "read"));
+    block.append(old);
+  }
+  return block;
+}
+function evidence(prompt) {
+  const block = node("details", "", "evidence-list");
+  const sources = Object.entries(prompt.sources);
+  block.append(node("summary", "Căn cứ đối chiếu · " + sources.length + " đoạn"));
+  if (!sources.length) block.append(node("p", "Ca này được rà theo yêu cầu của người học và phạm vi môn."));
+  for (const [name, source] of sources) {
+    const entry = node("details");
+    entry.append(node("summary", name), node("p", source.excerpt || "Chưa có trích đoạn.", "read"));
+    if (source.truncated) entry.append(node("p", "Nguồn được trích một phần để chấm.", "meta"));
+    block.append(entry);
+  }
+  return block;
+}
+function updateDecision(item, update, rebuild) {
+  const entry = {...(decisions.get(item.key) ?? {status:"",note:""}), ...update};
+  if (entry.status || entry.note) decisions.set(item.key, entry);
+  else decisions.delete(item.key);
+  persist();
+  // Keep the active textarea stable while typing and refresh its queue status.
+  if (rebuild) {
+    renderQueue();
+    if (active !== item.key) renderCase(true);
+    else ui("detail").querySelectorAll(".status-option").forEach(control => {
+      control.setAttribute("aria-pressed", String(control.value === entry.status));
+    });
+  } else {
+    const done = model.items.filter(value => reviewed(decisions.get(value.key))).length;
+    ui("progress").value = done;
+    ui("progressText").textContent = done + "/" + model.items.length + " ca đã ghi đầy đủ kết quả";
+  }
+}
+function renderCase(focus) {
+  const item = byKey.get(active);
+  if (!item) {
+    ui("detail").replaceChildren(node("p","Thử đổi bộ dữ liệu hoặc bộ lọc để mở ca khác.","empty"));
+    return;
+  }
+  const header = node("header");
+  header.className = "case-header";
+  const badges = node("div", "", "badges");
+  for (const [name, member] of Object.entries(item.membership)) {
+    badges.append(node("span", name + (member.sampled ? " · Mẫu" : " · Bổ sung"), "badge"));
+  }
+  if (item.prior_issue) badges.append(node("span","Đã rà lại sau chấm","badge warning"));
+  const heading = node("h2", modes[item.prompt.mode] ?? item.prompt.mode);
+  heading.tabIndex = -1;
+  header.append(badges, heading, node("div", item.id + " · " + item.prompt.event_date, "meta"));
+  const decision = decisions.get(item.key) ?? {status:"",note:""};
+  const form = node("section", "", "section review-form");
+  const choices = node("div", "", "decisions");
+  choices.setAttribute("aria-label","Kết quả rà ca");
+  for (const [code, label] of Object.entries(statuses)) {
+    const choice = button(label, "status-option", () => updateDecision(item,
+      {status:decisions.get(item.key)?.status === code ? "" : code}, true));
+    choice.value = code;
+    choice.setAttribute("aria-pressed",String(decision.status === code));
+    choices.append(choice);
+  }
+  const label = node("label", "Ghi chú rà soát");
+  label.htmlFor = "reviewNote";
+  label.className = "section";
+  const notes = node("textarea");
+  notes.id = label.htmlFor;
+  notes.maxLength = 2000;
+  notes.value = decision.note;
+  notes.placeholder = "Bắt buộc nếu chọn Cần chỉnh sửa hoặc Cần đối chiếu thêm";
+  notes.addEventListener("input", event => updateDecision(item,{note:event.target.value},false));
+  form.append(choices, label, notes);
+  const at = visible.indexOf(item);
+  const step = delta => {
+    active = visible[at + delta]?.key ?? active;
+    renderQueue();
+    renderCase(true);
+  };
+  const nav = node("nav", "", "nav");
+  nav.setAttribute("aria-label","Đổi ca");
+  const previous = button("Ca trước", "btn", () => step(-1));
+  const next = button("Ca tiếp theo", "btn", () => step(1));
+  previous.disabled = at <= 0;
+  next.disabled = at >= visible.length - 1;
+  nav.append(previous, node("span", (at+1) + "/" + visible.length, "meta"), next);
+  ui("detail").replaceChildren(header,
+    section("Đề bài", item.prompt.question),
+    section("Đáp án tham chiếu · " + (actions[item.grade.expected_action] ?? item.grade.expected_action), item.prompt.answer,"answer"),
+    evidence(item.prompt), assessment(item), form, nav);
+  if (focus) heading.focus({preventScroll:false});
+}
+function renderAll() {
+  renderStats();
+  renderQueue();
+  renderCase(false);
+}
+ui("reviewer").addEventListener("input", persist);
+ui("search").addEventListener("input", renderAll);
+ui("filter").addEventListener("change", renderAll);
+ui("export").addEventListener("click", () => {
+  const payload = new Blob([JSON.stringify(serialise(),null,2) + "\n"],{type:"application/json"});
+  const url = URL.createObjectURL(payload);
+  const anchor = node("a");
+  anchor.href = url;
+  anchor.download = "vietlaw-ra-mau-" + model.bundle_sha256.slice(0,8) + ".json";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+  notice("Đã xuất lựa chọn hiện tại. Phiếu có thể mở lại từ nút Mở phiếu đã lưu.");
+});
+ui("import").addEventListener("click", () => ui("importFile").click());
+ui("importFile").addEventListener("change", async event => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw Error("Phiếu JSON vượt giới hạn 2 MB.");
+    importState(JSON.parse(await file.text()));
+    persist();
+    renderAll();
+    notice("Đã mở phiếu và cập nhật tiến độ.");
+  } catch (error) {
+    notice(error instanceof SyntaxError ? "Tệp đã chọn không đọc được dưới dạng JSON." : error.message);
+  }
+});
+try {
+  const saved = localStorage.getItem(storageKey);
+  if (saved) importState(JSON.parse(saved));
+} catch {
+  notice("Tải phiếu JSON đã xuất để khôi phục lựa chọn.");
+}
+ui("hashes").append(node("p", "Mã băm phiếu " + model.bundle_sha256));
+for (const [name, source] of Object.entries(model.cohorts)) {
+  const line = node("p");
+  line.append(node("strong", name + " · SHA-256 bộ đề"), node("br"), node("code", source.case_sha256),
+    node("br"), node("strong", "SHA-256 bảng chấm"), node("br"), node("code",source.grades_sha256));
+  ui("hashes").append(line);
+}
+renderAll();
+</script>
+</body>
+</html>

@@ -11,3 +11,9 @@ tools/v18.lock.json text eol=lf
 tools/vla_v18.py text eol=lf
 engine/tests/test_vla_v18_foundation.py text eol=lf
 V3-FOUNDATION.md text eol=lf
+
+# V3 inputs, source locks and build manifests must be portable.
+research/v3/unified/** text eol=lf
+engine/tests/test_v3_*.py text eol=lf
+VietLawAssist_Cloud_V2/training/v3/** text eol=lf
+academic_governance/scripts/train_qwen7b_kaggle.py text eol=lf
