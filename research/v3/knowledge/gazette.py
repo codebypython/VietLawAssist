@@ -74,10 +74,13 @@ def applies(raw):
 
 def _normalize(raw):
     text = " ".join(fold(raw).split())
+    text = re.sub(r"\b(dung|d)\s*/\s*(sai|s)\b", r"\1 \2", text)
+    # Match a single date with the same separator in both positions.
+    text = re.sub(r"\b([0-9]{1,2})([-/])([0-9]{1,2})\2([0-9]{4})\b",
+                  r"\1 thang \3 nam \4", text)
     if re.search(r"[^a-z0-9\s/.,?!:]", text):
         return ""
     text = re.sub(r"\b59\s*/\s*2024\s*/\s*qh15\b", "59 2024 qh15", text)
-    text = re.sub(r"\b([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})\b", r"\1 thang \2 nam \3", text)
     if "/" in text:
         return ""
     return strip_prompt(text)

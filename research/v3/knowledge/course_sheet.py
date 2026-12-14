@@ -236,6 +236,10 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
     warnings = backend.review_warnings(
         outcome=outcome, source=source, source_ids=sorted(law_ids), docs=list(docs.values()), as_of=today,
         scope="default", guardrail=guard, missing_fields=[], calculation="none", verified_textbook=bool(books))
+    if publication and not docs:
+        # An identified gazette record supports dates only. Keep all independent warnings.
+        warnings = [w for w in warnings if not w.endswith(
+            ". Chưa xác nhận được nguồn trực tiếp cho kết luận.")]
     if skipped and not (theory or standalone):
         warnings = ["Chưa đủ căn cứ cho câu " + ", ".join(map(str,skipped)) + "."] + list(warnings)
     decision = backend.AbstainDecision(
@@ -268,7 +272,9 @@ def compose(items, store, backend, make_hit, *, theory=False, standalone=False, 
     if publication:
         prov["publication_record"]=dict(metadata_id="30/2024/L-CTN",sha256=publication.digest,
                                           order=gazette.publication.ORDER_PAGE,index=gazette.publication.INDEX,
-                                          legal_conclusion=False)
+                                          legal_conclusion=False,
+                                          statement_numbers=[i for i,v in enumerate(items,1) if v.publication],
+                                          statement_bodies=[sections[i] for i,v in enumerate(items) if v.publication])
         if standalone:
             prov["retrieval_telemetry"]=dict(strategy="gazette_metadata", final_count=1)
             decision["message_vi"]="Đã đối chiếu ngày tháng trên lệnh công bố và mục lục Công báo."

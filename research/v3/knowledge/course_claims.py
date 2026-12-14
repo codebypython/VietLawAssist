@@ -38,6 +38,10 @@ def fold(text):
 def strip_prompt(raw):
     """Consume presentation syntax, never logical operators or an extra assertion."""
     text = fold(raw)
+    # Treat a dash between the paired predicates as punctuation only.
+    # Preserve negatives, ranges, arithmetic, and unrelated clauses verbatim.
+    text = re.sub(r"\b(tinh (?:giai cap|xa hoi))\s*[–—]\s*(?=ma con\b|khong co tinh\b)",
+                  r"\1, ", text)
     text = re.sub(r"(?:[.,!?]\s*|\s+)(?:(?:em|minh|toi) hieu (?:vay|the) )?"
                   r"(dung khong|co dung khong|dung hay sai) (?:a|nhi|vay)\s*[?.!]*$", r" \1", text)
     text = re.sub(r"\bmac\s*[-–]\s*le\s*nin\b", "mac le nin", text)

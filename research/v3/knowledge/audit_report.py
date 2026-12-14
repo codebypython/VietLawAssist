@@ -186,6 +186,34 @@ gồm {q["hold_designs"]} thiết kế để phân xử. Không chuyển họ. C
     return body
 
 
+def progress_018(root):
+    scope=root/"evidence/evidence-018"
+    if not (scope/"live.json").is_file():
+        return ""
+    run=load_json(scope/"live.json")
+    counts=load_json(scope/"academic/audit.json")["counts"]
+    rows=run["prior"]+run["checks"]
+    require(len(rows)==127 and all(r["status"]==200 and not r["llm"] for r in rows)
+            and not run["release_eligible"] and counts["admitted"]==0,"018 status")
+    body=f"""<h2>Đợt 018 · Nguồn ngay trong câu trả lời</h2>
+<p>Giao diện tách lệnh công bố và mục lục Công báo khỏi căn cứ áp dụng luật.
+Đã kiểm {len(run["edge"])} lượt qua Edge cả sau khi tải lại, cùng {len(rows)} yêu cầu HTTP.
+Các ca mở dùng quy tắc trên CPU. Kết quả chưa đo năng lực mô hình.</p>
+<p>Đã đối chiếu {counts["links"]} liên kết học liệu. Sáu liên kết cần kiểm nội dung trước.
+Hai bài thừa kế thiếu dữ kiện vẫn cần làm rõ. Chưa nhận chữ ký, chưa cấp quyền hay phát hành.</p>
+<p><a href="drafts/evidence-018/REVIEW.html">Mở hàng đợi và mẫu A/B</a> ·
+<a href="evidence/evidence-018/NOTES.md">Phạm vi và cách chạy</a> ·
+<a href="evidence/evidence-018/live.json">Kiểm thử ứng dụng</a></p>"""
+    backup=root/"evidence/backup-018/readback.json"
+    if backup.is_file():
+        meta=load_json(backup)
+        require(meta["archive"]=="local-018" and meta["head"]==run["head"] and meta["acl_ok"]
+                and meta["full_readback"] and not meta["independent_media"]
+                and digest(root/"backups/local-018/checkpoint.dpapi")==meta["sha256"],"backup 018")
+        body+=f'<p><a href="evidence/backup-018/readback.json">Bản sao cùng máy · {meta["files"]} tệp</a></p>'
+    return body
+
+
 def progress_017(root):
     path=root/"evidence/sources-017/live.json"
     if not path.is_file():
@@ -592,6 +620,7 @@ div.metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr
 <div><b>0</b>hàng đã ký để phát hành</div></div></header>
 <p><a href="STATE.json">Trạng thái</a> · <a href="BLOCKERS.md">Việc cần quyết định</a> ·
 <a href="drafts/review-001/README.md">Hướng dẫn duyệt</a> · <a href="CHECKPOINT.md">Khôi phục</a></p>
+{progress_018(root)}
 {progress_017(root)}
 {progress_016(root)}
 {progress_015(root)}
