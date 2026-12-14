@@ -1,4 +1,4 @@
-"""Intake Kaggle V2 exports and verify pinned Kaggle or Colab V2 handoffs."""
+"""Intake Kaggle V2 exports and verify pinned V2 handoffs for D80."""
 from __future__ import annotations
 
 import argparse
@@ -85,7 +85,7 @@ def _nonnegative(value: object) -> bool:
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
 
-def _verify_update(row: dict) -> None:
+def _verify_update(row: dict, *, provider: str = "Kaggle") -> None:
     norms = row.get("group_norms")
     if (
         not isinstance(norms, dict) or set(norms) != set(qlora.TARGETS)
@@ -95,7 +95,7 @@ def _verify_update(row: dict) -> None:
         ))
         or row["gradient_norm"] <= 0 or row["seconds"] <= 0 or row["tokens_per_second"] <= 0
     ):
-        raise ValueError("invalid Kaggle optimizer telemetry")
+        raise ValueError(f"invalid {provider} optimizer telemetry")
     if (
         any(type(row.get(key)) is not int for key in (
             "target_tokens", "tokens", "vram_peak_bytes", "vram_reserved_bytes"
@@ -103,10 +103,11 @@ def _verify_update(row: dict) -> None:
         or not 0 < row["target_tokens"] <= row["tokens"]
         or not 0 < row["vram_peak_bytes"] <= row["vram_reserved_bytes"]
     ):
-        raise ValueError("missing or invalid Kaggle GPU telemetry")
+        raise ValueError(f"missing or invalid {provider} GPU telemetry")
 
 
-def _verify_run(receipt: dict, frozen, pair: dict, arm: str, checkpoint_sha256: str) -> dict:
+def _verify_run(receipt: dict, frozen, pair: dict, arm: str, checkpoint_sha256: str,
+                *, provider: str = "Kaggle") -> dict:
     expected_fields = {
         "best", "last", "training", "validation", "early_stop", "trainable_parameters", "run_id", "arm",
         "registration_sha256", "config_sha256", "dev_candidates", "active_quota_receipt_sha256", "elapsed_seconds",
@@ -115,25 +116,25 @@ def _verify_run(receipt: dict, frozen, pair: dict, arm: str, checkpoint_sha256: 
         set(receipt) != expected_fields or not _is_digest(receipt["active_quota_receipt_sha256"])
         or not _nonnegative(receipt["elapsed_seconds"]) or receipt["elapsed_seconds"] <= 0
     ):
-        raise ValueError("invalid completed Kaggle run receipt")
+        raise ValueError(f"invalid completed {provider} run receipt")
     identity = pair[arm]
     if (
         (receipt["arm"], receipt["run_id"], receipt["registration_sha256"], receipt["config_sha256"])
         != (arm, identity["run_id"], registration.registration_pin(pair), identity["config_sha256"])
     ):
-        raise ValueError("Kaggle run registration differs from the pinned training inputs")
+        raise ValueError(f"{provider} run registration differs from the pinned training inputs")
     plan = qlora.schedule(frozen.config["train"], frozen.recipe)
     training, validation = receipt["training"], receipt["validation"]
     if not isinstance(training, list) or not all(isinstance(row, dict) for row in training):
-        raise ValueError("invalid Kaggle training steps")
+        raise ValueError(f"invalid {provider} training steps")
     if (
         not 1 <= len(training) <= len(plan)
         or [(row.get("step"), row.get("epoch")) for row in training]
         != [(step.step, step.epoch) for step in plan[:len(training)]]
     ):
-        raise ValueError("Kaggle training steps differ from the registered schedule")
+        raise ValueError(f"{provider} training steps differ from the registered schedule")
     for row in training:
-        _verify_update(row)
+        _verify_update(row, provider=provider)
     if (
         not isinstance(validation, list) or not validation
         or not all(isinstance(row, dict) and set(row) == {"step", "mean_nll", "manifest_sha256"}
@@ -141,7 +142,7 @@ def _verify_run(receipt: dict, frozen, pair: dict, arm: str, checkpoint_sha256: 
         or [row["step"] for row in validation] != [s.step for s in plan[:len(training)] if s.validate]
         or validation[-1]["step"] != len(training)
     ):
-        raise ValueError("missing or invalid validation boundaries in Kaggle run")
+        raise ValueError(f"missing or invalid validation boundaries in {provider} run")
     shortlist = registration.shortlist(validation)
     losses = [row["mean_nll"] for row in validation]
     best_index, early_stop = qlora.selection(losses)
@@ -153,7 +154,7 @@ def _verify_run(receipt: dict, frozen, pair: dict, arm: str, checkpoint_sha256: 
         or type(receipt["trainable_parameters"]) is not int
         or receipt["trainable_parameters"] != sum(map(prod, adapter_shapes().values()))
     ):
-        raise ValueError("Kaggle receipt does not match the registered stopping condition or parameters")
+        raise ValueError(f"{provider} receipt does not match the registered stopping condition or parameters")
     matching = [row for row in shortlist if row["manifest_sha256"] == checkpoint_sha256]
     if receipt["dev_candidates"] != shortlist or len(matching) != 1:
         raise ValueError("checkpoint is missing from the registered validation shortlist")
@@ -184,6 +185,10 @@ def verify_adapter_receipt(receipt_path: Path, receipt_sha256: str, *, arm: str,
         raise ValueError("D80 adapter receipt differs from the requested arm or seed")
     if data.get("origin") == "colab_v2_t4":
         from .dev_colab_adapter import verify_exported_receipt
+
+        return verify_exported_receipt(root, data, arm=arm, seed=seed)
+    if data.get("origin") == "modal_v2_t4":
+        from .dev_modal_adapter import verify_exported_receipt
 
         return verify_exported_receipt(root, data, arm=arm, seed=seed)
     plan = qlora.schedule(448, qlora.Recipe("V2", seed, "T4"))
