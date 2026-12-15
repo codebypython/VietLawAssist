@@ -34,7 +34,7 @@ export function showCitation(e: Evidence, link: Reference, open: OpenSource, asO
     clauses: link.clause ? [link.clause] : [],
     point: link.point,
     context: link.text,
-    asOf,
+    asOf: hit.as_of ?? asOf,
   });
 }
 function returnTo(link: Reference) {
@@ -128,6 +128,7 @@ export function CitationPanel({
           study && "Học liệu F-LEARNING · Mục " + study,
           h.law_name || h.law_code,
           h.article_number && "Điều " + h.article_number,
+          p?.exam && h.as_of && "Đối chiếu ngày " + h.as_of.split("-").reverse().join("/"),
           checked && numbers.length ? "Khoản " + numbers.join(", ") : "",
           (h.title && h.article_number
             ? h.title.replace(new RegExp("^Điều\\s+" + h.article_number + "\\s*[.:]\\s*", "i"), "")
@@ -190,7 +191,7 @@ export function CitationPanel({
                     snapshot: h,
                     conflictingVersions: evidence.conflicts[i],
                     clauses: checked ? numbers : [],
-                    asOf: p?.as_of,
+                    asOf: p?.exam ? h.as_of ?? p.as_of : p?.as_of,
                   })
                 }
               >

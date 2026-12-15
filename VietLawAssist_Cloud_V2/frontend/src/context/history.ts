@@ -11,6 +11,7 @@ import { evidenceOnly, modelUse, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import { parseClauseNumber } from "./article-lookup.ts";
 import { publicChatMetadata, validRequestId } from "./chat-metadata.ts";
+import { examMetadata } from "./exam-response.ts";
 
 export const previousKey = "vietlaw_cloud_v2_sessions";
 export const currentKey =
@@ -229,6 +230,7 @@ export function publicTurn(t: Turn): Turn {
       ...modelUse(p),
       ...publicChatMetadata(p),
       warnings: list(p.warnings),
+      exam: examMetadata(p.exam, t.query),
       session_id: string(p.session_id),
       mode: string(p.mode),
       answer_source: string(p.answer_source),

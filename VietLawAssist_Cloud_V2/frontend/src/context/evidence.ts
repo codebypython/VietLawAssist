@@ -1,5 +1,6 @@
-import type { ClauseNumber, CourseSource, Hit } from "../api/types";
+import type { ClauseNumber, CourseSource, ExamPart, Hit } from "../api/types";
 import type { Turn } from "./history";
+import { examHeading } from "./exam-response.ts";
 import { evidenceOnly, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import {
@@ -140,7 +141,8 @@ export function annotate(turn: Turn) {
   ]) {
     if (
       !sourceId(h) ||
-      !sources.some((x) => lawHit(x) === lawHit(h) && sourceId(x) === sourceId(h))
+      !sources.some((x) => lawHit(x) === lawHit(h) && sourceId(x) === sourceId(h) &&
+        (!p?.exam || sameSavedSource(x, h)))
     )
       sources.push(h);
   }
@@ -174,6 +176,22 @@ export function annotate(turn: Turn) {
     });
   }
   let offset = 0;
+  let currentPart: ExamPart | undefined;
+  const examParts = new Map(p?.exam?.parts.map((part) => [examHeading(part.label), part]));
+  const examMode = Boolean(examParts.size);
+  const allowedCache = new Map<ExamPart, Set<Hit>>();
+  function allowed(hit: Hit, part: ExamPart | undefined) {
+    if (!examMode) return true;
+    if (!part) return false;
+    let members = allowedCache.get(part);
+    if (!members) {
+      members = new Set(part.source_ids
+        .map((id) => selectPartSource(sources, id, part.as_of))
+        .filter((item) => item !== undefined));
+      allowedCache.set(part, members);
+    }
+    return members.has(hit);
+  }
   const markdown = answer
     .split(/(\x60{3}[\s\S]*?\x60{3}|~~~[\s\S]*?~~~|\x60[^\x60\n]*\x60|\[[^\]\n]*\]\([^)\n]*\))/g)
     .map((part, i) => {
@@ -184,6 +202,22 @@ export function annotate(turn: Turn) {
         const index = studyIndices.get(id.toLowerCase());
         return index === undefined ? part : part + marker({ text: id, index });
       }
+      const headings = examMode
+        ? [...part.matchAll(/^ {0,3}##[\t ]+([^\r\n]+)$/gm)].map((match) => ({
+            at: match.index,
+            label: examHeading(match[1]),
+          })).filter(({ at }) => at > 0 || base === 0 || answer[base - 1] === "\n")
+        : [];
+      // The split above excludes code blocks. Scope a reference to the
+      // most recent section heading that exactly matches the exam output.
+      function partAt(at: number) {
+        let candidate = currentPart;
+        for (const heading of headings) {
+          if (heading.at > at) break;
+          candidate = examParts.get(heading.label);
+        }
+        return candidate;
+      }
       const inserts = new Map<number, string>();
       const covered = new Set<number>();
       function add(pos: number, ref: Omit<Reference, "href">) {
@@ -192,17 +226,19 @@ export function annotate(turn: Turn) {
       const spans = claims.flatMap((item, key) => {
         const { claim, source_id } = item;
         if (!claim.trim() || /[\n\x60\[\]]/.test(claim)) return [];
-        const index = sources.findIndex((h) => sourceId(h) === source_id && lawHit(h));
-        if (index < 0) return [];
-        if (typeof item.clause_number === "string" && (
-          !item.quote || !matchesExcerpt(sources[index], item) ||
-          sources[index].verification_status !== "verified_official" ||
-          !sources[index].verification_source?.trim()
-        )) return [];
         const found = [];
         let start = part.indexOf(claim);
         while (start >= 0) {
-          found.push({ item, index, key, start, end: start + claim.length });
+          const scope = partAt(start);
+          const index = sources.findIndex((h) =>
+            sourceId(h) === source_id && lawHit(h) && allowed(h, scope));
+          const hit = sources[index];
+          if (hit && (typeof item.clause_number !== "string" || (
+            item.quote && matchesExcerpt(hit, item) &&
+            hit.verification_status === "verified_official" && hit.verification_source?.trim()
+          ))) {
+            found.push({ item, index, key, start, end: start + claim.length });
+          }
           start = part.indexOf(claim, start + claim.length);
         }
         return found;
@@ -225,6 +261,7 @@ export function annotate(turn: Turn) {
             ));
         const numbers = listedArticles(no);
         const local = spans.filter((s) => s.start <= offset && s.end >= end);
+        const scope = partAt(offset);
         const group =
           !point && !lastClause ? sharedClauses(part, offset + text.search(/điều/i)) : undefined;
         if (
@@ -244,7 +281,7 @@ export function annotate(turn: Turn) {
               lawHit(h) &&
               sourceId(h) &&
               h.article_number === Number(number) &&
-              matchesLaw(h, name, year),
+              matchesLaw(h, name, year) && allowed(h, scope),
           );
           if (candidates.length !== 1) {
             unresolved++;
@@ -343,6 +380,7 @@ export function annotate(turn: Turn) {
         output += part.slice(cursor, end) + text;
         cursor = end;
       }
+      currentPart = partAt(Number.POSITIVE_INFINITY);
       return output + part.slice(cursor);
     })
     .join("");
@@ -362,6 +400,25 @@ export function sourceChanged(before: Hit, now: Hit) {
       ["effective_date", "law_code", "article_number", "verification_status", "source_doc"] as const
     ).some((key) => before[key] != null && before[key] !== now[key])
   );
+}
+
+function sameSavedSource(h: Hit, other: Hit) {
+  return h.as_of === other.as_of &&
+    h.as_of_status === other.as_of_status &&
+    h.applicability_note === other.applicability_note &&
+    h.deprecation_warning === other.deprecation_warning &&
+    h.document_number === other.document_number &&
+    !sourceChanged(h, other) && !sourceChanged(other, h);
+}
+
+/** A part can share an article ID with a different legal snapshot elsewhere in the answer. */
+export function selectPartSource(hits: Hit[], id: string, asOf?: string): Hit | undefined {
+  const exact = hits.filter((hit) => sourceId(hit) === id && (!asOf || !lawHit(hit) || hit.as_of === asOf));
+  const [first] = exact;
+  if (!first || !first.content?.trim()) return;
+  if (hits.some((hit) => sourceId(hit) === id && lawHit(hit) !== lawHit(first))) return;
+  if (exact.some((hit) => !hit.content?.trim() || !sameSavedSource(first, hit))) return;
+  return first;
 }
 
 function validDay(value: string) {
@@ -429,6 +486,7 @@ export function conflictingVersions(h: Hit, p?: Turn["provenance"]) {
       other !== h &&
       lawHit(other) &&
       sourceId(other) === sourceId(h) &&
+      (!p?.exam || !h.as_of || !other.as_of || h.as_of === other.as_of) &&
       (sourceChanged(h, other) ||
         sourceChanged(other, h) ||
         h.as_of_status !== other.as_of_status ||
@@ -448,7 +506,7 @@ export function checkedArticle(h: Hit, p?: Turn["provenance"]) {
     h.verification_source?.trim() &&
     !conflictingVersions(h, p) &&
     !p.claim_links?.some((c) => c.source_id === id && !matchesExcerpt(h, c)) &&
-    !needsDateReview(h, p?.as_of),
+    !needsDateReview(h, p?.exam ? h.as_of ?? p.as_of : p?.as_of),
   );
 }
 

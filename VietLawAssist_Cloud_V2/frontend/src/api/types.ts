@@ -147,7 +147,29 @@ export interface ChatMetadata {
   repaired?: boolean;
   fallback_reason?: string;
 }
+export type ExamPartStatus = "answer" | "clarification" | "abstain" | "error" | "partial";
+
+export interface ExamPart {
+  label: string;
+  mode: string;
+  status: ExamPartStatus;
+  source: string;
+  source_ids: string[];
+  as_of?: string;
+  depends_on: string[];
+  /** Half-open Unicode code point range over the original question. */
+  start: number;
+  end: number;
+}
+
+export interface ExamProvenance {
+  version: 1;
+  complete: boolean;
+  parts: ExamPart[];
+}
+
 export interface Provenance extends ModelUse, ChatMetadata {
+  exam?: ExamProvenance;
   textbook298?: import("../context/textbook").BookTrace;
   warnings?: string[];
   session_id?: string;

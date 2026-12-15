@@ -14,6 +14,7 @@ import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { focusEditor, modes } from "./constants";
 import { readAhead, locationLabel } from "@/context/article-lookup";
 import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
+import { ExamOverview } from "./ExamOverview";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -330,6 +331,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   }, [evidence, open, asOf]);
   const rootId = "answer-" + t.id;
   const outcome = t.telemetry?.outcome ?? "";
+  const exam = t.provenance?.exam;
   const origin = answerOrigin(t);
   const references = evidenceOnly(t);
   const missing = [
@@ -371,7 +373,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       {t.query && <div className="question">{t.query}</div>}
       <div className="reply-head">
         <span className="mini-logo">V</span> VietLaw{" "}
-        <span className="sub">{modes[mode] || "Pháp luật đại cương"}</span>
+        <span className="sub">{exam ? "Đề nhiều câu, ý" : modes[mode] || "Pháp luật đại cương"}</span>
       </div>
       {t.state === "waiting" && <Waiting turn={t} open={open} />}
       {t.state === "failed" && (
@@ -437,6 +439,16 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           <span role="status" className="sr-only">
             Đã nhận phản hồi.
           </span>
+        )}
+        {t.state === "done" && t.answer && exam && (
+          <ExamOverview
+            exam={exam}
+            query={t.query}
+            rootId={rootId}
+            hits={[...(t.provenance?.statutory_hits ?? []), ...(t.provenance?.expanded_evidence ?? []),
+              ...(t.provenance?.textbook_hits ?? []), ...evidence.sources]}
+            open={open}
+          />
         )}
         {showDetails && structured && (
           <>

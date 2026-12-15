@@ -1,0 +1,76 @@
+.exam-coverage {
+  margin-block: 8px 12px;
+}
+
+.exam-outline {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 8px 16px;
+  padding: 10px 14px 4px;
+}
+
+.exam-outline h3 {
+  font-size: inherit;
+  font-weight: 650;
+  margin: 0 0 4px;
+}
+
+.exam-parts > li {
+  padding-block: 6px;
+}
+
+.exam-parts > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.exam-part-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+
+.exam-jump {
+  font-weight: 650;
+  margin-inline-start: -6px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.exam-part-detail summary {
+  padding: 7px 0;
+  cursor: pointer;
+  color: var(--blue);
+  width: fit-content;
+}
+
+.exam-part-detail > p {
+  margin-block: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.exam-question-excerpt {
+  white-space: pre-wrap;
+  max-block-size: 12rem;
+  overflow: auto;
+}
+
+.exam-sources {
+  margin-bottom: 6px;
+}
+
+.exam-sources button {
+  justify-content: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.exam-sources svg {
+  flex-shrink: 0;
+}
+
+.document-body:has(.exam-outline) .answer-body :is(h3, h4) {
+  scroll-margin-block: 16px;
+}
