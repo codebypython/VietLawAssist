@@ -62,6 +62,9 @@ def test_explicit_day_selects_the_requested_side_of_the_boundary(candidate):
 
 @pytest.mark.parametrize("query, day", [
     (f"{BEFORE} {BEFORE}", OLD),
+    ("Hành vi xảy ra vào đúng 29/02/2028.", "2028-02-29"),
+    ("A lập di chúc vào 09/09/2020. A chết vào 01/03/2027. Chia di sản.", NEW),
+    ("A sinh vào 28/02/2007. A phạm tội vào 01/03/2027.", NEW),
     ("Ngày 28/02/2027 A thực hiện hành vi.", OLD),
     ("A sinh ngày 12/03/2000. A phạm tội ngày 28/02/2027.", OLD),
     ("A sinh ngày 05/02/2004, hành vi xảy ra ngày 01/03/2027.", NEW),
@@ -100,3 +103,54 @@ async def test_paired_clarification_always_preserves_empty_hits(candidate, resol
         assert "01/01/2024" in answer and "01/01/2025" in answer
     else:
         assert answer == result["answer"]
+
+
+@pytest.mark.parametrize("event, day", [
+    ("Hành vi xảy ra vào 28/02/2027.", OLD),
+    ("Hành vi xảy ra tại thời điểm 2027-03-01.", NEW),
+    ("Đúng 1-3-2027, A thực hiện hành vi.", NEW),
+    ("Vào 28 tháng 2 năm 2027, B thực hiện hành vi.", OLD),
+])
+def test_short_date_selects_same_edition_in_chat_and_search(candidate, event, day):
+    query = f"{event} {QUERY}"
+    p = candidate.post("/api/v1/chat", json=body(query)).json()["provenance"]
+    search = candidate.get("/api/v1/search", params={"q": query}).json()
+    assert p["as_of"] == search["as_of"] == day
+    for hits in (p["statutory_hits"], search["results"]):
+        assert any(doc["doc_id"] == "BLLD2019_D98" for doc in hits) == (day == OLD)
+
+
+@pytest.mark.parametrize("event, hint", [
+    ("Hành vi xảy ra vào 31/02/2027.", "không hợp lệ"),
+    ("Hành vi xảy ra vào 28/02/2027 hoặc vào 01/03/2027.", "nhiều ngày"),
+    ("A phạm tội đúng 28.02.2027. B phạm tội vào 2027-03-01.", "nhiều ngày"),
+])
+def test_short_dates_require_clarification_before_lookup(candidate, event, hint):
+    query = f"{event} {QUERY}"
+    reply = candidate.post("/api/v1/chat", json=body(query)).json()
+    assert reply["provenance"]["answer_source"] == "clarification"
+    assert not reply["telemetry"]["model_attempted"] and hint in reply["answer"]
+    for response in (candidate.get("/api/v1/search", params={"q": query}),
+                     candidate.post("/api/v1/search", json={"query": query})):
+        result = response.json()
+        assert not result.get("as_of") and not result["results"]
+        assert hint in result["abstain"]["message_vi"]
+
+
+@pytest.mark.parametrize("query", [
+    "A sinh vào 12/03/2000. A phạm tội.",
+    "A sinh vào ngày 12/03/2000. A phạm tội.",
+    "A thực hiện đúng 2 3 2027 theo bảng mã.",
+    "Hành vi xảy ra vào năm 2022. Theo Luật số 52/2026/QH16.",
+    "A phải nộp hồ sơ vào 01/03/2027. Tra cứu quyền của người lao động.",
+])
+def test_short_dates_do_not_promote_unrelated_numbers_or_birth_dates(candidate, query):
+    inherited = date(2025, 9, 19)
+    assert candidate.app.state.unified_rag.resolve_as_of(query, inherited=inherited) == inherited
+
+
+def test_short_dates_bind_each_part_separately(candidate):
+    query = f"Câu 1. Hành vi xảy ra vào 28/02/2027. {QUERY}\nCâu 2. Hành vi xảy ra vào 01/03/2027. {QUERY}"
+    parts = candidate.post("/api/v1/chat", json=body(query)).json()["provenance"]["exam"]["parts"]
+    assert [part["as_of"] for part in parts] == [OLD, NEW]
+    assert ["BLLD2019_D98" in part["source_ids"] for part in parts] == [True, False]

@@ -14,7 +14,9 @@ from VietLawAssist_Cloud_V2.backend.qhpl_gift import completed_gift
 from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_references
 from VietLawAssist_Cloud_V2.backend.source_provenance import _verbatim_excerpt
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.data.text_norm import extract_word_tokens, normalize_for_search
+from VietLawAssist_Cloud_V2.data.text_norm import (
+    extract_word_tokens, normalize_for_search, strip_vietnamese_diacritics,
+)
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason
 from VietLawAssist_Cloud_V2.rag.effective_text import UnclearEventDate, bind_edition, edition, vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
@@ -51,6 +53,14 @@ _CALENDAR_DATE = (
     r"(?P<when>(?P<d>\d{1,2})(?: thang)? (?P<m>\d{1,2})(?: nam)? (?P<y>\d{4})|"
     r"(?P<iso_y>\d{4}) (?P<iso_m>\d{1,2}) (?P<iso_d>\d{1,2}))"
 )
+# Keep date punctuation until abbreviated time expressions have been recognized.
+# Requiring separators or month/year words avoids treating arbitrary numbers as dates.
+_SHORT_DAY = re.compile(
+    r"\b(?:vao(?: dung)?|dung|tai\s+thoi\s+diem)\s+(?:ngay\s+)?"
+    r"(?=(?:\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{4}|"
+    r"\d{4}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{1,2}|"
+    r"\d{1,2}\s+thang\s+\d{1,2}\s+nam\s+\d{4})\b)"
+)
 _EVENT_DATE = re.compile(rf"\b(?P<event>{_EVENT})(?: (?:thuoc|theo) (?:khoan \d+ )?dieu \d+ (?:blhs|bo luat hinh su)(?: \d{{4}})?)?"
     rf"(?: vao| dung| tai thoi diem)? ngay {_CALENDAR_DATE}\b")
 _DATE_FIRST = re.compile(
@@ -58,6 +68,12 @@ _DATE_FIRST = re.compile(
     rf"(?P<event>{_EVENT})\b"
 )
 _NEXT_DATE = re.compile(rf" (?:va|hoac|den) (?:ngay )?{_CALENDAR_DATE}\b")
+
+
+def _event_text(query: str) -> str:
+    """Normalize ‘vào 1/3/2027’ and ‘vào ngày …’ alike, retaining the event and birth guards."""
+    folded = strip_vietnamese_diacritics(query).lower()
+    return normalize_for_search(_SHORT_DAY.sub("ngay ", folded))
 
 
 def _calendar_day(match: re.Match[str]) -> date:
@@ -161,7 +177,7 @@ def _academic_metadata(raw: Mapping[str, object]) -> dict[str, object]:
 
 def estate_reference_year(query: str) -> int | None:
     """Return a single opening year only when the estate question omits the exact date."""
-    text = normalize_for_search(query)
+    text = _event_text(query)
     if not re.search(r"\b(?:di san|thua ke|di chuc)\b", text):
         return None
     if _EVENT_DATE.search(text) or _DATE_FIRST.search(text):
@@ -265,7 +281,7 @@ class UnifiedRetriever:
         """Resolve an applicant's date, one clearly stated event date, or today in Vietnam."""
         if explicit is not None:
             return explicit
-        norm = normalize_for_search(query)
+        norm = _event_text(query)
         if (observed := _event_day(norm)) is not None:
             return observed
         if (
