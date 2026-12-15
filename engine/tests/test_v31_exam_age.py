@@ -1,6 +1,6 @@
 """Multipart criminal-age arithmetic and dated statute checks."""
 
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -98,13 +98,47 @@ def test_person_specific_events_and_brackets_do_not_leak(legal):
     assert row["facts"]["dated_sources"]["2025-04-01"] == row["facts"]["dated_sources"]["2025-08-30"]
 
 
-def test_known_age_survives_missing_legal_edition_and_unverified_future(legal):
-    for vault, text in ((None, _COMMON), (legal, _COMMON.replace("2026", "2030"))):
-        rows = _run(text, vault)
-        assert rows["Ý a"]["status"] == "clarification"
-        assert [p["age_years"] for p in rows["Ý a"]["facts"]["people"]][:1] in ([15], [19])
-        assert not rows["Ý b"]["source_ids"]
-        assert "Điều 12" not in rows["Ý b"]["answer"].split("Chưa", 1)[0]
+def test_known_age_survives_missing_legal_corpus():
+    rows = _run(_COMMON, None)
+    assert rows["Ý a"]["status"] == "clarification"
+    assert [p["age_years"] for p in rows["Ý a"]["facts"]["people"]] == [15, 16]
+    assert not rows["Ý b"]["source_ids"]
+    assert all(p["meets_age_condition"] is None for p in rows["Ý b"]["facts"]["people"])
+
+
+def _question_at(day):
+    return _COMMON.replace("25/02/2026", day.strftime("%d/%m/%Y")).replace(
+        "26/02/2026", (day + timedelta(days=1)).strftime("%d/%m/%Y")
+    )
+
+
+@pytest.mark.parametrize("days_after_review", [1, 30, 365])
+def test_criminal_age_uses_open_edition_after_review_date(legal, days_after_review):
+    day = legal.checked_through + timedelta(days=days_after_review)
+    first, second, moved = _run(_question_at(day), legal).values()
+    assert [r["status"] for r in (first, second, moved)] == ["answer"] * 3
+    assert [r["as_of"] for r in (first, second, moved)] == [day, day, day + timedelta(days=1)]
+    assert {"BLHS2015_D9", "BLHS2015_D134"} <= set(first["source_ids"])
+    assert set(second["source_ids"]) == {"BLHS2015_D12"}
+    assert [p["meets_age_condition"] for p in second["facts"]["people"]] == [True, True]
+
+
+def test_unavailable_offence_clause_at_later_date_keeps_age_arithmetic(legal, monkeypatch):
+    day = legal.checked_through + timedelta(days=30)
+    lookup = legal.lookup
+
+    def lookup_with_repeal(key, as_of, **kwargs):
+        if as_of >= day and key == "BLHS2015_D134" and kwargs.get("clause") == "2":
+            return None
+        return lookup(key, as_of, **kwargs)
+
+    monkeypatch.setattr(legal, "lookup", lookup_with_repeal)
+    first, second, _ = _run(_question_at(day), legal).values()
+    assert first["status"] == "clarification"
+    assert all(p["age_years"] is not None and p["maximum"] is None for p in first["facts"]["people"])
+    assert "BLHS2015_D134" not in first["source_ids"]
+    assert second["status"] == "answer"
+    assert set(second["source_ids"]) == {"BLHS2015_D12"}
 
 
 def test_two_principal_options_never_reduce_to_first(legal):

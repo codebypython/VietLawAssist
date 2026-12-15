@@ -102,11 +102,10 @@ def test_mutated_fixture_keeps_fractional_vnd_without_early_rounding():
     (CASE.replace("Căn hộ được định giá theo cùng mức ở cả hai thời điểm.", ""), "answer"),
     (CASE.replace("chưa nhận tiền từ việc chia di sản của Lan", "đã tiêu hết phần hưởng từ Lan"), "answer"),
     (CASE.replace("ngoài Hạ và Khoa không có người con nào khác", "ngoài Hạ và Tâm không có người con nào khác"), "answer"),
-    (CASE.replace("Tháng 9/2025", "Tháng 1/2027"), "answer"),
     (CASE.replace("Cha mẹ của Phúc đều mất trước anh", "Cha mẹ của Phúc đều mất trước chị"), "answer"),
     (CASE.replace("ngoài Hạ và Khoa không có người con nào khác", "chỉ có ba con là Hạ và Khoa"), "answer"),
 ], ids=["overlap", "unknown-ownership", "unknown-asset", "open-finances", "remarriage",
-        "unverified-valuation", "disposed-share", "disputed-roster", "future-coverage",
+        "unverified-valuation", "disposed-share", "disputed-roster",
         "parents-relative-to-wrong-person", "inconsistent-child-count"])
 def test_insufficient_or_mismatched_facts_never_release_second_estate(mutant, first_status):
     rows = solve(plan_exam(mutant), DatedSources())
@@ -152,3 +151,25 @@ def test_successions_use_verified_legal_candidate():
         pytest.skip("Requires the pinned dated corpus")
     rows = solve(plan_exam(CASE), LegalCorpus(Path(path), expected_sha256=sha))
     assert _states(rows) == ["answer"] * 3
+
+
+
+def test_second_opening_can_cross_the_review_date_but_requires_an_active_edition():
+    text = CASE.replace("Tháng 9/2025", "Tháng 1/2027")
+    opening = date(2027, 1, 1)
+    rows = solve(plan_exam(text), DatedSources())
+    assert _states(rows) == ["answer"] * 3
+    assert rows["Ý 2"]["as_of"] == opening
+    assert rows["Ý 3"]["facts"]["totals_exact_vnd"] == {"Hạ": "1012500000", "Khoa": "1012500000"}
+
+    no_active_edition = DatedSources(missing=("BLDS2015_D651", opening))
+    rows = solve(plan_exam(text), no_active_edition)
+    assert _states(rows) == ["answer", "clarification", "clarification"]
+
+
+def test_edition_change_in_month_after_review_needs_precise_opening():
+    text = CASE.replace("Tháng 9/2025", "Tháng 1/2027")
+    amended = DatedSources(changed=("BLDS2015_D651", date(2027, 1, 31)))
+    rows = solve(plan_exam(text), amended)
+    assert _states(rows) == ["answer", "clarification", "clarification"]
+    assert ("BLDS2015_D651", date(2027, 1, 31)) in amended.calls

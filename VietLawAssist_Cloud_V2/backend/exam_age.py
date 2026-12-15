@@ -228,7 +228,7 @@ class Rules:
 
 
 def _local_rules(legal, day: date | None) -> Rules:
-    if not legal or day is None or day > legal.checked_through:
+    if not legal or day is None:
         return Rules()
     d9, d12 = (legal.get_article(_art_id(number), day) for number in (9, 12))
     art9 = False
@@ -254,7 +254,7 @@ def _local_rules(legal, day: date | None) -> Rules:
 def _principal_clause(event: Event, legal):
     articles = {article for article, _ in event.clauses}
     article = next(iter(articles)) if len(articles) == 1 else None
-    if not article or not legal or event.day is None or event.day > legal.checked_through:
+    if not article or not legal or event.day is None:
         return article, None, None
     doc = legal.get_article(_art_id(article), event.day)
     if not doc or applicability(doc, event.day) != "active_in_snapshot":
@@ -309,7 +309,7 @@ def _evaluate(person: Birth, event: Event, legal, *, classification: bool, liabi
         citations.update((_art_id(9), _art_id(article)))
     elif classification:
         issue = ("cần xác định chính xác khoản quy định khung hình phạt chính đang xét" if rules.art9 else
-                 "chưa có căn cứ Điều 9 trong phiên bản luật đã kiểm theo ngày thực hiện hành vi")
+                 "chưa có căn cứ Điều 9 áp dụng vào ngày thực hiện hành vi trong kho luật")
         lines.append(f"Chưa thể phân loại vì {issue}.")
     if liability and rules.art12:
         if age is not None and age < 14:
@@ -335,7 +335,7 @@ def _evaluate(person: Birth, event: Event, legal, *, classification: bool, liabi
         if age is not None and 14 <= age < 16 and bracket and catalogue is True:
             citations.update((_art_id(9), _art_id(article)))
     elif liability:
-        lines.append("Chưa có căn cứ Điều 12 BLHS đã kiểm theo ngày thực hiện hành vi để đối chiếu ngưỡng tuổi.")
+        lines.append("Kho luật chưa có căn cứ Điều 12 BLHS áp dụng vào ngày thực hiện hành vi để đối chiếu ngưỡng tuổi.")
 
     detail = {
         "name": person.name,

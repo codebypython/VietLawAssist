@@ -1,5 +1,5 @@
 """Exact protection and conditional sources of funds in a partial will."""
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 import json
 import os
@@ -164,11 +164,18 @@ def test_reworded_demands_and_wrong_counterfactual_keep_main_calculation():
     assert last["facts"] is None
 
 
-def test_missing_edition_and_future_date_are_rejected():
+def test_missing_edition_is_rejected():
     missing = _run(legal=DatedSources(missing="BLDS2015_D643"))
     assert all(row["status"] == "clarification" and not row["source_ids"] for row in missing.values())
-    future = _run(question().replace("20/8/2025", "20/12/2026"))
-    assert all(row["status"] == "clarification" for row in future.values())
+
+
+@pytest.mark.parametrize("days_after_review", [1, 30, 365])
+def test_partial_will_uses_known_law_after_review_date(days_after_review):
+    legal = DatedSources()
+    day = legal.checked_through + timedelta(days=days_after_review)
+    rows = _run(question().replace("20/8/2025", day.strftime("%d/%m/%Y")), legal)
+    assert all(row["status"] == "answer" and row["as_of"] == day for row in rows.values())
+    assert ("BLDS2015_D644", day) in legal.calls
 
 
 def test_changed_edition_inside_uncertain_opening_rejects_calculation():

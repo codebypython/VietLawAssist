@@ -1,6 +1,6 @@
 """Verify dated sources and constrained Qwen drafting for estate exams."""
 
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -335,3 +335,47 @@ async def test_generation_budget_does_not_drop_source_text_or_start_worker():
     assert not worker.calls
     assert answer["fallback"] and answer["answer"] == solved["answer"]
     assert answer["usage_receipts"] == 0
+
+
+
+@pytest.mark.parametrize("days_after_review", [1, 30, 365])
+@pytest.mark.asyncio
+async def test_writer_binds_post_review_opening_to_law_in_force(days_after_review):
+    day = _DAY + timedelta(days=days_after_review)
+    query = _question().replace("Tháng 3/2025", f"Ngày {day:%d/%m/%Y}")
+    solved = solve_estate_exam(query)
+    assert solved["status"] == "solved", solved
+    legal = _stub_legal()
+    worker = Worker(_valid)
+    answer = await write_estate(
+        query, solved, app=_app(legal, worker, StubTokenizer()), as_of=day, trace=None,
+    )
+    assert answer["status"] == "answer", answer
+    assert answer["as_of"] == answer["as_of_until"] == day.isoformat()
+    assert len(worker.calls) == 1
+    assert all(number in answer["answer"] for number in ("1,400,000,000", "1,500,000,000"))
+
+
+@pytest.mark.parametrize("amendment", ["no_active_edition", "month_crosses_transition"])
+@pytest.mark.asyncio
+async def test_writer_still_withholds_citation_when_law_does_not_cover_opening(amendment, monkeypatch):
+    query = _question().replace("Tháng 3/2025", "Tháng 1/2027")
+    solved = solve_estate_exam(query)
+    legal = _stub_legal()
+    lookup = legal.lookup
+    worker = Worker()
+
+    def dated_lookup(key, day, **kwargs):
+        if key == "HNGD2014_D66" and day == date(2027, 1, 31):
+            if amendment == "no_active_edition":
+                return None
+            return {"edition_id": f"{key}@2027-01-15"}
+        return lookup(key, day, **kwargs)
+
+    monkeypatch.setattr(legal, "lookup", dated_lookup)
+    answer = await write_estate(
+        query, solved, app=_app(legal, worker, StubTokenizer()), as_of=date(2027, 2, 1), trace=None,
+    )
+    assert answer["status"] == "abstain"
+    assert "HNGD2014_D66" in answer["missing_ids"]
+    assert not worker.calls

@@ -290,7 +290,7 @@ def _solve_equal(amount: Fraction, children: tuple[str, ...], *, deceased: str,
 
 
 def _verify(legal, opening: Opening, articles: tuple[int, ...]) -> list[str] | None:
-    if legal is None or opening.end > legal.checked_through:
+    if legal is None:
         return None
     ids = []
     for article in dict.fromkeys(articles):

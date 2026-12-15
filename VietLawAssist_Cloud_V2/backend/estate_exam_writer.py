@@ -65,7 +65,7 @@ def _checked_sources(legal, sources: list[str], start: date, end: date) -> tuple
     if not matches or any(match is None for match in matches):
         return [], ["invalid_required_sources"]
     ids = list(dict.fromkeys(f"{match[1]}_D{match[2]}" for match in matches))
-    if legal is None or end > legal.checked_through:
+    if legal is None:
         return [], ids
 
     docs = []
