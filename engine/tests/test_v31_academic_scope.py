@@ -241,3 +241,33 @@ def test_general_practice_asks_about_a_fact_without_inventing_an_actor(app_parts
     assert result["telemetry"]["outcome"] == "answer"
     assert "gửi thông tin giao việc" not in result["answer"]
     assert "Gợi ý tự học" in result["answer"]
+
+
+@pytest.mark.parametrize("question", [
+    "Trong môn Pháp luật đại cương, giải thích bản chất giai cấp và xã hội của nhà nước.",
+    "Phân tích quan hệ giữa nhà nước và pháp luật. Nêu ví dụ về giới hạn quyền lực.",
+    "So sánh đạo đức và pháp luật. Hãy minh họa bằng chuyện hứa giúp người cao tuổi.",
+    "Phân tích vai trò của pháp luật với nhà nước và cho ví dụ về thẩm quyền.",
+    "Phân biệt đạo đức với pháp luật. Lấy tình huống mang đồ giúp bạn để liên hệ.",
+    "Phân tích nguồn gốc của nhà nước và pháp luật, cho biết điểm khác nhau.",
+    "So sánh pháp luật và đạo đức qua trường hợp giúp đỡ người khác.",
+    "Phân tích mối quan hệ giữa nhà nước và pháp luật với hai ví dụ tự chọn.",
+    "Nêu ví dụ thực tiễn, phân tích nhà nước và pháp luật tác động qua lại ra sao.",
+    "Giải thích sự khác nhau giữa nhà nước và pháp luật khi có tranh chấp.",
+    "Phân tích chức năng của nhà nước theo lý luận môn pháp luật đại cương.",
+])
+def test_course_template_does_not_answer_other_topics_or_skip_requested_examples(question):
+    from VietLawAssist_Cloud_V2.backend.academic_scope import select
+    assert select(question) is None
+
+
+@pytest.mark.parametrize(("question", "topic"), [
+    ("Phân tích mối quan hệ qua lại giữa nhà nước và pháp luật.", "state_and_law"),
+    ("Trình bày hai chiều tác động của pháp luật và nhà nước.", "state_and_law"),
+    ("Phân tích chiều tác động từ pháp luật đến nhà nước.", "law_to_state"),
+    ("Phân tích chiều tác động từ nhà nước đến pháp luật, cho ví dụ có điều kiện.", "state_to_law"),
+    ("So sánh đạo đức và pháp luật theo phạm vi, nguồn và hình thức.", "morals"),
+])
+def test_covered_course_topics_still_use_reviewed_explanations(question, topic):
+    from VietLawAssist_Cloud_V2.backend.academic_scope import select
+    assert select(question) == topic

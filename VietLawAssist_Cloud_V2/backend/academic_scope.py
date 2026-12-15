@@ -1,4 +1,4 @@
-"""Review-bound course explanations for requests beyond the dated legal corpus."""
+"""Reviewed course explanations for questions fully covered by the selected passage."""
 from dataclasses import dataclass
 from hashlib import sha256
 import re
@@ -104,6 +104,19 @@ class Reply:
     emphasis: tuple[str, str] | None = None
 
 
+# Fixed excerpts cover a limited set of tasks. A request for a new
+# illustration or application needs a response grounded in the actual prompt.
+_APPLICATION = re.compile(
+    r"\b(?:vi du|minh hoa|lien he|tinh huong|truong hop|chung minh|thuc tien"
+    r"|van dung|danh gia|phan bien|phan tich viec)\b"
+)
+_STATE_RELATION = re.compile(
+    r"\b(?:hai chieu|chieu tac dong|tac dong qua lai|moi lien he|"
+    r"(?:moi )?quan he (?:qua lai )?(?:giua )?(?:nha nuoc (?:va|voi) phap luat"
+    r"|phap luat (?:va|voi) nha nuoc))\b"
+)
+
+
 def _select(topic: str, task: str, original_task: str):
     if "dao duc" in topic and "phap luat" in topic and re.search(
         r"\b(?:dao duc|hai (?:nhan dinh|he thong|tinh huong)|viec phan biet)\b", task
@@ -120,17 +133,23 @@ def _select(topic: str, task: str, original_task: str):
             return "morals_missing_examples"
         if "viec phan biet" in task and ("giai de" in task or "doan ket" in task):
             return "morals_method"
+        if _APPLICATION.search(task):
+            return None
         if re.search(r"\b(?:so sanh|phan biet|phan tich)\b", task):
             return "morals"
         return None
-    if "nha nuoc" in topic and "phap luat" in topic and re.search(
-        r"\b(?:chieu tac dong|hai chieu|nha nuoc.{0,35}phap luat|phap luat.{0,35}nha nuoc)\b", task
-    ):
+    if "nha nuoc" in topic and "phap luat" in topic and _STATE_RELATION.search(task):
         if "chieu tac dong tu nha nuoc" in task:
-            return "state_to_law"
+            # The reviewed example is a generic conditional illustration only.
+            generic = re.sub(r"\b(?:cho|neu|gan voi)(?: mot)? vi du co dieu kien\b", "", task)
+            return None if _APPLICATION.search(generic) else "state_to_law"
         if "chieu tac dong tu phap luat" in task:
-            return "law_to_state_example" if "ky thay" in task else "law_to_state"
-        return "state_and_law_example" if "ky thay" in topic else "state_and_law"
+            if "ky thay" in task:
+                return "law_to_state_example"
+            return None if _APPLICATION.search(task) else "law_to_state"
+        if "ky thay" in topic:
+            return "state_and_law_example"
+        return None if _APPLICATION.search(task) else "state_and_law"
     if "dan chieu" in task and _VERIFY.search(task):
         return "compare_references"
     edition = edition_tutorial(original_task) or (
