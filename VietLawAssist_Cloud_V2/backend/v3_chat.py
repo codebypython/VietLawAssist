@@ -262,6 +262,33 @@ def study_repair_reminder(sources, required):
     return "\nDùng học liệu đã cấp. Đặt nguyên mã " + ", ".join(labels) + " ngay sau ý được học liệu đó giải thích."
 
 
+_EXAM_REPAIR_FOCUS = {
+    "QHPL_STRUCTURE": (
+        "Rà theo từng bên. Đề chưa xác lập tuổi, tình trạng thành niên, năng lực hành vi hoặc tư cách pháp nhân "
+        "thì nêu điều kiện tương ứng mà chưa gán thuộc tính đó cho bên nào. "
+        "Giữ đúng vai trò, chiều giao dịch, khách thể, quyền và nghĩa vụ đã có căn cứ."
+    ),
+    "VPPL_ELEMENTS": (
+        "Tách bốn mặt cấu thành. Trong mặt chủ quan, viết riêng lý trí (chủ thể biết gì) và "
+        "ý chí (chủ thể chủ động làm gì). Phân biệt ý chí với hành vi và thái độ đối với hậu quả. "
+        "Chỉ kết luận mong muốn hoặc chấp nhận hậu quả khi đề cho đủ dữ kiện."
+    ),
+}
+
+
+def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles):
+    """Direct the single V3 retry from verified inputs, without a rejected draft."""
+    focus = _EXAM_REPAIR_FOCUS[mode]
+    feedback = f" Điểm cần sửa. {issue}" if issue else ""
+    citations = " Rà lại các dẫn chiếu thiếu hoặc không được đoạn trích hỗ trợ." if citation_issue else ""
+    return (
+        "Soạn lại toàn bộ lời giải từ cau_hoi, du_kien_doi_chieu, ket_qua_bo_giai "
+        "và các đoạn trích trong tin đầu. " + focus + feedback + citations
+        + f" Phạm vi điều luật. {allowed_titles}. Dẫn đúng khoản, điểm được trích "
+        "sau mệnh đề mà đoạn nguồn hỗ trợ. Chỉ trả lời giải đã sửa."
+    )
+
+
 def check_passages(text, citations, sources):
     """A verified article ID alone cannot establish that a cited point was supplied."""
     docs = {doc.doc_id: doc for doc in sources if doc.doc_type == "article"}

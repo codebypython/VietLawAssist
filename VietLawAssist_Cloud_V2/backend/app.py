@@ -1243,6 +1243,7 @@ def create_app(
                             if repetition and repetition.feed(text):
                                 repeated = True
                                 break
+
                 stream_err: Optional[Dict[str, Any]] = None
                 try:
                     timeout = max(0.0, trace.deadline - time.perf_counter()) if trace else None
@@ -1484,21 +1485,32 @@ def create_app(
                                 trace and compose and anchor and anchor.get("status") == "VERIFIED"
                                 and review_mode in {ArchetypeMode.CRIMINAL_AGE, ArchetypeMode.CIVIL_INHERIT}
                             )
-                            correction = repair_messages[-1]["content"]
-                            if trace and not rewrite:
-                                correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
-                            if rewrite:
+                            restart_exam = trace is not None and review_mode in {
+                                ArchetypeMode.QHPL_STRUCTURE, ArchetypeMode.VPPL_ELEMENTS,
+                            }
+                            if restart_exam:
+                                correction = v3_chat.exam_repair_from_evidence(
+                                    review_mode.value,
+                                    issue=guardrail.get("grounding_issue"),
+                                    citation_issue=invalid_reference or missing_reference or contradicted,
+                                    allowed_titles=allowed_titles,
+                                )
+                            elif rewrite:
                                 feedback = guardrail.get("grounding_issue") or "Kiểm tra lại các căn cứ."
                                 correction = (
                                     "Viết lại từ du_kien_doi_chieu và ket_qua_bo_giai trong tin đầu. "
                                     "Giữ đúng kết quả và giải thích từng bước. "
                                     f"{feedback} Chỉ viện dẫn căn cứ đã cấp trong bài."
                                 )
+                            else:
+                                correction = repair_messages[-1]["content"]
+                            if trace and not rewrite:
+                                correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
                             repair_messages = [
                                 *llm_messages,
                                 {"role": "user", "content": encode_prompt_data({
                                     "cau_hoi": route_query,
-                                    "ban_nhap_can_sua": "" if rewrite else candidate,
+                                    "ban_nhap_can_sua": "" if rewrite or restart_exam else candidate,
                                     "yeu_cau_doi_chieu": correction,
                                 })},
                             ]
