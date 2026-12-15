@@ -147,11 +147,14 @@ async def _separate(app, req, request, trace, run, hit):
         meta["warnings"].extend(f"{part.label} · {warning}" for warning in prov.get("warnings", ()))
         meta["missing_citations"].extend(prov.get("missing_citations", ()))
         row = _part_row(part, outcome, source, source_ids, day)
+        if prov.get("evidence_basis"):
+            row["basis"] = prov["evidence_basis"]
+            row["requested_as_of"] = prov["requested_as_of"]
         if outcome == "answer":
             row["verified_parts"] = prov.get("verified_parts", {})
         rows.append(row)
         stats.append({"label": part.label, **{k: stat.get(k) for k in (
-            "model_attempted", "model_eligible", "model_authored", "model_fallback", "repaired",
+            "model_attempted", "model_eligible", "model_authored", "model_fallback", "model_contribution", "repaired",
             "completion_tokens", "prompt_tokens", "fallback_reason", "evidence_coverage", "stage_timings_ms")}})
     return "\n\n".join(f"## {label}\n\n{answer}" for label, answer in sections.items()), rows, meta, stats
 

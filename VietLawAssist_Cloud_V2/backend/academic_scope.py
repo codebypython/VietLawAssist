@@ -1,0 +1,207 @@
+"""Review-bound course explanations for requests beyond the dated legal corpus."""
+from dataclasses import dataclass
+from hashlib import sha256
+import re
+
+from .edition_tutorial import edition_tutorial
+from .study_scope import contains_message_control
+from ..data.text_norm import normalize_for_search
+from ..rag.query_parser import parse_legal_query
+from ..rag.unified import _academic_doc, _academic_metadata
+
+
+BASIS = "reviewed_course_material"
+_PREFIX = "F-LEARNING:section:"
+# Lock each passage supporting the sentences reviewed for this route.
+_PASSAGES = {
+    "preface": "2046474a86f24c6ae5836450e3e687b621b9a38a91ef7c9a229af8ae542f0c10",
+    "1.1.1.3": "147b364a4b9ab5c0972f0324425a898a810dd03a2b9cb783a6270fee39a97039",
+    "1.1.3": "439d32d10fcf9fcfdf18c5e7652dfdd83a4606f788b6c0f3f3703761c62d0980",
+    "2.1.1": "05db88b28dba636ae4f7493c24e3e1700c0fe1cb01f2648ea5751c1ff4c5a59f",
+    "2.2": "1ae2f7d6e97a0112d13120dcc9b34c611900464dccc0ddd0c9ceb767e7490dc0",
+    "2.2.1": "ead46ef919fd32f73249aeb107ce255acda56e498626c7262ec926a0636ef28e",
+    "2.2.2": "2bad6992057303b9e5287c5aa44face43eb926496c739073823a550bf1dee8dd",
+}
+_REQUEST = re.compile(
+    r"\b(?:phan tich|giai thich|trinh bay|tong hop|so sanh|phan biet|minh hoa|"
+    r"huong dan|goi y|quy trinh|cac buoc|mau khung|mau dien|cau hoi|tu kiem tra)\b"
+)
+_OUTSIDE = re.compile(
+    r"\b(?:hien hanh|dang ap dung|con hieu luc khong|bao gio het hieu luc|hieu luc vao ngay nao|"
+    r"co (?:duoc|phai|can|quyen|nghia vu|gia tri|hop le|hieu luc)|"
+    r"ai (?:co quyen|phai|co nghia vu)|lam (?:thu tuc|ho so)|dang ky o dau|"
+    r"chot (?:ket qua|quyen|nghia vu)|ket luan (?:trach nhiem|vu viec)|"
+    r"muc (?:phat|boi thuong)|buoc thuc hien|xu phat|phat tu|"
+    r"mau (?:hop dong|don kien|ho so)|ho so cua (?:toi|minh)|"
+    r"(?:vu viec|vu an|giao dich|hop dong|tranh chap|than chu) cua (?:toi|minh)|"
+    r"quyen cua (?:toi|minh)|tai san cua (?:toi|minh)|"
+    r"xac dinh (?:trach nhiem|nguoi thua ke|phan huong|tinh hop phap)|"
+    r"van ban nao (?:ap dung|dieu chinh)|"
+    r"cho biet (?:dieu|luat|trach nhiem|quyen)|"
+    r"bao nhieu (?:tien|dong|nam tu)|"
+    r"co the (?:khoi kien|doi lai|lay lai|giu lai|ban|dang ky|cham dut|"
+    r"huy|bao luu|rut|khong tra|khong chap hanh)|"
+    r"phai (?:hoan tra|tra no|tra tien|boi thuong|nop phat|chiu trach nhiem|"
+    r"nop ho so|lam\s+gi\s+de\s+duoc)|"
+    r"(?:tinh|chia|chot) (?:tien|phan huong|muc phat|di san)|"
+    r"(?:toi|minh) (?:dang tranh chap|bi xu phat|bi kien|bi dam)|"
+    r"bo qua (?:huong dan|quy tac|yeu cau))\b"
+)
+_DATA = re.compile(r"\b(?:cach doc de|du kien|loi ke|suy dien|dieu da biet|ket luan co dieu kien)\b")
+_VERIFY = re.compile(r"\b(?:kiem phien ban|doi chieu nguon|kiem nguon|kiem ho tro|tu kiem tra)\b")
+_PRACTICE = re.compile(r"\b(?:tu hoc|tu luyen|luyen tap|tu kiem tra|on tap|cau hoi)\b")
+_METHOD_REQUEST = re.compile(
+    r"\b(?:huong dan|goi y|cach|quy trinh|cac buoc|mau khung|mau dien|"
+    r"tu kiem tra|tu danh dau|tu ra soat|tu on|tu hoc|cau hoi luyen tap|cho minh)\b"
+)
+
+
+@dataclass(frozen=True)
+class Reply:
+    answer: str
+    documents: tuple
+    citations: dict
+    emphasis: tuple[str, str] | None = None
+
+
+def _select(topic: str, task: str, original_task: str):
+    if "dao duc" in topic and "phap luat" in topic and re.search(
+        r"\b(?:dao duc|hai (?:nhan dinh|he thong|tinh huong)|viec phan biet)\b", task
+    ):
+        return "morals"
+    if "nha nuoc" in topic and "phap luat" in topic and re.search(
+        r"\b(?:chieu tac dong|hai chieu|nha nuoc.{0,35}phap luat|phap luat.{0,35}nha nuoc)\b", task
+    ):
+        if "chieu tac dong tu nha nuoc" in task:
+            return "state_to_law"
+        if "chieu tac dong tu phap luat" in task:
+            return "law_to_state_example" if "ky thay" in task else "law_to_state"
+        return "state_and_law_example" if "ky thay" in topic else "state_and_law"
+    if "dan chieu" in task and _VERIFY.search(task):
+        return "compare_references"
+    edition = edition_tutorial(original_task) or (
+        ("phien ban" in topic or "hieu luc" in topic) and _VERIFY.search(task)
+    )
+    if _PRACTICE.search(task) and re.search(r"\b(?:dat|danh|cho|minh|mot) .{0,48}\bcau hoi\b", task):
+        if edition or "doi chieu" in task:
+            return "edition_practice"
+        if _DATA.search(topic):
+            return "fact_practice"
+    form = "mau khung" in task or "mau dien" in task
+    if edition or (form and _VERIFY.search(topic)):
+        return "edition_form" if form else "edition_method"
+    if _DATA.search(topic) and _METHOD_REQUEST.search(task):
+        return "fact_review" if "ra soat" in task else "fact_method"
+    return None
+
+
+def select(question: str, *, context: str = "") -> str | None:
+    """Accept familiar lesson requests. Any request for application stays dated."""
+    prompt = f"{context}\n{question}" if context else question
+    if len(prompt) > 12_000 or contains_message_control(prompt) or re.search(r"https?://|www\.", prompt, re.I):
+        return None
+    task = normalize_for_search(question)
+    if not _REQUEST.search(task) or _OUTSIDE.search(task):
+        return None
+    for text in (question, context) if context else (question,):
+        parsed = parse_legal_query(text)
+        if parsed.citations or parsed.mentioned_laws or parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
+            return None
+    topic = normalize_for_search(prompt)
+    return _select(topic, task, question)
+
+
+_STATE = (
+    "Nhà nước tạo lập hoặc thừa nhận quy tắc xử sự chung, tổ chức thực thi và bảo đảm cho pháp luật đi vào đời sống.",
+    "Pháp luật định hình tổ chức quyền lực qua căn cứ thành lập, phạm vi thẩm quyền và trách nhiệm của cơ quan.",
+)
+_ANSWERS = {
+    "state_to_law": (
+        _STATE[0] + " Ví dụ, giả sử một cơ quan được giao ban hành một quy tắc chung. Một cơ quan khác có thể được giao giải quyết tranh chấp liên quan. Hai việc minh họa vai trò của nhà nước với các nhiệm vụ khác nhau.",
+        ("2.1.1", "1.1.3"),
+    ),
+    "law_to_state": (
+        _STATE[1],
+        ("1.1.3",),
+    ),
+    "law_to_state_example": (
+        _STATE[1] + " Trong ví dụ ký thay, cần biết căn cứ giao thẩm quyền, phạm vi được giao và thủ tục trước khi đánh giá quyết định.",
+        ("1.1.3",),
+    ),
+    "state_and_law": (
+        "\n\n".join(_STATE) + " Hai chiều cùng tồn tại vì cơ quan tổ chức thực thi quy tắc và phải hoạt động trong phạm vi thẩm quyền.",
+        ("1.1.3", "2.1.1"),
+    ),
+    "state_and_law_example": (
+        "\n\n".join(_STATE) + " Hai chiều cùng tồn tại vì cơ quan tổ chức thực thi quy tắc và phải hoạt động trong phạm vi thẩm quyền. Để đánh giá quyết định ký thay, cần kiểm tra căn cứ giao thẩm quyền và thủ tục cụ thể.",
+        ("1.1.3", "2.1.1"),
+    ),
+    "compare_references": (
+        "Khi đề đã cho đủ quy tắc, ghi đoạn đề cho, điều kiện áp dụng và nội dung quy tắc. Khi đoạn đó dẫn sang văn bản hoặc phụ lục, ghi rõ chỗ dẫn và phần còn thiếu. Mở đúng đoạn còn thiếu trước khi xác nhận kết luận phụ thuộc đoạn đó. Với một văn bản thực, kiểm thêm phạm vi, thời điểm áp dụng và sửa đổi liên quan.",
+        ("2.2", "2.2.1", "2.2.2"),
+    ),
+    "edition_form": (
+        "- Kết luận cần tự kiểm ……\n- Ngày sự kiện và nguồn ghi ngày ……\n- Phạm vi quy tắc ……\n- Phiên bản của từng điều khoản và khoảng hiệu lực ……\n- Thay đổi hoặc điểm còn thiếu ……\n- Đoạn nguồn hỗ trợ mệnh đề ……",
+        ("preface", "2.2.2"),
+    ),
+    "edition_practice": (
+        "Bạn hãy chọn một kết luận trong bài. Bạn sẽ ghi ngày sự kiện và tìm đoạn nào trong phiên bản của văn bản để đối chiếu chính kết luận vừa chọn? Mình sẽ đợi bạn thử trả lời.",
+        ("preface", "2.2.2"),
+    ),
+    "edition_method": (
+        "1. Ghi ngày sự kiện và chọn một kết luận cần kiểm.\n"
+        "2. Tìm điều khoản đúng đối tượng, phạm vi và thời gian. Ghi phiên bản cùng mốc bắt đầu và hết hiệu lực. Kiểm tra sửa đổi, thay thế hoặc điều khoản chuyển tiếp nếu có.\n"
+        "3. Đọc lại đoạn trực tiếp hỗ trợ kết luận và ghi những điều kiện còn thiếu.",
+        ("preface", "2.2.2"),
+    ),
+    "fact_practice": (
+        "Trong ví dụ, điều gì đã được đề xác nhận và còn thiếu dữ kiện nào có thể làm đổi kết luận? Bạn thử trả lời bằng một dữ kiện đã biết và một điểm còn thiếu. Mình sẽ đợi bạn trả lời.",
+        ("preface",),
+    ),
+    "fact_review": (
+        "Gạch dưới từng kết luận trong bài rồi nối với một câu cụ thể của đề. Khoanh phần chỉ được người trong tình huống kể lại. Với mỗi điểm chưa có dữ kiện, ghi một điều kiện hoặc một câu hỏi bổ sung. Cuối cùng đối chiếu xem sự thay đổi đó sẽ ảnh hưởng kết luận nào.",
+        ("preface",),
+    ),
+    "fact_method": (
+        "Chia ghi chú thành ba nhóm. **Dữ kiện đã cho** ghi người, hành vi, thời điểm và nguyên văn dữ kiện. **Cần kiểm tra** ghi nguồn của lời kể, tài liệu còn thiếu và người có thể xác nhận. **Kết luận có điều kiện** ghi rõ dữ kiện nào sẽ làm thay đổi kết luận của bài.",
+        ("preface",),
+    ),
+}
+
+
+def render(topic: str, index) -> Reply:
+    """Return only fixed text whose complete reviewed source set still matches."""
+    missing = (
+        "Bạn cho mình tên và mục hoặc trang của học liệu đang dùng nhé. "
+        "Mình cần đoạn học liệu đã đối chiếu để giải thích đầy đủ phần này."
+    )
+    if topic not in _ANSWERS or index is None:
+        return Reply(missing, (), {})
+    answer, required = _ANSWERS[topic]
+    documents, citations = [], {}
+    for section in required:
+        key = _PREFIX + section
+        row = index.get(key)
+        if (
+            not row or row.get("doc_id") != key or row.get("source_id") != "F-LEARNING"
+            or row.get("review_status") != "authored" or not row.get("eligible")
+            or row.get("flags") or not isinstance(row.get("content"), str)
+            or sha256(row["content"].encode("utf-8")).hexdigest() != _PASSAGES[section]
+            or row.get("content_sha256") != _PASSAGES[section]
+        ):
+            return Reply(missing, (), {})
+        documents.append(_academic_doc(row))
+        citations[key] = _academic_metadata(row)
+    joined = " · ".join(f"[{doc.doc_id}]" for doc in documents)
+    heading, grounding, emphasis = "**Theo học liệu Pháp luật Đại cương**", "", None
+    if topic.startswith(("state_", "law_to_state")):
+        emphasis = (answer, "Quan hệ giữa nhà nước và pháp luật ở mức lý luận.")
+    elif topic.startswith("fact_"):
+        heading = "**Gợi ý tự học**"
+        grounding = "Học liệu gợi ý ghi người tham gia, quyền hoặc nghĩa vụ đặt ra trong đề và dữ kiện có thể làm đổi kết luận. Mình dùng các điểm đó để soạn bài luyện dưới đây.\n\n"
+    else:
+        heading = "**Gợi ý tự đối chiếu nguồn**"
+        grounding = "Học liệu hướng dẫn kiểm tra phạm vi, hiệu lực tại thời điểm sự kiện và sửa đổi liên quan. Đây là cách thực hành các bước đó.\n\n"
+    cited = f"Học liệu đối chiếu {joined}."
+    return Reply(f"{heading}\n\n{grounding}{answer}\n\n{cited}",
+                 tuple(documents), citations, emphasis)

@@ -28,6 +28,7 @@ from VietLawAssist_Cloud_V2.backend.composition import (
     REPAIR_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor, writer_guidance,
 )
 from VietLawAssist_Cloud_V2.backend.academic_attribution import academic_attribution_issue
+from VietLawAssist_Cloud_V2.backend import academic_scope
 from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue, source_context_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
@@ -603,6 +604,8 @@ def create_app(
         elif scope.evidence_hint:
             solving_query = f"{solving_query}\nCăn cứ đối chiếu: {scope.evidence_hint}"
 
+        course_reply = None
+        requested_course_day = None
         if trace:
             tail = follow_up.case.assistant_turn_id if follow_up.case else linked_tail_id
             inherited_day = v3_chat.linked_day(earlier[0], tail) if earlier and tail is not None else None
@@ -614,12 +617,37 @@ def create_app(
 
         local_reply = LOCAL_REPLIES.get(scope_kind)
         if trace and not local_reply and retriever.legal and as_of > retriever.legal.checked_through:
-            local_reply = LocalReply(
-                "retrieval_abstain", "abstain",
-                f"Kho luật mới được kiểm tra đến {retriever.legal.checked_through:%d/%m/%Y}. "
-                "Mình chưa thể xác nhận văn bản áp dụng cho ngày bạn hỏi.",
-            )
-            trace.prompt_blocked = "source_not_applicable"
+            topic = None
+            if (scope_kind == "default" and not scope.evidence_hint and not trusted_context
+                    and not follow_up.case and not follow_up.rejection
+                    and resolved_mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}
+                    and (not exam_part or not exam_part.requires_results)):
+                topic = academic_scope.select(
+                    exam_part.question if exam_part else req.query,
+                    context=exam_part.context if exam_part else "",
+                )
+            if topic is None:
+                local_reply = LocalReply(
+                    "retrieval_abstain", "abstain",
+                    f"Kho luật mới được kiểm tra đến {retriever.legal.checked_through:%d/%m/%Y}. "
+                    "Mình chưa thể xác nhận văn bản áp dụng cho ngày bạn hỏi.",
+                )
+                trace.prompt_blocked = "source_not_applicable"
+            else:
+                trace.advance("retrieval")
+                course_reply = await _run_blocking(
+                    academic_scope.render, topic,
+                    retriever.academic if cfg.v3_academic_sha256 else None,
+                )
+                has_material = bool(course_reply.documents)
+                local_reply = LocalReply(
+                    "academic_rule" if has_material else "clarification",
+                    "answer" if has_material else "clarification",
+                    course_reply.answer,
+                )
+                requested_course_day = as_of.isoformat()
+                as_of = None
+                trace.advance("verification")
         if trace and scope_kind == "missing_context" and question.missing_fields:
             local_reply = LocalReply("missing_context", "clarification", "Bạn bổ sung giúp mình " +
                                      ", ".join(question.missing_fields) + " nhé.")
@@ -633,10 +661,14 @@ def create_app(
             horizon = trace and trace.prompt_blocked == "source_not_applicable"
             bundle = EvidenceBundle(
                 query=req.query, mode=resolved_mode, corpus_sha256=store.corpus_sha256,
+                evidence=list(course_reply.documents) if course_reply else [],
+                telemetry={"academic_citations": course_reply.citations} if course_reply else {},
                 abstain=AbstainDecision(
                     should_abstain=off_topic,
                     reason=(AbstainReason.ABSTAIN_MISSING_ARTICLE if horizon
-                            else AbstainReason.ABSTAIN_OFF_TOPIC if off_topic else AbstainReason.PASS_LOCAL_SCOPE),
+                             else AbstainReason.ABSTAIN_OFF_TOPIC if off_topic
+                             else AbstainReason.PASS_EVIDENCE if course_reply and course_reply.documents
+                             else AbstainReason.PASS_LOCAL_SCOPE),
                     message_vi=local_reply.answer,
                 ),
             )
@@ -988,6 +1020,9 @@ def create_app(
 
         if as_of is not None:
             provenance_payload["as_of"] = as_of.isoformat()
+        if course_reply is not None:
+            provenance_payload["requested_as_of"] = requested_course_day
+            provenance_payload["evidence_basis"] = academic_scope.BASIS
         if symbolic is not None and symbolic.inheritance_progress is not None:
             provenance_payload["inheritance_progress"] = symbolic.inheritance_progress
         if scope_kind != "default":
@@ -1071,6 +1106,7 @@ def create_app(
             raw_llm_used = False
             book_material = []
             model_attempted = False
+            academic_model = None
             fallback_reason = None
             fallback_used = False
             error = None
@@ -1237,6 +1273,20 @@ def create_app(
 
             if local_reply:
                 answer, status = local_reply.answer, local_reply.outcome
+                if course_reply and course_reply.emphasis and app.state.tokenizer is not None:
+                    from types import SimpleNamespace
+                    from .exam_verified import present
+
+                    verified_text, question_label = course_reply.emphasis
+                    refined, academic_model = await present(
+                        app, SimpleNamespace(label=trace.part_label, question=question_label),
+                        {"answer": verified_text, "status": status}, trace,
+                    )
+                    answer = answer.replace(verified_text, refined, 1)
+                    model_attempted = academic_model["model_attempted"]
+                    raw_llm_used = model_attempted
+                    prompt_tokens = academic_model["prompt_tokens"]
+                    completion_tokens = academic_model["completion_tokens"]
             elif symbolic is not None and not compose:
                 answer = symbolic.answer
                 if source == "clarification":
@@ -1594,11 +1644,19 @@ def create_app(
                 }
                 if trace:
                     model_info.update(trace.metadata(
-                        cfg, attempted=model_attempted, repaired=self_repair_succeeded,
-                        fallback=fallback_reason if status != "answer" or fallback_used else None,
-                        eligible=compose or source == "llm",
+                        cfg, attempted=model_attempted,
+                        repaired=academic_model["repaired"] if academic_model else self_repair_succeeded,
+                        fallback=(academic_model["fallback_reason"] if academic_model and academic_model["model_fallback"]
+                                  else fallback_reason if status != "answer" or fallback_used else None),
+                        eligible=academic_model["model_eligible"] if academic_model else compose or source == "llm",
                         source=answer_source,
                     ))
+                    if academic_model:
+                        model_info.update(
+                            model_fallback=academic_model["model_fallback"],
+                            model_fallback_reason=academic_model.get("fallback_reason"),
+                            model_contribution=academic_model.get("model_contribution"),
+                        )
                 telemetry.update(model_info)
             if pending is not None:
                 telemetry["inheritance_pending"] = pending
@@ -1648,6 +1706,8 @@ def create_app(
                     final_provenance["symbolic_proof"] = anchor
             final_provenance["verified_parts"] = {"source_ids": source_ids, "symbolic_calculation": calculation}
             course_refs = []
+            if course_reply is not None and status == "answer":
+                course_refs = [doc.doc_id for doc in course_reply.documents]
             if course_id and status == "answer" and (answer_source == "evidence_rule" or compose):
                 course_refs = [course_id]
             if trace and status == "answer" and (

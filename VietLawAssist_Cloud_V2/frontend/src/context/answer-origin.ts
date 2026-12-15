@@ -52,6 +52,8 @@ export function answerOrigin(turn: Turn): string | undefined {
   const source = m?.answer_source || p?.answer_source;
   const unknown = "Chưa rõ nguồn lời giải";
   if (sourceMismatch(turn)) return unknown;
+  if (source === "academic_rule")
+    return p?.verified_parts?.textbook_ids?.length ? "Giải thích theo học liệu" : unknown;
   if (evidenceOnly(turn)) {
     const attached = [p?.statutory_hits, p?.expanded_evidence, p?.textbook_hits].some((hits) =>
       hits?.some((h) => h.title || h.article_number || h.content?.trim()),

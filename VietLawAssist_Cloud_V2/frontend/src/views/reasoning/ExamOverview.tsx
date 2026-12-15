@@ -21,6 +21,7 @@ const origins = new Map([
   ["llm_repaired", "Mô hình soạn và hiệu chỉnh"],
   ["symbolic", "Bộ giải theo quy tắc"],
   ["evidence_rule", "Bộ giải theo quy tắc"],
+  ["academic_rule", "Giải thích theo học liệu"],
   ["evidence_only", "Chỉ có căn cứ tham khảo"],
 ]);
 
