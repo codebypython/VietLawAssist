@@ -14,7 +14,8 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from VietLawAssist_Cloud_V2.backend.age_penalty_classification import (
-    render_penalty_classification, supporting_penalty_sources, verified_penalty_brackets,
+    dated_offence_bracket, render_penalty_classification,
+    supporting_penalty_sources, verified_penalty_brackets,
 )
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_instrument_numbers, cited_points
 from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
@@ -3020,9 +3021,21 @@ def run_criminal_age_verification(
                     + conditional["solution_text"]
                 )
                 return conditional
+        if (
+            not explain and as_of is not None and inp.offense_date in (None, as_of)
+            and inp.offense_article_blhs is not None and inp.offense_clause_blhs is not None
+        ):
+            dated_bracket = dated_offence_bracket(
+                evidence, as_of, inp.offense_article_blhs, inp.offense_clause_blhs
+            )
+            if dated_bracket is not None:
+                ceiling = dated_bracket.resolution.max_penalty_years
+                if inp.max_penalty_years is not None and inp.max_penalty_years != ceiling:
+                    raise IncompleteLegalFacts("mức cao nhất của khung hình phạt khớp với khoản đã nêu")
+                if inp.severity is not None and inp.severity != dated_bracket.severity:
+                    raise IncompleteLegalFacts("mức độ tội phạm khớp với khoản đã nêu")
         if dated_bracket:
-            # The dated principal clause establishes the classification. The
-            # proposed influence of a supplementary penalty is a claim to assess.
+            # The dated principal clause establishes the classification.
             inp = inp.model_copy(update={"severity": dated_bracket.severity})
             penalty = dated_bracket.resolution
         elif inp.offense_article_blhs is not None:
@@ -3042,15 +3055,19 @@ def run_criminal_age_verification(
     # juvenile's sentence is not the statutory maximum of the offence.
     maximum = f"{inp.max_penalty_years} năm tù" if inp.max_penalty_years else None
     scope = ""
+    maximum_provision = None
     if inp.offense_article_blhs and inp.offense_clause_blhs:
         bracket = dated_bracket or completed_penalty_brackets(
             inp.offense_article_blhs, db_path=db_path
         ).get(inp.offense_clause_blhs)
         if bracket and bracket.severity == res.severity_resolved:
             maximum = bracket.maximum_label
-            if not special and bracket.custody_range:
+            if not special:
                 provision = f"khoản {inp.offense_clause_blhs} Điều {inp.offense_article_blhs}"
-                scope = f"Theo {provision} BLHS 2015, hình phạt tù có thời hạn {bracket.custody_range}. "
+                if bracket.custody_range:
+                    scope = f"Theo {provision} BLHS 2015, hình phạt tù có thời hạn {bracket.custody_range}. "
+                else:
+                    maximum_provision = provision
                 extra = ""
                 if res.age_years < 14:
                     catalog = "thuộc" if res.in_art_12_clause_2_catalog else "không thuộc"
@@ -3073,7 +3090,7 @@ def run_criminal_age_verification(
                     )
                 if extra:
                     res = res.model_copy(update={"reasoning_summary": res.reasoning_summary + extra})
-    basis = scope + _classification_basis(res.severity_resolved.value, maximum)
+    basis = scope + _classification_basis(res.severity_resolved.value, maximum, provision=maximum_provision)
     supplemental_note = render_penalty_classification(proof) if proof else ""
     if proof:
         art = proof["article_number"]
@@ -3246,7 +3263,7 @@ _SEVERITY_VI = {
 }
 
 
-def _classification_basis(severity: str, maximum: Optional[str]) -> str:
+def _classification_basis(severity: str, maximum: Optional[str], *, provision: Optional[str] = None) -> str:
     point, band = {
         "LESS_SERIOUS": ("a", "phạt tiền, cải tạo không giam giữ hoặc phạt tù đến 3 năm"),
         "SERIOUS": ("b", "trên 3 năm đến 7 năm tù"),
@@ -3255,7 +3272,8 @@ def _classification_basis(severity: str, maximum: Optional[str]) -> str:
     }[severity]
     scope = f"điểm {point} khoản 1 Điều 9 BLHS 2015"
     if maximum:
-        return f"Mức cao nhất của khung là {maximum}, thuộc phạm vi {band} theo {scope}."
+        start = f"Theo {provision} BLHS 2015, mức" if provision else "Mức"
+        return f"{start} cao nhất của khung là {maximum}, thuộc phạm vi {band} theo {scope}."
     return f"Theo {scope}, loại này có mức cao nhất của khung là {band}."
 
 

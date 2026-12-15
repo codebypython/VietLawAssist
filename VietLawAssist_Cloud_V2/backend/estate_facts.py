@@ -3,6 +3,7 @@ from dataclasses import asdict
 import re
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import HeirRelation
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.symbolic.estate_priorities import first_order_shares, settle
 
 
@@ -24,6 +25,45 @@ _CLAIMS = {
     9: r"tiền phạt",
     10: r"(?:các )?chi phí khác",
 }
+
+
+_SHARED_ASSET = re.compile(
+    r"\b(?:tai san chung|nha chung|can (?:nha|ho) chung|dat chung|so huu chung|dong so huu)\b"
+)
+_UNSTATED_DETAILS = re.compile(
+    r"\b(?:chua (?:co|ro|biet|neu|cho biet|xac dinh)|khong (?:ro|biet|neu)|thieu) (.+)"
+)
+_UNSTATED_SHARE = re.compile(
+    r"\b(?:t[yi] le (?:so huu|gop von)|phan (?:quyen )?so huu|"
+    r"phan (?:cua|thuoc) nguoi (?:mat|chet|de lai di san))\b"
+)
+_OTHER_ESTATE_DETAILS = (
+    (r"\b(?:tai san khac|tai san rieng)\b", "tài sản riêng và các tài sản khác của người mất, nếu có"),
+    (r"\b(?:nghia vu|no|chi phi mai tang|tang le)\b",
+     "các khoản nợ, nghĩa vụ tài sản và chi phí mai táng phải thanh toán từ di sản, nếu có"),
+    (r"\bdi chuc\b", "người mất có di chúc hay không, phạm vi định đoạt và hiệu lực nếu có"),
+    (r"\b(?:cha me|vo(?: chong)?|chong|nguoi thua ke|nguoi (?:duoc|co quyen) huong)\b",
+     "những người có thể hưởng di sản, kể cả cha mẹ, vợ hoặc chồng của người mất"),
+)
+
+
+def _shared_estate_questions(query: str) -> tuple[str, ...]:
+    """Ask about a stated ownership gap without treating the whole asset as the estate."""
+    if not _SHARED_ASSET.search(normalize_for_search(query)):
+        return ()
+    details = []
+    for clause in re.split(r"[.!?](?=\s|$)|[;\n]", query):
+        normalized = normalize_for_search(clause)
+        if match := _UNSTATED_DETAILS.search(normalized):
+            # Keep a list of unknowns separate from a following affirmative clause.
+            details.append(re.split(r"\b(?:nhung|tuy nhien)\b", match[1], maxsplit=1)[0])
+    if not any(_UNSTATED_SHARE.search(detail) for detail in details):
+        return ()
+    return (
+        "phần quyền sở hữu của người mất trong tài sản chung (tỷ lệ hoặc giá trị phần của họ)",
+        *(question for label, question in _OTHER_ESTATE_DETAILS
+          if any(re.search(label, detail) for detail in details)),
+    )
 
 
 def _amounts(text, pattern, parse):
@@ -141,7 +181,14 @@ def _exhausted(query, gross, payments):
 
 
 def settlement_reply(query, parse, missing):
-    """Answer only for a complete privately owned estate with enumerated obligations."""
+    """Check an ownership gap or settle a complete estate with enumerated obligations."""
+    if questions := _shared_estate_questions(query):
+        # Use the standard reader. An explicitly provided total net estate
+        # can already account for the deceased person's share and obligations.
+        from VietLawAssist_Cloud_V2.backend.symbolic_bridge import read_stated_net_estate
+
+        if read_stated_net_estate(query) is None:
+            raise missing(*questions)
     text = query.casefold()
     unborn = "thai nhi" in text
     worship = "thờ cúng" in text and re.search(r"\b(?:khoản nợ|nợ riêng|thanh toán)\b", text)

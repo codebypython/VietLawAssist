@@ -15,6 +15,8 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .qppl_rules import qppl_barem_issue
+from .edition_tutorial import edition_guidance, edition_issue, edition_tutorial
+from .theory_relations import relation_guidance, relation_issue
 from .request_replay import ReplayError, ReplayResult, request_fingerprint
 from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
@@ -300,6 +302,59 @@ def _topic_phrases(text):
     return pairs
 
 
+_EXAMPLE = r"(?:vi du|minh hoa|chang han|don cu|vd)"
+_REQUEST_EXAMPLE = re.compile(
+    r"\b(?:(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + _EXAMPLE + r"|minh hoa bang)\b"
+)
+_OMIT_EXAMPLE = re.compile(
+    r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co |dua ra )?(?:mot |hai )?" + _EXAMPLE + r"\b"
+)
+
+
+def _asks_for_example(query):
+    return _REQUEST_EXAMPLE.search(query) and not _OMIT_EXAMPLE.search(query)
+
+
+def _practice_key(query):
+    """A self-test with the key at the end, without a request for legal analysis."""
+    return (
+        re.search(r"\b(?:tu luyen|tu kiem|tu thu|bai tap|luyen tap)\b", query)
+        and re.search(r"\b(?:dap an|loi giai) (?:o |de |dat )?(?:phan )?cuoi\b", query)
+        and "thuc hien phap luat" in query
+        and not re.search(r"\b(?:dieu \d+|can cu|vien dan|trich dan|theo luat)\b", query)
+    )
+
+
+def _practice_issue(norm):
+    key = re.search(r"\b(?:dap an|loi giai|goi y tra loi)\b", norm)
+    if not key or len(norm[:key.start()].split()) < 8 or len(norm[key.end():].split()) < 2:
+        return "Trình bày các tình huống tự luyện trước rồi ghi đáp án riêng ở cuối."
+    if re.search(r"\bdieu \d+\b", norm):
+        return "Dùng học liệu về các hình thức thực hiện pháp luật và hành vi giả định, bỏ dẫn điều luật."
+    return None
+
+
+def study_guidance(mode, question, as_of):
+    """The lookup snapshot is not an event supplied in a classroom exercise."""
+    if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
+        if hint := edition_guidance(question) or relation_guidance(question):
+            return "\n" + hint + " "
+        query = normalize_for_search(question)
+        if _practice_key(query):
+            return (
+                "\nDùng học liệu về các hình thức thực hiện pháp luật. Viết tình huống giả định "
+                "đánh số trước, không tiết lộ tên hình thức. Ghi mục Đáp án riêng ở cuối theo "
+                "cùng số thứ tự. Không viện điều luật cho tình huống giả định. "
+            )
+        if _asks_for_example(query):
+            return (
+                f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
+                "Dành đoạn Ví dụ để minh họa cụ thể. Dùng đúng tình huống đề cho, "
+                "nếu không có thì ghi rõ giả định. "
+            )
+    return f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
+
+
 def _open_answer_issue(mode, text, norm, question, evidence_text):
     """Minimum relevance and requested examples. Phrase overlap cannot verify a claim."""
     query = normalize_for_search(question)
@@ -308,17 +363,24 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
     if len(words) < length or len(set(words)) < distinct or norm == query:
         return "Trả lời trực tiếp yêu cầu học tập bằng một diễn giải cụ thể."
 
-    content = _topic_phrases(text)
-    if not content.intersection(_topic_phrases(question)) and not content.intersection(
-        _topic_phrases(evidence_text)
-    ):
-        return "Dùng thuật ngữ riêng của đề hoặc căn cứ đã cấp và giải thích ý nghĩa."
+    if edition_tutorial(question):
+        # The actual checklist establishes relevance even if the student asked
+        # about a circular and the explanation uses the general term văn bản.
+        if issue := edition_issue(norm):
+            return issue
+    else:
+        content = _topic_phrases(text)
+        if not content.intersection(_topic_phrases(question)) and not content.intersection(
+            _topic_phrases(evidence_text)
+        ):
+            return "Dùng thuật ngữ riêng của đề hoặc căn cứ đã cấp và giải thích ý nghĩa."
 
-    example = r"(?:vi du|minh hoa|chang han|don cu|vd)"
-    requested = re.search(r"\b(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + example + r"\b", query)
-    omitted = re.search(r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co )?" + example + r"\b", query)
-    if mode == "GENERAL_THEORY" and requested and not omitted:
-        marker = re.search(r"\b" + example + r"\b", norm)
+    if relation_guidance(question):
+        return relation_issue(question, text) or None
+    if _practice_key(query):
+        return _practice_issue(norm)
+    if _asks_for_example(query):
+        marker = re.search(r"\b(?:" + _EXAMPLE + r"|gia su|gia dinh rang|tinh huong gia dinh)\b", norm)
         if not marker or len(set(norm[marker.end():].split())) < 4:
             return "Bổ sung một ví dụ cụ thể minh họa đúng khái niệm."
 

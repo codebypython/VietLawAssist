@@ -1275,8 +1275,8 @@ def create_app(
                         )
                     if trace:
                         llm_messages[0]["content"] += REPAIR_GUIDANCE
+                        llm_messages[0]["content"] += v3_chat.study_guidance(review_mode.value, solving_query, as_of)
                         llm_messages[0]["content"] += (
-                            f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
                             "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi nguyên mã nguồn "
                             "đã cấp ngay sau ý được căn cứ đó giải thích. "
                             "Giữ nguyên điều kiện và ngoại lệ, nêu rõ các giả định."

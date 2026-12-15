@@ -1,5 +1,6 @@
 """Read official, dated provisions for principal and supplementary penalties."""
 
+from dataclasses import replace
 from datetime import date
 import re
 from typing import Sequence
@@ -15,18 +16,47 @@ _PENALTY_REGIMEN = re.compile(r"^(?:2 )?hinh phat bo sung bao gom\b")
 _PRINCIPAL_REGIMEN = re.compile(r"^(?:1 )?hinh phat chinh bao gom\b")
 
 
+def _active_blhs_articles(evidence: Sequence[RetrievedDoc], as_of: date, article: int):
+    return (
+        doc for doc in evidence
+        if doc.doc_type == "article"
+        and doc.doc_id == f"BLHS2015_D{article}"
+        and doc.law_code == "BLHS2015"
+        and doc.article_number == article
+        and applicability(doc, as_of) == "active_in_snapshot"
+    )
+
+
+def dated_offence_bracket(
+    evidence: Sequence[RetrievedDoc], as_of: date, article: int, clause: int,
+) -> StatutoryPenaltyBracket | None:
+    """Bind the stated clause and offence heading to the same checked edition."""
+    candidates = {
+        (doc.effective_date, doc.verification_source, doc.content, doc.title, doc.source_doc)
+        for doc in _active_blhs_articles(evidence, as_of, article)
+    }
+    if len(candidates) != 1:
+        return None
+    _, _, content, heading, edition = candidates.pop()
+    passage = _verbatim_excerpt(content, clause, None)
+    bracket = statutory_penalty_bracket(article, clause, f"BLHS2015_D{article}_K{clause}", passage)
+    if bracket is None:
+        return None
+    title = re.fullmatch(rf"Điều\s+{article}\.\s+(Tội\s+[^\r\n]+)", heading, flags=re.I)
+    instruments = re.fullmatch(r"\d+/\d{4}/QH\d+(?:,\s*\d+/\d{4}/QH\d+)*", edition or "")
+    return replace(bracket, resolution=bracket.resolution.model_copy(update={
+        "offense_title": title[1].strip() if title else None,
+        "offense_instrument": instruments[0] if instruments else None,
+    }))
+
+
 def supporting_penalty_sources(evidence: Sequence[RetrievedDoc], as_of: date, article: int) -> dict[int, str]:
     """Require one verified version per relevant article from the active edition at as_of."""
     result = {}
     for number in (9, 12, 32, article):
         candidates = {
             (doc.effective_date, doc.verification_source, doc.content)
-            for doc in evidence
-            if doc.doc_type == "article"
-            and doc.doc_id == f"BLHS2015_D{number}"
-            and doc.law_code == "BLHS2015"
-            and doc.article_number == number
-            and applicability(doc, as_of) == "active_in_snapshot"
+            for doc in _active_blhs_articles(evidence, as_of, number)
         }
         if len(candidates) == 1:
             _, _, result[number] = candidates.pop()

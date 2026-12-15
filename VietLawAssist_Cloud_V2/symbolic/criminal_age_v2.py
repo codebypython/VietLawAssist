@@ -199,6 +199,8 @@ class DbPenaltyResolution(BaseModel):
     max_penalty_years: Optional[int] = None
     source_clause_path: Optional[str] = None
     resolved_from_db: bool = False
+    offense_title: Optional[str] = None
+    offense_instrument: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -562,6 +564,22 @@ def meets_minor_art12_conditions(severity: CrimeSeverity, in_catalog: bool) -> b
     return in_catalog and severity in (CrimeSeverity.VERY_SERIOUS, CrimeSeverity.EXTREMELY_SERIOUS)
 
 
+def _hypothetical_offense(
+    inp: CriminalAgeInput, article: Optional[int], penalty: Optional[DbPenaltyResolution],
+) -> str:
+    """Keep the hypothetical classification tied to the legally identified provision."""
+    if article is None:
+        return f"tội danh giả định “{inp.offense_name}”"
+    clause = inp.offense_clause_blhs
+    location = f"khoản {clause} Điều {article}" if clause is not None else f"Điều {article}"
+    catalog_entry = ART_12_CLAUSE_2_CATALOG.get(article)
+    title = penalty.offense_title if penalty else None
+    if not title and catalog_entry is not None:
+        title = catalog_entry.official_name
+    named = f" “{title}”" if title else ""
+    return f"tội danh giả định{named} theo {location}"
+
+
 def solve_criminal_age(
     inp: CriminalAgeInput,
     *,
@@ -623,6 +641,7 @@ def solve_criminal_age(
         inp.is_intentional,
     )
 
+    final_art = matched_article or resolved_article
     articles: List[str] = ["Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"]
 
     if age < 14.0:
@@ -639,22 +658,24 @@ def solve_criminal_age(
             CrimeSeverity.EXTREMELY_SERIOUS,
         )
         liable = meets_minor_art12_conditions(severity, in_catalog)
+        provision = _hypothetical_offense(inp, final_art, resolved_db_penalty)
         if liable:
             summary = (
                 f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) đáp ứng điều kiện tuổi "
-                f"nếu tội danh được xác định là '{inp.offense_name}', thuộc danh mục khoản 2 Điều 12 BLHS "
+                f"nếu áp dụng {provision}, thuộc danh mục khoản 2 Điều 12 BLHS "
                 "và đạt mức độ luật định. Kết quả kiểm tuổi chưa kết luận tội danh, yếu tố lỗi "
                 "hay trách nhiệm hình sự toàn diện."
             )
         else:
             reasons: List[str] = []
             if not in_catalog:
-                reasons.append("tội danh đã xác định không nằm trong danh mục 28 điều luật tại Khoản 2 Điều 12 BLHS 2015")
+                offense = f"Điều {final_art}" if final_art is not None else "tội danh trong giả định"
+                reasons.append(f"{offense} không nằm trong danh mục tại khoản 2 Điều 12 BLHS 2015")
             if not qualifying_severity:
                 reasons.append("mức độ chưa đạt rất nghiêm trọng hoặc đặc biệt nghiêm trọng theo Điều 9")
             summary = (
                 f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) không đáp ứng "
-                f"điều kiện tuổi đối với tội danh giả định '{inp.offense_name}' vì: {'; '.join(reasons)}."
+                f"điều kiện tuổi đối với {provision} vì {' và '.join(reasons)}."
             )
     else:
         liable = True
@@ -666,9 +687,11 @@ def solve_criminal_age(
             "Cần xét riêng ngoại lệ, tội danh, lỗi và các dấu hiệu cấu thành."
         )
 
-    final_art = matched_article or resolved_article
     if final_art is not None:
-        articles.append(f"Điều {final_art} Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
+        citation = f"Điều {final_art} Bộ luật Hình sự 2015"
+        if resolved_db_penalty and resolved_db_penalty.offense_instrument:
+            citation += f" (phiên bản theo {resolved_db_penalty.offense_instrument})"
+        articles.append(citation)
     if resolved_417:
         articles.append("Điều 417 Bộ luật Tố tụng hình sự 2015")
 
