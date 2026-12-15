@@ -658,11 +658,14 @@ def inspect_qhpl(question: str, evidence: Sequence[RetrievedDoc]) -> QhplAssessm
 
 _ROLE_SENTENCE_BOUNDARY = re.compile(r"[\n;!?]+|(?<!\d)\.|\.(?!\d)|,\s+trong khi\s+", re.I)
 _CONDITIONAL_HEAD = re.compile(r"^(?:neu|gia su|trong truong hop|khi chua xac dinh|chua du du kien|khong the suy)\b")
-_ENTITY_NAME = r"(?:cua hang|ho kinh doanh|dai ly|quy lop|nhom hoc tap|to hoc tap|co so kinh doanh)"
+_ENTITY_NAME = r"(?:cua hang|ho kinh doanh|dai ly|quy lop|nhom hoc tap|to hoc tap|co so kinh doanh|trung tam|nhom sinh vien)"
+_ENTITY_PREDICATE = r"(?:(?:co|mang) tu cach phap nhan|la (?:mot )?phap nhan|la (?:mot )?to chuc phi chinh phu)\b"
 _ENTITY_CLAIM = re.compile(
-    rf"\b{_ENTITY_NAME}(?: (?!khong\b|chua\b|neu\b|can\b)[a-z0-9]+){{0,6}}?"
-    r" (?:(?:co|mang) tu cach phap nhan|la (?:mot )?phap nhan|la (?:mot )?to chuc phi chinh phu)\b"
+    rf"\b(?P<party>{_ENTITY_NAME}(?: (?!{_ENTITY_NAME}\b|khong\b|chua\b|neu\b|can\b)[a-z0-9]+){{0,6}}?)"
+    rf" (?:duong nhien |mac nhien )?{_ENTITY_PREDICATE}"
 )
+_OMITTED_OR_ROLE_PARTY = re.compile(rf"^(?:(?:ben (?:cho )?thue|to chuc nay|don vi nay) )?{_ENTITY_PREDICATE}")
+_RENTAL_ATTRIBUTION = re.compile(r"\b(?:theo|can cu|dua vao|chieu theo) (?:khoan \d+ )?dieu 472\b")
 _UNCONFIRMED_ENTITY = re.compile(
     r"\b(?:chua (?:du|xac dinh|ro|the|co)|khong (?:co|du|ro|the)|can xac dinh|co the co)\b"
 )
@@ -697,11 +700,22 @@ def _unproved_personhood(facts: str, clauses: tuple[str, ...]) -> bool:
     norm = normalize_for_search(facts)
     if re.search(rf"\b{_ENTITY_NAME}\b", norm) is None:
         return False
-    if any(_ENTITY_CLAIM.search(clause) and not _UNCONFIRMED_ENTITY.search(clause)
-           for clause in _role_claims(facts)):
-        return False
-    return any(_ENTITY_CLAIM.search(clause) and not _UNCONFIRMED_ENTITY.search(clause)
-               for clause in clauses)
+    # Personhood is party-specific. A leased room proves neither incorporation
+    # nor the status of a distinct group represented by another party.
+    declared = {
+        match["party"] for clause in _role_claims(facts)
+        if not _UNCONFIRMED_ENTITY.search(clause)
+        for match in _ENTITY_CLAIM.finditer(clause)
+    }
+    for clause in clauses:
+        if _UNCONFIRMED_ENTITY.search(clause):
+            continue
+        if _OMITTED_OR_ROLE_PARTY.match(clause):
+            return True
+        for match in _ENTITY_CLAIM.finditer(clause):
+            if match["party"] not in declared or _RENTAL_ATTRIBUTION.search(clause):
+                return True
+    return False
 
 
 _GUARANTEE_SENTENCE_BOUNDARY = re.compile(
