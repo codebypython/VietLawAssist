@@ -428,12 +428,15 @@ def register_trial(app, modal, volume, package, requirements, manifest_sha, lock
     @app.function(name="observed_stage_trial", image=image, serialized=True, include_source=False,
                   volumes={stage.MOUNT: volume}, cpu=1, memory=2048, min_containers=0, max_containers=1,
                   buffer_containers=0, scaledown_window=10, retries=0, timeout=stage.MAX_LEASE_SECONDS)
-    def trial(app_id: str):
+    def trial(app_id: str, generate):
+        from types import SimpleNamespace
+
         from research.v3.unified.stage_observer import exercise
         return exercise(Path("/opt/vla-stage/package"), manifest_sha, Path("/mnt/vla-v3-private-stage") / nonce,
-                        expires, worker_cls(), volume, nonce, app_id, runtime_sha, lock_sha, shard=shard)
+                        expires, SimpleNamespace(generate=generate), volume, nonce, app_id, runtime_sha,
+                        lock_sha, shard=shard)
 
-    return trial
+    return trial, worker_cls
 
 
 def launch(args):
@@ -469,7 +472,7 @@ def launch(args):
     nonce = uuid4().hex[:12]
     app = modal.App("vietlaw-v3-observed-" + nonce, include_source=False)
     expires = int(time.time()) + seconds
-    trial = register_trial(app, modal, volume, args.package, args.linux_requirements, args.sha256, args.lock_sha256,
+    trial, worker_cls = register_trial(app, modal, volume, args.package, args.linux_requirements, args.sha256, args.lock_sha256,
                            args.runtime_sha256, lock, expires - stage_close.RESERVE_SECONDS, nonce, shard=shard)
     args.out.mkdir(parents=True, exist_ok=False)
     entered = False
@@ -488,7 +491,7 @@ def launch(args):
                     "runtime_sha256": args.runtime_sha256, "stage_lock_sha256": args.lock_sha256, **shard,
                     "nonce": nonce, "expires": expires, "opened_ms": opened, "metered_at_open": str(current),
                 })
-                portal, worker = trial.remote(app.app_id)
+                portal, worker = trial.remote(app.app_id, worker_cls().generate)
                 stage.record(args.out / "portal.json", portal)
                 stage.record(args.out / "worker.json", worker)
             finally:

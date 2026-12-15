@@ -264,6 +264,8 @@ def register_private(app, modal, package, requirements, manifest_sha, lock, volu
             or (gpu.MODEL, gpu.MODEL_REVISION, gpu.VLLM_IMAGE) != (GPU_NAME, GPU_REVISION, GPU_IMAGE)
             or hashlib.sha256(normalized).hexdigest() != lock["gpu"]["worker_sha256"]):
         raise ValueError("Private worker or lease does not match the lock")
+    # Modal 1.7 cannot reconstruct a Cls captured in a serialized function.
+    # Bind its generator inside app.run and pass the hydrated method as an RPC input.
     worker_cls = gpu.register(app, modal, expires)
     lock_digest = lock["linux_requirements_sha256"]
     image = (
@@ -282,12 +284,14 @@ def register_private(app, modal, package, requirements, manifest_sha, lock, volu
     @app.function(name="stage_trial", image=image, serialized=True, include_source=False,
                   volumes={MOUNT: volume}, cpu=1, memory=2048, min_containers=0, max_containers=1,
                   buffer_containers=0, scaledown_window=10, retries=0, timeout=MAX_LEASE_SECONDS)
-    def trial():
+    def trial(generate):
+        from types import SimpleNamespace
+
         from modal_stage import exercise
         return exercise(Path(REMOTE_PACKAGE), manifest_sha, Path(MOUNT) / nonce, expires,
-                        worker=worker_cls(), volume=volume, cohort=cohort, rounds=rounds)
+                        worker=SimpleNamespace(generate=generate), volume=volume, cohort=cohort, rounds=rounds)
 
-    return trial
+    return trial, worker_cls
 
 
 def launch(args) -> dict:
@@ -314,7 +318,7 @@ def launch(args) -> dict:
     nonce = uuid.uuid4().hex[:12]
     app = modal.App("vietlaw-v3-stage-" + nonce, include_source=False)
     expires = int(time.time()) + seconds
-    trial = register_private(app, modal, args.package, args.linux_requirements, args.sha256,
+    trial, worker_cls = register_private(app, modal, args.package, args.linux_requirements, args.sha256,
                              lock, volume, expires, nonce, args.cohort, args.rounds)
     args.out.mkdir(parents=True, exist_ok=False)
     record(args.out / "reservation.json", {"workspace": WORKSPACE, "environment": ENVIRONMENT,
@@ -332,7 +336,7 @@ def launch(args) -> dict:
                 available = lease_seconds(current, adjusted_credits)
                 if not MAX_REQUEST_SECONDS < expires - time.time() <= available:
                     raise RuntimeError("Remaining lease does not fit current billing or request timeout")
-                result = trial.remote()
+                result = trial.remote(worker_cls().generate)
                 record(args.out / "result.json", result)
             finally:
                 app.stop()

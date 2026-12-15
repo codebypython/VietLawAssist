@@ -139,14 +139,30 @@ def test_cpu_registration_has_no_web_route_and_pins_linux_install(tmp_path, monk
             return lambda fn: fn
 
     fake_modal = type("Modal", (), {"Image": Image})
-    monkeypatch.setattr(modal_inference, "register", lambda *args: object())
+    class UnserializableClass:
+        def __call__(self):
+            pytest.fail("Bind the generator only after app.run has hydrated its handles")
+    gpu_class = UnserializableClass()
+    monkeypatch.setattr(modal_inference, "register", lambda *args: gpu_class)
     lock = {"cpu_image": "pinned-cpu-image", "linux_requirements_sha256": "1" * 64,
             "gpu": {"worker_sha256": stage.GPU_WORKER_SHA}}
     worker_digest = hashlib.sha256(Path(modal_inference.__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     assert worker_digest == stage.GPU_WORKER_SHA
     mounted = object()
-    stage.register_private(FakeApp(), fake_modal, tmp_path, tmp_path / "requirements.txt", "2" * 64,
-                           lock, mounted, int(time.time()) + 500, "0" * 12, 2, 1)
+    trial, registered = stage.register_private(
+        FakeApp(), fake_modal, tmp_path, tmp_path / "requirements.txt", "2" * 64,
+        lock, mounted, int(time.time()) + 500, "0" * 12, 2, 1,
+    )
+    assert registered is gpu_class
+    assert all(cell.cell_contents is not gpu_class for cell in trial.__closure__ or ())
+    generate = object()
+    def check_exercise(*args, **kwargs):
+        assert kwargs["worker"].generate is generate
+        assert kwargs["volume"] is mounted
+        return {"synthetic_only": True}
+
+    monkeypatch.setitem(sys.modules, "modal_stage", Namespace(exercise=check_exercise))
+    assert trial(generate) == {"synthetic_only": True}
     assert calls["settings"]["min_containers"] == 0
     assert calls["settings"]["max_containers"] == 1
     assert calls["settings"]["volumes"] == {stage.MOUNT: mounted}
@@ -205,12 +221,18 @@ def test_private_rpc_failure_still_stops_the_attached_app(tmp_path, monkeypatch)
         def stop(self):
             lifecycle.append("explicit_stop")
 
-    def failed_remote():
+    generate = object()
+    def worker_cls():
+        assert lifecycle[-1] == "attached"
+        return Namespace(generate=generate)
+
+    def failed_remote(method):
+        assert method is generate
         lifecycle.append("rpc")
         raise RuntimeError("simulated RPC failure")
 
     monkeypatch.setitem(sys.modules, "modal", Namespace(Workspace=Workspace, Volume=Volume, App=App))
-    monkeypatch.setattr(stage, "register_private", lambda *args: Namespace(remote=failed_remote))
+    monkeypatch.setattr(stage, "register_private", lambda *args: (Namespace(remote=failed_remote), worker_cls))
     out = tmp_path / "trial"
     opts = Namespace(package=package, sha256=digest, lock=path, lock_sha256=lock_sha, out=out,
                      linux_requirements=requirements, credits_left="1", cohort=2, rounds=1)

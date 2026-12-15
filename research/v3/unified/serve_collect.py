@@ -348,19 +348,21 @@ def _register(app, modal, volume, package, requirements, lock, manifest_sha, exp
     @app.function(name="measure_base_awq", image=image, serialized=True, include_source=False,
                   volumes={stage.MOUNT: volume}, cpu=1, memory=2048, min_containers=0, max_containers=1,
                   scaledown_window=10, buffer_containers=0, retries=0, timeout=stage.MAX_LEASE_SECONDS)
-    def trial(cases):
+    def trial(cases, generate):
+        from types import SimpleNamespace
+
         import asyncio
         from pathlib import Path
 
         from research.v3.unified.serve_collect import _worker_evidence, run_cases
 
-        worker = worker_cls()
+        worker = SimpleNamespace(generate=generate)
         traces = run_cases(Path("/opt/vla-stage/package"), manifest_sha, cases, worker.generate.remote_gen.aio,
                            state=Path("/mnt/vla-v3-private-stage") / nonce, expires=expires, volume=volume)
         observed = asyncio.run(_worker_evidence(worker, volume, nonce, traces, retention, expires))
         return traces, observed
 
-    return trial
+    return trial, worker_cls
 
 
 def _live(args, cases, manifest):
@@ -391,7 +393,7 @@ def _live(args, cases, manifest):
     app = modal.App("vietlaw-d80-awq-" + nonce, include_source=False)
     opened, spend = _now_ms(), metered
     expires = int(time.time()) + seconds
-    trial = _register(app, modal, volume, args.package, args.linux_requirements, lock,
+    trial, worker_cls = _register(app, modal, volume, args.package, args.linux_requirements, lock,
                       args.manifest_sha256, expires - stage_close.RESERVE_SECONDS, nonce, retention)
     entered = False
     try:
@@ -410,7 +412,7 @@ def _live(args, cases, manifest):
                     "collector_sha256": stage.sha256(Path(__file__)), "part": args.part, "nonce": nonce,
                     "expires": expires, "opened_ms": opened, "metered_at_open": str(spend),
                 })
-                traces, worker = trial.remote(cases)
+                traces, worker = trial.remote(cases, worker_cls().generate)
                 stage.record(args.out / "worker.json", worker)
             finally:
                 stage_close.finish(app, workspace, args.out, True, expires, opened, spend)
