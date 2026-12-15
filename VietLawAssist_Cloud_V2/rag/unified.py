@@ -21,7 +21,8 @@ from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.unified_topics import (
-    authored_study_topics, course_topics, governing_articles, guarantee_articles, primary_study_topics,
+    authored_study_topics, course_topics, exam_part_articles, governing_articles, guarantee_articles,
+    primary_study_topics,
 )
 
 
@@ -347,7 +348,7 @@ class UnifiedRetriever:
 
     def retrieve(
         self, query: str, *, mode: ArchetypeMode = ArchetypeMode.AUTO,
-        as_of: date | None = None, top_k: int = 5,
+        as_of: date | None = None, top_k: int = 5, focus: str | None = None,
     ) -> EvidenceBundle:
         if not 1 <= top_k <= self.candidate_limit:
             raise ValueError("top_k must be in the configured candidate range")
@@ -389,7 +390,10 @@ class UnifiedRetriever:
         course_candidates: dict[str, RetrievedDoc] = {}
         source_lookup = getattr(self._candidate_pipeline.store, "get_doc_by_id", None)
         if source_lookup is not None:
-            for doc_id in (() if simulated else governing_articles(parsed)):
+            issue_ids = [] if simulated else governing_articles(parsed)
+            if focus and not simulated:
+                issue_ids = list(dict.fromkeys([*exam_part_articles(parsed, focus), *issue_ids]))
+            for doc_id in issue_ids:
                 if doc_id in selected:
                     continue
                 doc = candidates.pop(doc_id, None)

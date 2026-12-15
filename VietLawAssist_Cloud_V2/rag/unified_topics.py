@@ -7,6 +7,7 @@ import re
 from typing import TypeVar
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
 
 
@@ -229,6 +230,57 @@ def governing_articles(parsed: ParsedQuery) -> list[str]:
         if laws <= {"BLDS2015"}:
             return _ids("BLDS2015", _selected(q, _CIVIL_PROPOSITIONS))
     return []
+
+
+def exam_part_articles(parsed: ParsedQuery, focus: str) -> list[str]:
+    """Prioritize the legal issue asked in one part of a shared fact pattern.
+
+    These are retrieval hints. All sources still need date binding and must
+    support what the answer actually says.
+    """
+    if (parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+            or not set(parsed.mentioned_laws) <= {"BLDS2015", "HNGD2014"}):
+        return []
+    question = normalize_for_search(focus)
+    context = parsed.normalized_ascii
+    if parsed.mode == ArchetypeMode.TRUE_FALSE:
+        numbers = []
+        if (_has(question, r"di san") and _has(context, r"dung ten chung|cung dung ten|tai san chung|dong so huu")
+                and _has(question, r"toan bo|phan (?:quyen|tai san|so huu)|(?:cung )?(?:dung|ghi) ten")):
+            numbers.append(612)
+        if (_has(question, r"chau|the vi") and _has(question, r"suat|the vi|hang (?:thua ke|thu nhat)")
+                and _has(context, r"thua ke|hang thu nhat|di san|di chuc|chet truoc|mat truoc")):
+            numbers.extend((652, 651))
+        if (_has(question, r"di chuc") and _has(question, r"con (?:chua thanh nien|(?:thanh nien )?khong co kha nang lao dong)")
+                and _has(question, r"huong|phan di san|suat|bo ten|khong (?:duoc )?ghi ten")):
+            numbers.append(644)
+        return _ids("BLDS2015", numbers)
+    if parsed.mode != ArchetypeMode.QHPL_STRUCTURE or not set(parsed.mentioned_laws) <= {"BLDS2015"}:
+        return []
+
+    agency = _has(context, r"uy quyen|dai dien|nhan danh")
+    lease = _has(context, r"hop dong thue|ben (?:cho )?thue|thue tai san")
+    # Article 530 covers carriage of property. A transfer of title, a
+    # payment, a passenger trip and hiring a carrier are distinct issues.
+    transport = (_has(question, r"van chuyen|chuyen cho (?:hang|tai san)")
+                 and not _has(question, r"hanh khach|van chuyen (?:nguoi|khach)"))
+    if agency and _has(question, r"khong (?:co |duoc )?(?:quyen dai dien|uy quyen)"):
+        return _ids("BLDS2015", (142, 134))
+    if agency and _has(question, r"vuot (?:qua )?(?:pham vi|gioi han|tham quyen)"):
+        return _ids("BLDS2015", (143, 141, 139))
+    if agency and _has(question, r"(?:ky|giao ket).{0,32}(?:ten|danh nghia) (?:cua )?chinh"):
+        # Separate a person's own contract from an act purporting to bind a
+        # principal with no authority, or outside a known scope of authority.
+        return _ids("BLDS2015", (134, 142, 143) if _has(context, r"toi da|gioi han|pham vi") else (134, 142))
+    numbers = []
+    if agency and _has(question, r"uy quyen|dai dien|nhan danh|vai tro"):
+        repair = lease and _has(question, r"sua (?:chua|loi)|khac phuc")
+        numbers.extend((139, 141) if repair or _has(question, r"pham vi|vai tro|nhan danh") else (138,))
+    if lease and _has(question, r"thue(?! (?:nguoi |ben )?van chuyen\b)"):
+        numbers.append(477 if _has(question, r"sua (?:chua|loi)|khac phuc") else 472)
+    if transport:
+        numbers.append(530)
+    return _ids("BLDS2015", numbers)
 
 
 _PRIMARY_STUDY_TOPICS = (

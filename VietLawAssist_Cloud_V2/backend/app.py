@@ -670,7 +670,8 @@ def create_app(
             if trace:
                 trace.advance("retrieval")
                 bundle = await _run_blocking(app.state.unified_rag.retrieve, solving_query,
-                                             mode=resolved_mode, as_of=as_of)
+                                             mode=resolved_mode, as_of=as_of,
+                                             focus=exam_part.question if exam_part else None)
                 trace.advance("solver")
             else:
                 bundle = await _run_blocking(rag.retrieve, solving_query, mode=resolved_mode)
