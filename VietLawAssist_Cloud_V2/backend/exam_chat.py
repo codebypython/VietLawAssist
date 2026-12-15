@@ -7,6 +7,8 @@ import re
 import sqlite3
 import time
 
+from VietLawAssist_Cloud_V2.rag.effective_text import UnclearEventDate
+
 from .exam_estate import solve_estate_exam
 from .estate_exam_writer import write_estate
 from .exam_verified import specialized_answers, verified_section
@@ -31,9 +33,15 @@ def _numbered_answers(parts, text):
 
 async def _paired(app, req, trace, result, hit):
     parts = trace.exam.parts
+    def clarify(message):
+        return message, [_part_row(p, "clarification", "clarification") for p in parts], {"statutory_hits": []}, []
+
     if result["status"] == "clarify":
-        return result["answer"], [_part_row(p, "clarification", "clarification") for p in parts], {}, []
-    day = app.state.unified_rag.resolve_as_of(req.query, req.as_of)
+        return clarify(result["answer"])
+    try:
+        day = app.state.unified_rag.resolve_as_of(req.query, req.as_of)
+    except UnclearEventDate as exc:
+        return clarify(str(exc))
     response = await write_estate(req.query, result, app=app, as_of=day, trace=trace)
     start = date.fromisoformat(response["as_of"])
     hits = [{**hit(doc, i, start), "as_of": response["as_of"]} for i, doc in enumerate(response["docs"], 1)]

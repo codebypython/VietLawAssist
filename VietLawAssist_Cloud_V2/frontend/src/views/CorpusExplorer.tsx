@@ -3,11 +3,14 @@ import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import type { ArticleList, Hit, StatuteArticle } from "@/api/types";
-import { legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
+import { dateClarification, legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
 import type { OpenSource } from "./reasoning/CitationPanel";
 import { useResource } from "./useResource";
 
-type CorpusResults = Omit<ArticleList, "items"> & { items: (Hit | StatuteArticle)[] };
+type CorpusResults = Omit<ArticleList, "items"> & {
+  items: (Hit | StatuteArticle)[];
+  dateMessage?: string;
+};
 
 export default function CorpusExplorer({
   open,
@@ -29,7 +32,12 @@ export default function CorpusExplorer({
     async () => {
       if (related && q) {
         const data = await apiClient.searchHybrid({ query: q, topK: 12 });
-        return { items: data.results, total: data.results.length, ...legalUpdate(data) };
+        return {
+          items: data.results,
+          total: data.results.length,
+          dateMessage: dateClarification(data.abstain),
+          ...legalUpdate(data),
+        };
       }
       if (exact) {
         const empty = { items: [], total: 0 };
@@ -135,7 +143,8 @@ export default function CorpusExplorer({
             )}
           </div>
           {updateNotice && <p className="sub">{updateNotice}</p>}
-          {!data.items.length && (
+          {!data.items.length && data.dateMessage && <p role="status">{data.dateMessage}</p>}
+          {!data.items.length && !data.dateMessage && (
             <p>
               {mismatch
                 ? "Văn bản trong ô tìm kiếm khác với bộ luật đang chọn. Chọn Tất cả văn bản để tìm theo đề."

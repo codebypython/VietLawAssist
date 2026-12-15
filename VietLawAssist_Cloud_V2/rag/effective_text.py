@@ -5,6 +5,11 @@ import re
 
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 
+
+class UnclearEventDate(ValueError):
+    """A single edition cannot be chosen from the stated event dates."""
+
+
 # Original text, Government publication of 64/2025/QH15, articles 54, 55 and 57.
 # The indexed edition incorporates art. 1(20-22) of 87/2025/QH15 from July.
 _ORIGINAL = {

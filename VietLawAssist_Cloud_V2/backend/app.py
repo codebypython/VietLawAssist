@@ -115,7 +115,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
 from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query, parse_clause_number
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason, format_abstain_response
 from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, DenseIndex
-from VietLawAssist_Cloud_V2.rag.effective_text import vietnam_today
+from VietLawAssist_Cloud_V2.rag.effective_text import UnclearEventDate, vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.reranker import BgeRerankerV2M3
@@ -608,16 +608,21 @@ def create_app(
 
         course_reply = None
         requested_course_day = None
+        local_reply = LOCAL_REPLIES.get(scope_kind)
         if trace:
             tail = follow_up.case.assistant_turn_id if follow_up.case else linked_tail_id
             inherited_day = v3_chat.linked_day(earlier[0], tail) if earlier and tail is not None else None
-            as_of = retriever.resolve_as_of(
-                req.query if inherited_day else solving_query, req.as_of, inherited=inherited_day,
-            )
-            if retriever.legal:
+            try:
+                as_of = retriever.resolve_as_of(
+                    req.query if inherited_day else solving_query, req.as_of, inherited=inherited_day,
+                )
+            except UnclearEventDate as exc:
+                as_of = None
+                if not local_reply:
+                    local_reply = LocalReply("clarification", "clarification", str(exc))
+            if retriever.legal and as_of is not None:
                 store = v3_chat.DatedStore(store, retriever.legal, as_of)
 
-        local_reply = LOCAL_REPLIES.get(scope_kind)
         if trace and not local_reply and retriever.legal and cfg.v3_academic_sha256:
             topic = None
             if (scope_kind == "default" and not scope.evidence_hint and not trusted_context
@@ -2036,7 +2041,14 @@ def create_app(
         dated = _dated_catalog()
         if dated is not None:
             unified = app.state.unified_rag
-            day = unified.resolve_as_of(query, as_of)
+            try:
+                day = unified.resolve_as_of(query, as_of)
+            except UnclearEventDate as exc:
+                return _format_search_response(EvidenceBundle(
+                    query=query, mode=ArchetypeMode.AUTO, corpus_sha256=unified.store.corpus_sha256,
+                    abstain=AbstainDecision(should_abstain=True, reason=AbstainReason.ABSTAIN_EVENT_DATE,
+                                            message_vi=str(exc)),
+                ))
             bundle = await _run_blocking(unified.retrieve, query, as_of=day,
                                          top_k=min(top_k, unified.candidate_limit))
             bundle = await _run_blocking(_fill_dated_search, bundle, dated, query, day, top_k)

@@ -16,7 +16,7 @@ from VietLawAssist_Cloud_V2.backend.source_provenance import _verbatim_excerpt
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import extract_word_tokens, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason
-from VietLawAssist_Cloud_V2.rag.effective_text import bind_edition, edition, vietnam_today
+from VietLawAssist_Cloud_V2.rag.effective_text import UnclearEventDate, bind_edition, edition, vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
@@ -45,12 +45,64 @@ _INHERITANCE_COMPUTE = re.compile(r"\b(?:chia|tinh|phan chia|xac dinh|huong)\b")
 
 _EVENT = (
     r"(?:xay ra|pham toi|thuc hien(?: hanh vi(?: pham toi)?)?|hanh vi|hieu luc|ky ket|"
-    r"lap di chuc|mo thua ke|chet)"
+    r"lap di chuc|mo thua ke|chet|qua doi|tu vong)"
 )
-_CALENDAR_DATE = r"(?:(\d{1,2})(?: thang)? (\d{1,2})(?: nam)? (\d{4})|(\d{4}) (\d{1,2}) (\d{1,2}))"
-_EVENT_DATE = re.compile(rf"\b{_EVENT}(?: (?:thuoc|theo) (?:khoan \d+ )?dieu \d+ (?:blhs|bo luat hinh su)(?: \d{{4}})?)?"
+_CALENDAR_DATE = (
+    r"(?P<when>(?P<d>\d{1,2})(?: thang)? (?P<m>\d{1,2})(?: nam)? (?P<y>\d{4})|"
+    r"(?P<iso_y>\d{4}) (?P<iso_m>\d{1,2}) (?P<iso_d>\d{1,2}))"
+)
+_EVENT_DATE = re.compile(rf"\b(?P<event>{_EVENT})(?: (?:thuoc|theo) (?:khoan \d+ )?dieu \d+ (?:blhs|bo luat hinh su)(?: \d{{4}})?)?"
     rf"(?: vao| dung| tai thoi diem)? ngay {_CALENDAR_DATE}\b")
-_DATE_FIRST = re.compile(rf"(?<!sinh )\bngay {_CALENDAR_DATE} (?:la ngay )?{_EVENT}\b")
+_DATE_FIRST = re.compile(
+    rf"(?<!sinh )\bngay {_CALENDAR_DATE} (?:la ngay )?(?:(?:(?:ong|ba|anh|chi) )?[a-z] )?"
+    rf"(?P<event>{_EVENT})\b"
+)
+_NEXT_DATE = re.compile(rf" (?:va|hoac|den) (?:ngay )?{_CALENDAR_DATE}\b")
+
+
+def _calendar_day(match: re.Match[str]) -> date:
+    y, m, d = (int(match[key] or match["iso_" + key]) for key in ("y", "m", "d"))
+    try:
+        return date(y, m, d)
+    except ValueError as exc:
+        raise UnclearEventDate(
+            f"Ngày {d:02d}/{m:02d}/{y:04d} không hợp lệ. Hãy kiểm tra lại ngày xảy ra sự kiện."
+        ) from exc
+
+
+def _event_day(text: str) -> date | None:
+    """Use only dates linked to events, excluding birth dates and dates of unrelated facts."""
+    events: dict[date, set[str]] = {}
+    bound: set[int] = set()
+    for pattern in (_EVENT_DATE, _DATE_FIRST):
+        for match in pattern.finditer(text):
+            # A date between two events belongs to the preceding event when
+            # it is explicitly attached, e.g. 'lập di chúc ngày ... A chết ngày ...'.
+            offset = match.start("when")
+            if offset in bound:
+                continue
+            event = match["event"]
+            events.setdefault(_calendar_day(match), set()).add(event)
+            bound.add(offset)
+            if pattern is _EVENT_DATE:
+                more = _NEXT_DATE.match(text, match.end())
+                while more is not None:
+                    events.setdefault(_calendar_day(more), set()).add(event)
+                    bound.add(more.start("when"))
+                    more = _NEXT_DATE.match(text, more.end())
+    if len(events) > 1 and re.search(r"\b(?:chia (?:di san|thua ke)|thoi diem mo thua ke)\b", text):
+        # A will's execution date is distinct from the opening of the estate.
+        openings = [day for day, types in events.items() if types & {"chet", "qua doi", "tu vong", "mo thua ke"}]
+        if len(openings) == 1 and all(day == openings[0] or types == {"lap di chuc"}
+                                     for day, types in events.items()):
+            return openings[0]
+    if len(events) > 1:
+        days = ", ".join(f"{day:%d/%m/%Y}" for day in sorted(events)[:4])
+        raise UnclearEventDate(
+            f"Có nhiều ngày sự kiện ({days}). Hãy nêu một ngày cần áp dụng luật "
+            "hoặc tách từng sự kiện thành câu hỏi riêng kèm ngày tương ứng."
+        )
+    return next(iter(events), None)
 
 
 class AcademicSearch(Protocol):
@@ -214,14 +266,8 @@ class UnifiedRetriever:
         if explicit is not None:
             return explicit
         norm = normalize_for_search(query)
-        observed: set[date] = set()
-        for day, month, year, iso_year, iso_month, iso_day in _EVENT_DATE.findall(norm) + _DATE_FIRST.findall(norm):
-            try:
-                observed.add(date(int(year or iso_year), int(month or iso_month), int(day or iso_day)))
-            except ValueError:
-                continue
-        if len(observed) == 1:
-            return observed.pop()
+        if (observed := _event_day(norm)) is not None:
+            return observed
         if (
             re.search(r"\b(?:ban goc|ban ban dau|chua sua doi)\b", norm)
             and "VBQPPL2025" in parse_legal_query(query).mentioned_laws
@@ -232,7 +278,7 @@ class UnifiedRetriever:
         today = vietnam_today()
         if year := estate_reference_year(query):
             return today if year == today.year else date(year, 12, 31)
-        if inherited is not None and not observed:
+        if inherited is not None:
             return inherited
         return today
 

@@ -24,3 +24,12 @@ export function sharedLegalUpdate(rows: LegalUpdate[]): LegalUpdate {
   });
   return sameUpdate ? first : {};
 }
+
+export function dateClarification(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return;
+  const decision = value as Record<string, unknown>;
+  const text = decision.message_vi;
+  if (decision.reason === "ABSTAIN_EVENT_DATE" && decision.should_abstain === true &&
+      typeof text === "string" && text.trim() && text.length <= 320 &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) return text.trim();
+}

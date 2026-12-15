@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { legalUpdate, sharedLegalUpdate } from "../src/context/legal-update.ts";
+import { legalUpdate, sharedLegalUpdate, dateClarification } from "../src/context/legal-update.ts";
 
 const update = {
   legal_checked_through: "2025-08-20",
@@ -23,4 +23,16 @@ test("shows one shared notice for exact lookups only when the displayed document
   assert.deepEqual(sharedLegalUpdate([update, {}]), {});
   assert.deepEqual(sharedLegalUpdate([update, { ...update, legal_checked_through: "2025-08-21" }]), {});
   assert.deepEqual(sharedLegalUpdate([update, { ...update, legal_update_notice: "Nội dung khác." }]), {});
+});
+
+test("shows a date clarification only for an explicit request to clarify", () => {
+  const message_vi = "Có hai mốc ngày. Vui lòng tách từng hành vi.";
+  const decision = { reason: "ABSTAIN_EVENT_DATE", should_abstain: true, message_vi };
+  assert.equal(dateClarification(decision), message_vi);
+  assert.equal(dateClarification(undefined), undefined);
+  assert.equal(dateClarification({ ...decision, should_abstain: false }), undefined);
+  assert.equal(dateClarification({ ...decision, reason: "ABSTAIN_EMPTY_RESULTS" }), undefined);
+  for (const value of [null, {}, "\n", "x".repeat(321), "Cần \u202Emốc ngày"]) {
+    assert.equal(dateClarification({ ...decision, message_vi: value }), undefined);
+  }
 });

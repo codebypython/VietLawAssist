@@ -387,7 +387,7 @@ export const apiClient = {
     topK?: number;
     denseMode?: string;
   }) =>
-    requestJson<{ results: Hit[] } & LegalUpdate>("/api/v1/search", {
+    requestJson<{ results: Hit[]; abstain?: unknown } & LegalUpdate>("/api/v1/search", {
       method: "POST",
       body: JSON.stringify({
         query,
