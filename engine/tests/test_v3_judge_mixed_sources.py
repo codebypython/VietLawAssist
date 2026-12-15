@@ -101,3 +101,25 @@ def test_standalone_course_sqlite_preserves_legacy_ids(tmp_path):
         """)
     row = SourceCatalog.load([path]).check(Citation(source_id="legacy-passages"), None)
     assert (row.status, row.source.kind) == ("verified", "academic")
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_course_and_sqlite_only_tone_placement_differences_collapse(mixed_corpus, tmp_path, reverse):
+    path = tmp_path / "units.json"
+    path.write_text(json.dumps({"units": [{"unit_code": STUDY, "content": "HÒAN TÒAN có hiệu lực"}]}), encoding="utf8")
+    with sqlite3.connect(mixed_corpus) as db:
+        db.execute("UPDATE textbook_chunks SET content=? WHERE chunk_id=?", ("HOÀN TOÀN có hiệu lực", STUDY))
+    files = [path, mixed_corpus] if reverse else [mixed_corpus, path]
+    cat = SourceCatalog.load(files)
+    check = cat.check(Citation(source_id=STUDY), NEW)
+    assert check.status == "verified" and check.source.text == "HOÀN TOÀN có hiệu lực"
+    assert cat.check(Citation(source_id=STUDY, quote="không có hiệu lực"), NEW).status == "misquoted"
+    assert cat.check(Citation(source_id=STUDY, quote="HOÀN TOÀN có hiệu lực"), NEW).status == "verified"
+    # When there is only one source, preserve its exact wording.
+    assert SourceCatalog.load([path]).check(Citation(source_id=STUDY), NEW).source.text == "HÒAN TÒAN có hiệu lực"
+
+
+def test_academic_conflict_still_blocks_when_source_wording_disagrees(mixed_corpus, tmp_path):
+    path = tmp_path / "units.json"
+    path.write_text(json.dumps({"units": [{"unit_code": STUDY, "content": "Other content"}]}), encoding="utf8")
+    assert SourceCatalog.load([mixed_corpus, path]).check(Citation(source_id=STUDY), NEW).status == "ambiguous_edition"

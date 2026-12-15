@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 import re
 import sqlite3
 
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
+from VietLawAssist_Cloud_V2.data.text_norm import fix_vietnamese_diphthong_tones, normalize_nfc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.rag.effective_text import edition_end
 
@@ -87,7 +88,24 @@ class SourceCatalog:
         for item in sources:
             key = canonical(item.source_id)
             bucket = self._index.setdefault(key, [])
-            if item not in bucket:
+            if item in bucket:
+                continue
+            if item.kind == "academic" and COURSE_CHUNK_ID.fullmatch(key):
+                # The SQLite builder relocates tone marks in the pinned course
+                # JSON. Merge only copies with identical ID and audit metadata.
+                # Keep source text verbatim, preferring the actual normalized
+                # copy if both are supplied. Never normalize statutes or quotes.
+                for index, previous in enumerate(bucket):
+                    if replace(previous, text=item.text) != item:
+                        continue
+                    normalized = normalize_nfc(fix_vietnamese_diphthong_tones(previous.text))
+                    if normalized == normalize_nfc(fix_vietnamese_diphthong_tones(item.text)):
+                        if item.text == normalized:
+                            bucket[index] = item
+                        break
+                else:
+                    bucket.append(item)
+            else:
                 bucket.append(item)
 
     @classmethod
