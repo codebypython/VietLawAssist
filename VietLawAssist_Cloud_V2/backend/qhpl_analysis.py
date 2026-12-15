@@ -861,16 +861,31 @@ _UNCERTAIN_FACT = re.compile(
     r"(?:neu|cho biet|xac dinh|ket luan)|"
     r"chua ro|khong ro|can (?:lam ro|xac dinh|kiem tra)|gia dinh|gia su|cho du)\b"
 )
-_AGE_COMPARISON = r"(?:tu du|tu|da du|du|it nhat|hon|tren|chua du|duoi|toi da|khong qua)"
+_AGE_COMPARISON = r"(?:tu du|tu|da du|du|it nhat|hon|tren|chua du|duoi|toi da|khong qua|khong du)"
 _AGE_VALUE = r"(?:\d{1,3}|(?:(?:hai|ba|bon|nam|sau|bay|tam|chin) )?muoi(?: [a-z]+)?|mot|hai|ba|bon|nam|sau|bay|tam|chin)"
 _AGE_CLAIM = re.compile(
     rf"\b(?:(?:(?P<comparison>{_AGE_COMPARISON}) )?(?P<age>{_AGE_VALUE}) tuoi\b"
     r"|(?P<majority>chua thanh nien|thanh nien|truong thanh)\b)"
 )
-_FULL_CAPACITY = re.compile(
-    r"\b(?:day du nang luc hanh vi(?: dan su)?|nang luc hanh vi(?: dan su)? day du)\b"
+_CIVIL_CAPACITY = r"nang luc hanh vi(?: dan su)?"
+_CAPACITY_STATUS = re.compile(
+    rf"\b(?P<verb>(?:khong |chang )?(?:co (?:day du |du )?|day du |du )"
+    r"|mat |bi (?:han che |tuyen bo mat ))"
+    rf"(?:{_CIVIL_CAPACITY}|nang luc phap luat(?: dan su)?(?: nguoi lon)? va "
+    r"(?:nang luc )?hanh vi(?: dan su)?)\b"
+    r"(?P<degree> day du\b| (?:khong )?phu hop\b| (?:de|voi|cho) (?:giao dich|giao ket|mua ban)\b)?"
 )
-_CAPACITY_LEAD = re.compile(r"^(?:nang luc hanh vi(?: dan su)?|nang luc cua (?:ben|nguoi))\b")
+_CAPACITY_HEADING = re.compile(rf"^{_CIVIL_CAPACITY}\b (?P<value>.+)")
+_CAPACITY_CONTINUATION = re.compile(
+    rf"\bva (?=(?:khong |chang )?(?:co (?:day du |du )?|day du |du ){_CIVIL_CAPACITY}\b)"
+)
+_DEONTIC = re.compile(
+    r"\b(?:can(?! cu\b)|phai|yeu cau|doi hoi|dieu kien(?: la)?)(?:\s|$)"
+)
+_HYPOTHETICAL = re.compile(r"\b(?:neu|gia dinh|gia su|vi du)\b")
+_CONDITION_AFTER = re.compile(r"\b(?:hay khong|neu|tuy theo|tru khi|voi dieu kien|chi khi|thi)\b|^(?:khong)$")
+_NOT_ESTABLISHED = re.compile(r"\b(?:chua|khong) (?:duoc )?(?:xac dinh|chung minh)\b")
+
 _ROLE_BLOCK = re.compile(r"^\s*(?:[-*#]+\s+|\d+[.)]\s+)*(.+?)\s*:")
 _STATEMENT_BREAK = re.compile(r"[!?\n;]+|(?<!\d)\.|\.(?!\d)", re.UNICODE)
 
@@ -905,7 +920,7 @@ def _age_claim(match: re.Match[str]) -> tuple[int, int] | None:
         return number, 130
     if cmp in {"hon", "tren"}:
         return number + 1, 130
-    if cmp in {"chua du", "duoi"}:
+    if cmp in {"chua du", "duoi", "khong du"}:
         return 0, number - 1
     if cmp in {"toi da", "khong qua"}:
         return 0, number
@@ -916,12 +931,13 @@ def _capacity_claims(text: str, subject: str):
     # A new named party starts a new predicate, including within a single sentence.
     actors_pattern = rf"{subject}(?:(?: va | cung ){subject})*"
     party_starts = re.compile(
-        rf"(?:^|\b(?:va|con|trong khi|nhung|ve|chu the|khac voi|de cho biet) )"
+        rf"(?:^|\b(?:va|con|trong khi|nhung|ve|chu the|khac voi|de cho biet|theo de(?: bai)?|do|vi|boi vi) )"
         rf"(?P<actors>{actors_pattern})\b"
     )
     predicate_starts = re.compile(
         r"^(?:(?:la|deu|da|cung|vua|van|hien|duoc xac dinh|mot|nguoi|ca nhan) |\b(?:rat|vua) )*"
         r"(?:(?:la )?ben |co\b|du\b|tren\b|hon\b|it nhat\b|day du\b|nang luc\b|"
+        r"khong\b|chang\b|chua\b|mat\b|bi\b|"
         r"tu\b|chua\b|thanh nien\b|truong thanh\b|duoi\b|\d|(?:muoi|hai|ba|bon|nam|sau|bay|tam|chin) )"
     )
     new_party_after_punctuation = re.compile(r",\s+(?=\w)")
@@ -946,21 +962,70 @@ def _capacity_claims(text: str, subject: str):
                 predicate = clause[lead.end():end].strip()
                 if predicate_starts.match(predicate):
                     yield from _predicate_capacity_claims(actors, predicate)
-            if not matches and block_actors and _CAPACITY_LEAD.match(clause):
-                yield from _predicate_capacity_claims(block_actors, clause)
+            if not matches and block_actors:
+                if heading := _CAPACITY_HEADING.match(clause):
+                    # Preserve the heading's subject, while parsing the value as an assertion.
+                    value = heading["value"]
+                    if value.startswith(("phu hop", "day du", "khong phu hop")):
+                        self_contained = f"co nang luc hanh vi {value}"
+                        yield from _predicate_capacity_claims(block_actors, self_contained)
+                    else:
+                        yield from _predicate_capacity_claims(block_actors, value)
+
+
+def _capacity_claim_value(match: re.Match[str]) -> str:
+    verb, degree = match["verb"].strip(), (match["degree"] or "").strip()
+    if verb.startswith(("mat", "bi tuyen bo mat")):
+        return "lost_capacity"
+    if verb.startswith("bi han che"):
+        return "limited_capacity"
+    negative = verb.startswith(("khong", "chang"))
+    if degree == "khong phu hop":
+        return "not_fit"
+    if "day du" in verb or degree == "day du":
+        return "not_full" if negative else "full_capacity"
+    if degree or verb.endswith("du") or verb == "du":
+        return "not_fit" if negative else "fit"
+    return "no_capacity" if negative else "capacity"
+
+
+def _nonassertion(prefix: str, suffix: str) -> bool:
+    # Local qualifier for the current predicate. A new assertion elsewhere
+    # in the answer cannot make an unproved assertion conditional.
+    return bool(
+        _UNCERTAIN_FACT.search(prefix) or _NOT_ESTABLISHED.search(prefix)
+        or _HYPOTHETICAL.search(prefix) or _DEONTIC.search(prefix)
+        or _CONDITION_AFTER.search(suffix.strip())
+    )
 
 
 def _predicate_capacity_claims(actors: tuple[str, ...], predicate: str):
-    for pattern in (_AGE_CLAIM, _FULL_CAPACITY):
-        for claim in pattern.finditer(predicate):
-            prefix = predicate[:claim.start()]
-            if (_UNCERTAIN_FACT.search(prefix) or re.search(r"\b(?:neu|gia dinh|vi du)\b", prefix)
-                    or re.search(r"\b(?:can|phai|khong|chang|yeu cau)\s*$", prefix)
-                    or re.search(r"\b(?:hay khong|neu|tuy theo)\b", predicate[claim.end():])):
-                continue
-            value = _age_claim(claim) if pattern is _AGE_CLAIM else "full_capacity"
-            if value is not None:
-                yield from ((actor, value) for actor in actors)
+    for claim in _AGE_CLAIM.finditer(predicate):
+        prefix, suffix = predicate[:claim.start()], predicate[claim.end():]
+        if next_claim := _CAPACITY_CONTINUATION.search(suffix):
+            suffix = suffix[:next_claim.start()]
+        if (_nonassertion(prefix, suffix)
+                or re.search(r"\b(?:khong|chang)\s*$", prefix)):
+            continue
+        if (value := _age_claim(claim)) is not None:
+            yield from ((actor, value) for actor in actors)
+    for claim in _CAPACITY_STATUS.finditer(predicate):
+        prefix, suffix = predicate[:claim.start()], predicate[claim.end():]
+        # A new "có năng lực..." after "và" is a separate assertion when
+        # the preceding predicate only qualified an unrelated attribute.
+        if prefix.endswith("va ") and re.search(r"\btuoi\b", prefix):
+            if not (_HYPOTHETICAL.search(prefix) or _DEONTIC.search(prefix)):
+                prefix = ""
+        if not _nonassertion(prefix, suffix):
+            yield from ((actor, _capacity_claim_value(claim)) for actor in actors)
+
+
+def _capacity_supported(proposed: str, support: Sequence[str]) -> bool:
+    # General capacity may be supported by a stronger assertion about the
+    # same person. Fitness for this transaction needs its own case evidence.
+    if proposed == "capacity":
+        return any(value in {"capacity", "fit", "full_capacity"} for value in support)
+    return proposed in support
 
 
 def _unproved_capacity(facts: str, draft: str) -> bool:
@@ -968,15 +1033,16 @@ def _unproved_capacity(facts: str, draft: str) -> bool:
     grounded = tuple(_capacity_claims(facts, subject))
     for actor, proposed in _capacity_claims(draft, subject):
         support = [value for name, value in grounded if name == actor]
-        if proposed == "full_capacity":
-            if proposed not in support:
+        if isinstance(proposed, str):
+            if not _capacity_supported(proposed, [v for v in support if isinstance(v, str)]):
                 return True
         elif not any(
-            interval != "full_capacity" and proposed[0] <= interval[0] <= interval[1] <= proposed[1]
+            isinstance(interval, tuple) and proposed[0] <= interval[0] <= interval[1] <= proposed[1]
             for interval in support
         ):
             return True
     return False
+
 
 
 _KIND_DELIVERY = re.compile(
