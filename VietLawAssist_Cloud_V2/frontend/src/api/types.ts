@@ -241,7 +241,12 @@ export interface ChatResult {
   anchor?: SymbolicAnchor;
   telemetry: Telemetry;
 }
-export interface ArticleList {
+export interface LegalUpdate {
+  legal_checked_through?: string;
+  legal_update_notice?: string;
+}
+
+export interface ArticleList extends LegalUpdate {
   items: StatuteArticle[];
   total: number;
 }
@@ -279,9 +284,8 @@ export interface StatuteRequest {
   label?: string;
 }
 
-export interface StatuteArticle {
+export interface StatuteArticle extends LegalUpdate {
   as_of?: string;
-  legal_update_notice?: string;
   clause_number?: ClauseNumber;
   edition_id?: string;
   document_number?: string;

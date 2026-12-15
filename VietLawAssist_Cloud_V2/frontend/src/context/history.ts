@@ -1,3 +1,4 @@
+import { legalUpdate } from "./legal-update.ts";
 import type {
   CaseAction,
   ChatResult,
@@ -167,19 +168,7 @@ function proof(a?: SymbolicAnchor) {
       : [],
   };
 }
-function legalUpdate(p: Provenance): Pick<Provenance, "legal_checked_through" | "legal_update_notice"> {
-  const day = p.legal_checked_through;
-  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return {};
-  const parsed = new Date(day);
-  if (!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== day) return {};
 
-  const notice = p.legal_update_notice;
-  return {
-    legal_checked_through: day,
-    legal_update_notice: typeof notice === "string" && notice.trim() && notice.length <= 320 &&
-      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(notice) ? notice.trim() : undefined,
-  };
-}
 export function publicTurn(t: Turn): Turn {
   const m = t.telemetry;
   const p = m?.final_provenance ?? t.provenance;

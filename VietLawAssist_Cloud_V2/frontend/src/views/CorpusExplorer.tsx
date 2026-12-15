@@ -2,8 +2,12 @@ import { useState } from "react";
 import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup";
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
+import type { ArticleList, Hit, StatuteArticle } from "@/api/types";
+import { legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
 import type { OpenSource } from "./reasoning/CitationPanel";
 import { useResource } from "./useResource";
+
+type CorpusResults = Omit<ArticleList, "items"> & { items: (Hit | StatuteArticle)[] };
 
 export default function CorpusExplorer({
   open,
@@ -21,11 +25,11 @@ export default function CorpusExplorer({
   const limit = 12;
   const exact = !related ? parseLookup(q) : undefined;
   const mismatch = exact?.lawCode && lawCode && exact.lawCode !== lawCode;
-  const result = useResource(
+  const result = useResource<CorpusResults>(
     async () => {
       if (related && q) {
-        const { results } = await apiClient.searchHybrid({ query: q, topK: 12 });
-        return { items: results, total: results.length };
+        const data = await apiClient.searchHybrid({ query: q, topK: 12 });
+        return { items: data.results, total: data.results.length, ...legalUpdate(data) };
       }
       if (exact) {
         const empty = { items: [], total: 0 };
@@ -38,7 +42,7 @@ export default function CorpusExplorer({
             point: typeof exact.clause === "string" ? exact.point : undefined,
           });
           const items = lookupRows(data, exact, lawCode);
-          return { items, total: items.length };
+          return { items, total: items.length, ...sharedLegalUpdate(items) };
         } catch (e) {
           if ((e as { status?: number }).status === 404) return empty;
           throw e;
@@ -54,6 +58,7 @@ export default function CorpusExplorer({
     JSON.stringify([q, lawCode, offset, related]),
   );
   const data = result.data;
+  const updateNotice = data && legalUpdate(data).legal_update_notice;
   return (
     <div className="library">
       <h1>Tra cứu luật</h1>
@@ -129,6 +134,7 @@ export default function CorpusExplorer({
               </button>
             )}
           </div>
+          {updateNotice && <p className="sub">{updateNotice}</p>}
           {!data.items.length && (
             <p>
               {mismatch

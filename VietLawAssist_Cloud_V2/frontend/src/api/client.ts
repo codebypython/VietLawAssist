@@ -14,6 +14,7 @@ import type {
   ModelStatusResponse,
   PatchOperation,
   ArticleList,
+  LegalUpdate,
   Chapter,
   Unit,
   Hit,
@@ -386,7 +387,7 @@ export const apiClient = {
     topK?: number;
     denseMode?: string;
   }) =>
-    requestJson<{ results: Hit[] }>("/api/v1/search", {
+    requestJson<{ results: Hit[] } & LegalUpdate>("/api/v1/search", {
       method: "POST",
       body: JSON.stringify({
         query,
