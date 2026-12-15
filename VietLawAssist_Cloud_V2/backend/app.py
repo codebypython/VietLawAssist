@@ -1230,13 +1230,26 @@ def create_app(
                 finish_reason = None
                 upstream_done = False
                 fsm = ThinkStreamFSM()
+                repetition = v3_chat.AnswerRepetition() if trace else None
+                repeated = False
+                delta_count = 0
                 parts: List[str] = []
+
+                def consume(pieces):
+                    nonlocal repeated
+                    for channel, text in pieces:
+                        if channel == "answer":
+                            parts.append(text)
+                            if repetition and repetition.feed(text):
+                                repeated = True
+                                break
                 stream_err: Optional[Dict[str, Any]] = None
                 try:
                     timeout = max(0.0, trace.deadline - time.perf_counter()) if trace else None
                     async with asyncio.timeout(timeout):
                         stream_chat = getattr(llm, "stream_v3_chat", llm.stream_chat) if trace else llm.stream_chat
-                        async for item in stream_chat(messages=messages_in, temperature=temperature):
+                        stream = stream_chat(messages=messages_in, temperature=temperature)
+                        async for item in stream:
                             kind = item["type"]
                             if trace and kind == "error":
                                 stream_err = {
@@ -1258,8 +1271,15 @@ def create_app(
                                 raw_llm_used = True
                                 if ttft_ms is None:
                                     ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
-                                parts.extend(text for channel, text in fsm.feed(item["content"]) if channel == "answer")
-                        parts.extend(text for channel, text in fsm.flush() if channel == "answer")
+                                delta_count += 1
+                                consume(fsm.feed(item["content"]))
+                                if repeated and delta_count > 1:
+                                    # A single RPC delta may still have a terminal usage receipt.
+                                    # Stop an actual stream before it consumes the request budget.
+                                    if hasattr(stream, "aclose"):
+                                        await stream.aclose()
+                                    break
+                        consume(fsm.flush())
                 except (TimeoutError, ConnectionError) as exc:
                     stream_err = {
                         "type": "error",
@@ -1276,6 +1296,8 @@ def create_app(
                     }
                 if trace:
                     trace.advance("verification")
+                if repeated and not stream_err:
+                    return "", {"type": "error", "code": "LLM_REPETITION", "retryable": False}
                 return "".join(parts).strip(), stream_err
 
             if local_reply:
@@ -1403,6 +1425,8 @@ def create_app(
 
                 if trace and trace.prompt_blocked:
                     status = "fallback"
+                elif error and error.get("code") == "LLM_REPETITION":
+                    status, fallback_reason, error = "fallback", "repetition", None
                 elif error is not None:
                     answer_source = "unavailable"
                     status = "error"

@@ -124,6 +124,8 @@ def source_review(audit, evidence, date, *, required_ids):
 
 def failure_reason(error, status):
     code = (error or {}).get("code", "")
+    if code == "LLM_REPETITION":
+        return "repetition"
     if "TIMEOUT" in code or "DEADLINE" in code:
         return "timeout"
     if "INCOMPLETE" in code or status == "truncated":

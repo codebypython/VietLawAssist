@@ -390,6 +390,32 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
     return None
 
 
+class AnswerRepetition:
+    """Detect consecutive copies of a long sentence across visible stream chunks."""
+
+    def __init__(self):
+        self._parts = []
+        self._previous = ""
+        self._count = 0
+
+    def feed(self, text: str) -> bool:
+        start = 0
+        for boundary in re.finditer(r"[.!?\n]", text):
+            self._parts.append(text[start:boundary.start()])
+            start = boundary.end()
+            sentence = " ".join("".join(self._parts).split())
+            self._parts.clear()
+            if not sentence:
+                continue
+            self._count = self._count + 1 if sentence == self._previous else 1
+            self._previous = sentence
+            if self._count >= 4 and len(sentence) >= 32 and len(sentence.split()) >= 6:
+                return True
+        if start < len(text):
+            self._parts.append(text[start:])
+        return False
+
+
 def rubric_issue(mode, text, *, question="", evidence_text=""):
     """Minimum checks independent of whether a reference solver was available."""
     if mode == "QPPL_STRUCTURE":
