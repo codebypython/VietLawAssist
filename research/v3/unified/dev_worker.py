@@ -33,6 +33,8 @@ PRECISION = "bf16"
 MAX_WINDOW = 8192
 MAX_OUTPUT = 2048
 MAX_LEASE = 7200
+CPU_CORES = 2
+MEMORY_MIB = 12288
 STARTUP_TIMEOUT = 360
 REQUEST_TIMEOUT = 150
 DECODING = {"temperature": .05, "top_p": 1.0, "frequency_penalty": .15, "n": 1}
@@ -277,7 +279,7 @@ if _modal is not None:
 
 def register(app, modal, *, inventory_path: Path, inventory_sha256: str, expires: int,
              adapter_dir: Path | None = None, adapter_sha256: str | None = None,
-             adapter_config_sha256: str | None = None):
+             adapter_config_sha256: str | None = None, limit_worker_resources: bool = False):
     """Register an on-demand private class. The launcher owns the workspace, budget and app scope."""
     if (modal is not _modal or version("modal") != "1.7.0"
             or (os.getenv("MODAL_PROFILE"), os.getenv("MODAL_ENVIRONMENT")) != (WORKSPACE, ENVIRONMENT)):
@@ -305,8 +307,10 @@ def register(app, modal, *, inventory_path: Path, inventory_sha256: str, expires
         for name in ADAPTER_FILES:
             image = image.add_local_file(adapter_dir / name, str(ADAPTER / name))
         env.update(VLA_D80_ADAPTER_WEIGHTS=adapter_sha256, VLA_D80_ADAPTER_CONFIG=adapter_config_sha256)
+    cpu = (CPU_CORES, CPU_CORES) if limit_worker_resources else CPU_CORES
+    memory = (MEMORY_MIB, MEMORY_MIB) if limit_worker_resources else MEMORY_MIB
     return app.cls(
-        image=image, gpu="L4", cpu=2, memory=12288, min_containers=0, max_containers=1,
+        image=image, gpu="L4", cpu=cpu, memory=memory, min_containers=0, max_containers=1,
         buffer_containers=0, retries=0, scaledown_window=30, timeout=REQUEST_TIMEOUT,
         startup_timeout=STARTUP_TIMEOUT, block_network=True, include_source=False,
         serialized=False, env=env,

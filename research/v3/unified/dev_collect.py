@@ -277,16 +277,37 @@ def write_results(root, lock, cases, traces, session):
     }
 
 
-def lease_seconds(used, credits):
+MIN_OPERATING_SECONDS = worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS
+
+
+def validate_max_lease_seconds(value):
+    require(type(value) is int and MIN_OPERATING_SECONDS < value <= worker.MAX_LEASE,
+            f"D80 max lease must be an integer in {MIN_OPERATING_SECONDS + 1}..{worker.MAX_LEASE} seconds")
+    return value
+
+
+def parse_max_lease_seconds(value):
+    try:
+        return validate_max_lease_seconds(int(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def lease_seconds(used, credits, *, max_seconds=None):
     spent = modal_p18.usd(str(used))
     if spent >= modal_p18.STOP_USD:
         raise ValueError("Spending stop threshold reached for research")
+    ceiling = worker.MAX_LEASE
+    spending_limit = modal_p18.CAP_USD
+    if max_seconds is not None:
+        ceiling = validate_max_lease_seconds(max_seconds)
+        # Keep the opt-in reservation below the admission threshold at the current meter.
+        spending_limit = modal_p18.STOP_USD
     # BF16 generations are sequential. Reserve for one L4, CPU, memory, image and cleanup.
-    allowance = min(modal_p18.usd(credits), modal_p18.CAP_USD - spent) - Decimal("0.25")
-    seconds = int(allowance * 3600 / Decimal("1.10"))
-    require(seconds > worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS,
-            "Insufficient budget for the worker startup and shutdown")
-    return min(seconds, worker.MAX_LEASE)
+    allowance = min(modal_p18.usd(credits), spending_limit - spent) - Decimal("0.25")
+    seconds = min(ceiling, int(allowance * 3600 / Decimal("1.10")))
+    require(seconds > MIN_OPERATING_SECONDS, "Insufficient budget for the worker startup and shutdown")
+    return seconds
 
 
 def adapter_options(args):
@@ -360,7 +381,8 @@ async def confirm_close(app, workspace, root, receipt, attached, failure):
     return closed
 
 
-async def live_run(root, inventory, seed, credits, adapter, collect):
+async def live_run(root, inventory, seed, credits, adapter, collect, *, max_lease_seconds=None,
+                   limit_worker_resources=False):
     modal_p18.validate_workspace(os.getenv("MODAL_PROFILE"), os.getenv("MODAL_ENVIRONMENT"))
     expected = expected_pins(worker.read_inventory(inventory, INVENTORY), adapter)
     import modal
@@ -371,21 +393,31 @@ async def live_run(root, inventory, seed, credits, adapter, collect):
         records = await asyncio.to_thread(modal_p18.list_research_apps)
         require(all(modal_p18.is_stopped(row) for row in records), "Research app still active")
         cost = modal_p18.usd(str((await workspace.billing.summary.aio()).metered_cost))
-    seconds = lease_seconds(cost, credits)
+    seconds = lease_seconds(cost, credits, max_seconds=max_lease_seconds)
+    # Bound controller time even if the launcher's wall clock moves backwards.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + seconds - modal_p18.CLEANUP_SECONDS
     expires = int(time.time()) + seconds
     owner = uuid4().hex
     name = "vietlaw-d80-research-" + owner
     app = modal.App(name, include_source=False, tags={"vietlaw-d80-run": owner})
     cls = worker.register(app, modal, inventory_path=inventory, inventory_sha256=INVENTORY,
-                          expires=expires, **adapter)
+                          expires=expires, limit_worker_resources=limit_worker_resources, **adapter)
     reservation = {"app": name, "workspace": workspace.name, "environment": worker.ENVIRONMENT,
                    "expires_at_unix": expires, "metered_start": str(cost), "checked_credits": credits,
                    "owner_tag": owner, "inventory_sha256": INVENTORY, "seconds": seconds, "expected": expected}
+    if max_lease_seconds is not None:
+        reservation["max_lease_seconds"] = max_lease_seconds
+    if limit_worker_resources:
+        reservation["worker_limits"] = {"cpu_cores": worker.CPU_CORES, "memory_mib": worker.MEMORY_MIB}
     save(root, "reservation.json", json_bytes(reservation))
     started = False
     failure = "collection_failed"
     try:
-        async with asyncio.timeout(expires - time.time() - modal_p18.CLEANUP_SECONDS):
+        wall_remaining = expires - time.time() - modal_p18.CLEANUP_SECONDS
+        if min(wall_remaining, deadline - loop.time()) < worker.STARTUP_TIMEOUT + worker.REQUEST_TIMEOUT:
+            raise TimeoutError("D80 research lease cannot cover startup after registration")
+        async with asyncio.timeout_at(min(deadline, loop.time() + wall_remaining)):
             async with app.run.aio(detach=False, environment_name=worker.ENVIRONMENT):
                 started = True
                 remote = cls()
@@ -394,9 +426,10 @@ async def live_run(root, inventory, seed, credits, adapter, collect):
                     identity = await remote.identity.remote.aio()
                 validate_identity(identity, expected)
                 save(root, "identity.json", json_bytes({"app_id": app.app_id, **identity}))
-                loop = asyncio.get_running_loop()
 
                 def invoke(*args):
+                    if deadline - loop.time() < worker.REQUEST_TIMEOUT:
+                        raise TimeoutError("D80 research lease cannot cover another model request")
                     worker.lease(expires, worker.REQUEST_TIMEOUT + modal_p18.CLEANUP_SECONDS)
                     call = asyncio.run_coroutine_threadsafe(remote.generate.remote.aio(*args), loop)
                     try:
@@ -431,6 +464,10 @@ def parse(argv=None):
         if name == "live":
             p.add_argument("--inventory", type=Path, required=True)
             p.add_argument("--credits-left", required=True)
+            p.add_argument("--max-lease-seconds", type=parse_max_lease_seconds,
+                           help="Wall-time cap including the shutdown reserve. Keep credits-left at the checked balance.")
+            p.add_argument("--limit-worker-resources", action="store_true",
+                           help=f"Set worker CPU and RAM limits to {worker.CPU_CORES} cores and {worker.MEMORY_MIB} MiB.")
             p.add_argument("--p18-results", type=Path, required=True)
             p.add_argument("--adapter-receipt", type=Path)
             p.add_argument("--adapter-pin")
@@ -485,7 +522,10 @@ def execute(args):
             rows.close()
 
     if args.action == "live":
-        report = asyncio.run(live_run(args.output, args.inventory, args.seed, args.credits_left, adapter, collect))
+        report = asyncio.run(live_run(
+            args.output, args.inventory, args.seed, args.credits_left, adapter, collect,
+            max_lease_seconds=args.max_lease_seconds, limit_worker_resources=args.limit_worker_resources,
+        ))
     else:
         report = collect(Session.offline(arm, args.seed))
     stage_bundle.verify(args.package, package_pin)

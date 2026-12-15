@@ -183,7 +183,8 @@ def test_attempt_without_a_worker_result_invalidates_comparison():
 
 
 @pytest.mark.parametrize("outcome", ["ok", "forced", "still_running", "lower_bill", "busy", "lost_stop",
-                                     "time_limit", "ambiguous", "over_limit", "no_bill", "wrong_id"])
+                                     "time_limit", "ambiguous", "over_limit", "no_bill", "wrong_id",
+                                     "capped", "capped_budget_stop"])
 def test_bound_collection_and_provider_teardown(tmp_path, monkeypatch, outcome):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
@@ -230,15 +231,35 @@ def test_bound_collection_and_provider_teardown(tmp_path, monkeypatch, outcome):
             if outcome == "lost_stop":
                 raise ConnectionError("response lost")
 
+    metered_before = "16.75" if outcome == "capped_budget_stop" else "0.20"
+    cap_options = {"max_lease_seconds": 5900, "limit_worker_resources": True} if outcome.startswith("capped") else {}
+    recorded_options = {}
+    loop_deadlines = []
+    original_timeout_at = asyncio.timeout_at
+
+    def observe_deadline(deadline):
+        loop_deadlines.append(deadline - asyncio.get_running_loop().time())
+        return original_timeout_at(deadline)
+
+    if cap_options:
+        monkeypatch.setattr(asyncio, "timeout_at", observe_deadline)
     last = {"lower_bill": "0.19", "over_limit": "16.91"}.get(outcome, "0.21")
-    updates = [SimpleNamespace(metered_cost="0.20"),
+    updates = [SimpleNamespace(metered_cost=metered_before),
                OSError() if outcome == "no_bill" else SimpleNamespace(metered_cost=last)]
     workspace = SimpleNamespace(hydrate=SimpleNamespace(aio=AsyncMock()), name=worker.WORKSPACE,
                                 billing=SimpleNamespace(summary=SimpleNamespace(aio=AsyncMock(side_effect=updates))))
     modal = SimpleNamespace(Workspace=SimpleNamespace(from_context=lambda: workspace), App=FakeApp)
     monkeypatch.setitem(sys.modules, "modal", modal)
     identity = SimpleNamespace(remote=SimpleNamespace(aio=AsyncMock(return_value=observed)))
-    monkeypatch.setattr(worker, "register", lambda *a, **kw: lambda: SimpleNamespace(identity=identity))
+    def record_register(*_, **kwargs):
+        recorded_options.update(kwargs)
+        if outcome == "capped":
+            actual_wall_time = worker.time.time
+            monkeypatch.setattr(worker.time, "time", lambda: actual_wall_time() - 600)
+            assert kwargs["expires"] - worker.time.time() > 6400
+        return lambda: SimpleNamespace(identity=identity)
+
+    monkeypatch.setattr(worker, "register", record_register)
 
     def operate(context):
         assert context.identity == observed
@@ -246,13 +267,14 @@ def test_bound_collection_and_provider_teardown(tmp_path, monkeypatch, outcome):
             raise RuntimeError("forced")
         return 42
 
-    task = collect.live_run(tmp_path, tmp_path, 3407, "10.0", {}, operate)
-    if outcome in ("ok", "lost_stop"):
+    task = collect.live_run(tmp_path, tmp_path, 3407, "10.0", {}, operate, **cap_options)
+    if outcome in ("ok", "lost_stop", "capped"):
         assert asyncio.run(task) == 42
     else:
         with pytest.raises((RuntimeError, ValueError, TimeoutError)):
             asyncio.run(task)
-    if outcome == "busy":
+    if outcome in ("busy", "capped_budget_stop"):
+        assert not recorded_options
         assert events == [] and not (tmp_path / "reservation.json").exists()
         return
     assert events == ["start", "stop"]
@@ -261,6 +283,16 @@ def test_bound_collection_and_provider_teardown(tmp_path, monkeypatch, outcome):
     assert close["operator_check_required"] == (outcome in {
         "ambiguous", "still_running", "wrong_id", "lower_bill", "no_bill", "over_limit"})
     assert (close["failure"] is not None) == (outcome in {"forced", "time_limit"})
+    reservation = json.loads((tmp_path / "reservation.json").read_bytes())
+    if outcome == "capped":
+        assert reservation["checked_credits"] == "10.0" and reservation["seconds"] == 5900
+        assert reservation["max_lease_seconds"] == 5900
+        assert reservation["worker_limits"] == {"cpu_cores": 2, "memory_mib": 12288}
+        assert recorded_options["expires"] == reservation["expires_at_unix"]
+        assert recorded_options["limit_worker_resources"] is True
+        assert 5838 < loop_deadlines[0] <= 5840
+    else:
+        assert "max_lease_seconds" not in reservation and "worker_limits" not in reservation
     if outcome == "ok":
         assert close["tasks"] == 0 and close["metered_delta_subject_to_lag"] == "0.01"
 
@@ -284,3 +316,31 @@ def test_lease_covers_slow_sequential_bf16_and_preserves_shutdown_budget():
     assert collect.lease_seconds("16.7", "7") == 7200
     with pytest.raises(ValueError):
         collect.lease_seconds("0.20", "0.42")
+
+
+@pytest.mark.parametrize("cap", [True, 570, 7201, "5900", 5900.5])
+def test_invalid_wall_time_cap_is_rejected(cap):
+    with pytest.raises(ValueError, match="max lease"):
+        collect.lease_seconds("0.2", "20", max_seconds=cap)
+
+
+def test_wall_time_cap_preserves_actual_credit_and_stricter_headroom():
+    assert collect.lease_seconds("0.2", "20", max_seconds=5900) == 5900
+    assert collect.lease_seconds("0", "1.35", max_seconds=5900) == 3600
+    assert collect.lease_seconds("15.458", "20", max_seconds=5900) == 3600
+    assert collect.lease_seconds("16.7", "20") == 7200
+    with pytest.raises(ValueError, match="startup and shutdown"):
+        collect.lease_seconds("16.7", "20", max_seconds=5900)
+
+
+def test_live_cli_exposes_independent_cap_and_resource_flags():
+    opts = ["--arm", "C2", "--package", ".", "--manifest-sha256", "a" * 64,
+            "--home", ".", "--output", "out"]
+    args = collect.parse(["live", *opts, "--inventory", ".", "--credits-left", "20",
+                          "--p18-results", ".", "--max-lease-seconds", "5900", "--limit-worker-resources"])
+    assert args.max_lease_seconds == 5900 and args.credits_left == "20" and args.limit_worker_resources
+    with pytest.raises(SystemExit):
+        collect.parse(["offline", *opts, "--max-lease-seconds", "5900"])
+    with pytest.raises(SystemExit):
+        collect.parse(["live", *opts, "--inventory", ".", "--credits-left", "20",
+                       "--p18-results", ".", "--max-lease-seconds", "570"])

@@ -131,3 +131,42 @@ def test_inventory_cannot_be_replaced_by_a_caller_with_a_new_raw_pin(tmp_path):
     changed.write_bytes(blob)
     with pytest.raises(ValueError, match="registered artifact list"):
         worker.read_inventory(changed, worker.digest(blob))
+
+
+@pytest.mark.parametrize("capped", [False, True])
+def test_registration_submits_cpu_and_ram_request_and_limit(monkeypatch, tmp_path, capped):
+    worker_sdk_installed = worker._modal is not None
+    # The backend environment excludes the Modal SDK. Exercise registration there too.
+    monkeypatch.setattr(worker, "ResearchWorker", object, raising=False)
+
+    setattr_chain = ("entrypoint", "run_commands", "env", "add_local_file")
+    image = SimpleNamespace()
+    for name in setattr_chain:
+        setattr(image, name, lambda *args: image)
+    fake = SimpleNamespace(Image=SimpleNamespace(from_registry=lambda *_: image))
+    monkeypatch.setattr(worker, "_modal", fake)
+    monkeypatch.setattr(worker, "version", lambda *_: "1.7.0")
+    monkeypatch.setattr(worker, "read_inventory", lambda *_: {})
+    monkeypatch.setenv("MODAL_PROFILE", worker.WORKSPACE)
+    monkeypatch.setenv("MODAL_ENVIRONMENT", worker.ENVIRONMENT)
+    captured = {}
+
+    def register(**kwargs):
+        captured.update(kwargs)
+        return lambda _: "registered"
+
+    app = SimpleNamespace(cls=register)
+    opts = {"limit_worker_resources": True} if capped else {}
+    assert worker.register(app, fake, inventory_path=tmp_path, inventory_sha256="a" * 64,
+                           expires=int(worker.time.time()) + 5900, **opts) == "registered"
+    assert captured["cpu"] == ((2, 2) if capped else 2)
+    assert captured["memory"] == ((12288, 12288) if capped else 12288)
+    assert captured["gpu"] == "L4" and captured["max_containers"] == 1 and captured["retries"] == 0
+    assert captured["timeout"] == worker.REQUEST_TIMEOUT and captured["startup_timeout"] == worker.STARTUP_TIMEOUT
+    if worker_sdk_installed:
+        from modal._resources import convert_fn_config_to_resources_config
+
+        resources = convert_fn_config_to_resources_config(
+            cpu=captured["cpu"], memory=captured["memory"], gpu=captured["gpu"])
+        assert resources.milli_cpu == 2000 and resources.milli_cpu_max == (2000 if capped else 0)
+        assert resources.memory_mb == 12288 and resources.memory_mb_max == (12288 if capped else 0)
