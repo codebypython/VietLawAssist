@@ -146,7 +146,8 @@ def test_rejected_composition_attempts_report_only_verification_flags(server, qu
         "stage", "total_citations", "verified_count", "claim_entailment", "grounding_issue"
     }
     assert all(isinstance(x["grounding_issue"], bool) for x in audits)
-    assert "9999" not in str(reply)
+    # Random session identifiers and floating point timings may contain four nines.
+    assert "Điều 9999" not in str(reply) and "BLDS2015_D9999" not in str(reply)
     assert "rejected_draft_audits" not in reply["provenance"]
     traces = list(attempt_diagnostics([{"text": BAD_DRAFT}] * 2, meta))
     assert all(x["decision"] == "verification_rejected" for x in traces)
