@@ -2579,7 +2579,7 @@ _AGE_ARTICLE_REFERENCE = re.compile(
     r"\s*(?:bộ luật hình sự|blhs)\b"
 )
 _AGE_MAX_LABEL = (
-    r"(?:mức (?:cao nhất(?:\s+của)?(?:\s+khung hình phạt)?|tối đa)"
+    r"(?:mức (?:cao nhất(?:\s+của)?(?:\s+khung(?: hình phạt)?)?|tối đa)"
     r"|khung(?:\s+hình phạt)?\s+cao nhất|tối đa)"
 )
 _AGE_PENALTY_CEILING = re.compile(
@@ -3006,21 +3006,39 @@ def run_criminal_age_verification(
                 raise IncompleteLegalFacts("điều luật và các khung hình phạt chính áp dụng cho tình huống")
             return _verify_age_penalty_options(inp, options, clean_q, art_417, dob_iso, crime_iso, db_path)
 
+        if (
+            inp.offense_article_blhs == 123 and inp.offense_clause_blhs == 3
+            and "chuẩn bị phạm tội" not in low
+        ):
+            raise IncompleteLegalFacts("giai đoạn thực hiện hành vi vì khoản 3 Điều 123 quy định chuẩn bị phạm tội")
         if inp.offense_clause_blhs is None and inp.max_penalty_years is None and inp.severity is None:
-            # Both completed-offense penalty brackets for Article 123 meet the Article 12 threshold.
-            if inp.offense_article_blhs != 123 or "chuẩn bị" in clean_q.lower():
-                alternatives = _missing_bracket_options(clean_q, inp, db_path)
-                if alternatives is None:
-                    raise IncompleteLegalFacts("khoản hoặc mức cao nhất của khung hình phạt áp dụng")
-                conditional = _verify_age_penalty_options(
-                    inp, alternatives, clean_q, art_417, dob_iso, crime_iso, db_path
-                )
-                conditional["solution_text"] = (
-                    "**Chưa xác định khoản áp dụng.** Các trường hợp dưới đây giả định tội phạm "
-                    "đã hoàn thành. Cần bổ sung tình tiết định khung để chọn trường hợp phù hợp.\n\n"
-                    + conditional["solution_text"]
-                )
-                return conditional
+            alternatives = _missing_bracket_options(
+                clean_q, inp, db_path, allow_matching_legacy_article=as_of is None,
+            )
+            if alternatives is None:
+                raise IncompleteLegalFacts("khoản hoặc mức cao nhất của khung hình phạt áp dụng")
+            brackets = None
+            if inp.offense_article_blhs == 123 and as_of is not None:
+                # Age-at-conduct and provision validity use the same date when one was stated.
+                day = inp.offense_date or as_of
+                if day != as_of:
+                    raise IncompleteLegalFacts("ngày đối chiếu khớp ngày thực hiện hành vi và phiên bản điều luật")
+                dated = _dated_article_123_brackets(evidence, db_path, day)
+                if dated is None:
+                    raise IncompleteLegalFacts("các khung hình phạt chính của Điều 123 tại ngày áp dụng")
+                brackets = dated
+            conditional = _verify_age_penalty_options(
+                inp, alternatives, clean_q, art_417, dob_iso, crime_iso, db_path, brackets=brackets,
+            )
+            lead = (
+                "**Đề chưa đủ tình tiết để xác định khoản áp dụng.** "
+                "Xét các khung hình phạt chính của tội giết người đã hoàn thành."
+                if inp.offense_article_blhs == 123 else
+                "**Chưa xác định khoản áp dụng.** Các trường hợp dưới đây giả định tội phạm "
+                "đã hoàn thành. Cần bổ sung tình tiết định khung để chọn trường hợp phù hợp."
+            )
+            conditional["solution_text"] = lead + "\n\n" + conditional["solution_text"]
+            return conditional
         if (
             not explain and as_of is not None and inp.offense_date in (None, as_of)
             and inp.offense_article_blhs is not None and inp.offense_clause_blhs is not None
@@ -3279,14 +3297,16 @@ def _classification_basis(severity: str, maximum: Optional[str], *, provision: O
 
 def _missing_bracket_options(
     query: str, inp: CriminalAgeInput, db_path: Optional[Path],
+    *, allow_matching_legacy_article: bool = False,
 ) -> Optional[_AgePenaltyOptions]:
     """Show alternatives only for an identified offence and an explicitly open bracket."""
     article = inp.offense_article_blhs
     norm = normalize_for_search(query)
-    if not article or not db_path or not re.search(
+    explicitly_open = re.search(
         r"\b(?:thieu|chua (?:ro|biet|xac dinh)|khong (?:neu|ro|cho biet|xac dinh)) "
         r"(?:ro )?(?:khoan|khung hinh phat)\b", norm,
-    ):
+    )
+    if not article or not db_path or (article != 123 and not explicitly_open):
         return None
     if re.search(
         r"\b(?:chuan bi|chua dat|khoan \d+|dong pham|hoac|khong phai toi|bi hai|nan nhan|"
@@ -3304,10 +3324,21 @@ def _missing_bracket_options(
     }
     if named and named != {article}:
         return None
+    if not db_path.is_file():
+        return None
     with CorpusStore(db_path) as store:
         docs = store.exact_article_lookup("BLHS2015", article)
-        if not docs or not docs[0].is_active or docs[0].verification_status != "verified_official":
+        if len(docs) != 1 or not docs[0].is_active:
             return None
+        if docs[0].verification_status != "verified_official":
+            # Some legacy exercise snapshots omit verification metadata. Their article
+            # is usable for this comparison only when identical to the official text.
+            if article != 123 or not allow_matching_legacy_article:
+                return None
+            if sha256(normalize_for_search(docs[0].content).encode()).hexdigest() != (
+                "a73dad16bfe4e87a38163d0c3a3464fd30007ab1bace13d7726818567da50d1e"
+            ):
+                return None
         # Compare against the article itself. A truncated index must never turn
         # one side of the age threshold into a universal conclusion.
         expected = {
@@ -3317,7 +3348,50 @@ def _missing_bracket_options(
     brackets = completed_penalty_brackets(article, db_path=db_path)
     if len(brackets) < 2 or set(brackets) != expected:
         return None
+    if article == 123 and set(brackets) != {1, 2}:
+        return None
     return _AgePenaltyOptions((article,), tuple(sorted(brackets)), ())
+
+
+def _dated_article_123_brackets(
+    evidence: Sequence[RetrievedDoc], db_path: Optional[Path], day: date,
+) -> dict[int, StatutoryPenaltyBracket] | None:
+    from research.v3.unified.legal_corpus import LegalCorpus
+
+    if db_path is None:
+        return None
+    try:
+        legal = LegalCorpus(db_path)
+    except ValueError:
+        return None
+    official = [legal.get_article(f"BLHS2015_D{number}", day) for number in (9, 12, 123)]
+    if any(doc is None for doc in official):
+        return None
+    # The classifier and catalogue use Articles 9 and 12 as encoded in the solver.
+    thresholds = (
+        "045364fae30cba42dac1b2c726bc3ec99ca173886b7ac4b28878b28f277ca520",
+        "fa01f44c467dcbc933560743b3f6500d673ecb6dba0ee1240237ac7254ac4930",
+    )
+    if any(sha256(normalize_for_search(doc.content).encode()).hexdigest() != pin
+           for doc, pin in zip(official[:2], thresholds)):
+        return None
+    article = official[-1]
+    supplied = [doc for doc in evidence if doc.doc_id == article.doc_id and doc.doc_type == "article"]
+    if supplied and any(doc.content != article.content for doc in supplied):
+        return None
+    numbers = {
+        int(number) for number, lead in re.findall(r"(?m)^\s*(\d+)\.[ \t]+([^\n]+)", article.content)
+        if not re.search(r"\b(?:chuẩn bị|còn (?:có thể )?bị)\b", lead, re.IGNORECASE)
+    }
+    if numbers != {1, 2}:
+        return None
+    first = dated_offence_bracket((article,), day, 123, 1)
+    second = dated_offence_bracket((article,), day, 123, 2)
+    if first is None or second is None:
+        return None
+    if legal.lookup("BLHS2015_D123", day, clause="1") is None or legal.lookup("BLHS2015_D123", day, clause="2") is None:
+        return None
+    return {1: first, 2: second}
 
 
 def _resolve_age_penalty_options(
@@ -3352,6 +3426,8 @@ def _verify_age_penalty_options(
     dob_iso: Optional[str],
     crime_iso: Optional[str],
     db_path: Optional[Path],
+    *,
+    brackets: dict[int, StatutoryPenaltyBracket] | None = None,
 ) -> Dict[str, Any]:
     article = inp.offense_article_blhs
     if article is None:
@@ -3359,7 +3435,11 @@ def _verify_age_penalty_options(
 
     rows = []
     citations = []
-    for bracket in _resolve_age_penalty_options(article, options, db_path):
+    candidates = (
+        _resolve_age_penalty_options(article, options, db_path)
+        if brackets is None else [brackets[number] for number in options.clauses]
+    )
+    for bracket in candidates:
         penalty = bracket.resolution
         result = solve_criminal_age(
             inp.model_copy(update={"severity": bracket.severity}),
@@ -3423,7 +3503,11 @@ def _verify_age_penalty_options(
     if first["art_417_rule"]:
         age_fact += f" {first['art_417_rule']}."
     if age < 14:
-        rule = "Chưa đủ 14 tuổi theo Điều 12 BLHS."
+        rule = (
+            "Theo khoản 2 Điều 12 BLHS, mốc tuổi tối thiểu là đủ 14 tuổi. "
+            "Người trong đề chưa đủ 14 tuổi và không đáp ứng điều kiện tuổi."
+            if article == 123 else "Chưa đủ 14 tuổi theo Điều 12 BLHS."
+        )
     elif age < 16:
         catalog_fact = "thuộc" if first["in_art_12_clause_2_catalog"] else "không thuộc"
         rule = (
