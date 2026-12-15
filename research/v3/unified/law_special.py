@@ -270,7 +270,7 @@ def _check_edition_keys(rows: list[dict]) -> dict[tuple[str, str], list[dict]]:
         parse_structure(row["content"])
         start = date.fromisoformat(row["start"])
         end = date.fromisoformat(row["end"]) if row["end"] else date.max
-        if not start < end or start > date.fromisoformat(CHECKED_THROUGH):
+        if start >= end:
             raise ValueError("Invalid edition interval")
         prior = grouped.setdefault((law, str(number)), [])
         if prior and prior[-1]["end"] != row["start"]:

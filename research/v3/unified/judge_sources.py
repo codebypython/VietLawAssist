@@ -66,8 +66,7 @@ class Source:
             return False
         if not self.interval_verified or self.effective_from is None:
             return None
-        if self.verified_through is not None and as_of > self.verified_through:
-            return None
+        # verified_through is the audit date. Only the edition interval governs applicability.
         return True
 
 

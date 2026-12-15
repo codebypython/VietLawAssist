@@ -287,8 +287,8 @@ def load_social_editions(path: Path) -> dict[tuple[str, str], list[dict]]:
             raise ValueError("Unexpected article in the reviewed scope")
         start = date.fromisoformat(row["start"])
         end = date.fromisoformat(row["end"]) if row["end"] else date.max
-        if start >= end or start > date.fromisoformat(CHECKED_THROUGH):
-            raise ValueError("Unexpected historical date interval")
+        if start >= end:
+            raise ValueError("Invalid edition interval")
         if row["text_sha256"] != _content_hash(row["content"]):
             raise ValueError("Article sha256 does not match reviewed text")
         if not any(entry.url == row["url"] and entry.sha256 == row["locator"]["publication_sha256"] for entry in SOURCES.values()):

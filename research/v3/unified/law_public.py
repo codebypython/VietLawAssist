@@ -285,7 +285,7 @@ def load_editions(path: Path) -> dict[tuple[str, str], list[dict]]:
             raise ValueError("Public law edition lacks a verified text or official locator")
         start_day = date.fromisoformat(start)
         end_day = date.fromisoformat(end) if end else date.max
-        if start_day > date.fromisoformat(CHECKED_THROUGH) or start_day >= end_day:
+        if start_day >= end_day:
             raise ValueError("Invalid public law edition interval")
         parse_structure(row["content"])
         tables.setdefault((row["law"], str(row["article"])), []).append(row)

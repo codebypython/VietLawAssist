@@ -52,8 +52,8 @@ def test_additional_provider_requires_integrity_and_valid_interval(monkeypatch, 
     key = ("HP2013", "1")
     for change, match in [
         ({"article": "2"}, "mismatched edition identity"),
-        ({"end": "2013-12-31"}, "invalid dated edition"),
-        ({"start": "2027-01-01"}, "invalid dated edition"),
+        ({"end": "2013-12-31"}, "Invalid edition interval"),
+        ({"start": "2027-01-01", "end": "2027-01-01"}, "Invalid edition interval"),
         ({"url": "https://vbpl.vn.evil.test/"}, "integrity check failed"),
         ({"text_sha256": "0" * 64}, "integrity check failed"),
     ]:
@@ -183,3 +183,11 @@ def test_law_next_4_covers_history_and_current_authority(release_data):
     assert pre_change.applicability_note is None
     assert "Điều 21 Nghị định 238/2026/NĐ-CP" in post_change.applicability_note
     assert corpus.lookup("ND1682024_D7", date(2026, 8, 15), clause="3", point="b")
+
+def test_verified_promulgated_text_can_start_after_review(monkeypatch, tmp_path):
+    receipt = tmp_path / "future.json"
+    receipt.write_bytes(b"fixture receipt")
+    key = ("HP2013", "1")
+    _stub_provider(monkeypatch, key, _receipt_row() | {"start": "2027-01-01"})
+    additions, _ = _load_additional_editions({"law_public": receipt}, {key}, set())
+    assert additions[key].editions[0].start.isoformat() == "2027-01-01"

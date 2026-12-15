@@ -91,8 +91,8 @@ def test_exact_point_lookup_requires_matching_article_and_date(corpus):
     assert official["source_url"].startswith("https://vbpl.vn/")
     assert corpus.lookup("BLHS2015_D644", CHECKED_THROUGH) is None
     assert corpus.lookup("BLDS2015_D644", CHECKED_THROUGH, clause="1", point="z") is None
-    with pytest.raises(ValueError, match="as_of"):
-        corpus.lookup("BLDS2015_D644", date(2027, 1, 1))
+    carried_forward = corpus.lookup("BLDS2015_D644", date(2027, 1, 1), clause="1", point="a")
+    assert carried_forward == official
 
 
 def test_article9_recovers_official_second_clause(corpus):

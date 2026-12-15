@@ -372,12 +372,6 @@ def _load_additional_editions(
             if any(row["law"] != law or str(row["article"]) != key[1] for row in rows):
                 raise ValueError(f"{provider}: mismatched edition identity for {law}:{number}")
             addition = _publication_addition(rows)
-            if any(
-                edition.start > CHECKED_THROUGH or
-                (edition.through_exclusive is not None and edition.through_exclusive <= edition.start)
-                for edition in addition.editions
-            ):
-                raise ValueError(f"{provider}: invalid dated edition for {law}:{number}")
             list(_checked_editions(f"{law}_D{number}", list(addition.editions)))
             additions[key] = addition
     return additions, pins
@@ -441,6 +435,8 @@ def _reconcile_extension(existing: list[Edition], updates: tuple[Edition, ...]) 
 def _checked_editions(master_id: str, editions: list[Edition]):
     previous: Edition | None = None
     for edition in sorted(editions, key=lambda row: row.start):
+        if edition.through_exclusive is not None and edition.through_exclusive <= edition.start:
+            raise ValueError(f"Invalid edition interval for {master_id}")
         if not edition.proof.matches(edition.content) or not _official_url(edition.proof.url):
             raise ValueError(f"Edition integrity check failed for {master_id}")
         if previous and (previous.through_exclusive is None or previous.through_exclusive > edition.start):
@@ -590,11 +586,14 @@ def build(
             current = next((e for e in editions if e.start <= CHECKED_THROUGH
                             and (not e.through_exclusive or CHECKED_THROUGH < e.through_exclusive)), None)
             if addition:
-                chosen = current or editions[-1]
+                # Keep the compatibility index on the snapshot's known wording.
+                # Future editions are available only through date-bound lookup.
+                chosen = current or next((e for e in reversed(editions) if e.start <= CHECKED_THROUGH), None)
                 title = _clean(addition.title or title)
-                content, proof = chosen.content, chosen.proof
-                source_locator = _json(chosen.proof.location)
-                source_name = "ADDITIONAL_OFFICIAL_PUBLICATION"
+                if chosen is not None:
+                    content, proof = chosen.content, chosen.proof
+                    source_locator = _json(chosen.proof.location)
+                    source_name = "ADDITIONAL_OFFICIAL_PUBLICATION"
             if key == ("BLHS2015", "9") and not current:
                 raise ValueError("Officially verified BLHS Article 9 repair required")
             row["title"] = title
@@ -607,8 +606,11 @@ def build(
             boundary = boundaries.get(key)
             held = current is None
             reasons = []
+            future_only = bool(editions and editions[0].start > CHECKED_THROUGH)
             if held:
-                if key in additions and editions:
+                if future_only:
+                    reasons.append("official_future_edition_only")
+                elif key in additions and editions:
                     reasons.append("official_historical_edition_only")
                 else:
                     reasons.append("publication_interval_unverified" if proof else "official_text_unverified")
@@ -636,7 +638,8 @@ def build(
                 relationship.get("p18_source_units") or 0, source_name, source_locator,
                 current.proof.url if current else candidate_url,
                 current.proof.method if current else proof.method if proof else "UNCONFIRMED",
-                ("DATED_TEXT_MATCH" if current else "HISTORICAL_EDITION_ONLY" if editions else "RESEARCH_ONLY"),
+                ("DATED_TEXT_MATCH" if current else "FUTURE_EDITION_ONLY" if future_only
+                 else "HISTORICAL_EDITION_ONLY" if editions else "RESEARCH_ONLY"),
                 _hash(content), _json(reasons),
             )
             stages[key] = (master, stage, editions)
@@ -754,8 +757,8 @@ class LegalCorpus:
         self.checked_through = date.fromisoformat(row[0])
 
     def _day(self, as_of: date) -> str:
-        if type(as_of) is not date or as_of > self.checked_through:
-            raise ValueError("as_of must be a date within the checked corpus")
+        if type(as_of) is not date:
+            raise ValueError("as_of must be a date")
         return as_of.isoformat()
 
     def _rows(self, sql: str, params: tuple) -> list[dict]:
@@ -837,6 +840,53 @@ class LegalCorpus:
             AND (e.valid_until_exclusive IS NULL OR ?<e.valid_until_exclusive)
           ORDER BY bm25(legal_editions_fts,0.0,2.0,1.0), e.edition_id LIMIT ?
         """, (fts, day, day, limit))
+
+    def list_articles(
+        self, as_of: date, *, law_code: str | None = None, q: str | None = None,
+        limit: int = 40, offset: int = 0,
+    ) -> tuple[int, list[dict]]:
+        """Filter and paginate the verified editions in force on one day."""
+        day = self._day(as_of)
+        params = [day, day]
+        where = []
+        if law_code and (lc := law_code.strip().upper()):
+            where.append("a.law_code = ?")
+            params.append(lc)
+        if q and (term := q.strip()):
+            pattern = f"%{term}%"
+            if term.isascii() and term.isdecimal() and len(term) <= 4:
+                where.append("(a.article_number = ? OR a.title LIKE ? OR e.content LIKE ?)")
+                params.extend((int(term), pattern, pattern))
+            else:
+                where.append("(a.title LIKE ? OR e.content LIKE ? OR a.id LIKE ? OR a.law_name LIKE ?)")
+                params.extend((pattern, pattern, pattern, pattern))
+        predicates = "WHERE " + " AND ".join(where) if where else ""
+        # Omit ambiguous intervals consistently with the exact edition lookup.
+        active_editions = """
+            WITH active_edition AS (
+                SELECT edition_id FROM legal_editions
+                WHERE valid_from <= ? AND (valid_until_exclusive IS NULL OR ? < valid_until_exclusive)
+                GROUP BY master_id HAVING COUNT(*) = 1
+            )
+        """
+        tables = """FROM active_edition
+                    JOIN legal_editions e USING (edition_id)
+                    JOIN articles a ON a.id = e.master_id"""
+        with closing(sqlite3.connect(self._uri, uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            total = db.execute(f"{active_editions} SELECT COUNT(*) {tables} {predicates}", params).fetchone()[0]
+            rows = db.execute(f"""
+                {active_editions}
+                SELECT a.id, a.law_code, a.law_name, a.article_number, a.title, a.chapter,
+                       e.content, e.valid_from AS effective_date,
+                       e.instrument AS source_doc, e.source_url AS verification_source,
+                       1 AS is_active, 'verified_official' AS verification_status, e.applicability_note,
+                       e.edition_id
+                {tables} {predicates}
+                ORDER BY a.law_code, a.article_number, a.id
+                LIMIT ? OFFSET ?
+            """, (*params, limit, offset)).fetchall()
+        return total, [dict(row) for row in rows]
 
 
 def main(argv: list[str] | None = None) -> int:
