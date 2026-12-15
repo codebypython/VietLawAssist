@@ -15,6 +15,7 @@ from VietLawAssist_Cloud_V2.rag.effective_text import edition_end
 
 from .judge_schema import Citation, source_key, strict_json
 
+COURSE_CHUNK_ID = re.compile(r"(?:pr|tb|th)_[a-z0-9][a-z0-9_.-]*")
 POINT_PATTERN = re.compile(r"(?m)^[ \t]*([a-zđ])\)[ \t]+", re.IGNORECASE)
 ARTICLE_ALIAS = re.compile(
     r"(?i)([a-z0-9-]+)(?:_d|:)([0-9]+[a-z]?)(?:(?:_k|:)([0-9]+))?(?:(?:_p|:)([a-zđ]))?"
@@ -115,7 +116,10 @@ class SourceCatalog:
 
     def candidate_ids(self, article: int, clause=None, point=None) -> list[str]:
         tail = canonical(reference_id("law", article, clause, point)).removeprefix("law")
-        return [key for key in sorted(self._index) if key.endswith(tail)]
+        return [
+            key for key, rows in sorted(self._index.items())
+            if key.endswith(tail) and any(row.kind == "legal" for row in rows)
+        ]
 
     def check(self, citation: Citation, as_of: date | None) -> CitationResult:
         key = canonical(citation.source_id)
@@ -154,6 +158,13 @@ def sqlite_sources(path: Path):
             return
         if "legal_editions" in names:
             yield from versioned_sources(db)
+            if "textbook_chunks" in names:
+                # The pinned law snapshot also carries the curated course material.
+                # Keep it in its own namespace so it cannot supply legal citations.
+                for id_, body in db.execute("SELECT chunk_id, content FROM textbook_chunks"):
+                    key = source_key(id_)
+                    if COURSE_CHUNK_ID.fullmatch(key) and not ARTICLE_ALIAS.fullmatch(key):
+                        yield Source(id_, "academic", body, None, None, True)
             return
         if {"document", "source", "span"}.issubset(names):
             for id_, body, eligible in db.execute("SELECT doc_id,content,eligible FROM document"):
