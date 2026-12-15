@@ -233,6 +233,119 @@ def test_portal_relay_only_streams_validated_response(start):
     assert len(forwarded) == 2 and len(receipts) == 1
 
 
+@pytest.mark.parametrize("include_usage", [False, True])
+def test_relay_usage_is_opt_in_and_uses_verified_snapshot(start, include_usage):
+    model = start(variant())
+    identity = model.identity("ap-ABCDEFGHIJK")
+    request_id = str(uuid4())
+    observed = []
+    model.engine.result_override = lambda lora: [
+        SimpleNamespace(
+            finished=True, lora_request=lora,
+            outputs=[SimpleNamespace(text="căn cứ", token_ids=[4, 24, 31], finish_reason="stop")],
+        )
+    ]
+
+    def collect_verified(reply):
+        observed.append((reply["prompt_tokens"], reply["generated_tokens"]))
+        reply["prompt_tokens"] = 13
+        reply["generated_tokens"] = 29
+
+    async def rpc(app_id, forwarded_id, request):
+        assert forwarded_id == request_id
+        assert request == payload()
+        return model.answer(app_id, forwarded_id, request)
+
+    client = SimpleNamespace(generate=SimpleNamespace(remote=SimpleNamespace(aio=rpc)))
+    relay = worker.PortalRelay(client, identity, on_verified=collect_verified)
+
+    async def collect():
+        return [chunk async for chunk in relay.aio({
+            **payload(), "stage_load_request_id": request_id, "include_usage": include_usage,
+        })]
+
+    terminal = {"finish_reason": "stop"}
+    if include_usage:
+        terminal["usage"] = {"prompt_tokens": 2, "completion_tokens": 3}
+    assert asyncio.run(collect()) == ["căn cứ", terminal]
+    assert observed == [(2, 3)]
+
+
+@pytest.mark.parametrize("bad_payload", [
+    {"include_usage": 1}, {"include_usage": None}, {"include_usage": "true"},
+    {"include_usage": True, "usage": {"prompt_tokens": 7, "completion_tokens": 1}},
+])
+def test_relay_usage_rejects_caller_supplied_counts_and_non_boolean_flags(start, bad_payload):
+    model = start(variant())
+    identity = model.identity("ap-ABCDEFGHIJK")
+
+    async def rpc(*_args):
+        pytest.fail("Invalid Portal usage input reached the worker")
+
+    client = SimpleNamespace(generate=SimpleNamespace(remote=SimpleNamespace(aio=rpc)))
+    relay = worker.PortalRelay(client, identity)
+
+    async def collect():
+        return [chunk async for chunk in relay.aio({**payload(), **bad_payload})]
+
+    with pytest.raises(ValueError):
+        asyncio.run(collect())
+
+
+@pytest.mark.parametrize(("field", "wrong"), [
+    ("prompt_tokens", True), ("prompt_tokens", 0),
+    ("prompt_tokens", worker.DECODING["max_model_len"]),
+    ("generated_tokens", "3"), ("generated_tokens", -1),
+    ("generated_tokens", worker.DECODING["max_tokens"] + 1),
+])
+def test_relay_usage_never_streams_invalid_worker_counts(start, field, wrong):
+    model = start(variant())
+    identity = model.identity("ap-ABCDEFGHIJK")
+    receipts = []
+    chunks = []
+
+    async def rpc(app_id, request_id, request):
+        return {**model.answer(app_id, request_id, request), field: wrong}
+
+    client = SimpleNamespace(generate=SimpleNamespace(remote=SimpleNamespace(aio=rpc)))
+    relay = worker.PortalRelay(client, identity, on_verified=receipts.append)
+
+    async def collect():
+        async for chunk in relay.aio({**payload(), "include_usage": True}):
+            chunks.append(chunk)
+
+    with pytest.raises(ValueError, match="Invalid serving response"):
+        asyncio.run(collect())
+    assert not chunks and not receipts
+
+
+def test_campus_v3_relay_usage_emits_worker_usage_before_finish(start):
+    from VietLawAssist_Cloud_V2.deploy.modal_web import CampusLLM
+
+    model = start(variant())
+
+    async def rpc(app_id, request_id, request):
+        assert "include_usage" not in request
+        return model.answer(app_id, request_id, request)
+
+    client = SimpleNamespace(generate=SimpleNamespace(remote=SimpleNamespace(aio=rpc)))
+    relay = worker.PortalRelay(client, model.identity("ap-ABCDEFGHIJK"))
+    campus = CampusLLM(relay, v3_usage=True)
+
+    async def collect():
+        return [
+            chunk async for chunk in campus.stream_v3_chat(
+                messages=payload()["messages"], temperature=0.05, max_tokens=worker.DECODING["max_tokens"],
+            )
+        ]
+
+    assert asyncio.run(collect()) == [
+        {"type": "delta", "content": "căn cứ"},
+        {"type": "usage", "prompt_tokens": 2, "completion_tokens": 2},
+        {"type": "finish", "finish_reason": "stop", "done": True},
+    ]
+
+
 @pytest.mark.parametrize("temperature", [0.05, 0.4])
 def test_campus_llm_consumes_verified_adapter_output(start, temperature):
     from VietLawAssist_Cloud_V2.deploy.modal_web import CampusLLM

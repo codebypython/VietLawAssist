@@ -366,7 +366,7 @@ def register(app, modal, *, spec, runtime_sha256, volume, volume_id,
 
 
 class PortalRelay:
-    """Adapt a verified generation RPC to the existing Portal stream interface."""
+    """Adapt verified RPC replies to the Portal stream and emit usage on request."""
 
     def __init__(self, worker, expected, *, on_verified=None):
         self.worker = worker
@@ -376,13 +376,24 @@ class PortalRelay:
 
     async def aio(self, payload):
         _require(isinstance(payload, dict), "Expected a Portal payload")
-        request = {name: value for name, value in payload.items() if name != "stage_load_request_id"}
+        include_usage = payload.get("include_usage", False)
+        _require(type(include_usage) is bool, "Expected a Boolean include_usage flag")
+        request = {
+            name: value for name, value in payload.items()
+            if name not in {"stage_load_request_id", "include_usage"}
+        }
         request_id = payload["stage_load_request_id"] if "stage_load_request_id" in payload else str(uuid4())
         _check_payload(request, request_id)
         reply = await self.worker.generate.remote.aio(self.expected["app_id"], request_id, request)
         text, finish = verify_reply(reply, expected=self.expected, request_id=request_id, payload=request)
+        terminal = {"finish_reason": finish}
+        if include_usage:
+            terminal["usage"] = {
+                "prompt_tokens": reply["prompt_tokens"],
+                "completion_tokens": reply["generated_tokens"],
+            }
         if self.on_verified is not None:
             self.on_verified(reply)
         if text:
             yield text
-        yield {"finish_reason": finish}
+        yield terminal
