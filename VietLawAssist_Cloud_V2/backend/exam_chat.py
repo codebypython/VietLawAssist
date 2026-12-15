@@ -155,7 +155,8 @@ async def _separate(app, req, request, trace, run, hit):
         rows.append(row)
         stats.append({"label": part.label, **{k: stat.get(k) for k in (
             "model_attempted", "model_eligible", "model_authored", "model_fallback", "model_contribution", "repaired",
-            "completion_tokens", "prompt_tokens", "fallback_reason", "evidence_coverage", "stage_timings_ms")}})
+            "completion_tokens", "prompt_tokens", "usage_receipts", "fallback_reason",
+            "evidence_coverage", "stage_timings_ms")}})
     return "\n\n".join(f"## {label}\n\n{answer}" for label, answer in sections.items()), rows, meta, stats
 
 
@@ -207,7 +208,8 @@ async def answer_exam(app, req, request, trace, run, hit):
     telemetry = {**common, "exam_components": stats, "raw_llm_used": attempted,
                  "total_ms": round((time.perf_counter() - trace.started) * 1000, 2),
                  "outcome": "answer" if complete else "partial",
-                 **{k: sum((stat.get(k) or 0) for stat in stats) for k in ("prompt_tokens", "completion_tokens")}}
+                 **{k: sum((stat.get(k) or 0) for stat in stats)
+                    for k in ("prompt_tokens", "completion_tokens", "usage_receipts")}}
     turn = state.session_store.append_turn(session, "assistant", answer, mode=mode, provenance=provenance,
                                            telemetry=telemetry, expected_tail_id=user_id)
     provenance["assistant_turn_id"] = turn

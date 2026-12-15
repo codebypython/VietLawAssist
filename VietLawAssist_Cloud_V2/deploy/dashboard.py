@@ -186,7 +186,9 @@ class Portal:
         self.origin=origin.rstrip("/")
         self.host=origin.split("://",1)[1].strip("/")
         self.expires=expires
-        self.llm=CampusLLM(worker) if campus else PrivateLLM(worker,expires)
+        v3_usage = bool(self.v3_accounts) and os.getenv("VIETLAW_V3_RPC_USAGE") == "1"
+        self.llm = (CampusLLM(worker, v3_usage=v3_usage) if campus
+                    else PrivateLLM(worker, expires, v3_usage=v3_usage))
         self.backing=backing
         self.lock=asyncio.Lock()
         self.history_locks={user:asyncio.Lock() for user in USERS}

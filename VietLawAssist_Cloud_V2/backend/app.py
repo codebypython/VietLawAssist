@@ -1101,6 +1101,7 @@ def create_app(
             answer = ""
             prompt_tokens = 0
             completion_tokens = 0
+            usage_receipts = 0
             finish_reason = None
             upstream_done = False
             raw_llm_used = False
@@ -1220,7 +1221,7 @@ def create_app(
 
             async def _collect_stream(messages_in: List[Dict[str, str]]) -> Tuple[str, Optional[Dict[str, Any]]]:
                 nonlocal ttft_ms, prompt_tokens, completion_tokens, finish_reason, upstream_done, raw_llm_used
-                nonlocal model_attempted
+                nonlocal model_attempted, usage_receipts
                 if trace:
                     trace.advance("repair" if model_attempted else "generation")
                 model_attempted = True
@@ -1232,7 +1233,8 @@ def create_app(
                 try:
                     timeout = max(0.0, trace.deadline - time.perf_counter()) if trace else None
                     async with asyncio.timeout(timeout):
-                        async for item in llm.stream_chat(messages=messages_in, temperature=temperature):
+                        stream_chat = getattr(llm, "stream_v3_chat", llm.stream_chat) if trace else llm.stream_chat
+                        async for item in stream_chat(messages=messages_in, temperature=temperature):
                             kind = item["type"]
                             if trace and kind == "error":
                                 stream_err = {
@@ -1242,8 +1244,11 @@ def create_app(
                                 }
                                 break
                             if kind == "usage":
-                                prompt_tokens += item["prompt_tokens"]
-                                completion_tokens += item["completion_tokens"]
+                                counts = item.get("prompt_tokens"), item.get("completion_tokens")
+                                if all(type(count) is int and count >= 0 for count in counts):
+                                    prompt_tokens += counts[0]
+                                    completion_tokens += counts[1]
+                                    usage_receipts += 1
                             elif kind == "finish":
                                 finish_reason = item["finish_reason"]
                                 upstream_done = item["done"]
@@ -1287,6 +1292,7 @@ def create_app(
                     raw_llm_used = model_attempted
                     prompt_tokens = academic_model["prompt_tokens"]
                     completion_tokens = academic_model["completion_tokens"]
+                    usage_receipts = academic_model["usage_receipts"]
             elif symbolic is not None and not compose:
                 answer = symbolic.answer
                 if source == "clarification":
@@ -1618,6 +1624,7 @@ def create_app(
                 "total_ms": total_ms,
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
+                **({"usage_receipts": usage_receipts} if trace else {}),
                 "eval_tps": round(completion_tokens / generated_sec, 2),
                 "temperature": temperature,
                 "mode": resolved_mode.value,

@@ -210,7 +210,8 @@ async def _collect(worker, messages: list[dict], deadline: float) -> tuple[str, 
     prompt, completion = 0, 0
     finish = None
     usage = False
-    stream = worker.stream_chat(
+    stream_chat = getattr(worker, "stream_v3_chat", worker.stream_chat)
+    stream = stream_chat(
         messages=messages, temperature=0.0, max_tokens=_COMPLETION_LIMIT, frequency_penalty=0.0,
     )
     async with asyncio.timeout(max(0.0, deadline - time.perf_counter())), aclosing(stream):

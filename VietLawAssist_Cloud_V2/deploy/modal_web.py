@@ -28,10 +28,16 @@ class PrivateLLM:
     """Status reads never allocate GPUs. Record successful remote completions."""
     include_finish_reason = False
 
-    def __init__(self, worker, expires_at):
+    def __init__(self, worker, expires_at, *, v3_usage=False):
         self.worker = worker
         self.expires_at = expires_at
         self.last_success = 0.0
+        self.v3_usage = v3_usage
+
+    def stream_v3_chat(self, **kwargs):
+        if self.v3_usage:
+            return self.stream_chat(include_usage=True, **kwargs)
+        return self.stream_chat(**kwargs)
 
     async def check_ready(self, **kwargs):
         available = self.expires_at is None or time.time() < self.expires_at
@@ -40,7 +46,8 @@ class PrivateLLM:
                     detail="Qwen vừa trả lời thành công." if ready else
                     "Qwen chạy theo yêu cầu. Lượt đầu sau khi nghỉ có thể cần chờ khởi động GPU.")
 
-    async def stream_chat(self, *, messages, temperature, max_tokens=1600, frequency_penalty=.15):
+    async def stream_chat(self, *, messages, temperature, max_tokens=1600, frequency_penalty=.15,
+                          include_usage=False):
         remaining = min(request_deadline.get() - time.monotonic(), 130)
         if self.expires_at is not None:
             remaining = min(remaining, self.expires_at - time.time())
@@ -48,19 +55,31 @@ class PrivateLLM:
             raise CloudLLMError("LLM_TIMEOUT", "Đã hết thời gian chờ.")
         data = dict(messages=messages, temperature=temperature, max_tokens=max_tokens,
                     frequency_penalty=frequency_penalty)
-        if self.include_finish_reason:
+        check_finish = self.include_finish_reason or include_usage
+        if check_finish:
             data["include_finish_reason"] = True
+        if include_usage:
+            data["include_usage"] = True
         finish_reason = None
+        usage = None
         produced = False
         try:
             async with asyncio.timeout(remaining):
                 async for chunk in self.worker.generate.remote_gen.aio(data):
-                    if self.include_finish_reason:
+                    if check_finish:
                         if finish_reason is not None:
                             raise ValueError("Data after model completion.")
                         if isinstance(chunk, dict):
                             reason = chunk.get("finish_reason")
-                            if chunk.keys() != {"finish_reason"} or reason not in ("stop", "length"):
+                            if reason not in ("stop", "length"):
+                                raise ValueError("Invalid model completion.")
+                            if include_usage and chunk.keys() == {"finish_reason", "usage"}:
+                                usage = chunk["usage"]
+                                if (not isinstance(usage, dict)
+                                        or usage.keys() != {"prompt_tokens", "completion_tokens"}
+                                        or any(type(count) is not int or count < 0 for count in usage.values())):
+                                    raise ValueError("Invalid model token usage.")
+                            elif chunk.keys() != {"finish_reason"}:
                                 raise ValueError("Invalid model completion.")
                             finish_reason = reason
                             continue
@@ -80,6 +99,8 @@ class PrivateLLM:
         finish_reason = finish_reason or "stop"
         if finish_reason == "stop":
             self.last_success = time.monotonic()
+        if usage is not None:
+            yield {"type": "usage", **usage}
         yield {"type": "finish", "finish_reason": finish_reason, "done": True}
 
 
@@ -95,8 +116,8 @@ class CampusLLM(PrivateLLM):
     """One queue per web worker with at most four concurrent model inputs."""
     include_finish_reason = True
 
-    def __init__(self, worker, *, budget=78.0):
-        super().__init__(worker, None)
+    def __init__(self, worker, *, budget=78.0, v3_usage=False):
+        super().__init__(worker, None, v3_usage=v3_usage)
         self.capacity = asyncio.Semaphore(4)
         self.budget = budget
 

@@ -182,7 +182,7 @@ class LocalInference:
         async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
             return await self._ready(client)
 
-    async def _stream(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, str]]:
+    async def _stream(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, Any]]:
         import httpx
 
         allowed = self.allowed_seconds(GENERATION_SECONDS)
@@ -190,6 +190,10 @@ class LocalInference:
         saw_content = False
         finish_reason = None
         include_finish_reason = payload.get("include_finish_reason") is True
+        include_usage = include_finish_reason and payload.get("include_usage") is True
+        usage = None
+        if include_usage:
+            data["stream_options"] = {"include_usage": True}
         try:
             async with asyncio.timeout(allowed):
                 async with client.stream("POST", BASE_URL + "/v1/chat/completions", json=data) as response:
@@ -200,19 +204,34 @@ class LocalInference:
                             continue
                         raw = line[5:].strip()
                         if raw == "[DONE]":
-                            if finish_reason == "length":
-                                if not include_finish_reason:
-                                    raise GenerationLengthError("The model stream ended early at the token limit.")
-                                yield {"finish_reason": "length"}
-                                return
-                            if saw_content and finish_reason == "stop":
+                            if finish_reason == "length" and not include_finish_reason:
+                                raise GenerationLengthError("The model stream ended early at the token limit.")
+                            if finish_reason == "length" or (saw_content and finish_reason == "stop"):
                                 if include_finish_reason:
-                                    yield {"finish_reason": "stop"}
+                                    terminal = {"finish_reason": finish_reason}
+                                    if usage is not None:
+                                        terminal["usage"] = usage
+                                    yield terminal
                                 return
                             break
                         chunk = json.loads(raw)
                         if chunk.get("error"):
                             raise RuntimeError("The model could not complete the request.")
+                        if include_usage and (reported := chunk.get("usage")) is not None:
+                            if (usage is not None or finish_reason not in ("stop", "length")
+                                    or chunk.get("choices") != [] or not isinstance(reported, dict)):
+                                raise ValueError("Invalid model token usage frame.")
+                            prompt, completion = reported.get("prompt_tokens"), reported.get("completion_tokens")
+                            if any(type(count) is not int or count < 0 for count in (prompt, completion)):
+                                raise ValueError("Invalid model token counts.")
+                            if "total_tokens" in reported and (
+                                type(reported["total_tokens"]) is not int or reported["total_tokens"] != prompt + completion
+                            ):
+                                raise ValueError("Invalid model token total.")
+                            usage = {"prompt_tokens": prompt, "completion_tokens": completion}
+                            continue
+                        if include_usage and finish_reason is not None:
+                            raise ValueError("Data after model completion.")
                         for choice in chunk.get("choices", []):
                             if choice.get("finish_reason") is not None:
                                 finish_reason = choice["finish_reason"]
@@ -230,7 +249,7 @@ class LocalInference:
             raise RuntimeError(f"The model could not complete the stream ({kind}).") from None
         raise RuntimeError("The model stream ended early.")
 
-    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, str]]:
+    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, Any]]:
         import httpx
 
         timeout = httpx.Timeout(30, connect=3, read=65)
@@ -289,7 +308,7 @@ class _InferenceMethods:
     async def probe(self) -> bool:
         return await self.inference.probe()
 
-    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, str]]:
+    async def generate(self, payload: dict[str, Any]) -> AsyncIterator[str | dict[str, Any]]:
         await self.guard.enter(self.inference)
         try:
             async for piece in self.inference.generate(payload):
