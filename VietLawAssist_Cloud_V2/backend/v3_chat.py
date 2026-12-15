@@ -14,6 +14,7 @@ import uuid
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .collateral import has_delivery_scenario
 from .qppl_rules import qppl_barem_issue
 from .edition_tutorial import edition_guidance, edition_issue, edition_tutorial
 from .theory_relations import relation_guidance, relation_issue
@@ -443,6 +444,8 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
         return _practice_issue(norm)
     if _asks_for_example(query):
         marker = re.search(r"\b(?:" + _EXAMPLE + r"|gia su|gia dinh rang|tinh huong gia dinh)\b", norm)
+        if not marker and has_delivery_scenario(question, text):
+            return None
         if not marker or len(set(norm[marker.end():].split())) < 4:
             return "Bổ sung một ví dụ cụ thể minh họa đúng khái niệm."
 

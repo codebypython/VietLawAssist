@@ -51,6 +51,38 @@ def delivery_example(question: str) -> str | None:
     return _ASSETS.get(m["asset"], "xe máy")
 
 
+def has_delivery_scenario(question: str, answer: str) -> bool:
+    """Recognize two adjacent, concrete alternatives even without a 'Ví dụ' heading."""
+    asset = delivery_example(question)
+    if not asset:
+        return False
+
+    # Require the same named owner and the requested asset on both sides.
+    # Keep accents on names so e.g. An and Ân are distinct people.
+    name = r"[^\W\d_]{1,30}"
+    item = rf"(?:(?:chiếc|cái) )?{re.escape(asset)}"
+    pledge = re.compile(
+        rf"(?:nếu|khi) cầm cố,? (?P<owner>{name}) giao {item} cho (?P<recipient>{name})", re.I,
+    )
+    mortgage = re.compile(
+        rf"(?:nếu|khi) thế chấp,? (?P<owner>{name}) (?:vẫn )?giữ {item}"
+        rf"(?: hoặc (?:hai|các) bên thỏa thuận (?:để |giao cho )(?:một )?người thứ ba giữ(?: {item})?)?", re.I,
+    )
+    statements = [" ".join(part.split()) for part in re.split(r"[.;\n]", answer) if part.strip()]
+    for left, right in zip(statements, statements[1:]):
+        given, kept = pledge.fullmatch(left), mortgage.fullmatch(right)
+        if not (given and kept):
+            given, kept = pledge.fullmatch(right), mortgage.fullmatch(left)
+        if not (given and kept):
+            continue
+        owner, recipient = given["owner"], given["recipient"]
+        if owner != kept["owner"] or owner == recipient:
+            continue
+        if all(p.istitle() and p.casefold() not in {"bên", "người"} for p in (owner, recipient)):
+            return True
+    return False
+
+
 def delivery_sources_match(store, docs) -> bool:
     by_number = {d.article_number: d for d in docs if d.law_code == "BLDS2015"}
     for number, clause in _SOURCES:
