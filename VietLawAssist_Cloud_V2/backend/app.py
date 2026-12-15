@@ -69,6 +69,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
 )
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.vppl_liability import liability_issue
+from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_fallback, signal_guidance
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
     inspect_civil_application,
@@ -894,7 +895,8 @@ def create_app(
                 else:
                     symbolic = SymbolicReply("evidence_rule", analysis.answer)
                     rule_audit = {**audit, "audit_target": "final_answer"}
-        defer_provenance = qppl is not None or bool(analysis and analysis.reason == "civil_property_damage")
+        signal_review = trace is not None and review_mode == ArchetypeMode.VPPL_ELEMENTS
+        defer_provenance = signal_review or qppl is not None or bool(analysis and analysis.reason == "civil_property_damage")
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
         verified_inheritance = anchor or (symbolic.inheritance_progress if symbolic is not None else None)
@@ -1228,7 +1230,10 @@ def create_app(
                             else [{"role": m.role, "content": m.content} for m in req.messages]
                         ),
                         separate_untrusted_data=strict,
-                        case_guidance=guidance,
+                        case_guidance="\n".join(filter(None, (
+                            guidance, signal_guidance(solving_query, context_bundle.evidence, as_of)
+                            if signal_review else "",
+                        ))),
                         v3_rubric=trace is not None,
                     )
                     if compose:
@@ -1422,6 +1427,19 @@ def create_app(
                     expanded_docs = []
                     status, answer_source, answer = "answer", "evidence_rule", analysis.answer
                     guardrail = tort_fallback
+                if (status == "fallback" and signal_review and self_repair_attempted
+                        and audited_candidate_stage == "repair" and not symbolic and not analysis):
+                    alternative = signal_fallback(solving_query, model_bundle.evidence, as_of)
+                    if alternative:
+                        checked = audit_answer(alternative, expand=True)["guardrail"]
+                        cited = {c["article_id"] for c in checked["citations"] if c["verified"]}
+                        if (cited == {"TTATGTDB2024_D11", "XLVPHC2012_D2"}
+                                and checked["verified_count"] == checked["total_citations"]
+                                and checked["claim_entailment"] != "CONTRADICTED"
+                                and not checked.get("grounding_issue")):
+                            status, answer_source, answer = "answer", "evidence_rule", alternative
+                            expanded_docs = []
+                            guardrail = checked
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
                     if qppl.outcome == "answer" and qppl_scope_matches:
@@ -1465,7 +1483,7 @@ def create_app(
                     "audit_target": "final_answer",
                     "citation_scope": "corpus_references",
                 }
-            elif guardrail is not None and (resolved_mode == ArchetypeMode.TRUE_FALSE or tort_fallback is not None):
+            elif guardrail is not None and (signal_review or resolved_mode == ArchetypeMode.TRUE_FALSE or tort_fallback is not None):
                 guardrail = {
                     **guardrail,
                     "audit_target": "final_answer" if status == "answer" else "rejected_candidate",

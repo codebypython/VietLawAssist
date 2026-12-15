@@ -9,7 +9,9 @@ from VietLawAssist_Cloud_V2.data.text_norm import ClauseNumber, normalize_for_se
 from VietLawAssist_Cloud_V2.rag.query_parser import (
     _ART_BLOCK_RE,
     _CLAUSE_BEFORE_ART_RE,
-    _SEGMENT_SPLIT_RE,
+    _DOTTED_PROVISION_RE,
+    _citation_segments,
+    _dotted_reference,
     ParsedQuery,
     clause_numbers,
     parse_legal_query,
@@ -74,18 +76,23 @@ def _point_mentions(segment: str) -> Iterator[tuple[tuple[int, ...], tuple[Claus
 
 def cited_points(parsed: ParsedQuery) -> dict[CitationKey, tuple[str, ...]]:
     """Preserve point qualifiers even if the parser deduplicated their parent citations."""
+    points_by_citation: dict[CitationKey, dict[str, None]] = {}
+    for match in _DOTTED_PROVISION_RE.finditer(parsed.normalized_nfc):
+        if match["point"] is not None:
+            ref = _dotted_reference(match)
+            key = (ref.law_code, ref.article_number, ref.clause_number)
+            points_by_citation.setdefault(key, {})[match["point"].strip().casefold()] = None
     if not re.search(rf"\b{_POINT_WORD}\b", parsed.normalized_nfc, re.IGNORECASE):
-        return {}
+        return {key: tuple(points) for key, points in points_by_citation.items()}
 
     multiple_scopes = (
         len(parsed.mentioned_laws) + len(parsed.historical_laws) + bool(parsed.out_of_corpus_law_mentioned) > 1
     )
     segments = (
-        (parse_legal_query(segment) for segment in _SEGMENT_SPLIT_RE.split(parsed.normalized_nfc))
+        (parse_legal_query(segment) for segment in _citation_segments(parsed.normalized_nfc))
         if multiple_scopes
         else (parsed,)
     )
-    points_by_citation: dict[CitationKey, dict[str, None]] = {}
     for segment in segments:
         for articles, clauses, points in _point_mentions(segment.normalized_nfc):
             for citation in segment.citations:
@@ -105,7 +112,7 @@ def cited_instrument_numbers(parsed: ParsedQuery) -> dict[CitationKey, tuple[str
     one_global_scope = len(global_scopes) == 1 and not parsed.out_of_corpus_law_mentioned
     numbers_by_citation: dict[CitationKey, dict[str, str]] = {}
     for line in parsed.normalized_nfc.splitlines():
-        for segment in _SEGMENT_SPLIT_RE.split(line):
+        for segment in _citation_segments(line):
             numbers = {
                 normalize_for_search(match["number"]): match["number"]
                 for match in _NUMBERED_INSTRUMENT.finditer(segment)

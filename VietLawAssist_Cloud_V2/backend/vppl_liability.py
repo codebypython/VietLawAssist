@@ -5,6 +5,7 @@ from datetime import date
 import re
 
 from VietLawAssist_Cloud_V2.backend.source_provenance import applicability
+from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_issue
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -104,6 +105,8 @@ def liability_issue(
     question: str, answer: str, evidence: Sequence[RetrievedDoc], as_of: date,
 ) -> str | None:
     """Return a repair request only for a determinate, statutory contradiction."""
+    if issue := signal_issue(question, answer, evidence, as_of):
+        return issue
     sentences = _SENTENCE.split(answer)
     if (
         _LABOUR_CONTEXT.search(normalize_for_search(question))

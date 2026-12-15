@@ -1,18 +1,22 @@
 """Check a generated explanation against facts already established by VietLaw."""
 
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import re
 import unicodedata
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
-from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import verified_assumptions
+from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import (
+    verified_assumptions, whole_estate_is_intestate,
+)
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
 from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements, tf_verdict_issue
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import ART_12_CLAUSE_2_CATALOG
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 
 
@@ -30,7 +34,7 @@ _AMOUNT = r"(?<![\w.,/])([+\-−]?(?:[0-9]{1,3}(?:[.,\u00a0\u202f ][0-9]{3})+|[0
 _MONEY = re.compile(_AMOUNT + rf"\s*({_CURRENCY})\b", re.IGNORECASE)
 _STEPS = re.compile(r"^\s{0,3}(?:#{1,6}\s+)?\**\s*Bước\s+([0-9]+)\b", re.IGNORECASE | re.MULTILINE)
 _TF = re.compile(r"^(?:ket luan )?(?:(?:nhan dinh|menh de|khang dinh)(?: (?:nay|tren))? (?:la )?)?(khong dung|khong chinh xac|dung|sai)\b")
-_AGE = re.compile(r"\b([0-9]+) tuoi(?: ([0-9]+) thang)?\b")
+_AGE = re.compile(r"\b([0-9]+) tuoi(?: ([0-9]+) thang)?(?: ([0-9]+) ngay)?\b")
 # A correct result can still follow a wrong derivation. Restrict this check to
 # an explicit subtraction of calendar years followed by an age in years.
 _AGE_EQUATION = re.compile(
@@ -38,7 +42,7 @@ _AGE_EQUATION = re.compile(
     r"\s*=\s*(\d{1,3})(?:\\?\))?[\s*$]*tu[oổ]i\b", re.IGNORECASE,
 )
 _AGE_FACT = re.compile(
-    r"^tuoi khi pham toi(?= (?:la )?\d+\b)"
+    r"^tuoi(?: khi pham toi)?(?= (?:la )?\d+\b)"
     r"|\b(?:tuoi (?:cua nguoi|khi thuc hien|tai thoi diem|la)|khi thuc hien hanh vi|tai thoi diem thuc hien hanh vi)\b"
 )
 _AGE_THRESHOLD = re.compile(r"(?:\btu (?:du )?|\bduoi |\btren |\bden (?:duoi )?)$")
@@ -150,6 +154,34 @@ _SEVERITY_LABELS = {
     "VERY_SERIOUS": "tội phạm rất nghiêm trọng",
     "EXTREMELY_SERIOUS": "tội phạm đặc biệt nghiêm trọng",
 }
+_ART_9_BOUNDARIES = {
+    3: (7, "trên 3 năm tù đến 7 năm tù"),
+    7: (15, "trên 7 năm tù đến 15 năm tù"),
+    15: (20, "trên 15 năm tù đến 20 năm tù, tù chung thân hoặc tử hình"),
+}
+_ART_9_RANGE = re.compile(
+    r"\b(?:tu (?P<lower_qualifier>tren |du )?|(?P<over>tren ))"
+    r"(?P<lower>\d+) nam(?: tu)? (?:den|toi) "
+    r"(?P<upper_qualifier>duoi |tren |hon )?(?P<upper>\d+) nam(?: tu)?\b"
+)
+_ART_9_RANGE_CONTEXT = re.compile(
+    r"\b(?:khoang|pham vi|nguong|tieu chi|gioi han|phan loai|thuoc muc|theo dieu 9)\b"
+)
+_ART_9_CITATION = re.compile(r"\bdieu 9\b")
+_CASE_CATALOGUE_CLAIM = re.compile(
+    r"\b(?P<negative>khong |chua )?(?:thuoc|nam trong|co trong|(?:duoc )?liet ke (?:trong|tai)) "
+    rf"(?:danh (?:muc|sach)(?: 28 (?:toi danh|dieu luat))?"
+    rf"(?: toi (?:pham )?{_VERY_OR_EXTREME})?(?: (?:tai|cua|o|theo|quy dinh tai))? "
+    r"(?:(?:khoan 2 dieu 12|dieu 12 khoan 2)|nay)\b|(?:khoan 2 dieu 12|dieu 12 khoan 2)\b)"
+)
+_CATALOGUE_CASE_SUBJECT = re.compile(
+    r"\b(?:toi danh (?:nay|dang xet|gia dinh|da (?:duoc )?xac dinh)"
+    r"|toi (?:pham )?(?:nay|dang xet))\b"
+)
+_CATALOGUE_REPORTED = re.compile(
+    r"\b(?:neu|gia su|cho rang|nhan dinh|y kien|bac bo|la sai|la khong dung|"
+    r"can xet|can doi chieu|chua ro|chua the)\b"
+)
 _SECTION = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*{1,2})?\s*(?:phần\s+)?([1-3])\s*[.):]", re.IGNORECASE | re.MULTILINE)
 
 
@@ -288,11 +320,46 @@ def _conditional_scenarios_issue(draft: str, reference: str) -> str | None:
     return None
 
 
+_SHARE = r"(?:ky phan bat buoc|suat thua ke bat buoc|suat bat buoc)"
+_ART_644 = r"(?:(?:quy dinh (?:tai |cua )?)?(?:khoan \d+ )?dieu 644)"
+_TRIM_644 = (
+    rf"(?:trich|tinh|phan bo|danh) (?:{_SHARE}|"
+    rf"(?:them )?(?:hai phan ba|2 3) (?:cua )?(?:mot )?suat(?: thua ke)?(?: theo phap luat)? theo {_ART_644})"
+)
+_NO_NEED = r"(?P<negative>khong (?:the |phai |can |duoc )?(?:phai )?|chua )?"
+_COMPULSORY_SHARE_ACTION = re.compile(
+    rf"\b{_NO_NEED}(?:phat sinh {_SHARE}|{_TRIM_644}|"
+    rf"(?:ap dung|van dung) (?:{_SHARE}|{_ART_644}))\b"
+)
+_COMPULSORY_SHARE_STATUS = re.compile(
+    rf"\b(?:{_SHARE}|{_ART_644}) (?:van )?{_NO_NEED}"
+    r"(?:phat sinh|duoc ap dung|ap dung|duoc trich|phai trich|can trich|co hieu luc)\b"
+)
+
+
+def _compulsory_share_claims(text: str) -> set[bool]:
+    """True for asserted application, False for an express exclusion."""
+    clauses = (
+        normalize_for_search(line) for line in re.split(r"[.!?;\n]", text)
+        if not line.lstrip().startswith(">")
+    )
+    return {
+        match["negative"] is None
+        for clause in clauses
+        for pattern in (_COMPULSORY_SHARE_ACTION, _COMPULSORY_SHARE_STATUS)
+        for match in pattern.finditer(clause)
+    }
+
+
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if anchor.get("status") == "CONDITIONAL" and anchor.get("primary_table_condition"):
         return _conditional_scenarios_issue(draft, reference)
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
+    if whole_estate_is_intestate(anchor):
+        step_three = _STEPS.split(draft)[6]
+        if False not in _compulsory_share_claims(step_three) or True in _compulsory_share_claims(draft):
+            return "Tại Bước 3, nêu không phát sinh kỷ phần bắt buộc vì toàn bộ di sản chia theo pháp luật."
     if anchor.get("assumptions") or anchor.get("status") == "CONDITIONAL":
         if issue := _conditional_estate_issue(draft, anchor):
             return issue
@@ -334,8 +401,11 @@ def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mappin
             displayed = item["amount_vnd"]
             exact = ratio * exact_total if ratio is not None else Fraction(displayed)
             exact_amounts[name_key(item["heir_name"])] = exact
-            if claim.ratio is not None and ratio is not None and claim.ratio != ratio:
-                return "Tỷ lệ trong bảng phải khớp phép chia đã kiểm chứng."
+            if claim.ratio is not None:
+                if ratio is None:
+                    ratio = exact / exact_total if exact_total else Fraction()
+                if claim.ratio != ratio:
+                    return "Tỷ lệ trong bảng phải khớp phép chia đã kiểm chứng."
             if claim.exact != exact or (
                 (claim.rounded is not None or exact != displayed) and claim.rounded != displayed
             ):
@@ -523,7 +593,7 @@ def _age_fact_text(clause: str, normalized: str) -> str:
 
 
 def _review_age_facts(
-    text: str, subject: str, years: int, month: int | None,
+    text: str, subject: str, years: int, month: int | None, day: int | None,
     maximum: re.Match | None, expected_verdict: bool | None,
 ) -> tuple[bool, bool, str | None]:
     age_found = verdict_found = False
@@ -534,10 +604,12 @@ def _review_age_facts(
                 or _AGE_THRESHOLD_AFTER.match(text[match.end():])):
             continue
         age_claim = int(match[1])
-        months = int(match[2]) if match[2] is not None else None
+        months = int(match[2] or 0)
         if fact and (age_claim != years or (month is not None and months != month)):
             return False, False, "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
         is_case_age = fact or _AGE.fullmatch(text) is not None
+        if is_case_age and day is not None and match[3] is not None and int(match[3]) != day:
+            return False, False, "Giữ đúng số ngày lẻ của tuổi tính theo ngày sinh và ngày thực hiện hành vi."
         if is_case_age and age_claim == years and (month is None or months == month):
             age_found = True
     for conclusion in _AGE_VERDICT.finditer(text):
@@ -554,27 +626,106 @@ def _review_age_facts(
     return age_found, verdict_found, None
 
 
-def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | None:
-    years = anchor.get("age_years")
-    if type(years) not in (int, float) or not 0 <= years < 200:
-        return "Thiếu kết quả tính tuổi để đối chiếu lời giải."
-    proof = anchor.get("penalty_classification")
-    if isinstance(proof, Mapping):
-        if issue := _supplementary_penalty_issue(draft, proof):
-            return issue
-    # The solver stores decimal years. Calendar months come from its date calculation.
-    years = int(years)
+def _age_equation_issue(draft: str, years: int, anchor: Mapping) -> str | None:
+    birth_text, incident_text = anchor.get("birth_date"), anchor.get("incident_date")
+    birth = date.fromisoformat(birth_text) if birth_text else None
+    incident = date.fromisoformat(incident_text) if incident_text else None
     for match in _AGE_EQUATION.finditer(draft):
-        event, birth, sign, adjustment, stated = match.groups()
+        event_year, birth_year, sign, adjustment, stated = match.groups()
+        if ((birth and int(birth_year) != birth.year) or (incident and int(event_year) != incident.year)):
+            if birth and incident:
+                return (
+                    f"Giữ ngày sinh {birth:%d/%m/%Y} và ngày thực hiện hành vi {incident:%d/%m/%Y} "
+                    "khi tính tuổi. Có thể ghi thẳng tuổi đã tính."
+                )
+            checked = f"ngày sinh {birth:%d/%m/%Y}" if birth else f"ngày thực hiện hành vi {incident:%d/%m/%Y}"
+            return f"Giữ {checked} khi tính tuổi. Có thể ghi thẳng tuổi đã tính."
         if int(stated) != years:
             return "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
         # For completed years the birthday can only subtract one year.
         delta = int(adjustment or 0) * (1 if sign == "+" else -1)
-        if delta not in (0, -1) or int(event) - int(birth) + delta != int(stated):
+        if delta not in (0, -1) or int(event_year) - int(birth_year) + delta != int(stated):
             return ("Sửa phép tính tuổi tròn. Lấy năm xảy ra hành vi trừ năm sinh, "
                     "chỉ trừ thêm một nếu chưa đến sinh nhật trong năm đó.")
+    return None
+
+
+def _art_9_range_issue(text: str, answer_has_article_9: bool) -> str | None:
+    for band in _ART_9_RANGE.finditer(text):
+        prefix = text[:band.start()]
+        if not (_ART_9_CITATION.search(text)
+                or (answer_has_article_9 and _ART_9_RANGE_CONTEXT.search(prefix))):
+            continue
+        if not _ART_9_RANGE_CONTEXT.search(prefix) and re.search(
+            r"\b(?:hinh phat|phat tu|khung)\s*(?:la|co muc|tu)?\s*$", prefix,
+        ):
+            continue
+        lower, upper = int(band["lower"]), int(band["upper"])
+        expected_lower = lower if lower in _ART_9_BOUNDARIES else next(
+            (key for key, (high, _) in _ART_9_BOUNDARIES.items() if high == upper),
+            None,
+        )
+        if expected_lower is None:
+            continue
+        expected_upper, correct_band = _ART_9_BOUNDARIES[expected_lower]
+        proper_lower = lower == expected_lower and bool(band["over"] or band["lower_qualifier"] == "tren ")
+        if not proper_lower or band["upper_qualifier"] is not None or upper != expected_upper:
+            return f"Giữ đúng khoảng mức cao nhất theo Điều 9: {correct_band}."
+    return None
+
+
+def _art_12_catalogue_issue(text: str, anchor: Mapping) -> str | None:
+    article = anchor.get("offense_article_number")
+    expected = anchor.get("in_art_12_clause_2_catalog")
+    if type(article) is not int or type(expected) is not bool or _CATALOGUE_REPORTED.search(text):
+        return None
+    for match in _CASE_CATALOGUE_CLAIM.finditer(text):
+        subject = text[:match.start()]
+        other_articles = {int(number) for number in re.findall(r"\bdieu (\d+)\b", subject)} - {9, 12}
+        entry = ART_12_CLAUSE_2_CATALOG.get(article)
+        names = (*entry.aliases, normalize_for_search(entry.official_name)) if entry else ()
+        identifies_case = other_articles == {article} or (
+            not other_articles and (
+                _CATALOGUE_CASE_SUBJECT.search(subject)
+                or any(re.search(rf"\b{re.escape(name)}\b", subject) for name in names)
+            )
+        )
+        if identifies_case and (match["negative"] is None) is not expected:
+            member = "thuộc" if expected else "không thuộc"
+            return (
+                f"Điều {article} {member} danh mục tại khoản 2 Điều 12 BLHS. "
+                "Đối chiếu mức độ của khung theo Điều 9 riêng với việc có trong danh mục."
+            )
+    return None
+
+
+def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | None:
+    years = anchor.get("age_years")
+    if type(years) not in (int, float) or not 0 <= years < 200:
+        return "Thiếu kết quả tính tuổi để đối chiếu lời giải."
+    issues: list[str] = []
+
+    def record(issue: str | None) -> None:
+        if issue and issue not in issues:
+            issues.append(issue)
+
+    proof = anchor.get("penalty_classification")
+    if isinstance(proof, Mapping):
+        record(_supplementary_penalty_issue(draft, proof))
+    # The solver stores decimal years. Months and days come from its calendar calculation.
+    years = int(years)
+    record(_age_equation_issue(draft, years, anchor))
     age_labeled = normalize_for_search(reference)
-    month = next((int(m[2]) for m in _AGE.finditer(age_labeled) if int(m[1]) == years and m[2] is not None), None)
+    calendar_age = next(
+        (m for m in _AGE.finditer(age_labeled) if int(m[1]) == years),
+        None,
+    )
+    if calendar_age and anchor.get("birth_date") and anchor.get("incident_date"):
+        month = int(calendar_age[2] or 0)
+        day = int(calendar_age[3] or 0)
+    else:
+        month = next((int(m[2]) for m in _AGE.finditer(age_labeled) if int(m[1]) == years and m[2] is not None), None)
+        day = None
     expected_verdict = anchor.get("age_requirement_met")
     # Compare a declared maximum only for an identified single bracket.
     # A list of potential penalties in the legal text is a distinct fact.
@@ -582,43 +733,44 @@ def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | No
     severity = _SEVERITIES.get(anchor.get("severity_resolved", ""))
     subject = normalize_for_search(anchor.get("subject_name") or "")
     age_found = verdict_found = severity_found = False
-    generic_issue = None
     expected_label = _SEVERITY_LABELS.get(anchor.get("severity_resolved", ""))
     severity_feedback = (
         f"Nêu rõ kết quả phân loại của khung đang xét theo Điều 9: {expected_label}."
         if expected_label else None
     )
+    answer_has_article_9 = bool(_ART_9_CITATION.search(normalize_for_search(draft)))
     for sentence in re.split(r"\.(?!\d)|[!?\n;]", draft):
         for clause in _APPLIED_CLAUSE.split(sentence):
             text = normalize_for_search(clause)
+            record(_art_9_range_issue(text, answer_has_article_9))
+            record(_art_12_catalogue_issue(text, anchor))
             general_rule, article_issue = _age_law_statement(text)
             if general_rule:
-                generic_issue = generic_issue or article_issue
+                record(article_issue)
                 continue
             asserted, excluded = _age_severity_mentions(text)
             if severity:
                 if asserted - {severity} or severity in excluded:
-                    return severity_feedback
+                    record(severity_feedback)
                 severity_found |= severity in asserted
             if anchor.get("criminal_liability_determined") is False:
-                if issue := _individual_liability_issue(text, expected_verdict):
-                    return issue
+                record(_individual_liability_issue(text, expected_verdict))
             text = _age_fact_text(clause, text)
             text_age, text_verdict, issue = _review_age_facts(
-                text, subject, years, month, maximum, expected_verdict,
+                text, subject, years, month, day, maximum, expected_verdict,
             )
-            if issue:
-                return issue
+            record(issue)
             age_found |= text_age
             verdict_found |= text_verdict
+    if issues:
+        return " ".join(issues)
     if not age_found:
         return "Nêu tuổi đã tính tại thời điểm thực hiện hành vi."
     if severity and not severity_found:
-        return " ".join(item for item in (severity_feedback, generic_issue) if item)
+        return severity_feedback
     if type(expected_verdict) is bool and not verdict_found:
         return "Nêu kết luận rõ ràng về việc đáp ứng điều kiện tuổi."
-    return generic_issue
-
+    return None
 
 
 def review_draft(*, mode: str, question: str, draft: str, reference: str,

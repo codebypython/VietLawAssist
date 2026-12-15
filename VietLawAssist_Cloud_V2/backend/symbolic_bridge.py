@@ -3386,6 +3386,9 @@ def _verify_age_penalty_options(
         "assessment_scope": "age_requirement_only",
         "subject_name": first["subject_name"],
         "age_years": age,
+        "offense_article_number": article,
+        **({"birth_date": dob_iso} if dob_iso else {}),
+        **({"incident_date": crime_iso} if crime_iso else {}),
         "verdict": conclusion,
         "age_requirement_met": meets_age,
         "liable_for_criminal_responsibility": meets_age,
@@ -3460,10 +3463,14 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     age_fact = f"{data['age_str']} tại thời điểm thực hiện hành vi."
     if outcome["art_417_applied"]:
         age_fact += f" {outcome['art_417_rule']}."
+    article = outcome["matched_article_blhs"]
+    age_reasons = outcome["reasoning_summary"]
+    if 14 <= outcome["age_years"] < 16 and outcome["in_art_12_clause_2_catalog"] and article:
+        age_reasons += f" Điều {article} thuộc danh mục tại khoản 2 Điều 12 BLHS."
     lines = [
         f"**Tuổi:** {age_fact}",
         f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}. {data['classification_basis']}",
-        f"**Đối chiếu Điều 12 BLHS 2015.** {outcome['reasoning_summary']}",
+        f"**Đối chiếu Điều 12 BLHS 2015.** {age_reasons}",
         "**Căn cứ:** " + "; ".join(citations) + ".",
     ]
     if data.get("penalty_classification"):
@@ -3474,6 +3481,10 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         "status": "VERIFIED",
         "subject_name": outcome["subject_name"],
         "age_years": outcome["age_years"],
+        "age_str": data["age_str"],
+        "offense_article_number": article,
+        **({"birth_date": data["extracted_dob"]} if data.get("extracted_dob") else {}),
+        **({"incident_date": data["extracted_crime_date"]} if data.get("extracted_crime_date") else {}),
         "verdict": data["conclusion"],
         **{k: data[k] for k in ("stage", "preparation_punishable", "sentence_cap_months") if k in data},
         "assessment_scope": data["assessment_scope"],

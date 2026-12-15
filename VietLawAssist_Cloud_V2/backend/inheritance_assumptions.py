@@ -1,12 +1,28 @@
-"""Bounded, solver-derived conditions used by the inheritance writer and reviewer."""
+"""Read the verified conditions and division method used by the inheritance writer."""
 
 from collections.abc import Mapping
 import re
 
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+
 _MAX_ASSUMPTIONS = 4
 _MAX_LENGTH = 140
 _LENGTH_BUDGET = 300
+_FULLY_INTESTATE_STEP = (
+    "buoc 3 ky phan bat buoc chia thuan theo phap luat khong phat sinh ky phan bat buoc"
+)
 _TERM = re.compile(r"[^\W\d_]+(?: [^\W\d_]+)+\Z")
+
+
+def whole_estate_is_intestate(anchor: Mapping) -> bool:
+    """Read the verified division method from the solver’s steps."""
+    steps = anchor.get("arithmetic_steps")
+    return (
+        anchor.get("status") in {"VERIFIED", "CONDITIONAL"}
+        and isinstance(steps, (tuple, list))
+        and any(isinstance(step, str) and normalize_for_search(step) == _FULLY_INTESTATE_STEP
+                for step in steps)
+    )
 
 
 def verified_assumptions(anchor: Mapping) -> tuple[str, ...]:

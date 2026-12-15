@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import re
 from typing import Annotated, Dict, List, Optional, Tuple
 
@@ -182,6 +183,32 @@ _SEGMENT_SPLIT_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
+
+# Model-generated links can use an explicit law code and a dotted provision.
+# Restrict this syntax to brackets to keep decimal and list parsing unchanged.
+_DOTTED_PROVISION_RE = re.compile(
+    rf"\[[ \t]*(?P<law>[a-z][a-z0-9]{{1,31}})[ \t]*\|[ \t]*{_ARTICLE_MARKER}"
+    rf"[ \t]+(?P<article>[0-9]{{1,4}})[ \t]*\.[ \t]*(?P<clause>{CLAUSE_NUMBER_PATTERN})"
+    r"(?:[ \t]*\.[ \t]*(?P<point>[^\[\]\r\n]*?))?[ \t]*\]",
+    flags=re.IGNORECASE,
+)
+
+
+def _citation_segments(text: str) -> Iterator[str]:
+    """Split law scopes without treating a bracketed provision's dots as boundaries."""
+    matches = _DOTTED_PROVISION_RE.finditer(text)
+    provision = next(matches, None)
+    start = 0
+    for boundary in _SEGMENT_SPLIT_RE.finditer(text):
+        while provision and provision.end() <= boundary.start():
+            provision = next(matches, None)
+        if provision and provision.start() <= boundary.start():
+            continue
+        yield text[start:boundary.start()]
+        start = boundary.end()
+    yield text[start:]
+
+
 HISTORICAL_LAW_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:bo\s+luat\s+dan\s+su|bl\s+dan\s+su|blds)\s+(?:nam\s+)?2005\b"), "BLDS2005"),
     (re.compile(r"\b(?:bo\s+luat\s+dan\s+su|bl\s+dan\s+su|blds)\s+(?:nam\s+)?1995\b"), "BLDS1995"),
@@ -209,6 +236,15 @@ class CitationRef(BaseModel):
         article = f"Điều {self.article_number}"
         reference = article if self.clause_number is None else f"Khoản {self.clause_number} {article}"
         return f"{law} {reference}" if law else reference
+
+
+def _dotted_reference(match: re.Match[str]) -> CitationRef:
+    return CitationRef(
+        law_code=match["law"].upper(),
+        article_number=int(match["article"]),
+        clause_number=parse_clause_number(match["clause"]),
+        raw_match=match.group(),
+    )
 
 
 class ParsedQuery(BaseModel):
@@ -288,6 +324,9 @@ def clause_numbers(text: str) -> list[ClauseNumber]:
 
 
 def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) -> List[CitationRef]:
+    original = segment_nfc
+    compact = list(_DOTTED_PROVISION_RE.finditer(original))
+    segment_nfc = _DOTTED_PROVISION_RE.sub(lambda match: " " * len(match.group()), original)
     seg_ascii = normalize_for_search(segment_nfc)
     seg_hist, _ = _extract_historical_laws(seg_ascii)
     seg_laws = _find_laws_in_text(seg_ascii)
@@ -341,6 +380,10 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
                         )
                     )
 
+    if compact:
+        positioned = [(segment_nfc.find(ref.raw_match), ref) for ref in refs]
+        positioned.extend((match.start(), _dotted_reference(match)) for match in compact)
+        refs = [ref for _, ref in sorted(positioned, key=lambda item: item[0])]
     return refs
 
 
@@ -369,7 +412,7 @@ def parse_legal_query(query: str, mode: ArchetypeMode = ArchetypeMode.AUTO) -> P
         citations = _extract_citations_in_segment(nfc, global_default_law)
     else:
         # Split on sentence/conjunction boundaries that separate distinct law scopes
-        raw_segments = _SEGMENT_SPLIT_RE.split(nfc)
+        raw_segments = _citation_segments(nfc)
         for seg in raw_segments:
             seg = seg.strip()
             if not seg:
