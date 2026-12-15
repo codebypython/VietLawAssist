@@ -261,6 +261,39 @@ class UnifiedRetriever:
         getter = getattr(self.legal, "get_article", None)
         return getter(doc_id, as_of) if getter is not None else None
 
+    def _dated_phrase_candidates(self, query: str, as_of: date) -> dict[str, RetrievedDoc]:
+        """Recover wording absent from the static index, including in earlier editions."""
+        search = getattr(self.legal, "search", None)
+        lookup = getattr(self.store, "get_doc_by_id", None)
+        if search is None or lookup is None:
+            return {}
+
+        # SQLite FTS uses OR. A shared generic word is insufficient to outrank
+        # the legacy ranking. Require a contiguous phrase specific to this edition.
+        tokens = normalize_for_search(query).split()[:32]
+        phrases = {
+            " " + " ".join(group) + " "
+            for group in zip(tokens, tokens[1:], tokens[2:])
+            if len(set(group) - _EDITORIAL_WORDS) >= 2
+        }
+        if not phrases:
+            return {}
+        matches = {}
+        for hit in search(query, as_of, limit=5):
+            key = hit["master_id"]
+            indexed = lookup(key, doc_type="article")
+            if indexed is not None and indexed.is_active and indexed.content == hit["content"]:
+                continue
+            previous = f" {normalize_for_search(indexed.content)} " if indexed and indexed.is_active else ""
+            current = f" {normalize_for_search(hit['content'])} "
+            if not any(term in current and term not in previous for term in phrases):
+                continue
+            # Recheck the catalog to reject missing or ambiguous intervals.
+            document = self._catalog_article(key, as_of)
+            if document is not None and document.content == hit["content"]:
+                matches[key] = document
+        return matches
+
     def _exact(
         self, parsed: ParsedQuery, as_of: date, revision: date | None,
         ranked: Mapping[str, RetrievedDoc],
@@ -472,7 +505,16 @@ class UnifiedRetriever:
             # available after the transaction-specific rules.
             generic = {"BLDS2015_D116", "BLDS2015_D117"}
             required_rank = [key for key in required_rank if key not in generic]
-        candidates = {**issue_articles, **course_candidates, **candidates}
+        dated_candidates: dict[str, RetrievedDoc] = {}
+        if (not simulated and not scoped_issues and not parsed.citations
+                and not parsed.out_of_corpus_law_mentioned and not parsed.historical_laws
+                and baseline.abstain.reason not in _HARD_ABSTAIN):
+            # A dated phrase outranks other fuzzy matches, never an explicit
+            # reference, a required source, or a rule-selected governing article.
+            for key, doc in self._dated_phrase_candidates(focus or search_query, as_of).items():
+                if key not in issue_articles and (not parsed.mentioned_laws or doc.law_code in parsed.mentioned_laws):
+                    dated_candidates[key] = candidates.pop(key, doc)
+        candidates = {**issue_articles, **course_candidates, **dated_candidates, **candidates}
         required = list(dict.fromkeys([*selected, *required_rank]))
         for doc_id in required_rank:
             if doc_id in candidates:
@@ -614,6 +656,7 @@ class UnifiedRetriever:
                 key for key in selected if key in authored_candidates or key in course_candidates
             ],
             "resolved_explicit_refs": explicit_refs,
+            "dated_phrase_ids": [key for key in dated_candidates if key in selected],
             "mock_provision": simulated,
             "top_k_ids": list(selected)[:top_k],
             "academic_citations": academic_citations,

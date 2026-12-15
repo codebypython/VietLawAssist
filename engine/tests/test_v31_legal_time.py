@@ -151,3 +151,64 @@ def test_additional_receipt_accepts_verified_future_editions(monkeypatch, tmp_pa
     rows[1]["url"] = "https://example.test/fake-source"
     with pytest.raises(ValueError, match="integrity"):
         legal._load_additional_editions({"law_family": provider_receipt}, {key}, set())
+
+
+def _dated_retriever(corpus, *, projected=CHECKED, rubric=()):
+    from engine.tests.test_v3_retrieval import Legacy
+    from VietLawAssist_Cloud_V2.rag.unified import UnifiedRetriever
+
+    # The legacy index has a different edition and its top hit is an unrelated article.
+    legacy = Legacy([corpus.get_article(CONTINUING, CHECKED)], rubric=rubric)
+    legacy.store.get_doc_by_id = lambda key, doc_type=None: corpus.get_article(key, projected)
+    return UnifiedRetriever(legacy, legal=corpus)
+
+
+@pytest.mark.parametrize("day,query,winner,source", [
+    (BOUNDARY, "Điều kiện nộp hồ sơ màu đỏ là gì?", ARTICLE, "amendment"),
+    (BOUNDARY, "Nộp hồ sơ điện tử được không?", FUTURE, "promulgated"),
+    (CHECKED, "Nộp hồ sơ điện tử được không?", CONTINUING, "continuing"),
+    (CHECKED, "Nộp hồ sơ màu đỏ được không?", CONTINUING, "continuing"),
+    (BOUNDARY, "Có chấp nhận hồ sơ màu xanh?", CONTINUING, "continuing"),
+    (SUSPEND, "Có chấp nhận hồ sơ màu đỏ?", CONTINUING, "continuing"),
+    (RESUME, "Có chấp nhận hồ sơ màu đỏ?", CONTINUING, "continuing"),
+    (BOUNDARY, "Quy định về hồ sơ?", CONTINUING, "continuing"),
+])
+def test_natural_query_finds_distinctive_phrase_only_in_active_edition(corpus, day, query, winner, source):
+    result = _dated_retriever(corpus).retrieve(query, as_of=day, top_k=1)
+    assert [(d.doc_id, d.source_doc) for d in result.evidence] == [(winner, source)]
+    assert result.telemetry["dated_phrase_ids"] == ([] if winner == CONTINUING else [winner])
+    assert not result.evidence[0].exact_match
+    assert result.telemetry["as_of"] == day.isoformat()
+
+
+def test_new_phrase_can_also_be_in_an_older_edition(corpus):
+    rag = _dated_retriever(corpus, projected=BOUNDARY)
+    result = rag.retrieve("Hồ sơ màu xanh được chấp nhận khi nào?", as_of=CHECKED, top_k=1)
+    assert result.evidence[0].source_doc == "original"
+
+
+def test_dated_search_respects_exact_scopes_and_required_slots(corpus):
+    rag = _dated_retriever(corpus, rubric=[CONTINUING])
+    query = "Hồ sơ màu đỏ có được chấp nhận?"
+    assert rag.retrieve(query, as_of=BOUNDARY, top_k=1).evidence[0].doc_id == CONTINUING
+    query = "Điều 101 BLDS 2015 có đề cập đến hồ sơ màu đỏ không?"
+    result = rag.retrieve(query, as_of=BOUNDARY, top_k=2)
+    assert [d.doc_id for d in result.evidence] == [CONTINUING]
+    assert result.evidence[0].exact_match
+
+
+def test_dated_phrase_respects_named_law_and_question_focus(corpus):
+    rag = _dated_retriever(corpus)
+    query = "Hồ sơ màu đỏ có được chấp nhận theo Bộ luật Lao động 2019?"
+    assert not rag.retrieve(query, as_of=BOUNDARY).telemetry["dated_phrase_ids"]
+    result = rag.retrieve("Nộp hồ sơ màu đỏ. Mức phí cố định là bao nhiêu?",
+                          as_of=BOUNDARY, focus="Mức phí cố định là bao nhiêu?")
+    assert not result.telemetry["dated_phrase_ids"]
+
+
+def test_dated_phrase_does_not_bypass_catalog_ambiguity_check(corpus, monkeypatch):
+    rag = _dated_retriever(corpus)
+    monkeypatch.setattr(corpus, "get_article", lambda *args: None)
+    result = rag.retrieve("Hồ sơ màu đỏ có được chấp nhận?", as_of=BOUNDARY)
+    assert [doc.doc_id for doc in result.evidence] == [CONTINUING]
+    assert result.telemetry["dated_phrase_ids"] == []
