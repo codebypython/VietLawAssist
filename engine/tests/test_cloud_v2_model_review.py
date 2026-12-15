@@ -124,8 +124,15 @@ Mặt khách quan, mặt chủ quan, chủ thể, khách thể. Lý trí và ý 
 **Phần 3. Xác định loại vi phạm**
 """
     params = {"mode": "VPPL_ELEMENTS", "question": "Phân tích vi phạm", "reference": ref, "anchor": None}
-    assert review_draft(**params, draft=ref) is None
+    # A pair of empty labels is no longer a complete fault analysis.
+    assert review_draft(**params, draft=ref)
     assert review_draft(**params, draft=ref.replace("Lý trí và ý chí.", "Chủ quan."))
+    complete = ref.replace(
+        "Lý trí và ý chí.",
+        "\nLý trí: Chưa đủ dữ kiện để biết người thực hiện có thấy trước hậu quả hay không."
+        "\nÝ chí: Chưa đủ dữ kiện để kết luận người thực hiện mong muốn hoặc để mặc hậu quả.",
+    )
+    assert review_draft(**params, draft=complete) is None
 
 
 def test_age_threshold_does_not_count_as_the_persons_age():
