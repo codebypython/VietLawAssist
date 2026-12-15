@@ -1,7 +1,8 @@
 """Check narrow VPPL liability assertions using the facts and supplied law."""
 
+from calendar import monthrange
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 import re
 
 from VietLawAssist_Cloud_V2.backend.source_provenance import applicability
@@ -315,7 +316,7 @@ _ALTERNATE_SUBJECT = re.compile(
 )
 _REASONING_BOUNDARY = re.compile(r"\b(?:nhung|tuy nhien|trai lai|nguoc lai|con doi voi)\b")
 _NONASSERTION = re.compile(
-    r"\b(?:sai khi|bac (?:bo |nhan dinh |lap luan )|vi du|gia su|gia dinh|theo loi khai|"
+    r"\b(?:sai khi|bac (?:bo|nhan dinh|lap luan)\b|vi du|gia su|gia dinh|theo loi khai|"
     r"can xac minh|can lam ro|can kiem tra|lieu|chua ro|(?:khong|chua) (?:the|du can cu|"
     r"co can cu|du du kien|co du kien|co bang chung)(?: de| rang| cho thay)?|"
     r"khong co dau hieu|chua xac dinh)\b"
@@ -335,6 +336,54 @@ _AUTOMATIC_DAMAGES = re.compile(
 _ALTERNATE_DAMAGE_RULE = re.compile(
     r"\b(?:theo|can cu|thuc hien|da co) (?:muc |noi dung )?thoa thuan|"
     r"\b(?:thoa thuan|luat quy dinh) (?:truoc|khac|cu the)\b"
+)
+
+
+_INTENT_AS_TO_BREACH = re.compile(
+    r"\b(?:hinh thuc loi (?:la )?co y$|(?:co|la|the hien|cho thay|day la) (?:loi )?co y$|"
+    r"(?:loi )?co y(?: (?:truc tiep|gian tiep))?$|"
+    r"(?:co y|co chu y|co tinh) (?:the hien qua viec )?(?:vi pham|giu|tri hoan|khong (?:giao|tra|nop|thuc hien))\b|"
+    r"(?:loi )?(?:co y|co chu y)(?: doi voi (?:viec |hanh vi )?)?"
+    r" [a-z ]{0,28}\b(?:vi pham nghia vu|vi pham thoi han|giao tre|qua han|dung han))\b"
+)
+_INTENT_ONLY_ABOUT_DAMAGE = re.compile(
+    r"\b(?:doi voi (?:hau qua|thiet hai|chi phi)|"
+    r"co y (?:cua )?(?:ben mua|ben bi thiet hai)|"
+    r"(?:co y|co chu y) (?:gay thiet hai|gay ton that|lam hong))\b"
+)
+_COST = re.compile(
+    r"\b(?:chi phi|tien thue|tien mua|(?:thue|mua) (?:[a-z]+ ){1,6}thay the)\b"
+)
+_COST_CAUSE = re.compile(
+    r"\b(?:nhan qua|nguyen nhan|dan den|gay ra|lam phat sinh|phat sinh do|do viec|"
+    r"do (?:tra|giao|giu|vi pham|tri hoan))\b"
+)
+_CERTAINTY = re.compile(r"\b(?:tat yeu|chac chan|mac nhien|duong nhien|tu dong)\b")
+_DENIES_CERTAINTY = re.compile(
+    r"\b(?:khong phai (?:la )?(?:nguyen nhan|he qua)|"
+    r"khong (?:the )?(?:coi|xem) .{1,50} (?:la )?(?:nguyen nhan|he qua))\b"
+)
+_STIPULATED_CAUSE = re.compile(
+    r"\b(?:hai ben (?:thong nhat|thua nhan|xac nhan)|"
+    r"(?:giam dinh|bien ban|ket luan|de bai) (?:da )?(?:ket luan|xac nhan|xac dinh|neu ro)|"
+    r"hoan toan do)\b"
+)
+_EXPLICIT_COST_CAUSE = re.compile(
+    r"\b(?:vi|do) (?:viec )?(?:giu|tra|giao|vi pham nghia vu|tri hoan)"
+    r" [a-z ]{1,40} (?:da |phai |phat sinh )?(?:thue|mua|chi phi)\b"
+)
+_TRANSACTION = (
+    r"(?:\b(?:giao dich|hop dong) (?:da |duoc |da duoc )?(?:xac lap|giao ket|ky(?: ket)?)\b|"
+    r"\b(?:xac lap|giao ket|ky(?: ket)?) (?:giao dich|hop dong)\b|\bgiao ket\b)"
+)
+_CALENDAR = (
+    r"(?:(?:ngay )?(?:\d{1,2} thang \d{1,2}(?: nam)? \d{4}|\d{1,2} \d{1,2} \d{4}|"
+    r"\d{4} \d{1,2} \d{1,2})|thang \d{1,2}(?: nam)? \d{4}|nam \d{4})"
+)
+_TRANSACTION_DATE = re.compile(
+    rf"(?:{_TRANSACTION} (?:vao |trong )?(?P<after_offset>sau |truoc |tu )?(?P<after>{_CALENDAR})\b"
+    rf"|\b(?P<before_offset>sau |truoc |tu )?(?P<before>{_CALENDAR}) "
+    rf"(?:cac ben |hai ben |cac chu the )?(?:da )?{_TRANSACTION})"
 )
 
 
@@ -378,14 +427,26 @@ def _subjective_fault_issue(topic: str, facts: Sequence[str], claims: Sequence[s
         _asserts_scoped(fact, _AWARE_OF_DEADLINE) and _asserts_scoped(fact, _DELAY_FOR_PURPOSE)
         for fact in facts
     )
-    if deliberate_delay and any(
+    deliberate_fault_is_missing = (
+        # Scope omissions to complete analyses. A reply focused on a single
+        # element can legitimately discuss just the actor's attitude to harm.
+        all(any(label in claim for claim in claims) for label in ("ly tri", "y chi"))
+        and any("mat chu quan" in claim for claim in claims)
+        and not any(
+            _asserts_scoped(claim, _INTENT_AS_TO_BREACH)
+            and not _INTENT_ONLY_ABOUT_DAMAGE.search(claim)
+            for claim in claims
+        )
+    )
+    if deliberate_delay and (deliberate_fault_is_missing or any(
         (_asserts_scoped(claim, _DELAY_CLAIM) and not _OTHER_CONSEQUENCE.search(claim))
         or (not established_harm_intent and _asserts_scoped(claim, _HARM_INTENT))
         for claim in claims
-    ):
+    )):
         return (
             "Đề đã nêu chủ thể biết hạn và chủ động giữ lại hoặc trì hoãn vì mục đích khác. "
-            "Hãy xác định ý chí đối với việc vi phạm nghĩa vụ. Đánh giá riêng hậu quả phát sinh. "
+            "Hãy xác định ý chí đối với việc vi phạm nghĩa vụ và kết luận việc chậm thực hiện có chủ ý. "
+            "Đánh giá riêng hậu quả phát sinh. "
             "Chỉ gán mong muốn hay chấp nhận hậu quả khi dữ kiện chứng minh trạng thái tâm lý đó."
         )
     return None
@@ -410,6 +471,97 @@ def _automatic_damage_issue(
     return None
 
 
+def _unproved_cost_causation_issue(
+    topic: str, facts: Sequence[str], claims: Sequence[str],
+    evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if not _CONTRACT_CONTEXT.search(topic) or not _COST.search(topic):
+        return None
+    for fact in facts:
+        if _COST.search(fact) and (
+            _asserts_scoped(fact, _EXPLICIT_COST_CAUSE)
+            or (_COST_CAUSE.search(fact) and _asserts_scoped(fact, _STIPULATED_CAUSE))
+        ):
+            return None
+    if any(
+        _COST.search(claim) and _COST_CAUSE.search(claim) and _asserts_scoped(claim, _CERTAINTY)
+        and not _DENIES_CERTAINTY.search(claim)
+        for claim in claims
+    ) and _matching_source(evidence, _CONTRACT_DAMAGE, as_of, "co thiet hai do vi pham nghia vu gay ra"):
+        return (
+            "Điều 360 Bộ luật Dân sự yêu cầu chứng minh quan hệ nhân quả với khoản thiệt hại. "
+            "Hãy kiểm tra chứng từ về chi phí và xác định chi phí có phát sinh do vi phạm nghĩa vụ "
+            "hay không dựa vào dữ kiện của đề. Trình bày phần chưa xác lập dưới dạng điều kiện."
+        )
+    return None
+
+
+def _calendar_interval(text: str, offset: str) -> tuple[date, date] | None:
+    numbers = [int(word) for word in re.findall(r"\d+", text)]
+    if len(numbers) == 3:
+        if numbers[0] >= 1000:
+            year, month, day = numbers
+        else:
+            day, month, year = numbers
+    else:
+        year = numbers[-1]
+        month = numbers[0] if len(numbers) == 2 else 1
+        day = 1
+    try:
+        start = date(year, month, day)
+        if len(numbers) == 3:
+            end = start
+        elif len(numbers) == 2:
+            end = date(year, month, monthrange(year, month)[1])
+        else:
+            end = date(year, 12, 31)
+        if offset == "sau":
+            return end + timedelta(days=1), date.max
+        if offset == "truoc":
+            return date.min, start - timedelta(days=1)
+        if offset == "tu":
+            return start, date.max
+    except (ValueError, OverflowError):
+        return None
+    return start, end
+
+
+def _transaction_timing(claims: Sequence[str]) -> list[tuple[date, date]]:
+    ranges = []
+    for claim in claims:
+        for match in _TRANSACTION_DATE.finditer(claim):
+            pattern = re.compile(r"\b" + re.escape(match.group()) + r"\b")
+            if not _asserts_scoped(claim, pattern):
+                continue
+            text = match.group("before") or match.group("after")
+            offset = (match.group("before_offset") or match.group("after_offset") or "").strip()
+            if interval := _calendar_interval(text, offset):
+                ranges.append(interval)
+    return ranges
+
+
+def _ungrounded_transaction_timing_issue(
+    topic: str, facts: Sequence[str], claims: Sequence[str],
+) -> str | None:
+    if not (_CONTRACT_CONTEXT.search(topic) or re.search(r"\bgiao dich\b", topic)):
+        return None
+    asserted = _transaction_timing(claims)
+    if not asserted:
+        return None
+    established = _transaction_timing(facts)
+    # A date can be restated at lower precision, or as a bound it entails.
+    if any(
+        not any(start <= actual_start <= actual_end <= end for actual_start, actual_end in established)
+        for start, end in asserted
+    ):
+        return (
+            "Chỉ nêu ngày giao kết hoặc xác lập giao dịch khi đề đã cung cấp. "
+            "Ngày hiệu lực của văn bản không xác định ngày giao kết. "
+            "Nếu việc chọn luật phụ thuộc vào mốc chưa biết, nêu điều kiện tương ứng."
+        )
+    return None
+
+
 def liability_issue(
     question: str, answer: str, evidence: Sequence[RetrievedDoc], as_of: date,
 ) -> str | None:
@@ -427,10 +579,16 @@ def liability_issue(
         or _breach_damage_issue(topic, facts, sentences, evidence, as_of)
         or _automatic_damage_issue(topic, claims, evidence, as_of)
         or vppl_inferred_foresight_issue(question, answer)
-        or _subjective_fault_issue(topic, facts, claims)
     )
-    if issue:
-        return issue
+    # A single repair attempt may need to address several independent problems.
+    partial_issues = (
+        issue,
+        _subjective_fault_issue(topic, facts, claims),
+        _unproved_cost_causation_issue(topic, facts, claims, evidence, as_of),
+        _ungrounded_transaction_timing_issue(topic, facts, claims),
+    )
+    if combined := " ".join(partial for partial in partial_issues if partial):
+        return combined
     if (
         _LABOUR_CONTEXT.search(topic)
         and any(_asserts_under(sentence, _ADMIN_ASSERTION, _DISCIPLINE) for sentence in sentences)
