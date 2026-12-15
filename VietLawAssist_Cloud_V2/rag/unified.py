@@ -10,6 +10,7 @@ from time import perf_counter
 from typing import Protocol
 
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
+from VietLawAssist_Cloud_V2.backend.qhpl_gift import completed_gift
 from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_references
 from VietLawAssist_Cloud_V2.backend.source_provenance import _verbatim_excerpt
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -420,6 +421,7 @@ class UnifiedRetriever:
                 candidates[resolved.doc_id] = resolved
 
         issue_articles: dict[str, RetrievedDoc] = {}
+        supporting_articles: dict[str, RetrievedDoc] = {}
         course_candidates: dict[str, RetrievedDoc] = {}
         temporal_focus = bool(focus and not simulated and exam_temporal_scope(parsed, focus))
         scoped_issues = (
@@ -442,6 +444,16 @@ class UnifiedRetriever:
                 issue_ids = scoped_issues
             elif focus and not simulated:
                 issue_ids = list(dict.fromkeys([*exam_part_articles(parsed, focus), *issue_ids]))
+            # The transaction and the general conditions for validity must not depend
+            # on a person's name getting a high full-text rank. The latter supports the
+            # analysis after the specific rules and the course material have their slots.
+            gift = (
+                mode == ArchetypeMode.QHPL_STRUCTURE and not (focus or simulated or parsed.citations)
+                and not parsed.historical_laws and not parsed.out_of_corpus_law_mentioned
+                and set(parsed.mentioned_laws) <= {"BLDS2015"} and completed_gift(parsed.normalized_nfc)
+            )
+            if gift:
+                issue_ids = ["BLDS2015_D457", "BLDS2015_D458", "BLDS2015_D117"]
             for doc_id in issue_ids:
                 if doc_id in selected:
                     continue
@@ -451,7 +463,10 @@ class UnifiedRetriever:
                 if doc is None and (raw := source_lookup(doc_id, doc_type="article")) is not None:
                     doc = self._resolve(raw, as_of, revision)
                 if doc is not None:
-                    issue_articles[doc_id] = doc
+                    if gift and doc_id == "BLDS2015_D117":
+                        supporting_articles[doc_id] = doc
+                    else:
+                        issue_articles[doc_id] = doc
                 elif mode == ArchetypeMode.CRIMINAL_AGE:
                     # The offense definition and age/severity rules are required
                     # when specified by the case. Do not substitute another law.
@@ -514,7 +529,7 @@ class UnifiedRetriever:
             for key, doc in self._dated_phrase_candidates(focus or search_query, as_of).items():
                 if key not in issue_articles and (not parsed.mentioned_laws or doc.law_code in parsed.mentioned_laws):
                     dated_candidates[key] = candidates.pop(key, doc)
-        candidates = {**issue_articles, **course_candidates, **dated_candidates, **candidates}
+        candidates = {**issue_articles, **course_candidates, **supporting_articles, **dated_candidates, **candidates}
         required = list(dict.fromkeys([*selected, *required_rank]))
         for doc_id in required_rank:
             if doc_id in candidates:

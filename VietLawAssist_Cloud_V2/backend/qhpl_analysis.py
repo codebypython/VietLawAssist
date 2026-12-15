@@ -8,6 +8,7 @@ from fractions import Fraction
 import re
 
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import parse_money_cell
+from VietLawAssist_Cloud_V2.backend.qhpl_gift import gift_draft_issue
 from VietLawAssist_Cloud_V2.backend.qhpl_loan import identify_goods_loan
 from VietLawAssist_Cloud_V2.backend.qhpl_roles import (
     _MONEY, LimitedGuarantee, limited_guarantee, mistaken_transfer, paid_safekeeping, represented_sale,
@@ -1135,4 +1136,4 @@ def qhpl_draft_issue(question: str, draft: str) -> str | None:
                 r"(?:(?:co )?quyen yeu cau (?:.+ )?tra lai|(?:co )?nghia vu (?:tra tien cong|gui tai san))\b",
             )):
                 return f"Xác định {deposit['sender']} là bên gửi và người có quyền nhận lại tài sản."
-    return None
+    return gift_draft_issue(facts, draft)

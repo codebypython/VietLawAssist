@@ -62,6 +62,7 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl, qhpl_draft_issue
+from VietLawAssist_Cloud_V2.backend.qhpl_gift import GIFT_LAWS, gift_fallback
 from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
 from VietLawAssist_Cloud_V2.backend.labor_propositions import disciplinary_example_issue, labor_answer
 from VietLawAssist_Cloud_V2.backend.public_propositions import (
@@ -931,6 +932,7 @@ def create_app(
                     symbolic = SymbolicReply("evidence_rule", analysis.answer)
                     rule_audit = {**audit, "audit_target": "final_answer"}
         signal_review = trace is not None and review_mode == ArchetypeMode.VPPL_ELEMENTS
+        gift_review = trace is not None and strict and review_mode == ArchetypeMode.QHPL_STRUCTURE
         defer_provenance = signal_review or qppl is not None or bool(analysis and analysis.reason == "civil_property_damage")
         anchor = symbolic.anchor if symbolic is not None else None
         missing_fields = list(symbolic.missing_fields) if symbolic is not None else []
@@ -1106,6 +1108,7 @@ def create_app(
             fallback_used = False
             error = None
             guardrail = rule_audit
+            gift_used = False
             audited_candidate_stage = None
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
@@ -1568,19 +1571,26 @@ def create_app(
                     expanded_docs = []
                     status, answer_source, answer = "answer", "evidence_rule", analysis.answer
                     guardrail = tort_fallback
-                if (status == "fallback" and signal_review and self_repair_attempted
+                if (status == "fallback" and (signal_review or gift_review) and self_repair_attempted
                         and audited_candidate_stage == "repair" and not symbolic and not analysis):
-                    alternative = signal_fallback(solving_query, model_bundle.evidence, as_of)
+                    # Only the failed repair unlocks a derivation. Keep both rejected audits
+                    # and apply the same packed-source checks to the replacement.
+                    if signal_review:
+                        alternative = signal_fallback(solving_query, model_bundle.evidence, as_of)
+                        expected = {"TTATGTDB2024_D11", "XLVPHC2012_D2"}
+                    else:
+                        alternative = gift_fallback(solving_query, model_bundle.evidence, as_of)
+                        expected = GIFT_LAWS
                     if alternative:
                         checked = audit_answer(alternative, expand=True)["guardrail"]
                         cited = {c["article_id"] for c in checked["citations"] if c["verified"]}
-                        if (cited == {"TTATGTDB2024_D11", "XLVPHC2012_D2"}
-                                and checked["verified_count"] == checked["total_citations"]
+                        if (cited == expected and checked["verified_count"] == checked["total_citations"]
                                 and checked["claim_entailment"] != "CONTRADICTED"
                                 and not checked.get("grounding_issue")):
                             status, answer_source, answer = "answer", "evidence_rule", alternative
                             expanded_docs = []
                             guardrail = checked
+                            gift_used = gift_review
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
                     if qppl.outcome == "answer" and qppl_scope_matches:
@@ -1631,7 +1641,9 @@ def create_app(
                     "audit_target": "final_answer",
                     "citation_scope": "corpus_references",
                 }
-            elif guardrail is not None and (signal_review or resolved_mode == ArchetypeMode.TRUE_FALSE or tort_fallback is not None):
+            elif guardrail is not None and (
+                signal_review or gift_used or resolved_mode == ArchetypeMode.TRUE_FALSE or tort_fallback is not None
+            ):
                 guardrail = {
                     **guardrail,
                     "audit_target": "final_answer" if status == "answer" else "rejected_candidate",
@@ -1751,7 +1763,7 @@ def create_app(
                 course_refs = [course_id]
             if trace and status == "answer" and (
                 answer_source in {"llm", "llm_repaired"}
-                or (signal_review and answer_source == "evidence_rule")
+                or ((signal_review or gift_used) and answer_source == "evidence_rule")
             ):
                 # Count only study passages actually cited in the final, verified answer.
                 study_refs, _ = v3_chat.check_study_references(answer, model_bundle.evidence)
