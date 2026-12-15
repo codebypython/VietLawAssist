@@ -620,11 +620,13 @@ def create_app(
             topic = None
             if (scope_kind == "default" and not scope.evidence_hint and not trusted_context
                     and not follow_up.case and not follow_up.rejection
-                    and resolved_mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}
+                    and resolved_mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT,
+                                          ArchetypeMode.TRUE_FALSE}
                     and (not exam_part or not exam_part.requires_results)):
                 topic = academic_scope.select(
                     exam_part.question if exam_part else req.query,
                     context=exam_part.context if exam_part else "",
+                    true_false=resolved_mode == ArchetypeMode.TRUE_FALSE,
                 )
             if topic is None:
                 local_reply = LocalReply(

@@ -21,6 +21,8 @@ _PASSAGES = {
     "2.2": "1ae2f7d6e97a0112d13120dcc9b34c611900464dccc0ddd0c9ceb767e7490dc0",
     "2.2.1": "ead46ef919fd32f73249aeb107ce255acda56e498626c7262ec926a0636ef28e",
     "2.2.2": "2bad6992057303b9e5287c5aa44face43eb926496c739073823a550bf1dee8dd",
+    "2.3.1": "9657d52762f0366229f371ffacf8158ec08b67179eda467922c71f4c5a7a4d24",
+    "2.3.1.5": "ea3a27d88a79c7fb6bf53d00ce4d77fdf1ab1131e3d1c2c7dcb8a7fdef5f1cda",
 }
 _REQUEST = re.compile(
     r"\b(?:phan tich|giai thich|trinh bay|tong hop|so sanh|phan biet|minh hoa|"
@@ -54,6 +56,32 @@ _METHOD_REQUEST = re.compile(
     r"\b(?:huong dan|goi y|cach|quy trinh|cac buoc|mau khung|mau dien|"
     r"tu kiem tra|tu danh dau|tu ra soat|tu on|tu hoc|cau hoi luyen tap|cho minh)\b"
 )
+
+# Match a complete universal claim. Qualifiers or another task require a separate analysis.
+_VERDICT_REQUEST = r"dung (?:hay |hoac )?sai"
+_VERDICT_PREFIX = rf"(?:(?:hay )?(?:(?:cho biet|xac dinh) )?(?:nhan dinh |menh de )?{_VERDICT_REQUEST} )?"
+_VERDICT_SUFFIX = (
+    rf"(?: {_VERDICT_REQUEST}| (?:co )?dung khong)?"
+    r"(?:(?: hay)? giai thich(?: ly do)?)?"
+    r"(?: (?:va )?(?:cho|neu|lay) (?:mot )?(?:phan )?vi du)?"
+)
+_THEORY_FALSE = {
+    "norm_components_in_one_sentence": re.compile(
+        _VERDICT_PREFIX
+        + r"(?:moi|tat ca(?: cac)?) (?:dieu khoan )?quy pham phap luat "
+          r"(?:deu |luon )+(?:bat buoc |phai )+"
+          r"(?:the hien|neu|co|chua|bao gom) (?:ca |du )*"
+          r"gia dinh quy dinh va che tai (?:ngay )?trong (?:cung )?mot cau"
+        + _VERDICT_SUFFIX
+    ),
+    "relationship_only_from_violation": re.compile(
+        _VERDICT_PREFIX
+        + r"(?:(?:moi|tat ca(?: cac)?) )?quan he phap luat (?:deu )?chi "
+          r"(?:co the )?(?:duoc )?(?:phat sinh|hinh thanh|duoc xac lap|xac lap|bat nguon) "
+          r"tu (?:mot |cac )?hanh vi vi pham phap luat"
+        + _VERDICT_SUFFIX
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -95,18 +123,22 @@ def _select(topic: str, task: str, original_task: str):
     return None
 
 
-def select(question: str, *, context: str = "") -> str | None:
+def select(question: str, *, context: str = "", true_false: bool = False) -> str | None:
     """Accept familiar lesson requests. Any request for application stays dated."""
     prompt = f"{context}\n{question}" if context else question
     if len(prompt) > 12_000 or contains_message_control(prompt) or re.search(r"https?://|www\.", prompt, re.I):
         return None
     task = normalize_for_search(question)
-    if not _REQUEST.search(task) or _OUTSIDE.search(task):
+    if _OUTSIDE.search(task) or (not true_false and not _REQUEST.search(task)):
         return None
     for text in (question, context) if context else (question,):
         parsed = parse_legal_query(text)
         if parsed.citations or parsed.mentioned_laws or parsed.out_of_corpus_law_mentioned or parsed.historical_laws:
             return None
+    if true_false:
+        if _OUTSIDE.search(normalize_for_search(context)) or re.search(r"[<>=≠¬+\\]", question):
+            return None
+        return next((topic for topic, pattern in _THEORY_FALSE.items() if pattern.fullmatch(task)), None)
     topic = normalize_for_search(prompt)
     return _select(topic, task, question)
 
@@ -116,6 +148,23 @@ _STATE = (
     "Pháp luật định hình tổ chức quyền lực qua căn cứ thành lập, phạm vi thẩm quyền và trách nhiệm của cơ quan.",
 )
 _ANSWERS = {
+    "norm_components_in_one_sentence": (
+        "**Giải thích.** Giả định nêu chủ thể và hoàn cảnh, quy định nêu cách xử sự, "
+        "chế tài nêu hậu quả pháp lý bất lợi khi vi phạm. Các bộ phận có thể nằm "
+        "ở những quy định khác nhau. Một điều khoản có thể chỉ thể hiện một phần của quy phạm."
+        "\n\n**Phản ví dụ.** Giả sử một văn bản quy phạm pháp luật có một điều yêu cầu người "
+        "mượn trả sách khi hết hạn. Điều khác quy định biện pháp xử lý việc trả muộn. "
+        "Điều kiện và cách xử sự nằm ở điều thứ nhất, chế tài nằm ở điều thứ hai.",
+        ("2.2.1",),
+    ),
+    "relationship_only_from_violation": (
+        "**Giải thích.** Quan hệ pháp luật phát sinh khi có sự kiện mà quy phạm gắn "
+        "với hệ quả đó. Sự kiện pháp lý có thể là hành vi hợp pháp hoặc sự biến có ý nghĩa pháp lý."
+        "\n\n**Phản ví dụ.** Khi khách và tiệm giao kết hợp đồng sửa xe hợp lệ, "
+        "tiệm có nghĩa vụ sửa và giao lại xe theo thỏa thuận, còn khách có nghĩa vụ thanh toán. "
+        "Các quyền và nghĩa vụ tương ứng đã phát sinh từ khi giao kết hợp lệ.",
+        ("2.3.1.5", "2.3.1"),
+    ),
     "state_to_law": (
         _STATE[0] + " Ví dụ, giả sử một cơ quan được giao ban hành một quy tắc chung. Một cơ quan khác có thể được giao giải quyết tranh chấp liên quan. Hai việc minh họa vai trò của nhà nước với các nhiệm vụ khác nhau.",
         ("2.1.1", "1.1.3"),
@@ -193,6 +242,8 @@ def render(topic: str, index) -> Reply:
         documents.append(_academic_doc(row))
         citations[key] = _academic_metadata(row)
     joined = " · ".join(f"[{doc.doc_id}]" for doc in documents)
+    if topic in _THEORY_FALSE:
+        return Reply(f"SAI.\n\n**Căn cứ lý luận.** {joined}.\n\n{answer}", tuple(documents), citations)
     heading, grounding, emphasis = "**Theo học liệu Pháp luật Đại cương**", "", None
     if topic.startswith(("state_", "law_to_state")):
         emphasis = (answer, "Quan hệ giữa nhà nước và pháp luật ở mức lý luận.")
