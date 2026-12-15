@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apiClient } from "../src/api/client.ts";
+import { publicTurn } from "../src/context/history.ts";
 
 const p = { type: "provenance", data: { session_id: "sess_a", mode: "AUTO" } };
 const a = { type: "symbolic_anchor", status: "CONDITIONAL", verdict: "Có điều kiện" };
@@ -226,4 +227,20 @@ test("timeout interrupts fetch", async () => {
     }),
     /thời gian/i,
   );
+});
+
+test("retains the official update date and requested date from final provenance", async () => {
+  const update = {
+    as_of: "2027-12-14",
+    legal_checked_through: "2026-12-14",
+    legal_update_notice: "Kho luật được cập nhật theo nguồn chính thức của Việt Nam đến ngày 14/12/2026.",
+  };
+  const final = {
+    ...metrics,
+    data: { ...metrics.data, final_provenance: { ...metrics.data.final_provenance, ...update } },
+  };
+  const stale = { ...p, data: { ...p.data, as_of: "2026-12-01", legal_checked_through: "2026-12-01" } };
+  const result = await send([p, answer, final, stale, done]);
+  const turn = publicTurn({ id: "A", query: "Đề", mode: "AUTO", action: "auto", state: "done", ...result });
+  for (const [key, value] of Object.entries(update)) assert.equal(turn.provenance[key], value);
 });

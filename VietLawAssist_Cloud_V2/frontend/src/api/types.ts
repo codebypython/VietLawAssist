@@ -193,6 +193,8 @@ export interface Provenance extends ModelUse, ChatMetadata {
   }[];
   missing_citations?: string[];
   as_of?: string;
+  legal_checked_through?: string;
+  legal_update_notice?: string;
   verified_parts?: {
     textbook_ids?: string[];
     source_ids?: string[];

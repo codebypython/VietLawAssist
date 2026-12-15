@@ -356,6 +356,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
   const structured = Boolean(interpretation || coverage);
   const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly;
+  const legalUpdateNotice = t.state === "done" ? t.provenance?.legal_update_notice : undefined;
   const answerBody = t.answer ? (
     <div className="answer-body">
       <LegalMarkdownRenderer
@@ -381,6 +382,14 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       )}
       <div id={rootId} className="document-body">
         {!references && origin && <p className="answer-origin sub">{origin}</p>}
+        {showDetails && legalUpdateNotice && (
+          <p className="sub">
+            {legalUpdateNotice}
+            {!exam && asOf && (
+              <> Ngày áp dụng căn cứ <time dateTime={asOf}>{asOf.split("-").reverse().join("/")}</time>.</>
+            )}
+          </p>
+        )}
         {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
         {t.answer && (references || reasons.length > 0) && (
           <aside className="callout review-note" role="status">
@@ -456,7 +465,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
               <Understanding data={interpretation} mode={mode} displayField={displayField} />
             </AnswerSection>
             <AnswerSection title="Căn cứ sử dụng" badge={evidence.sources.length || undefined}>
-              <EvidenceSummary coverage={coverage} asOf={asOf} />
+              <EvidenceSummary coverage={coverage} asOf={legalUpdateNotice ? undefined : asOf} />
               {citations}
             </AnswerSection>
           </>
@@ -486,8 +495,8 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                   </span>
                 )}
                 <span>Kết luận cần xem xét</span>
-                {t.provenance?.as_of && (
-                  <span>Ngày đối chiếu {t.provenance.as_of.slice(0, 10)}</span>
+                {!structured && !legalUpdateNotice && asOf && (
+                  <span>Ngày đối chiếu {asOf.slice(0, 10)}</span>
                 )}
               </div>
             )}

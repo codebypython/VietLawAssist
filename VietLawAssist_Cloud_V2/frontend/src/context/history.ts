@@ -167,6 +167,19 @@ function proof(a?: SymbolicAnchor) {
       : [],
   };
 }
+function legalUpdate(p: Provenance): Pick<Provenance, "legal_checked_through" | "legal_update_notice"> {
+  const day = p.legal_checked_through;
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return {};
+  const parsed = new Date(day);
+  if (!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== day) return {};
+
+  const notice = p.legal_update_notice;
+  return {
+    legal_checked_through: day,
+    legal_update_notice: typeof notice === "string" && notice.trim() && notice.length <= 320 &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(notice) ? notice.trim() : undefined,
+  };
+}
 export function publicTurn(t: Turn): Turn {
   const m = t.telemetry;
   const p = m?.final_provenance ?? t.provenance;
@@ -235,6 +248,7 @@ export function publicTurn(t: Turn): Turn {
       mode: string(p.mode),
       answer_source: string(p.answer_source),
       as_of: string(p.as_of ?? m?.as_of),
+      ...legalUpdate(p),
       claim_links: Array.isArray(p.claim_links)
         ? p.claim_links
             .filter((l) => l && string(l.source_id) && string(l.quote) && string(l.claim))

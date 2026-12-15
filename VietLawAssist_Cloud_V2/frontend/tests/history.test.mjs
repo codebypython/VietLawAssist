@@ -147,3 +147,52 @@ test("reconcile server deletion without discarding concurrent work", () => {
   assert.deepEqual(result.sessions[1], other);
   assert.throws(() => reconcileDeletedSession("{", removed));
 });
+
+test("keeps the law update record from saved replies without changing the applicable date", () => {
+  const notice = "Kho luật được cập nhật theo nguồn chính thức của Việt Nam đến ngày 14/12/2026.";
+  const session = fresh();
+  // The account API returns the saved provenance in telemetry.final_provenance.
+  session.turns = [publicTurn({
+    id: "A",
+    state: "done",
+    mode: "AUTO",
+    action: "auto",
+    query: "Đề",
+    answer: "Lời giải",
+    telemetry: {
+      as_of: "2026-12-15",
+      final_provenance: {
+        as_of: "2026-12-15",
+        legal_checked_through: "2026-12-14",
+        legal_update_notice: notice,
+      },
+    },
+  })];
+  const saved = JSON.stringify({ sessions: [session], activeId: session.id });
+  const turn = restore((key) => key === currentKey ? saved : null).sessions[0].turns[0];
+  assert.equal(turn.provenance.as_of, "2026-12-15");
+  assert.equal(turn.provenance.legal_checked_through, "2026-12-14");
+  assert.equal(turn.provenance.legal_update_notice, notice);
+});
+
+test("discards invalid update dates and notices while preserving older history", () => {
+  const turn = { id: "a", query: "Đề", mode: "AUTO", action: "auto", state: "done", answer: "Lời giải" };
+  for (const update of [
+    {},
+    { legal_checked_through: "2026-02-30", legal_update_notice: "Mốc không hợp lệ" },
+    { legal_checked_through: "14/12/2026", legal_update_notice: "Sai định dạng" },
+    { legal_update_notice: "Không rõ mốc" },
+  ]) {
+    const stored = publicTurn({ ...turn, provenance: { as_of: "2027-01-14", ...update } });
+    assert.equal(stored.provenance.as_of, "2027-01-14");
+    assert.equal(stored.provenance.legal_update_notice, undefined);
+    assert.equal(stored.provenance.legal_checked_through, undefined);
+  }
+  for (const text of ["", "a".repeat(321), "Một dòng\nHai dòng", "Đề\u202E"]) {
+    const stored = publicTurn({
+      ...turn, provenance: { legal_checked_through: "2026-12-14", legal_update_notice: text },
+    });
+    assert.equal(stored.provenance.legal_checked_through, "2026-12-14");
+    assert.equal(stored.provenance.legal_update_notice, undefined);
+  }
+});
