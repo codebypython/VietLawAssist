@@ -111,6 +111,7 @@ class Part:
     question: str
     depends_on: tuple[str, ...]
     requires_results: tuple[str, ...] = ()
+    section: str = ""
 
     @property
     def prompt(self) -> str:
@@ -151,7 +152,9 @@ def _group(text, common, prefix, marks, stop):
     parts = []
     for m, body, end in zip(marks, bodies, stops):
         key = (m["top"] or m["sub"]).lower()
-        label = f"Câu {key}" if m["top"] else f"{prefix}{key}" if prefix else f"Ý {key}"
+        label = f"Câu {key}" if m["top"] else f"Ý {key}"
+        if prefix:
+            label = f"{prefix}.{key}" if key.isdecimal() else f"{prefix}{key}"
         norm = normalize_for_search(body)
         mode = collective or _intent(body)
         if not m["top"] and dominant and (not mode or mode == "GENERAL_THEORY"):
@@ -160,7 +163,7 @@ def _group(text, common, prefix, marks, stop):
             mode = understand(body).mode.value
         deps, required = _dependencies(parts, mode, norm, top=bool(m["top"]))
         end = m.start() + len(text[m.start():end].rstrip())
-        parts.append(Part(key, label, mode, m.start(), end, common, body, deps, required))
+        parts.append(Part(key, label, mode, m.start(), end, common, body, deps, required, prefix))
     return parts
 
 
