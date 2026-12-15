@@ -581,6 +581,11 @@ class UnifiedRetriever:
             "final_count": len(evidence),
             "required_evidence_ids": required,
             "missing_required_evidence_ids": required_missing,
+            # Keep curated topic selection distinct from fuzzy search hits.
+            # The writer intersects this list with the actual packed passages.
+            "selected_study_topic_ids": [
+                key for key in selected if key in authored_candidates or key in course_candidates
+            ],
             "resolved_explicit_refs": explicit_refs,
             "mock_provision": simulated,
             "top_k_ids": list(selected)[:top_k],

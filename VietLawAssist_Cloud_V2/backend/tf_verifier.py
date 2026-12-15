@@ -90,6 +90,23 @@ _BASIS = {
                "phan thuong duoc chia deu cho nhung nguoi do"),
     (572, 4): ("cung cong tac de thuc hien cong viec duoc hua thuong do nguoi hua thuong yeu cau",
                "moi nguoi duoc nhan mot phan cua phan thuong tuong ung voi phan dong gop cua minh"),
+    (630, 1): (
+        "minh man sang suot trong khi lap di chuc", "khong bi lua doi de doa cuong ep",
+        "noi dung cua di chuc khong vi pham dieu cam cua luat khong trai dao duc xa hoi",
+        "hinh thuc di chuc khong trai quy dinh cua luat",
+    ),
+    (630, 3): (
+        "nguoi bi han che ve the chat hoac cua nguoi khong biet chu",
+        "nguoi lam chung lap thanh van ban va co cong chung hoac chung thuc",
+    ),
+    (630, 4): (
+        "di chuc bang van ban khong co cong chung chung thuc chi duoc coi la hop phap",
+        "co du cac dieu kien duoc quy dinh tai khoan 1 dieu nay",
+    ),
+    (633, None): (
+        "nguoi lap di chuc phai tu viet va ky vao ban di chuc",
+        "khong co nguoi lam chung phai tuan theo quy dinh tai dieu 631",
+    ),
     (149, 2): ("toa an chi ap dung quy dinh ve thoi hieu", "mot ben hoac cac ben", "truoc khi toa an cap so tham"),
     (351, 2): (
         "khong thuc hien dung nghia vu do su kien bat kha khang", "khong phai chiu trach nhiem dan su",
@@ -715,6 +732,120 @@ def _automatic_limitation_claim(parsed: ParsedQuery, facts, statements) -> Civil
     return _limitation_verdict(False)
 
 
+_UNATTESTED_WILL_CLAIM = re.compile(
+    r"di chuc (?:duoc |lap )?bang van ban (?:khong (?:co |duoc )?|thieu )"
+    r"cong chung (?:(?:hoac|hay|va) (?:khong )?)?chung thuc (?:thi )?"
+    r"(?:(?:luon|luon luon|duong nhien|mac nhien|luc nao cung) vo hieu|khong the hop phap)"
+)
+_WILL_EXAMPLE_REQUEST = re.compile(
+    r"(?:hay |vui long )?(?:chi ro|neu|giai thich|trinh bay|cho|lay) ?"
+    r"(?:(?:cac )?dieu kien(?: hop phap)?(?: va (?:neu |cho )?(?:mot )?(?:phan )?vi du)?"
+    r"|(?:mot )?(?:phan )?vi du)?"
+)
+
+
+def _unattested_will_candidate(
+    parsed: ParsedQuery, facts: tuple[_ExamFact, ...], statements: tuple[_ExamFact, ...],
+) -> CivilTest | None:
+    if facts or len(statements) not in (1, 2) or re.search(r"[¬≠=<>∧∨⇒]", parsed.raw_query):
+        return None
+    if len(statements) == 2 and not _WILL_EXAMPLE_REQUEST.fullmatch(statements[-1].normalized):
+        return None
+    assertion = statements[0].normalized
+    if not _single_exam_claim(parsed, assertion) or not _UNATTESTED_WILL_CLAIM.fullmatch(assertion):
+        return None
+    return CivilTest(
+        article=630,
+        clause=4,
+        conclusion=False,
+        additional_sources=((630, 1), (630, 3), (633, None)),
+        explanation=(
+            "Di chúc bằng văn bản không có công chứng, chứng thực có thể hợp pháp khi đủ điều kiện "
+            "tại khoản 1 Điều 630. Người lập phải minh mẫn, sáng suốt khi lập di chúc và không bị "
+            "lừa dối, đe dọa, cưỡng ép. Nội dung không vi phạm điều cấm của luật, không trái đạo đức "
+            "xã hội. Hình thức không trái quy định của luật. Riêng di chúc của người bị hạn chế về "
+            "thể chất hoặc người không biết chữ phải do người làm chứng lập thành văn bản và phải "
+            "có công chứng hoặc chứng thực theo khoản 3 Điều 630."
+        ),
+        counterexample=(
+            "Một người thành niên biết chữ, minh mẫn và tự nguyện, tự viết và ký tên vào "
+            "bản di chúc không có người làm chứng theo Điều 633. Bản di chúc có đủ nội dung "
+            "theo luật và đáp ứng các điều kiện trên, nên vẫn có thể hợp pháp dù không được "
+            "công chứng hoặc chứng thực."
+        ),
+    )
+
+
+_WILL_LAWFUL_CONTENT_AND_FORM = re.compile(
+    r"\bnoi dung va hinh thuc (?:cua di chuc )?(?:deu )?(?:phai )?(?:hop phap|dung luat)\b"
+)
+_WILL_NO_WITNESS = re.compile(r"\bkhong (?:co )?(?:nguoi lam chung|nhan chung)\b")
+_WILL_OMITS_SELF_WRITING_OR_SIGNATURE = re.compile(
+    r"\bkhong (?:can|bat buoc|phai)(?: phai)? (?:tu (?:tay )?viet|(?:tu )?ky(?: ten)?)\b"
+)
+_WILL_CONDITIONS = (
+    (r"\b(?:minh man|sang suot|tinh tao)\b", "minh mẫn, sáng suốt khi lập"),
+    (
+        r"\b(?:tu nguyen|tu do y chi|khong (?:bi )?lua doi (?:bi )?de doa (?:hoac |va )?(?:bi )?cuong ep)\b",
+        "tự nguyện, không bị lừa dối, đe dọa hoặc cưỡng ép",
+    ),
+    (
+        r"\b(?:noi dung (?:cua )?(?:di chuc )?(?:phai |la )?(?:hop phap|phu hop (?:voi )?phap luat)"
+        r"|khong (?:vi pham dieu cam(?: cua luat)?|trai dieu cam(?: cua luat)?).{0,65}"
+        r"khong trai dao duc xa hoi)\b",
+        "nội dung không vi phạm điều cấm của luật, không trái đạo đức xã hội",
+    ),
+    (
+        r"\b(?:hinh thuc (?:cua )?(?:di chuc )?(?:phai )?"
+        r"(?:hop phap|phu hop (?:voi )?(?:phap luat|quy dinh cua luat)|khong trai (?:phap luat|quy dinh cua luat))"
+        r"|(?:dap ung|tuan thu|dung) (?:cac )?(?:dieu kien|quy dinh|yeu cau) ve hinh thuc)\b",
+        "hình thức phù hợp quy định của luật",
+    ),
+)
+_WILL_FALSE_SHORTCUT = re.compile(
+    r"\b(?:chi can (?:tu )?ky(?: ten)? (?:vao (?:ban )?di chuc )?(?:la du|la hop phap)"
+    r"|chi can (?:nguoi lap(?: di chuc)? )?(?:minh man|sang suot|tinh tao) .{0,75}"
+    r"noi dung (?:hop phap|khong vi pham dieu cam)(?: la| thi| cung)?(?: duong nhien| duoc coi la)?"
+    r" (?:du|hop phap|di chuc(?: se| duong nhien)? hop phap)"
+    r"|khong (?:can|bat buoc|phai)(?: phai)? (?:tu nguyen|minh man|tinh tao)"
+    r"|khong (?:can|bat buoc|phai)(?: phai)? (?:co )?(?:noi dung|hinh thuc) hop phap"
+    r"|(?:du|ke ca|ngay ca) (?:thuoc )?(?:truong hop )?khoan 3 dieu 630 "
+    r"(?:cung |van )?(?:khong can|khong phai|khong bat buoc) cong chung)\b"
+)
+_WILL_REJECTS_WRONG_RULE = re.compile(
+    r"\b(?:la |thi )?(?:sai|khong dung|khong chinh xac)\b"
+)
+
+
+def will_form_explanation_issue(draft: str) -> str | None:
+    """Review an answer already anchored to Article 630(4) and Article 633."""
+    norm = normalize_for_search(draft)
+    lawful_content_and_form = bool(_WILL_LAWFUL_CONTENT_AND_FORM.search(norm))
+    missing = [condition for index, (pattern, condition) in enumerate(_WILL_CONDITIONS)
+               if not (lawful_content_and_form and index >= 2) and not re.search(pattern, norm)]
+    if missing:
+        return "Khoản 4 Điều 630 BLDS 2015 dẫn chiếu đủ điều kiện khoản 1. Bổ sung " + ", ".join(missing) + "."
+    for sentence in re.split(r"[.!?;]|\n\s*\n", draft):
+        line = normalize_for_search(sentence)
+        claims = list(_WILL_FALSE_SHORTCUT.finditer(line))
+        if _WILL_NO_WITNESS.search(line):
+            claims.extend(_WILL_OMITS_SELF_WRITING_OR_SIGNATURE.finditer(line))
+        for claim in claims:
+            before, after = line[:claim.start()].rstrip(), line[claim.end():].lstrip()
+            if (_WILL_REJECTS_WRONG_RULE.match(after)
+                    or re.search(r"\b(?:sai khi|khong dung khi|khong phai)$", before)):
+                continue
+            return (
+                "Giữ đủ điều kiện khoản 1 và yêu cầu riêng của khoản 3 Điều 630 BLDS 2015. "
+                "Theo Điều 633, người lập di chúc bằng văn bản không có người làm chứng phải tự viết và ký."
+            )
+    example = re.search(r"\b(?:phan vi du|vi du|gia su)\b(?P<text>.+)$", norm)
+    if example and _WILL_NO_WITNESS.search(example["text"]):
+        if not (re.search(r"\btu (?:tay )?viet\b", example["text"])
+                and re.search(r"\b(?:ky (?:ten|vao|ban|di chuc)|tu ky)\b", example["text"])):
+            return "Sửa phản ví dụ theo Điều 633 BLDS 2015. Người lập phải tự viết và ký vào bản di chúc."
+    return None
+
 _ALL_PARTIES = r"(?:(?:tat ca |ca )?(?:cac|hai) ben|moi ben)"
 _CONSENT = r"(?:dong y|dong thuan|nhat tri|thong nhat)"
 _OTHER_PARTY = r"(?:phia )?ben (?:con lai|kia|doi dien)"
@@ -877,6 +1008,7 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
         or _minor_candidate(parsed, facts, statements)
         or _transaction_form_candidate(parsed, facts, statements)
         or _automatic_limitation_claim(parsed, facts, statements)
+        or _unattested_will_candidate(parsed, facts, statements)
     )
     if candidate:
         if all(

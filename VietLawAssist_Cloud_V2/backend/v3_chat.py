@@ -20,7 +20,7 @@ from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
 from .tf_verifier import tf_verdict_issue
 from ..rag.query_parser import parse_legal_query
-from ..rag.unified_topics import governing_articles
+from ..rag.unified_topics import authored_study_topics, course_topics, governing_articles
 from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search
 
 _STAGES = {
@@ -206,6 +206,55 @@ def required_citation_guidance(sources, required_laws, required_study):
     if not targets:
         return ""
     return "\nDẫn và áp dụng " + ", ".join(targets) + " trong phần giải thích."
+
+
+def supporting_citation_guidance(sources, *, question, mode, as_of, required, topic_ids=None):
+    """Suggest topic-specific citations only when their passages survived packing.
+
+    A supporting source is not a mandatory citation. No retrieval hit on its own
+    attests that the author relied on it or that a statement is supported.
+    """
+    if mode.value not in {"QHPL_STRUCTURE", "QPPL_STRUCTURE", "VPPL_ELEMENTS", "GENERAL_THEORY",
+                          "TRUE_FALSE", "FREE_CHAT"}:
+        return ""
+    parsed = parse_legal_query(question, mode=mode)
+    studies = {
+        doc.doc_id for doc in sources
+        if doc.doc_type == "textbook" and doc.content.strip() and _STUDY_ID.fullmatch(doc.doc_id)
+        and (topic_ids is None or doc.doc_id in topic_ids)
+    }
+    preferred = [key for key in authored_study_topics(parsed) if key in studies]
+    if not preferred:
+        preferred = [key for key in course_topics(parsed) if key in studies][:1]
+    # Only select legal identifiers derived from the routing rules. Never copy
+    # a user-provided title or a retrieved snippet to the system message.
+    applicable = set(governing_articles(parsed)) - required
+    laws = [
+        f"Điều {doc.article_number} {doc.law_code}" for doc in sources
+        if doc.doc_type == "article" and doc.doc_id in applicable and doc.content.strip()
+        and doc.doc_id == f"{doc.law_code}_D{doc.article_number}"
+        and applicability(doc, as_of) == "active_in_snapshot"
+    ]
+    lines = []
+    if keys := [f"[{key}]" for key in preferred[:3] if key not in required]:
+        lines.append("Khi giải thích khái niệm, ghi mã học liệu ngay sau ý tương ứng " + ", ".join(keys) + ".")
+    if laws:
+        lines.append("Xem xét " + ", ".join(dict.fromkeys(laws)) + " và dẫn điều trực tiếp hỗ trợ từng kết luận.")
+    if not lines:
+        return ""
+    return "\n" + " ".join(lines) + " Chỉ dẫn nguồn đã dùng, không gắn một điều luật cho ví dụ ngoài phạm vi của điều đó."
+
+
+def study_repair_reminder(sources, required):
+    """Keep the exact required study labels alongside the statutory whitelist."""
+    labels = list(dict.fromkeys(
+        f"[{doc.doc_id}]" for doc in sources
+        if doc.doc_type == "textbook" and doc.doc_id in required and doc.content.strip()
+        and _AUTHORED_STUDY_ID.fullmatch(doc.doc_id)
+    ))
+    if not labels:
+        return ""
+    return "\nDùng học liệu đã cấp. Đặt nguyên mã " + ", ".join(labels) + " ngay sau ý được học liệu đó giải thích."
 
 
 def check_passages(text, citations, sources):

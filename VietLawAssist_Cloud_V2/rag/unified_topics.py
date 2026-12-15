@@ -38,7 +38,7 @@ _TRANSACTIONS = (
      r"|(?:chua ro|khong biet).{0,50}(?:co uy quyen|co tham quyen)"),
     ((138, 139, 141), r"(?:uy quyen|pham vi dai dien).{0,45}(?:giao ket|mua|ben thue|hop dong)"
      r"|(?:giao ket|ky hop dong).{0,45}(?:pham vi dai dien|theo uy quyen)"),
-    ((430, 439), r"giao (?:hang )?sai chung loai|giao nham chung loai"
+    ((430, 439), r"giao (?:(?:hang|vat|tai san) )?(?:sai|nham|khong dung) chung loai"
      r"|hang khac voi loai.{0,30}(?:ghi|quy dinh|thoa thuan)"
      r"|(?:nguoi|ben) giao (?:lai )?(?:dem|mang).{0,75}(?:ghi ro|thoa thuan).{0,12}loai hang"),
     ((554, 557, 555), r"gui giu|nhan giu.{0,40}hop dong"),

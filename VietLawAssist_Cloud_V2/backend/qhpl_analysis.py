@@ -656,7 +656,7 @@ def inspect_qhpl(question: str, evidence: Sequence[RetrievedDoc]) -> QhplAssessm
         return QhplAssessment(None, guidance, source_ids, case.reason)
     return QhplAssessment(case.answer, case.guidance, source_ids, case.reason)
 
-_ROLE_SENTENCE_BOUNDARY = re.compile(r"[\n;!?]+|(?<!\d)\.(?!\d)|,\s+trong khi\s+", re.I)
+_ROLE_SENTENCE_BOUNDARY = re.compile(r"[\n;!?]+|(?<!\d)\.|\.(?!\d)|,\s+trong khi\s+", re.I)
 _CONDITIONAL_HEAD = re.compile(r"^(?:neu|gia su|trong truong hop|khi chua xac dinh|chua du du kien|khong the suy)\b")
 _ENTITY_NAME = r"(?:cua hang|ho kinh doanh|dai ly|quy lop|nhom hoc tap|to hoc tap|co so kinh doanh)"
 _ENTITY_CLAIM = re.compile(
@@ -672,7 +672,6 @@ _PAYER_AFTER_ACTION = (
     r"(?:(?:da |se |phai |can )?(?:chiu |co |thuc hien )?(?:nghia vu )?"
     r"(?:tra tien|thanh toan)|(?:co )?quyen so huu|so huu)\b"
 )
-_ASSERTED_AGE = r"(?:la nguoi |la )?(?:tu (?:du )?|du |tren |duoi )?\d+ tuoi\b"
 _WRONG_SENDER_RETURN = r"(?:(?:da |se |phai |co )?(?:nghia vu )?(?:hoan tra|tra lai))\b"
 _PRINCIPAL_CLAIM = r"(?:(?:co nghia vu |duoc )?(?:vay|no|tra (?:lai|no)|phai tra)(?: tien)?|tien vay(?: goc)?)"
 _AMOUNT_MARKER = r"(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|tram|nghin)"
@@ -832,10 +831,204 @@ def _guarantee_claim_issue(loan: LimitedGuarantee, draft: str) -> str | None:
     return None
 
 
+_QHPL_PARTY_ROLE = (
+    r"(?:ben|nguoi) (?:mua|ban|giao hang|nhan hang|cho vay|vay|cho muon|muon|cho thue|thue|"
+    r"duoc tang(?: cho)?|tang(?: cho)?|cho tang|chuyen tien|nhan tien|bao lanh|duoc bao lanh|"
+    r"gui(?: giu)?|nhan giu|giu|giao ket|dai dien|duoc dai dien|uy quyen|duoc uy quyen)"
+)
+_COLLECTIVE_PARTY = r"(?:ca )?(?:cac ben|hai ben|hai nguoi|hai chu the|nhung nguoi trong de)"
+_PROPER_WORDS = re.compile(r"\b[^\W\d_]+(?:[ -][^\W\d_]+){0,3}", re.UNICODE)
+_OPEN_CONDITION = re.compile(
+    r"^(?:neu|gia su|gia dinh|xet (?:theo |voi )?gia dinh|trong truong hop|truong hop|voi dieu kien|chi khi)\b"
+)
+_UNCERTAIN_FACT = re.compile(
+    r"\b(?:co the(?: la)?|chua (?:the |du du kien (?:de )?)?(?:biet|xac dinh|ket luan)|"
+    r"(?:khong|chua) (?:co du lieu |co du kien |co can cu |du du kien |the )?"
+    r"(?:neu|cho biet|xac dinh|ket luan)|"
+    r"chua ro|khong ro|can (?:lam ro|xac dinh|kiem tra)|gia dinh|gia su|cho du)\b"
+)
+_AGE_COMPARISON = r"(?:tu du|tu|da du|du|it nhat|hon|tren|chua du|duoi|toi da|khong qua)"
+_AGE_VALUE = r"(?:\d{1,3}|(?:(?:hai|ba|bon|nam|sau|bay|tam|chin) )?muoi(?: [a-z]+)?|mot|hai|ba|bon|nam|sau|bay|tam|chin)"
+_AGE_CLAIM = re.compile(
+    rf"\b(?:(?:(?P<comparison>{_AGE_COMPARISON}) )?(?P<age>{_AGE_VALUE}) tuoi\b"
+    r"|(?P<majority>chua thanh nien|thanh nien|truong thanh)\b)"
+)
+_FULL_CAPACITY = re.compile(
+    r"\b(?:day du nang luc hanh vi(?: dan su)?|nang luc hanh vi(?: dan su)? day du)\b"
+)
+_CAPACITY_LEAD = re.compile(r"^(?:nang luc hanh vi(?: dan su)?|nang luc cua (?:ben|nguoi))\b")
+_ROLE_BLOCK = re.compile(r"^\s*(?:[-*#]+\s+|\d+[.)]\s+)*(.+?)\s*:")
+_STATEMENT_BREAK = re.compile(r"[!?\n;]+|(?<!\d)\.|\.(?!\d)", re.UNICODE)
+
+
+def _party_subjects(facts: str) -> str:
+    """Recognize names observed verbatim in the fact pattern and roles named in an answer."""
+    names = set()
+    for match in _PROPER_WORDS.finditer(facts):
+        group = []
+        for word in match.group().split():
+            if word[0].isupper():
+                group.append(word)
+                # A surname alone is not necessarily an identifier for this actor.
+                names.add(normalize_for_search(" ".join(group)))
+                names.add(normalize_for_search(word))
+            else:
+                group = []
+    options = "|".join(map(re.escape, sorted(filter(None, names), key=lambda name: (-len(name), name))))
+    return rf"(?:{_QHPL_PARTY_ROLE}|{_COLLECTIVE_PARTY}{'|' + options if options else ''})"
+
+
+def _age_claim(match: re.Match[str]) -> tuple[int, int] | None:
+    """Represent the asserted exact age or age interval using inclusive integer bounds."""
+    if majority := match["majority"]:
+        return (0, 17) if majority == "chua thanh nien" else (18, 130)
+    age = match["age"]
+    number = int(age) if age.isdigit() else _guarantee_amount(age + " dong")
+    if not isinstance(number, int) or not 0 <= number <= 130:
+        return None
+    cmp = match["comparison"]
+    if cmp in {"tu du", "tu", "da du", "du", "it nhat"}:
+        return number, 130
+    if cmp in {"hon", "tren"}:
+        return number + 1, 130
+    if cmp in {"chua du", "duoi"}:
+        return 0, number - 1
+    if cmp in {"toi da", "khong qua"}:
+        return 0, number
+    return number, number
+
+
+def _capacity_claims(text: str, subject: str):
+    # A new named party starts a new predicate, including within a single sentence.
+    actors_pattern = rf"{subject}(?:(?: va | cung ){subject})*"
+    party_starts = re.compile(
+        rf"(?:^|\b(?:va|con|trong khi|nhung|ve|chu the|khac voi|de cho biet) )"
+        rf"(?P<actors>{actors_pattern})\b"
+    )
+    predicate_starts = re.compile(
+        r"^(?:(?:la|deu|da|cung|vua|van|hien|duoc xac dinh|mot|nguoi|ca nhan) |\b(?:rat|vua) )*"
+        r"(?:(?:la )?ben |co\b|du\b|tren\b|hon\b|it nhat\b|day du\b|nang luc\b|"
+        r"tu\b|chua\b|thanh nien\b|truong thanh\b|duoi\b|\d|(?:muoi|hai|ba|bon|nam|sau|bay|tam|chin) )"
+    )
+    new_party_after_punctuation = re.compile(r",\s+(?=\w)")
+    block_actors: tuple[str, ...] = ()
+    for row in text.splitlines():
+        if not row.strip():
+            block_actors = ()
+            continue
+        for statement in _STATEMENT_BREAK.split(row):
+            clause = re.sub(r"^\d+ ", "", normalize_for_search(statement))
+            if not clause or _OPEN_CONDITION.match(clause):
+                continue
+            # Combine a comma-separated continuation starting with a verb with its prior subject.
+            clause = normalize_for_search(new_party_after_punctuation.sub(" và ", statement))
+            clause = re.sub(r"^\d+ ", "", clause)
+            matches = list(party_starts.finditer(clause))
+            for i, lead in enumerate(matches):
+                if i == 0 and lead.start() == 0 and _ROLE_BLOCK.match(statement):
+                    block_actors = tuple(re.split(r" (?:va|cung) ", lead["actors"]))
+                actors = tuple(re.split(r" (?:va|cung) ", lead["actors"]))
+                end = matches[i + 1].start() if i + 1 < len(matches) else len(clause)
+                predicate = clause[lead.end():end].strip()
+                if predicate_starts.match(predicate):
+                    yield from _predicate_capacity_claims(actors, predicate)
+            if not matches and block_actors and _CAPACITY_LEAD.match(clause):
+                yield from _predicate_capacity_claims(block_actors, clause)
+
+
+def _predicate_capacity_claims(actors: tuple[str, ...], predicate: str):
+    for pattern in (_AGE_CLAIM, _FULL_CAPACITY):
+        for claim in pattern.finditer(predicate):
+            prefix = predicate[:claim.start()]
+            if (_UNCERTAIN_FACT.search(prefix) or re.search(r"\b(?:neu|gia dinh|vi du)\b", prefix)
+                    or re.search(r"\b(?:can|phai|khong|chang|yeu cau)\s*$", prefix)
+                    or re.search(r"\b(?:hay khong|neu|tuy theo)\b", predicate[claim.end():])):
+                continue
+            value = _age_claim(claim) if pattern is _AGE_CLAIM else "full_capacity"
+            if value is not None:
+                yield from ((actor, value) for actor in actors)
+
+
+def _unproved_capacity(facts: str, draft: str) -> bool:
+    subject = _party_subjects(facts)
+    grounded = tuple(_capacity_claims(facts, subject))
+    for actor, proposed in _capacity_claims(draft, subject):
+        support = [value for name, value in grounded if name == actor]
+        if proposed == "full_capacity":
+            if proposed not in support:
+                return True
+        elif not any(
+            interval != "full_capacity" and proposed[0] <= interval[0] <= interval[1] <= proposed[1]
+            for interval in support
+        ):
+            return True
+    return False
+
+
+_KIND_DELIVERY = re.compile(
+    r"\b(?:giao (?:hang |tai san )?(?:sai|khong dung) (?:chung )?loai|"
+    r"giao\b.{0,38}\b(?:sai|khong dung) chung loai|"
+    r"loai hang\b.{0,55}\b(?:chua|khong) dong y thay)\b"
+)
+_CANCELLATION = re.compile(r"\bhuy(?: bo)? (?:hop dong|giao dich)\b")
+_PURPOSE_DEFEATED = re.compile(
+    r"\b(?:khong dat (?:duoc )?muc dich (?:giao ket|cua hop dong|cua giao dich)|"
+    r"muc dich (?:giao ket|cua hop dong|cua giao dich)\b.{0,35}\bkhong (?:the )?dat)\b"
+)
+_CANCELLATION_CONDITION = re.compile(r"\b(?:neu|chi khi|chi trong|khi|voi dieu kien|truong hop)\b")
+_CANCEL_DISAVOWAL = re.compile(
+    r"\b(?:khong (?:co quyen|duoc|the)|chua (?:co quyen|duoc|the|du can cu|du du kien)|"
+    r"khong (?:tu dong|duong nhien)|khong co can cu|khong nen|can xem xet)\b"
+)
+
+
+def _premature_cancellation(facts: str, draft: str) -> bool:
+    """Require the Article 439(3) condition in each assertion of the right to cancel."""
+    normalized_facts = normalize_for_search(facts)
+    if not (_different_delivery(facts) or (
+        re.search(r"\b(?:mua|ban)\b", normalized_facts) and _KIND_DELIVERY.search(normalized_facts)
+    )):
+        return False
+    proven_failure = any(
+        _PURPOSE_DEFEATED.search(clause)
+        and not _UNCERTAIN_FACT.search(clause)
+        and re.search(r"\b(?:lam|khien|dan den|vi the)\b", clause)
+        for clause in _role_claims(facts)
+    )
+    for segment in _STATEMENT_BREAK.split(draft):
+        clause = normalize_for_search(segment)
+        for cancellation in _CANCELLATION.finditer(clause):
+            before, after = clause[:cancellation.start()], clause[cancellation.end():]
+            if (_CANCEL_DISAVOWAL.search(before) or _UNCERTAIN_FACT.search(before)
+                    and not re.search(r"\bco the (?:yeu cau|huy|doi|lua chon)\b", clause)):
+                continue
+            if not (
+                re.search(r"\b(?:co quyen|duoc quyen|co the|duoc|phai|duong nhien|tu dong|hoac)\s*$", before)
+                or re.search(r"\b(?:co quyen|duoc quyen|co the|duong nhien|tu dong)\b", before)
+                or re.match(r"^can\b", after)
+                and re.search(r"\b(?:phai|quyen)\b", before)
+            ):
+                continue
+            remedy = _CANCELLATION_CONDITION.search(before) or _CANCELLATION_CONDITION.search(after)
+            if not (proven_failure or (remedy and _PURPOSE_DEFEATED.search(clause))):
+                return True
+    return False
+
+
 def qhpl_draft_issue(question: str, draft: str) -> str | None:
     """Report an explicit contradiction against observed parties, or an unsupported entity claim."""
     facts = _question_facts(question)
     claims = tuple(_role_claims(draft))
+    advice = []
+    if _unproved_capacity(facts, draft):
+        advice.append("Chỉ nêu độ tuổi, tình trạng thành niên và năng lực hành vi đã có trong đề. "
+                      "Khi đề chưa nêu, xác định vai trò của các bên và nêu điều kiện pháp luật dưới dạng giả định.")
+    if _premature_cancellation(facts, draft):
+        advice.append("Theo khoản 3 Điều 439 BLDS 2015, chỉ nêu quyền hủy bỏ do giao sai chủng loại "
+                      "khi việc giao sai làm bên mua không đạt mục đích giao kết. "
+                      "Tách việc nhận hàng theo giá thỏa thuận hoặc yêu cầu giao đúng chủng loại.")
+    if advice:
+        return " ".join(advice)
     if _unproved_personhood(facts, claims):
         return "Chưa đủ căn cứ xác định tư cách pháp nhân từ tên nhóm, quỹ hoặc cơ sở kinh doanh."
     if transfer := mistaken_transfer(facts):
@@ -846,8 +1039,7 @@ def qhpl_draft_issue(question: str, draft: str) -> str | None:
     if sale := represented_sale(facts):
         if any(_actor_claims(claims, sale.representative, _PAYER_AFTER_ACTION)):
             return f"Giữ quyền mua và nghĩa vụ thanh toán đối với {sale.principal} trong phạm vi đại diện."
-        if any(any(_actor_claims(claims, actor, _ASSERTED_AGE)) for actor in (sale.principal, sale.representative)):
-            return "Không gán độ tuổi hoặc năng lực hành vi cho người trong đề khi dữ kiện chưa nêu."
+
     if loan := limited_guarantee(facts):
         if loan.principal is None and any(_actor_claims(
             claims, loan.borrower, rf"{_PRINCIPAL_CLAIM}(?: [a-z]+){{0,4}} {_AMOUNT_MARKER}\b",

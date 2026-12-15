@@ -14,7 +14,7 @@ from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import (
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
 from VietLawAssist_Cloud_V2.backend.tf_verifier import (
-    civil_test_source_requirements, limitation_explanation_issue, tf_verdict_issue,
+    civil_test_source_requirements, limitation_explanation_issue, tf_verdict_issue, will_form_explanation_issue,
 )
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -798,6 +798,9 @@ def review_draft(*, mode: str, question: str, draft: str, reference: str,
         if (anchor and anchor.get("status") == "VERIFIED"
                 and "BLDS2015_D149" in anchor.get("source_ids", ())):
             return limitation_explanation_issue(draft)
+        if (anchor and anchor.get("status") == "VERIFIED"
+                and {"BLDS2015_D630", "BLDS2015_D633"} <= set(anchor.get("source_ids", ()))):
+            return will_form_explanation_issue(draft)
         if anchor and anchor.get("status") == "VERIFIED" and {"BLDS2015_D21", "BLDS2015_D125"} <= set(
             anchor.get("source_ids", ())
         ):

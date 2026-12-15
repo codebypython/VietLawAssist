@@ -155,7 +155,7 @@ _UNRESOLVED_DAMAGE = re.compile(
 _CONTRACT_CONTEXT = re.compile(r"\b(?:hop dong|vi pham nghia vu|ben co nghia vu)\b")
 _WORKER = r"(?:cong nhan|nhan vien|nguoi lam cong|nguoi hoc nghe)"
 _WORKER_PAYMENT = re.compile(
-    rf"\b{_WORKER}\b(?: [a-z]+){{0,3}} (?:phai|can|co nghia vu) (?:truc tiep )?"
+    rf"\b{_WORKER}\b(?: [a-z]+){{0,3}} (?:phai|can|co nghia vu) (?:truc tiep )?(?:chiu trach nhiem (?:truc tiep )?)?"
     r"boi thuong(?: (?:toan bo )?thiet hai)?\b"
 )
 _WORKER_IN_QUESTION = re.compile(rf"\b{_WORKER}\b")
@@ -165,7 +165,7 @@ _INDIVIDUAL_ACTIVITY = re.compile(
 )
 _PAYMENT_TO_EMPLOYER = re.compile(r"\b(?:cho|lai cho) (?:cong ty|don vi|nguoi su dung lao dong|chu su dung)\b")
 _PAYMENT_DENIED = re.compile(
-    r"\b(?:khong|chua) (?:phai|can|co nghia vu) (?:truc tiep )?boi thuong\b"
+    r"\b(?:khong|chua) (?:phai|can|co nghia vu) (?:truc tiep )?(?:chiu trach nhiem (?:truc tiep )?)?boi thuong\b"
 )
 _ATTRIBUTED = re.compile(r"\b(?:khai rang|noi rang|cho rang|yeu cau|lap luan rang|vien dan sai)\b")
 _SAFE_CLAIM = re.compile(r"""[?“”‘’"]""")
@@ -277,6 +277,139 @@ def _breach_damage_issue(
     return None
 
 
+
+_RISK_FORESEEN = re.compile(
+    r"\b(?:biet(?: ro)?|nhan thuc(?: duoc)?|thay truoc|luong truoc|du lieu)(?: rang)?"
+    r" [a-z ]{0,80}\b(?:hau qua|rui ro|nguy co|co the (?:bi |gay |se )?(?:nga|vap|roi|hong|vo|bi thuong))\b"
+)
+_BELIEF_IN_PREVENTION = re.compile(
+    r"\b(?:tin|cho rang)(?: rang)? [a-z ]{0,75}\b(?:du (?:de )?(?:ngan|bao ve|kiem soat)|"
+    r"(?:co the|se) (?:ngan|bao ve|kiem soat)|(?:hau qua|rui ro|tai nan) (?:se )?khong xay ra)\b"
+)
+_AWARE_OF_DEADLINE = re.compile(
+    r"\b(?:biet(?: ro)?|da nhan thong bao(?: rang)?|nhan thuc(?: ro)?) [a-z ]{0,65}"
+    r"\b(?:den han|dung hen|dung ngay|dung lich|dung han)\b"
+)
+_DELAY_FOR_PURPOSE = re.compile(
+    r"\b(?:giu(?: lai)?|tri hoan|(?:co tinh|quyet dinh|chu dong) khong (?:tra|giao|nop))"
+    r" [a-z ]{1,65}\bde (?:[a-z]+ ){0,5}[a-z]+\b"
+)
+_DELAY_CLAIM = re.compile(
+    r"\b(?:vo y (?:(?:vi|do) )?(?:qua tu tin|cau tha)|loi (?:la )?vo y)\b"
+)
+_OTHER_CONSEQUENCE = re.compile(
+    r"\b(?:doi voi hau qua|muc do|muc nghiem trong|thiet bi hong|tai san hong|"
+    r"gay thuong tich|mat thu nhap|mat doanh thu|mat loi nhuan|ve sau)\b"
+)
+_HARM_INTENT = re.compile(
+    r"\b(?:mong muon|(?:chap nhan )?de mac|chap nhan) (?:cho )?"
+    r"(?:hau qua|thiet hai|ton that|(?:viec )?(?:[a-z]+ ){1,7}(?:bi thuong|bi nga|mat (?:thu nhap|doanh thu)))\b"
+)
+_NO_FORESIGHT = re.compile(
+    r"\b(?:khong|chua) (?:he )?(?:thay truoc|luong truoc|du lieu) (?:duoc )?"
+    r"(?:rang )?(?:hau qua|nguy co|rui ro|viec [a-z ]{0,38}(?:bi nga|bi thuong))\b"
+)
+_ALTERNATE_SUBJECT = re.compile(
+    r"\b(?:nguoi thu (?:hai|ba)|nguoi con lai|tung nguoi|tung chu the|"
+    r"mot nguoi khac|hai nguoi (?:cung|deu)|ca hai deu)\b"
+)
+_REASONING_BOUNDARY = re.compile(r"\b(?:nhung|tuy nhien|trai lai|nguoc lai|con doi voi)\b")
+_NONASSERTION = re.compile(
+    r"\b(?:sai khi|bac (?:bo |nhan dinh |lap luan )|vi du|gia su|gia dinh|theo loi khai|"
+    r"can xac minh|can lam ro|can kiem tra|lieu|chua ro|(?:khong|chua) (?:the|du can cu|"
+    r"co can cu|du du kien|co du kien|co bang chung)(?: de| rang| cho thay)?|"
+    r"khong co dau hieu|chua xac dinh)\b"
+)
+_DIRECT_NEGATION = re.compile(
+    r"\b(?:khong|chang|chua)(?: (?:he|bao gio|nen|duoc(?: phep)?|phai|can|co nghia vu|the))*$"
+)
+_REJECTED_AFTER = re.compile(
+    r"\b(?:la sai|la khong chinh xac|la khong dung|la thieu can cu|la khong phu hop)\b"
+)
+_AUTOMATIC_DAMAGES = re.compile(
+    r"\b(?:(?:tu dong|duong nhien|mac nhien) (?:phai |duoc )?"
+    r"(?:(?:an dinh|xac dinh|tinh|ap dung) (?:muc )?)?(?:trach nhiem )?boi thuong|"
+    r"(?:muc |trach nhiem )?boi thuong (?:duoc |se )?(?:tu dong|duong nhien|mac nhien) "
+    r"(?:an dinh|xac dinh|tinh|ap dung))\b"
+)
+_ALTERNATE_DAMAGE_RULE = re.compile(
+    r"\b(?:theo|can cu|thuc hien|da co) (?:muc |noi dung )?thoa thuan|"
+    r"\b(?:thoa thuan|luat quy dinh) (?:truoc|khac|cu the)\b"
+)
+
+
+def _asserts_scoped(claim: str, pattern: re.Pattern[str]) -> bool:
+    """Keep negation local and retain an explicit assertion after an adversative."""
+    if _REJECTED_AFTER.search(claim):
+        return False
+    if re.match(r"^(?:neu|gia su|gia dinh)\b", claim):
+        return False
+    for clause in _REASONING_BOUNDARY.split(claim):
+        for match in pattern.finditer(clause):
+            prefix = clause[:match.start()].rstrip()
+            if (_NONASSERTION.search(prefix) or _DIRECT_NEGATION.search(prefix)
+                    or re.search(r"\bneu\b", prefix)):
+                continue
+            return True
+    return False
+
+
+def _subjective_fault_issue(topic: str, facts: Sequence[str], claims: Sequence[str]) -> str | None:
+    """Use explicit risk awareness, prevention belief or deliberate delay as anchors."""
+    if _ALTERNATE_SUBJECT.search(topic):
+        return None
+    established_harm_intent = any(_asserts_scoped(fact, _HARM_INTENT) for fact in facts)
+    prevention = any(
+        _asserts_scoped(fact, _RISK_FORESEEN) and _asserts_scoped(fact, _BELIEF_IN_PREVENTION)
+        for fact in facts
+    )
+    if prevention and not established_harm_intent:
+        if any(
+            _asserts_scoped(claim, _HARM_INTENT) or _asserts_scoped(claim, _NO_FORESIGHT)
+            for claim in claims
+        ):
+            return (
+                "Phân tích lỗi vô ý vì quá tự tin theo đúng dữ kiện. Lý trí — đã thấy trước "
+                "nguy cơ. Ý chí — tin có thể ngăn ngừa hậu quả hoặc tin hậu quả sẽ không xảy ra. "
+                "Tách ý định thực hiện thao tác với ý chí đối với hậu quả. Bỏ nhận định chưa thấy "
+                "trước hoặc mong muốn, để mặc hậu quả khi đề không cho dữ kiện đó."
+            )
+    deliberate_delay = _CONTRACT_CONTEXT.search(topic) and any(
+        _asserts_scoped(fact, _AWARE_OF_DEADLINE) and _asserts_scoped(fact, _DELAY_FOR_PURPOSE)
+        for fact in facts
+    )
+    if deliberate_delay and any(
+        (_asserts_scoped(claim, _DELAY_CLAIM) and not _OTHER_CONSEQUENCE.search(claim))
+        or (not established_harm_intent and _asserts_scoped(claim, _HARM_INTENT))
+        for claim in claims
+    ):
+        return (
+            "Đề đã nêu chủ thể biết hạn và chủ động giữ lại hoặc trì hoãn vì mục đích khác. "
+            "Hãy xác định ý chí đối với việc vi phạm nghĩa vụ. Đánh giá riêng hậu quả phát sinh. "
+            "Chỉ gán mong muốn hay chấp nhận hậu quả khi dữ kiện chứng minh trạng thái tâm lý đó."
+        )
+    return None
+
+
+def _automatic_damage_issue(
+    topic: str, claims: Sequence[str], evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if (
+        _CONTRACT_CONTEXT.search(topic)
+        and not _ALTERNATE_DAMAGE_RULE.search(topic)
+        and any(_asserts_scoped(claim, _AUTOMATIC_DAMAGES)
+                and not _ALTERNATE_DAMAGE_RULE.search(claim) for claim in claims)
+        and _matching_source(evidence, _CONTRACT_DAMAGE, as_of, "co thiet hai do vi pham nghia vu gay ra")
+    ):
+        return (
+            "Điều 360 Bộ luật Dân sự yêu cầu đối chiếu thiệt hại thực tế và nhân quả giữa "
+            "vi phạm nghĩa vụ với từng khoản thiệt hại, trừ khi có thỏa thuận hoặc luật quy định khác. "
+            "Nêu khoản thiệt hại cần chứng minh và căn cứ xác định mức bồi thường. "
+            "Bỏ kết luận mức bồi thường tự động phát sinh."
+        )
+    return None
+
+
 def liability_issue(
     question: str, answer: str, evidence: Sequence[RetrievedDoc], as_of: date,
 ) -> str | None:
@@ -292,7 +425,9 @@ def liability_issue(
         or _dismissal_issue(topic, claims, evidence, as_of)
         or _worker_payment_issue(topic, claims, evidence, as_of)
         or _breach_damage_issue(topic, facts, sentences, evidence, as_of)
+        or _automatic_damage_issue(topic, claims, evidence, as_of)
         or vppl_inferred_foresight_issue(question, answer)
+        or _subjective_fault_issue(topic, facts, claims)
     )
     if issue:
         return issue

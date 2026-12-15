@@ -1144,7 +1144,12 @@ def create_app(
                         report["grounding_issue"] = problem
                 if expand and trace and review_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if issue := liability_issue(solving_query, text, audit_sources, as_of):
-                        result["guardrail"].setdefault("grounding_issue", issue)
+                        # A missing rubric element must not hide a substantive
+                        # liability error from the one available repair attempt.
+                        current = result["guardrail"].get("grounding_issue")
+                        result["guardrail"]["grounding_issue"] = " ".join(
+                            dict.fromkeys(filter(None, (issue, current)))
+                        )
                 if expand and cfg.prefer_verified_civil:
                     if conflict := delivery_conflict(route_query, text):
                         result["guardrail"]["grounding_issue"] = conflict
@@ -1279,6 +1284,11 @@ def create_app(
                         llm_messages[0]["content"] += v3_chat.required_citation_guidance(
                             context_bundle.evidence, required_ids, reference_ids,
                         )
+                        llm_messages[0]["content"] += v3_chat.supporting_citation_guidance(
+                            context_bundle.evidence, question=solving_query, mode=review_mode,
+                            as_of=as_of, required=reference_ids,
+                            topic_ids=context_bundle.telemetry.get("selected_study_topic_ids", ()),
+                        )
                         if question.assumptions:
                             data = json.loads(llm_messages[-1]["content"])
                             data["gia_dinh"] = list(question.assumptions)
@@ -1386,6 +1396,8 @@ def create_app(
                                 and review_mode in {ArchetypeMode.CRIMINAL_AGE, ArchetypeMode.CIVIL_INHERIT}
                             )
                             correction = repair_messages[-1]["content"]
+                            if trace and not rewrite:
+                                correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
                             if rewrite:
                                 feedback = guardrail.get("grounding_issue") or "Kiểm tra lại các căn cứ."
                                 correction = (
