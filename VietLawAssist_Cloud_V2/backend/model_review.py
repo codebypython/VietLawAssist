@@ -130,9 +130,18 @@ _AGE_EQUATION = re.compile(
 )
 _AGE_FACT = re.compile(
     r"^tuoi(?: khi pham toi)?(?= (?:la )?\d+\b)"
+    r"|^chu the(?= (?:la |co tuoi la )?\d+ tuoi\b)"
     r"|\b(?:tuoi (?:cua nguoi|khi thuc hien|tai thoi diem|la)|khi thuc hien hanh vi|tai thoi diem thuc hien hanh vi)\b"
 )
-_AGE_THRESHOLD = re.compile(r"(?:\btu (?:du )?|\bduoi |\btren |\bden (?:duoi )?)$")
+_AGE_PREDICATE_BOUND = re.compile(
+    r"\b(?P<relation>chua du|khong du|khong duoi|khong tren|khong qua|duoi|tren|(?:da )?du) $"
+)
+_AGE_HYPOTHESIS = re.compile(r"\b(?:neu|gia su|gia dinh|gia thiet|truong hop)\b")
+_AGE_BOUND_LINK = (
+    r"(?: (?:khi thuc hien hanh vi|tai thoi diem (?:thuc hien hanh vi|duoc neu)))?"
+    r"(?: (?:va|nen|do do|vi vay|nhung|van|thi|hien|nay|chi|con|tuoi))* "
+)
+_AGE_THRESHOLD = re.compile(r"(?:\btu (?:du )?|\bden (?:duoi )?)$")
 _AGE_THRESHOLD_AFTER = re.compile(r"^ la (?:mot )?(?:moc|nguong)\b")
 _AGE_LABEL = re.compile(r"\b(?:dac biet nghiem trong|rat nghiem trong|it nghiem trong|nghiem trong)\b")
 _AGE_VERDICT = re.compile(
@@ -684,6 +693,32 @@ def _age_fact_text(clause: str, normalized: str) -> str:
     return normalized if clause == spelling else normalize_for_search(spelling)
 
 
+def _age_bound_conflicts(
+    prefix: str, relation: re.Match, age: re.Match, subject: str,
+    actual: tuple[int, int | None, int | None],
+) -> bool:
+    before = prefix[:relation.start()]
+    case_subject = rf"(?:{re.escape(subject)}|chu the)" if subject else "chu the"
+    directly_applied = re.search(
+        rf"\b{case_subject}(?: {_AGE.pattern})?{_AGE_BOUND_LINK}$", before,
+    ) or re.search(rf"\btuoi (?:la )?{_AGE.pattern}{_AGE_BOUND_LINK}$", before)
+    if not directly_applied or _AGE_HYPOTHESIS.search(before):
+        return False
+
+    # Whole years can be known while exact months or days remain unknown.
+    precision = next((i for i, n in enumerate(actual) if n is None), len(actual))
+    cutoff = tuple(int(component or 0) for component in age.groups())
+    known, cutoff_prefix = actual[:precision], cutoff[:precision]
+    operator = relation["relation"]
+    if operator in {"chua du", "khong du", "duoi"}:
+        return known > cutoff_prefix or (known == cutoff_prefix and not any(cutoff[precision:]))
+    if operator in {"khong qua", "khong tren"}:
+        return known > cutoff_prefix
+    if operator == "tren":
+        return known < cutoff_prefix or (known == cutoff_prefix and precision == len(actual))
+    return known < cutoff_prefix
+
+
 def _review_age_facts(
     text: str, subject: str, years: int, month: int | None, day: int | None,
     maximum: re.Match | None, expected_verdict: bool | None,
@@ -692,8 +727,12 @@ def _review_age_facts(
     subject_found = bool(subject and re.search(rf"\b{re.escape(subject)}\b", text))
     fact = bool(subject_found or _AGE_FACT.search(text))
     for match in _AGE.finditer(text):
-        if (_AGE_THRESHOLD.search(text[:match.start()])
-                or _AGE_THRESHOLD_AFTER.match(text[match.end():])):
+        prefix = text[:match.start()]
+        if _AGE_THRESHOLD.search(prefix) or _AGE_THRESHOLD_AFTER.match(text[match.end():]):
+            continue
+        if relation := _AGE_PREDICATE_BOUND.search(prefix):
+            if _age_bound_conflicts(prefix, relation, match, subject, (years, month, day)):
+                return False, False, "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
             continue
         age_claim = int(match[1])
         months = int(match[2] or 0)
