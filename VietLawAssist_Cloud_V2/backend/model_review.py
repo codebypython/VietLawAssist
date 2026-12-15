@@ -13,7 +13,9 @@ from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import (
 )
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
-from VietLawAssist_Cloud_V2.backend.tf_verifier import civil_test_source_requirements, tf_verdict_issue
+from VietLawAssist_Cloud_V2.backend.tf_verifier import (
+    civil_test_source_requirements, limitation_explanation_issue, tf_verdict_issue,
+)
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import ART_12_CLAUSE_2_CATALOG
@@ -793,6 +795,9 @@ def review_draft(*, mode: str, question: str, draft: str, reference: str,
             expected = _verdict(reference)
         if expected is not None and _verdict(draft) is not expected:
             return "Giữ kết luận ĐÚNG hoặc SAI đã đối chiếu với căn cứ."
+        if (anchor and anchor.get("status") == "VERIFIED"
+                and "BLDS2015_D149" in anchor.get("source_ids", ())):
+            return limitation_explanation_issue(draft)
         if anchor and anchor.get("status") == "VERIFIED" and {"BLDS2015_D21", "BLDS2015_D125"} <= set(
             anchor.get("source_ids", ())
         ):

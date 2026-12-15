@@ -225,6 +225,10 @@ def _limitation(text: str) -> CivilTest | None:
     else:
         return None
 
+    return _limitation_verdict(conclusion)
+
+
+def _limitation_verdict(conclusion: bool) -> CivilTest:
     return CivilTest(
         149, conclusion,
         "Để Tòa án áp dụng thời hiệu, ít nhất một bên phải có yêu cầu trước khi Tòa án cấp sơ thẩm ra bản án hoặc quyết định giải quyết vụ, việc. Việc thời hiệu đã hết chỉ xác định tình trạng của thời hiệu. Tòa án còn phải kiểm tra cả yêu cầu của đương sự và thời điểm yêu cầu.",
@@ -684,6 +688,60 @@ def _single_exam_claim(parsed: ParsedQuery, assertion: str) -> bool:
     return True
 
 
+_AUTOMATIC_CIVIL_CLAIM = re.compile(
+    r"(?:(?:trong|doi voi) (?:vu an|vu viec|tranh chap) dan su )?"
+    r"(?:(?:khi|neu) (?:da )?het thoi hieu )?"
+    r"toa an (?:se |phai |duoc )?(?:tu(?: dong|minh)?|duong nhien|mac nhien) ap dung "
+    r"(?:quy dinh ve )?thoi hieu(?: (?:trong|cho|doi voi) (?:moi )?"
+    r"(?:vu an|vu viec|tranh chap)(?: dan su)?)? "
+    r"(?:khi|du|mac du|ke ca khi|ngay ca khi|cho du) "
+    r"(?:(?:khong|chang) (?:co )?(?:ben nao|ai|duong su nao)|(?:cac ben|hai ben) deu khong) "
+    r"yeu cau(?: ap dung thoi hieu)?"
+)
+_REQUEST_DEADLINE = re.compile(
+    r"(?:hay |vui long )?(?:giai thich|neu|chi ro|cho biet) "
+    r"(?:thoi diem|thoi han|moc thoi gian) (?:phai |can )?yeu cau(?: ap dung thoi hieu)?"
+)
+
+
+def _automatic_limitation_claim(parsed: ParsedQuery, facts, statements) -> CivilTest | None:
+    if facts or len(statements) not in (1, 2):
+        return None
+    if len(statements) == 2 and not _REQUEST_DEADLINE.fullmatch(statements[1].normalized):
+        return None
+    assertion = statements[0].normalized
+    if not _single_exam_claim(parsed, assertion) or not _AUTOMATIC_CIVIL_CLAIM.fullmatch(assertion):
+        return None
+    return _limitation_verdict(False)
+
+
+_ALL_PARTIES = r"(?:(?:tat ca |ca )?(?:cac|hai) ben|moi ben)"
+_JOINT_REQUEST = re.compile(
+    rf"\b(?:(?:phai|can|doi hoi|bat buoc) (?:dua (?:tren|vao) )?(?:co )?(?:su )?"
+    rf"(?:dong y|dong thuan|nhat tri|thong nhat) (?:cua |tu ){_ALL_PARTIES}"
+    rf"|{_ALL_PARTIES} (?:deu )?(?:phai|can) (?:cung )?(?:co )?(?:yeu cau|dong y|dong thuan)"
+    rf"|(?:doi hoi|bat buoc|chi ap dung (?:quy dinh ve )?thoi hieu (?:neu|khi)) "
+    rf"{_ALL_PARTIES} (?:deu |cung )?(?:co )?(?:yeu cau|dong y|dong thuan))\b"
+)
+
+
+def limitation_explanation_issue(draft: str) -> str | None:
+    """Check a response already anchored to Article 149(2), including its examples."""
+    for sentence in re.split(r"[.!?;\n]", draft):
+        line = normalize_for_search(sentence)
+        for claim in _JOINT_REQUEST.finditer(line):
+            if re.search(r"\b(?:khong|chang|chua|bac bo|sai khi)\b.{0,42}$", line[:claim.start()]):
+                continue
+            if re.match(r" (?:la |thi )?(?:sai|khong dung|khong chinh xac)\b", line[claim.end():]):
+                continue
+            return (
+                "Khoản 2 Điều 149 BLDS 2015 cho phép một bên yêu cầu. "
+                "Bỏ điều kiện tất cả các bên đồng ý hoặc cùng yêu cầu. "
+                "Nêu rõ mốc trước khi Tòa án cấp sơ thẩm ra bản án, quyết định giải quyết vụ, việc."
+            )
+    return None
+
+
 _MINOR_EXAMPLE_REQUEST = re.compile(
     r"(?:hay |vui long )?(?:neu|cho|lay|minh hoa) (?:mot )?"
     r"(?:ngoai le|vi du|phan vi du)(?: cu the)?"
@@ -761,6 +819,7 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
         _collateral_candidate(parsed, facts, statements)
         or _minor_candidate(parsed, facts, statements)
         or _transaction_form_candidate(parsed, facts, statements)
+        or _automatic_limitation_claim(parsed, facts, statements)
     )
     if candidate:
         if all(

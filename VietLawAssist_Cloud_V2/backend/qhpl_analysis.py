@@ -567,13 +567,15 @@ def _limited_guarantee(_text: str, facts: str) -> _Case | None:
         "Phân biệt quyền yêu cầu thực hiện bảo lãnh với quyền hoàn trả phần đã trả thay.",
         _sections(
             "Quan hệ vay tài sản và quan hệ bảo lãnh trong phạm vi đã cam kết",
-            "Điều 463, khoản 1 Điều 335, khoản 1 Điều 336, khoản 1 và khoản 2 Điều 339, Điều 340 BLDS 2015",
+            "Điều 463, khoản 1 Điều 335, khoản 1 Điều 336 và Điều 340 BLDS 2015",
             f"- **Quan hệ vay** — {borrower} là bên vay và {lender} là bên cho vay. {principal}\n"
             f"- **Quan hệ bảo lãnh** — {guarantor} bảo lãnh cho {borrower} trước {lender}, bên nhận bảo lãnh. "
             f"Cam kết giới hạn ở {cap}.",
             f"- {borrower} phải trả nợ cho {lender} khi đến hạn theo hợp đồng vay.\n"
-            f"- Nếu đến hạn mà {borrower} không trả, {lender} có quyền yêu cầu {guarantor} thực hiện bảo lãnh "
-            f"đối với phần nghĩa vụ còn phải thực hiện, trong giới hạn {cap}.\n"
+            f"- Theo khoản 2 Điều 339 BLDS 2015, {lender} không được yêu cầu {guarantor} trả thay "
+            f"khi nghĩa vụ của {borrower} chưa đến hạn.\n"
+            f"- Theo khoản 1 Điều 339 BLDS 2015, nếu đến hạn mà {borrower} không trả, {lender} có quyền "
+            f"yêu cầu {guarantor} thực hiện bảo lãnh đối với phần nghĩa vụ còn phải thực hiện, trong giới hạn {cap}.\n"
             f"- Sau khi trả thay, {guarantor} có quyền yêu cầu {borrower} hoàn trả trong phạm vi đã thực hiện "
             "nghĩa vụ bảo lãnh, trừ trường hợp có thỏa thuận khác.",
             "Khách thể của quan hệ vay là lợi ích sử dụng và thu hồi khoản tiền vay. Khách thể của quan hệ "
