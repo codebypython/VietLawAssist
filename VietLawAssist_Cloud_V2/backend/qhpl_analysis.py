@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 import re
 
+from VietLawAssist_Cloud_V2.backend.inheritance_ledger import parse_money_cell
 from VietLawAssist_Cloud_V2.backend.qhpl_loan import identify_goods_loan
 from VietLawAssist_Cloud_V2.backend.qhpl_roles import (
-    limited_guarantee, mistaken_transfer, paid_safekeeping, represented_sale,
+    _MONEY, LimitedGuarantee, limited_guarantee, mistaken_transfer, paid_safekeeping, represented_sale,
 )
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
@@ -672,11 +674,6 @@ _PAYER_AFTER_ACTION = (
 )
 _ASSERTED_AGE = r"(?:la nguoi |la )?(?:tu (?:du )?|du |tren |duoi )?\d+ tuoi\b"
 _WRONG_SENDER_RETURN = r"(?:(?:da |se |phai |co )?(?:nghia vu )?(?:hoan tra|tra lai))\b"
-_EXCESSIVE_GUARANTEE = re.compile(
-    r"\b(?:(?:bao lanh|tra thay|thanh toan thay) (?:cho )?(?:tat ca|toan bo)|"
-    r"pham vi bao lanh\b.{0,95}\bla (?:tat ca|toan bo))\b"
-)
-_EARLY_RECOURSE = re.compile(r"\b(?:co quyen|duoc) (?:yeu cau|doi)\b.{0,85}\b(?:tra lai|hoan tra|boi hoan)\b")
 _PRINCIPAL_CLAIM = r"(?:(?:co nghia vu |duoc )?(?:vay|no|tra (?:lai|no)|phai tra)(?: tien)?|tien vay(?: goc)?)"
 _AMOUNT_MARKER = r"(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|tram|nghin)"
 
@@ -708,15 +705,131 @@ def _unproved_personhood(facts: str, clauses: tuple[str, ...]) -> bool:
                for clause in clauses)
 
 
-def _wrong_recourse(clauses: tuple[str, ...], guarantor: str) -> bool:
-    guarantor_key = re.escape(normalize_for_search(guarantor))
-    return any(
-        re.search(rf"\b{guarantor_key}\b", clause)
-        and _EARLY_RECOURSE.search(clause)
-        and re.search(r"\b(?:truoc khi|ke ca khi chua|du chua)\b", clause)
-        and re.search(r"\b(?:tra|thanh toan|thuc hien)\b", clause)
-        for clause in clauses
+_GUARANTEE_SENTENCE_BOUNDARY = re.compile(
+    rf"{_ROLE_SENTENCE_BOUNDARY.pattern}|,\s+(?:nhưng|còn|song|tuy nhiên)\s+", re.I,
+)
+_GUARANTEE_MONEY = re.compile(rf"(?<!\w){_MONEY}(?!\w)", re.I)
+_MONEY_WORD_DIGITS = dict(zip(
+    ("khong", "mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin"), range(10),
+))
+_MONEY_WORD_DIGITS.update(tu=4, lam=5)
+_MONEY_FACTORS = {"ty": 10**9, "ti": 10**9, "trieu": 10**6, "nghin": 10**3, "ngan": 10**3}
+_WORD_AMOUNT = re.compile(
+    r"(?:(?P<hundreds>mot|hai|ba|bon|nam|sau|bay|tam|chin) tram )?"
+    r"(?:(?P<short_ten>muoi)|(?:(?P<tens>hai|ba|bon|nam|sau|bay|tam|chin) muoi))?"
+    r"(?: ?(?:le |linh )?(?P<ones>khong|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin))?"
+)
+_PREMATURE_PAYMENT = re.compile(
+    r"\b(?:truoc han|truoc khi\b.{0,55}\b(?:den|toi) (?:thoi )?han|"
+    r"(?:chua|khong) (?:den|toi) (?:thoi )?han)\b",
+)
+_EARLY_RECOURSE = re.compile(
+    r"\b(?:truoc khi|chua|chua tung)\s+(?:[a-z]+ ){0,5}"
+    r"(?:tra thay|thanh toan thay|tra no thay|thuc hien nghia vu bao lanh)\b",
+)
+_OTHER_RECOURSE_TERMS = re.compile(
+    r"\b(?:(?:neu|khi) co thoa thuan khac|theo thoa thuan (?:khac|rieng))\b",
+)
+_INABILITY_AGREEMENT = re.compile(
+    r"\bthoa thuan\b.{0,85}\bchi\b.{0,45}\bkhong co kha nang "
+    r"(?:tra|thanh toan|thuc hien)\b",
+)
+_PAYMENT_ON_DELAY = re.compile(r"\b(?:ngay|chi can) khi\b.{0,55}\b(?:cham|khong) (?:tra|thanh toan)\b")
+_RIGHT_TO_DEMAND = r"(?:co the|co quyen|duoc) (?:yeu cau|doi)"
+_ASSERTED_DEMAND = rf"(?:{_RIGHT_TO_DEMAND}|(?:(?:can|phai) )?(?:yeu cau|doi))"
+_ACTION_ADVERB = r"(?:van |luon |se |cung )?"
+_DEBT_PAYMENT = r"(?:tra thay|thanh toan thay|thuc hien (?:nghia vu )?bao lanh)"
+_FULL_GUARANTEE = r"(?:(?:tat ca|toan bo)(?: (?:phan |khoan )?(?:no|nghia vu)(?: vay| goc)?)? ?)"
+_AMOUNT_PREFIX = rf"(?:(?:{_FULL_GUARANTEE}|so tien |du |toi da |it nhat |den muc |den |muc |trong pham vi |gioi han ){{0,3}})"
+_CAPPED_SCOPE = re.compile(r"\b(?:trong (?:pham vi|gioi han)|con lai|toi da|khong qua)\b")
+_UNASSERTED_CONTEXT = (
+    r"(?<!khong co nghia la )(?<!chua the ket luan )(?<!khong the ket luan )"
+    r"(?<!khong co can cu de ket luan )(?<!khong the noi rang )\b"
+)
+_REJECTED_PROPOSITION = re.compile(
+    r"^(?:la sai |sai khi |sai neu |sai o cho |khong dung khi |bac bo |"
+    r"khong the ket luan |khong co can cu de ket luan )"
+)
+
+
+def _guarantee_amount(text: str) -> Fraction | int | None:
+    """Compare exact VND amounts, including simple spelled-out amounts in the case."""
+    if (amount := parse_money_cell(text)) is not None:
+        return amount
+    normalized = normalize_for_search(text).removesuffix(" dong")
+    number, _, unit = normalized.rpartition(" ")
+    count = _WORD_AMOUNT.fullmatch(number)
+    if not count or unit not in _MONEY_FACTORS or not any(count.groups()):
+        return None
+    hundreds = _MONEY_WORD_DIGITS.get(count["hundreds"], 0) * 100
+    tens = _MONEY_WORD_DIGITS.get(count["tens"], int(bool(count["short_ten"]))) * 10
+    ones = _MONEY_WORD_DIGITS.get(count["ones"], 0)
+    return (hundreds + tens + ones) * _MONEY_FACTORS[unit]
+
+
+def _payment_claims(draft: str):
+    # Retain monetary punctuation and condition clauses until the amount has been read.
+    def tag_amount(match: re.Match[str]) -> str:
+        amount = _guarantee_amount(match[0])
+        if amount is None or amount != int(amount):
+            return match[0]
+        return f"{int(amount)}vnd"
+
+    for raw in _GUARANTEE_SENTENCE_BOUNDARY.split(normalize_nfc(draft)):
+        claim = normalize_for_search(_GUARANTEE_MONEY.sub(tag_amount, raw))
+        if claim and not _REJECTED_PROPOSITION.match(claim):
+            yield claim
+
+
+def _party(name: str, legal_role: str) -> str:
+    return rf"(?:{re.escape(normalize_for_search(name))}|{legal_role})"
+
+
+def _guarantee_claim_issue(loan: LimitedGuarantee, draft: str) -> str | None:
+    creditor = _party(loan.lender, r"ben (?:nhan bao lanh|co quyen|cho vay)")
+    guarantor = _party(loan.guarantor, "ben bao lanh")
+    debtor = _party(loan.borrower, r"ben (?:duoc bao lanh|vay|co nghia vu)")
+    creditor_demand = rf"{_UNASSERTED_CONTEXT}{creditor} {_ACTION_ADVERB}{_ASSERTED_DEMAND} {guarantor}\b"
+    guarantor_duty = rf"{_UNASSERTED_CONTEXT}{guarantor} {_ACTION_ADVERB}(?:phai|co nghia vu|co trach nhiem) "
+    payment = rf"(?:{_DEBT_PAYMENT}(?: (?:cho )?{debtor})?|(?:thay (?:cho )?{debtor} tra(?: no)?))"
+    demander = rf"(?:{creditor_demand} {_ACTION_ADVERB}(?:phai )?|{guarantor_duty})"
+    promise = rf"{_UNASSERTED_CONTEXT}{guarantor} (?:(?:chi |da |se )?(?:cam ket )?bao lanh|co the {_DEBT_PAYMENT})"
+    scope = rf"{_UNASSERTED_CONTEXT}pham vi bao lanh (?:cua )?{guarantor} (?:la|gom|bao gom)"
+    recourse = (
+        rf"{_UNASSERTED_CONTEXT}{guarantor} {_ACTION_ADVERB}{_RIGHT_TO_DEMAND} {debtor}"
+        r"(?: [a-z]+){0,5} (?:hoan tra|tra lai|boi hoan)\b"
     )
+    payment_claim = re.compile(rf"{demander}{payment}\b")
+    asserted_amount = re.compile(
+        rf"(?:{payment_claim.pattern}|{promise}|{scope}) {_AMOUNT_PREFIX}(?P<vnd>\d{{1,18}})vnd\b",
+    )
+    asserted_full = re.compile(
+        rf"(?:{payment_claim.pattern}|{promise}|{scope}) {_FULL_GUARANTEE}"
+        r"(?=\b|$)",
+    )
+    setoff = re.compile(rf"\b{creditor} (?:co the |duoc )?bu tru nghia vu (?:voi|cho) {debtor}\b")
+    cap = _guarantee_amount(loan.cap)
+    for claim in _payment_claims(draft):
+        owes_on_demand = payment_claim.search(claim)
+        if owes_on_demand and _PREMATURE_PAYMENT.search(claim):
+            return "Theo khoản 2 Điều 339 BLDS 2015, bên nhận bảo lãnh chỉ có thể yêu cầu sau khi nghĩa vụ đến hạn."
+        if (owes_on_demand or re.search(creditor_demand, claim)) and (
+            _INABILITY_AGREEMENT.search(claim) and _PAYMENT_ON_DELAY.search(claim)
+        ):
+            return "Giữ ngoại lệ đã thỏa thuận về khả năng thực hiện nghĩa vụ theo khoản 1 Điều 339 BLDS 2015."
+        if owes_on_demand and setoff.search(claim):
+            return "Theo khoản 3 Điều 339 BLDS 2015, nếu bên nhận bảo lãnh có thể bù trừ thì bên bảo lãnh không phải thực hiện."
+        amount = asserted_amount.search(claim)
+        if (amount and cap is not None and int(amount["vnd"]) > cap) or (
+            not amount and asserted_full.search(claim) and not _CAPPED_SCOPE.search(claim)
+        ):
+            return f"Giữ giới hạn bảo lãnh {loan.cap} theo cam kết."
+        if (
+            re.search(recourse, claim) and _EARLY_RECOURSE.search(claim)
+            and not _OTHER_RECOURSE_TERMS.search(claim)
+        ):
+            return "Chỉ nêu quyền yêu cầu hoàn trả trong phạm vi bảo lãnh đã thực hiện, trừ thỏa thuận khác."
+    return None
 
 
 def qhpl_draft_issue(question: str, draft: str) -> str | None:
@@ -740,11 +853,8 @@ def qhpl_draft_issue(question: str, draft: str) -> str | None:
             claims, loan.borrower, rf"{_PRINCIPAL_CLAIM}(?: [a-z]+){{0,4}} {_AMOUNT_MARKER}\b",
         )):
             return "Tách số tiền vay gốc chưa xác định với mức bảo lãnh đã cam kết."
-        if any(_EXCESSIVE_GUARANTEE.search(clause)
-               and not re.search(r"\b(?:khong|chua|trong pham vi|gioi han)\b", clause) for clause in claims):
-            return f"Giữ giới hạn bảo lãnh {loan.cap} theo cam kết."
-        if _wrong_recourse(claims, loan.guarantor):
-            return "Chỉ nêu quyền yêu cầu hoàn trả trong phạm vi bảo lãnh đã thực hiện, trừ thỏa thuận khác."
+        if issue := _guarantee_claim_issue(loan, draft):
+            return issue
     if deposit := paid_safekeeping(facts):
         keeper = normalize_for_search(deposit["keeper"])
         if owner := re.fullmatch(rf"{_ENTITY_NAME} cua (.+)", keeper):

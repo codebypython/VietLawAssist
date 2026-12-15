@@ -20,6 +20,7 @@ from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
 from .tf_verifier import tf_verdict_issue
 from ..rag.query_parser import parse_legal_query
+from ..rag.unified_topics import governing_articles
 from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search
 
 _STAGES = {
@@ -50,6 +51,24 @@ def linked_day(last_turn, expected_id):
         return date.fromisoformat(metadata["as_of"])
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def fallback_references(bundle, *, question, mode, as_of):
+    """Keep the brief source list, expanding it when governing laws would be omitted."""
+    available = [
+        doc for doc in bundle.evidence
+        if doc.doc_type != "article" or applicability(doc, as_of) == "active_in_snapshot"
+    ]
+    explicit_ids = {ref["doc_id"] for ref in bundle.telemetry.get("resolved_explicit_refs", ())}
+    issue_ids = set(governing_articles(parse_legal_query(question, mode=mode)))
+    primary = [doc for doc in available if doc.doc_id in explicit_ids | issue_ids]
+    preview = available[:3]
+    if all(doc in preview for doc in primary):
+        return preview
+    # The retriever already bounds the candidate list. Preserve the order within
+    # each group and avoid dropping another controlling source at the preview cut.
+    others = [doc for doc in available if doc not in primary]
+    return (primary + others)[:max(3, len(primary))]
 
 
 class DatedStore:

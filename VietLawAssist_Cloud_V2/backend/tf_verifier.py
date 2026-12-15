@@ -716,29 +716,86 @@ def _automatic_limitation_claim(parsed: ParsedQuery, facts, statements) -> Civil
 
 
 _ALL_PARTIES = r"(?:(?:tat ca |ca )?(?:cac|hai) ben|moi ben)"
+_CONSENT = r"(?:dong y|dong thuan|nhat tri|thong nhat)"
+_OTHER_PARTY = r"(?:phia )?ben (?:con lai|kia|doi dien)"
 _JOINT_REQUEST = re.compile(
     rf"\b(?:(?:phai|can|doi hoi|bat buoc) (?:dua (?:tren|vao) )?(?:co )?(?:su )?"
-    rf"(?:dong y|dong thuan|nhat tri|thong nhat) (?:cua |tu ){_ALL_PARTIES}"
-    rf"|{_ALL_PARTIES} (?:deu )?(?:phai|can) (?:cung )?(?:co )?(?:yeu cau|dong y|dong thuan)"
-    rf"|(?:doi hoi|bat buoc|chi ap dung (?:quy dinh ve )?thoi hieu (?:neu|khi)) "
-    rf"{_ALL_PARTIES} (?:deu |cung )?(?:co )?(?:yeu cau|dong y|dong thuan))\b"
+    rf"(?:{_CONSENT}|chu ky|yeu cau) (?:cua |tu ){_ALL_PARTIES}"
+    rf"|{_ALL_PARTIES} (?:deu )?(?:phai|can) (?:theo quy dinh nay )?(?:cung )?(?:co )?(?:yeu cau|{_CONSENT})"
+    rf"|(?:doi hoi|bat buoc|(?:phai|can) cho (?:toi khi|den khi)|chi ap dung (?:quy dinh ve )?thoi hieu (?:neu|khi)) "
+    rf"{_ALL_PARTIES} (?:deu |cung )?(?:co )?(?:yeu cau|{_CONSENT})"
+    rf"|(?:phai|can) (?:cho |co (?:su )?{_CONSENT} cua ){_OTHER_PARTY}(?: {_CONSENT})?"
+    rf"|{_OTHER_PARTY} (?:con |cung )?(?:phai|can) {_CONSENT})\b"
+)
+_BENEFIT_RESTRICTION = re.compile(
+    r"\b(?:chi (?:nguoi|ben) (?:duoc )?huong loi (?:moi )?(?:co quyen|duoc) yeu cau"
+    r"|chi (?:co quyen|duoc) yeu cau(?: ap dung thoi hieu)? (?:neu|khi) (?:ben do |minh )?"
+    r"(?:duoc )?huong loi)\b"
+)
+_LATE_STAGE = (
+    r"(?:(?:o|tai|trong|den) (?:cap |giai doan |phien toa |phien |phien xu )?phuc tham"
+    r"|sau khi (?:toa an |toa )?(?:cap )?so tham (?:da )?(?:ra (?:ban an|quyet dinh)|tuyen an))"
+)
+_REQUEST_ACT = r"(?:dua ra |dua |neu |gui )?yeu cau(?: ap dung thoi hieu)?(?: lan dau(?: tien)?)?"
+_PERMISSION = r"(?:co the|duoc(?: quyen)?|co quyen)"
+_LATE_REQUEST = re.compile(
+    rf"\b(?:{_PERMISSION} {_REQUEST_ACT} {_LATE_STAGE}"
+    rf"|{_LATE_STAGE} (?:duong su |mot ben |cac ben )?(?:van )?{_PERMISSION} {_REQUEST_ACT}"
+    rf"|{_REQUEST_ACT} {_LATE_STAGE} (?:van )?(?:hop le|dung han|duoc chap nhan))\b"
+)
+_AUTOMATIC_APPLICATION = re.compile(
+    r"\b(?:tu(?: dong| minh)?|duong nhien|mac nhien) ap dung (?:quy dinh ve )?thoi hieu\b"
+)
+_NO_REQUEST = re.compile(
+    r"\b(?:(?:khong|chang) (?:co )?(?:ben nao|ai|duong su nao) |"
+    r"(?:cac ben|hai ben) (?:deu )?khong (?:co )?)yeu cau\b"
+)
+# Negation must govern the claim. A preceding fact such as "không còn thời hiệu" does not.
+_REJECTS_REQUIREMENT = re.compile(
+    r"\b(?:(?:khong|chang|chua)(?: he| the| nhat thiet| duoc(?: phep)?| phai cho den khi| can(?: phai)?| bat buoc| phai)?"
+    r"(?: noi rang| cho rang| cho| tu)?|bac bo|sai (?:khi|o cho)(?: coi| cho rang)?(?: dieu kien la)?)$"
+)
+_REJECTS_AFTER = re.compile(
+    r"^(?:(?:truoc khi|khi|du|neu) .{0,65} )?(?:la |thi )?(?:sai|khong dung|khong chinh xac|khong phu hop|khong hop le)\b"
 )
 
 
+def _limitation_asserted(line: str, claim: re.Match[str]) -> bool:
+    before = line[:claim.start()].rstrip()
+    after = line[claim.end():].lstrip()
+    denied = bool(_REJECTS_REQUIREMENT.search(before))
+    disputed = bool(_REJECTS_AFTER.match(after))
+    # Reject affirmative errors and explicit refutations of a valid negation.
+    return denied == disputed
+
+
 def limitation_explanation_issue(draft: str) -> str | None:
-    """Check a response already anchored to Article 149(2), including its examples."""
-    for sentence in re.split(r"[.!?;\n]", draft):
+    """Check explicit conditions in an answer already anchored to Article 149(2)."""
+    for sentence in re.split(r"[.!?;]|\n\s*\n", draft):
         line = normalize_for_search(sentence)
         for claim in _JOINT_REQUEST.finditer(line):
-            if re.search(r"\b(?:khong|chang|chua|bac bo|sai khi)\b.{0,42}$", line[:claim.start()]):
+            if re.match(r" (?:de |khi )?(?:chot |ky |dat )?(?:thoa thuan )?hoa giai\b", line[claim.end():]):
                 continue
-            if re.match(r" (?:la |thi )?(?:sai|khong dung|khong chinh xac)\b", line[claim.end():]):
-                continue
+            if _limitation_asserted(line, claim):
+                return (
+                    "Khoản 2 Điều 149 BLDS 2015 cho phép một bên yêu cầu. "
+                    "Bỏ điều kiện tất cả các bên đồng ý hoặc cùng yêu cầu. "
+                    "Nêu rõ mốc trước khi Tòa án cấp sơ thẩm ra bản án, quyết định giải quyết vụ, việc."
+                )
+        if any(_limitation_asserted(line, claim) for claim in _BENEFIT_RESTRICTION.finditer(line)):
             return (
-                "Khoản 2 Điều 149 BLDS 2015 cho phép một bên yêu cầu. "
-                "Bỏ điều kiện tất cả các bên đồng ý hoặc cùng yêu cầu. "
-                "Nêu rõ mốc trước khi Tòa án cấp sơ thẩm ra bản án, quyết định giải quyết vụ, việc."
+                "Khoản 2 Điều 149 BLDS 2015 phân biệt quyền yêu cầu của một bên hoặc các bên "
+                "với quyền từ chối áp dụng thời hiệu của người được hưởng lợi."
             )
+        if any(_limitation_asserted(line, claim) for claim in _LATE_REQUEST.finditer(line)):
+            return (
+                "Theo khoản 2 Điều 149 BLDS 2015, yêu cầu phải được đưa ra trước khi Tòa án cấp sơ thẩm "
+                "ra bản án, quyết định giải quyết vụ, việc. Yêu cầu lần đầu ở phúc thẩm là quá muộn."
+            )
+        if _NO_REQUEST.search(line) and any(
+            _limitation_asserted(line, claim) for claim in _AUTOMATIC_APPLICATION.finditer(line)
+        ):
+            return "Khoản 2 Điều 149 BLDS 2015 đòi hỏi yêu cầu đúng hạn của ít nhất một bên."
     return None
 
 

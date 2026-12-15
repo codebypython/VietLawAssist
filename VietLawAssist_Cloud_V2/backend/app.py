@@ -1164,6 +1164,7 @@ def create_app(
                 return result
 
             expanded_docs: List[RetrievedDoc] = []
+            fallback_hits = []
             self_repair_attempted = False
             self_repair_succeeded = False
             answer_source = source
@@ -1500,7 +1501,14 @@ def create_app(
                     elif trace:
                         answer_source = "unavailable"
                     expanded_docs = []
-                    sources = [doc.title for doc in bundle.evidence[:3]]
+                    if trace and answer_source == "evidence_only":
+                        references = v3_chat.fallback_references(
+                            bundle, question=solving_query, mode=resolved_mode, as_of=as_of,
+                        )
+                        sources = [doc.title for doc in references]
+                        fallback_hits = [doc.doc_id for doc in references if doc.doc_type == "article"]
+                    else:
+                        sources = [doc.title for doc in bundle.evidence[:3]]
                     answer = "Chưa kiểm chứng được câu trả lời đầy đủ."
                     if sources:
                         answer += "\n\nNguồn có thể đối chiếu:\n" + "\n".join(f"- {title}" for title in sources)
@@ -1584,6 +1592,13 @@ def create_app(
                 **provenance_payload, **model_info, "answer_source": answer_source, "user_turn_id": user_turn_id,
             }
             if trace:
+                if fallback_hits:
+                    # Keep the raw retrieval ranks for audit. Open the controlling laws first.
+                    hit_by_id = {hit["doc_id"]: hit for hit in statutory_hits}
+                    final_provenance["statutory_hits"] = [
+                        *[hit_by_id[key] for key in fallback_hits],
+                        *[hit for hit in statutory_hits if hit["doc_id"] not in fallback_hits],
+                    ]
                 academic_meta = bundle.telemetry.get("academic_citations", {})
                 final_provenance["textbook_hits"] = [
                     {**hit, **academic_meta.get(hit["doc_id"], {})} for hit in textbook_hits
