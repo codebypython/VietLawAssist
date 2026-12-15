@@ -33,28 +33,44 @@ VPPL_FAULT_REPAIR_GUIDANCE = (
 
 _VPPL_FAULT_ITEMS = {"ly tri": "lý trí", "y chi": "ý chí"}
 _VPPL_FAULT_TERM = r"\b(?:ly[ \t]+tri|y[ \t]+chi)\b"
-# The format class excludes sentence boundaries and list numbers, so the
-# scan cannot restart within a run or backtrack against the list number.
+# Formatting and numbering use disjoint character classes.
 _VPPL_FIELD_START = r"(?:^|(?<=[.!?;|\n]))[ \t#>*_+\-]*(?:\d+[.)][ \t#>*_+\-]*)?"
+_VPPL_HEADING_PREFIX = r"(?:(?:xet(?:[ \t]+ve)?|ve|mat|khia canh)[ \t]+){0,2}"
+_VPPL_FAULT_HEADING = rf"{_VPPL_HEADING_PREFIX}(?P<heading>{_VPPL_FAULT_TERM})"
 _VPPL_FIELDS = re.compile(
-    rf"{_VPPL_FIELD_START}"
-    rf"(?:(?:ve|mat|khia canh)[ \t]+)?(?P<heading>{_VPPL_FAULT_TERM})"
+    rf"{_VPPL_FIELD_START}{_VPPL_FAULT_HEADING}"
     rf"|(?P<inline>{_VPPL_FAULT_TERM})(?=[*_ \t]*[:—–-])"
 )
+# Scope a clearly marked subsection. Plain inline barem labels can coexist
+# with a separate discussion following the four components.
+_VPPL_SUBJECTIVE_START = re.compile(
+    r"(?:^|(?<=\n))[ \t#>*_+\-]*(?:\d+[.)][ \t#>*_+\-]*)?(?:mat[ \t]+)?chu quan\b"
+    rf"|{_VPPL_FIELD_START}mat[ \t]+chu quan\b"
+)
 _VPPL_FIELD_END = re.compile(
-    _VPPL_FIELD_START +
-    r"(?:mat[ \t]+)?(?:chu quan|khach quan|chu the|khach the|phan [123]|"
-    r"ket luan|can cu phap ly)\b"
+    _VPPL_FIELD_START
+    + r"(?:mat[ \t]+)?(?:chu quan|khach quan|chu the|khach the|phan [123]|"
+      r"ket luan|can cu phap ly|hinh thuc loi|loai loi)\b"
+)
+_VPPL_CONTRAST = re.compile(
+    rf",\s*(?:con|trong khi|nhung)[ \t]+(?={_VPPL_FAULT_HEADING})"
+    rf"|(?P<end_label>(?:{_VPPL_FAULT_TERM})\)),(?=[ \t]+\w)"
 )
 _VPPL_JOINED_LABELS = re.compile(
     rf"^(?:(?:va|hoac)[ \t]+)?{_VPPL_FAULT_TERM}(?:[ \t]+(?:va|hoac))?$"
 )
+_VPPL_PLACEHOLDER = re.compile(
+    r"(?:(?:xem|doc|doi chieu)(?:[ \t]+(?:muc|phan|noi dung))?[ \t]+(?:o tren|ben tren|phia tren|ly tri|y chi)"
+    r"|(?:giong|nhu|tuong tu)(?:[ \t]+(?:muc|phan|noi dung))?[ \t]+(?:tren|o tren|ly tri|y chi)"
+    r"|(?:se|can|co the|nen)[ \t]+(?:phan tich|bo sung|trinh bay|xem xet)(?:[ \t]+(?:sau|them))?"
+    r"|(?:theo|can cu|dua vao)[ \t]+(?:de|du kien)(?:[ \t]+(?:bai|da neu))?"
+    r"|cua[ \t]+[a-z0-9]+|\d+)\Z"
+)
+_VPPL_CLAUSE = re.compile(r"[.!?;\n|]+")
 
 
-def missing_vppl_fault_items(text: str) -> tuple[str, ...]:
-    """Reject visibly empty or repeated fault fields, preserving narrative analysis."""
-    folded = strip_vietnamese_diacritics(text).lower()
-    mentions = {normalize_for_search(label) for label in re.findall(_VPPL_FAULT_TERM, folded)}
+def _vppl_fault_bodies(folded: str) -> dict[str, set[str]]:
+    """Find separate text spans for each fault component."""
     bodies: dict[str, set[str]] = {}
     fields = list(_VPPL_FIELDS.finditer(folded))
     for field, following in zip(fields, [*fields[1:], None]):
@@ -62,14 +78,40 @@ def missing_vppl_fault_items(text: str) -> tuple[str, ...]:
         segment = folded[field.end():following.start() if following else len(folded)]
         end = _VPPL_FIELD_END.search(segment)
         body = normalize_for_search(segment[:end.start()] if end else segment)
-        bodies.setdefault(label, set())
-        if body and not _VPPL_JOINED_LABELS.fullmatch(body):
-            bodies[label].add(body)
+        parts = bodies.setdefault(label, set())
+        if not body or _VPPL_JOINED_LABELS.fullmatch(body) or _VPPL_PLACEHOLDER.fullmatch(body):
+            continue
+        # Two labels joined as one heading share the same claim.
+        if re.match(r"^[ \t*_]*(?:va|hoac)[ \t]*(?:ve[ \t]+)?$", segment):
+            continue
+        parts.add(body)
+    for clause in _VPPL_CLAUSE.split(folded):
+        labels = {normalize_for_search(label) for label in re.findall(_VPPL_FAULT_TERM, clause)}
+        if len(labels) != 1:
+            continue
+        label, = labels
+        if label in bodies:
+            continue
+        # Explicit headings above own their spans. Unheaded prose must
+        # discuss the component in its own clause to count as analysis.
+        remainder = normalize_for_search(re.sub(_VPPL_FAULT_TERM, "", clause))
+        if len(remainder.split()) > 2 and not _VPPL_PLACEHOLDER.fullmatch(remainder):
+            bodies.setdefault(label, set()).add(remainder)
+    return bodies
 
-    missing = {label for label in _VPPL_FAULT_ITEMS if label not in mentions or bodies.get(label) == set()}
-    # Require a difference in the complete bodies, so independently reasoned
-    # uncertainty can share a short opening such as "Chưa đủ dữ kiện."
-    if not missing and set(bodies) == set(_VPPL_FAULT_ITEMS) and len(set.union(*bodies.values())) == 1:
+
+def missing_vppl_fault_items(text: str) -> tuple[str, ...]:
+    """Check that the VPPL fault subparts contain separate explanations."""
+    folded = strip_vietnamese_diacritics(text).lower()
+    subject = _VPPL_SUBJECTIVE_START.search(folded)
+    if subject:
+        end = _VPPL_FIELD_END.search(folded, subject.end())
+        folded = folded[subject.end():end.start() if end else len(folded)]
+    folded = _VPPL_CONTRAST.sub(lambda match: (match["end_label"] or "") + "; ", folded)
+    bodies = _vppl_fault_bodies(folded)
+    missing = {label for label in _VPPL_FAULT_ITEMS if not bodies.get(label)}
+    # Independently reasoned uncertainty may share a short opening.
+    if not missing and len(set.union(*bodies.values())) == 1:
         missing.update(_VPPL_FAULT_ITEMS)
     return tuple(display for label, display in _VPPL_FAULT_ITEMS.items() if label in missing)
 
