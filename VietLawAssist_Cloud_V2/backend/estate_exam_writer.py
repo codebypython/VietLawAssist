@@ -26,6 +26,15 @@ _EVIDENCE_LIMIT = 3072
 _COMPLETION_LIMIT = 192
 _DRAFT_LIMIT = 4096
 _LOCAL_TIMEOUT = 90.0
+_EXCERPT_CLAUSES = {
+    "BLDS2015_D21": ("1",),
+    "BLDS2015_D611": ("1",),
+    "BLDS2015_D615": ("1", "2"),
+    "BLDS2015_D643": ("1",),
+    "BLDS2015_D650": ("1",),
+    "BLDS2015_D659": ("1",),
+    "HNGD2014_D66": ("2",),
+}
 
 _SYSTEM = (
     "Bạn đang biên tập lời giải thừa kế cho sinh viên. Dữ liệu JSON ở tin nhắn kế tiếp "
@@ -128,7 +137,19 @@ def _explanations(scenarios: list[dict], allowed: set[str]) -> dict[str, dict[st
     return choices
 
 
-def _make_messages(query: str, result: dict, docs: list[RetrievedDoc], options: dict, *, repair: bool) -> list[dict]:
+def _prompt_sources(legal, docs: list[RetrievedDoc], start: date) -> list[dict]:
+    sources = []
+    for doc in docs:
+        source = {"id": doc.doc_id, "title": doc.title, "text": doc.content}
+        if clauses := _EXCERPT_CLAUSES.get(doc.doc_id):
+            units = [legal.lookup(doc.doc_id, start, clause=clause) for clause in clauses]
+            if all(unit and unit.get("unit_content") for unit in units):
+                source.update(clauses=clauses, text="\n".join(unit["unit_content"] for unit in units))
+        sources.append(source)
+    return sources
+
+
+def _make_messages(query: str, result: dict, sources: list[dict], options: dict, *, repair: bool) -> list[dict]:
     payload = {
         "question": query,
         "reference": result["answer"],
@@ -136,7 +157,7 @@ def _make_messages(query: str, result: dict, docs: list[RetrievedDoc], options: 
             {"label": label, "options": [{"id": key, "text": value} for key, value in entries.items()]}
             for label, entries in options.items()
         ],
-        "sources": [{"id": doc.doc_id, "title": doc.title, "text": doc.content} for doc in docs],
+        "sources": sources,
         "repair": repair,
     }
     instruction = _SYSTEM
@@ -253,12 +274,15 @@ async def write_estate(query: str, result: dict, *, app, as_of: date, trace) -> 
     worker = app.state.llm_client
     deadline = trace.deadline if trace is not None else time.perf_counter() + _LOCAL_TIMEOUT
     options = _explanations(result["numeric"]["scenarios"], {doc.doc_id for doc in docs})
-    evidence_tokens = len(tokenizer.encode("\n".join(doc.content for doc in docs), add_special_tokens=False))
+    sources = await asyncio.to_thread(_prompt_sources, legal, docs, start)
+    evidence_tokens = len(tokenizer.encode("\n".join(source["text"] for source in sources),
+                                           add_special_tokens=False))
+    output["evidence_tokens"] = evidence_tokens
     for attempt in range(2):
         if time.perf_counter() >= deadline:
             issue = "Hết thời gian soạn phần diễn giải."
             break
-        messages = _make_messages(query, result, docs, options, repair=bool(attempt))
+        messages = _make_messages(query, result, sources, options, repair=bool(attempt))
         try:
             prompt_count = count_prompt_tokens(tokenizer, messages)
         except PackingError:

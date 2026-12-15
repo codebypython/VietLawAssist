@@ -75,6 +75,39 @@ def test_reordered_facts_and_scenarios_use_new_values():
     assert b["property_totals_vnd"] == {"Mai": 1_875_000_000}
 
 
+def test_course_rubric_requires_intermediate_total_and_personal_grounds():
+    reply = solve_estate_exam(FACTS + QUESTION)
+    answer = reply["answer"]
+    assert "1,200,000,000 + 300,000,000 = 1,500,000,000 đồng" in answer
+    assert "1,500,000,000 − 60,000,000 − 240,000,000 = 1,200,000,000 đồng" in answer
+    assert "Cha và mẹ của A đều đã chết trước A" in answer
+    assert "B là vợ của A" in answer
+    assert "D là con chưa thành niên của A (16 tuổi theo đề)" in answer
+    assert "khoản 1 Điều 21 BLDS 2015" in answer
+    assert "1,200,000,000 − 200,000,000 − 200,000,000 = 800,000,000 đồng" in answer
+    assert "M và N không thuộc diện hưởng phần bắt buộc theo Điều 644 BLDS 2015" in answer
+    assert "Không có di chúc — toàn bộ di sản" in answer
+    assert "E chết trước A năm 2022" in answer
+    assert "nếu đều đủ điều kiện tại thời điểm mở thừa kế" in answer
+    assert "trước hoặc cùng thời điểm" not in answer
+
+
+def test_dates_and_historical_law_are_not_inferred_from_the_death_date():
+    reply = solve_estate_exam(FACTS + QUESTION)
+    answer = reply["answer"]
+    assert "tháng 3/2025" in answer and "chưa nêu ngày cụ thể" in answer
+    assert "khoản 1 Điều 643 BLDS 2015" in answer
+    assert "01/01/2017" in answer and "Điều 688 BLDS 2015" in answer
+    assert "kết hôn năm 1995" in answer and "chuyển tiếp" in answer
+    assert "không xác lập lại chế độ tài sản" in answer
+    assert "Theo Điều 33 và khoản 2 Điều 66" not in answer
+    assert {"BLDS2015:21", "BLDS2015:643", "BLDS2015:688", "BLDS2015:689"} <= set(reply["required_sources"])
+    modern = solve_estate_exam((FACTS + QUESTION).replace("năm 1995", "năm 2016"))
+    assert "kết hôn năm 1995" not in modern["answer"]
+    assert "Theo Điều 33 Luật Hôn nhân và gia đình 2014" in modern["answer"]
+    assert modern["numeric"]["net_estate_vnd"] == reply["numeric"]["net_estate_vnd"]
+
+
 @pytest.mark.parametrize(("before", "after", "message"), [
     ("Năm 2022, E qua đời", "Năm 2025, E qua đời", "E"),
     ("Năm 2022, E qua đời", "Năm 2026, E qua đời", "E"),

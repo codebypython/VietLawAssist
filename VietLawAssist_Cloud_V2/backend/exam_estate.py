@@ -10,7 +10,7 @@ from datetime import date
 from fractions import Fraction
 
 from VietLawAssist_Cloud_V2.backend import symbolic_bridge as bridge
-from VietLawAssist_Cloud_V2.contracts.solver_models import HeirRelation, HeirStatus, InheritanceCaseState
+from VietLawAssist_Cloud_V2.contracts.solver_models import HeirNode, HeirRelation, HeirStatus, InheritanceCaseState
 from VietLawAssist_Cloud_V2.symbolic.ast_sandbox import check_fraction_identity, check_sum
 from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import estate_money_text
 
@@ -40,7 +40,7 @@ _TOTAL = re.compile(
 )
 _MARRIAGE = re.compile(
     rf"(?:{_HUSBAND}\s+(?i:và)\s+{_WIFE}|(?i:bà)\s+(?P<wife_first>{_NAME})\s+(?i:và ông)\s+"
-    rf"(?P<husband_last>{_NAME}))\s+(?i:kết hôn(?:\s+hợp pháp)?(?:\s+năm\s+\d{{4}})?)"
+    rf"(?P<husband_last>{_NAME}))\s+(?i:kết hôn(?:\s+hợp pháp)?(?:\s+năm\s+(?P<year>\d{{4}}))?)"
     rf"(?P<children>\s*,\s*(?i:(?:và\s+)?có\s+[0-9a-zà-ỹđ]+\s+(?:người\s+)?con[^.!?;]+))?"
     r"(?=\s*(?:[.!?;]|$))",
 )
@@ -208,9 +208,10 @@ def _rewrite_deaths(text: str, deceased: str) -> tuple[str, Opening | None, dict
     return text, opening, timeline
 
 
-def _rewrite_family(text: str, deceased: str) -> tuple[str, str | None, dict[str, str]]:
+def _rewrite_family(text: str, deceased: str) -> tuple[str, str | None, dict[str, str], dict]:
     spouse = None
     partners = {}
+    marriage_facts = {}
 
     def marriage(match: re.Match) -> str:
         nonlocal spouse
@@ -223,6 +224,8 @@ def _rewrite_family(text: str, deceased: str) -> tuple[str, str | None, dict[str
         if spouse and spouse.casefold() != other.casefold():
             raise bridge.IncompleteLegalFacts("người phối ngẫu còn sống tại thời điểm mở thừa kế")
         spouse = other
+        marriage_facts.update(spouse_role="vợ" if role == "Vợ" else "chồng",
+                              marriage_year=int(match["year"]) if match["year"] else None)
         kids = match["children"]
         if kids:
             kids = re.sub(r"^\s*,\s*(?:và\s+)?", "", kids, flags=re.I)
@@ -241,7 +244,7 @@ def _rewrite_family(text: str, deceased: str) -> tuple[str, str | None, dict[str
         partners[partner] = person
         return f"{match['boundary']}{person} có {match['list']}"
 
-    return _CHILD_MARRIAGE.sub(child_marriage, text), spouse, partners
+    return _CHILD_MARRIAGE.sub(child_marriage, text), spouse, partners, marriage_facts
 
 
 def _rewrite_money(text: str, deceased: str, spouse: str | None) -> tuple[str, dict]:
@@ -289,8 +292,13 @@ def _rewrite_money(text: str, deceased: str, spouse: str | None) -> tuple[str, d
 def _rewrite_common(text: str, deceased: str):
     text = _clean(_EXAM_HEADER.sub("", text, count=1))
     text, opening, timeline = _rewrite_deaths(text, deceased)
-    text, spouse, partners = _rewrite_family(text, deceased)
+    text, spouse, partners, presentation = _rewrite_family(text, deceased)
     text, outside = _rewrite_money(text, deceased, spouse)
+    presentation["parents_predeceased"] = any(
+        all(_plain(match[key]).casefold() == deceased.casefold() for key in ("owner", "before"))
+        for match in _PARENT_DEATH.finditer(text)
+    )
+    presentation["no_exclusions"] = bool(_NO_EXCLUSIONS.search(text))
     text = _PARENT_DEATH.sub(
         lambda m: "Cha mẹ đều đã mất" if all(_plain(m[x]).casefold() == deceased.casefold()
                                               for x in ("owner", "before")) else m[0],
@@ -330,7 +338,8 @@ def _rewrite_common(text: str, deceased: str):
 
     text = re.sub(r"\bdi sản của mình\b", "di sản", text, flags=re.I)
     text = re.sub(r"\b[Tt]rước khi chết,\s*", "", text)
-    return text, spouse, partners, opening, timeline, outside
+    presentation["timeline"] = timeline
+    return text, spouse, partners, opening, timeline, outside, presentation
 
 
 def _scenario_query(text: str, deceased: str, alternative: Alternative):
@@ -369,7 +378,48 @@ def _format_money(value: Fraction | int) -> str:
     return estate_money_text(Fraction(value))
 
 
-def _case_output(alt: Alternative, data: dict, partners: dict[str, str]) -> tuple[dict, str]:
+def _date_text(label: str) -> str:
+    if len(label) == 4:
+        return f"năm {label}"
+    day = date.fromisoformat(label + "-01" if len(label) == 7 else label)
+    return f"tháng {day.month}/{day.year}" if len(label) == 7 else f"ngày {day:%d/%m/%Y}"
+
+
+def _estate_arithmetic(state: InheritanceCaseState) -> str:
+    if state.stated_net_estate_vnd is not None:
+        return ""
+    ownership = 2 if state.spouse_name else 1
+    joint = Fraction(state.tai_san_chung_vnd, ownership)
+    joint_debt = Fraction(state.no_chung_vo_chong_vnd, ownership)
+    gross = joint + state.tai_san_rieng_vnd
+    available = max(Fraction(), gross - joint_debt)
+    funeral = min(available, state.chi_phi_mai_tang_vnd)
+    debt = min(available - funeral, state.no_rieng_vnd)
+    result = f"Di sản trước thanh toán theo Điều 612 BLDS 2015 là {_format_money(gross)} đồng."
+    if joint and state.tai_san_rieng_vnd:
+        result = (f"Di sản trước thanh toán theo Điều 612 BLDS 2015 là "
+                  f"{_format_money(joint)} + {_format_money(state.tai_san_rieng_vnd)} = {_format_money(gross)} đồng.")
+    if available == gross - joint_debt and (joint_debt or funeral or debt):
+        deductions = "".join(f" − {_format_money(amount)}" for amount in (joint_debt, funeral, debt) if amount)
+        result += (f" Di sản ròng là {_format_money(gross)}{deductions} = "
+                   f"{_format_money(state.compute_net_estate_fraction())} đồng.")
+    return result
+
+
+def _forced_heir_reason(node: HeirNode, owner: str, spouse_role: str | None) -> str:
+    if node.relation == HeirRelation.CHILD:
+        if node.is_minor:
+            age = f" ({node.age} tuổi theo đề)" if node.age is not None else ""
+            return f"{node.name} là con chưa thành niên của {owner}{age}"
+        return f"{node.name} là con đã thành niên của {owner} và không có khả năng lao động"
+    role = {
+        HeirRelation.SPOUSE: spouse_role or "người phối ngẫu",
+        HeirRelation.FATHER: "cha", HeirRelation.MOTHER: "mẹ",
+    }[node.relation]
+    return f"{node.name} là {role} của {owner}"
+
+
+def _case_output(alt: Alternative, data: dict, partners: dict[str, str], presentation: dict) -> tuple[dict, str]:
     outcome = data["v2_result"]
     state = InheritanceCaseState.model_validate(data["case_state"])
     exact_net = state.compute_net_estate_fraction()
@@ -405,47 +455,89 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str]) -> tupl
     if balance:
         answer = answer.replace(f"\n\n{balance}", "", 1)
 
-    def add_step_detail(step: int, detail: str) -> None:
+    def edit_step(step: int, transform) -> None:
         nonlocal answer
         old = anchor["arithmetic_steps"][step - 1]
-        title, colon, description = old.partition(":")
-        line = f"**{title}{colon}**{description}"
-        answer = answer.replace(line, line + " " + detail, 1)
-        anchor["arithmetic_steps"][step - 1] = old + " " + detail
+        prefix, _, description = old.partition(":")
+        updated = transform(description.strip())
+        answer = answer.replace(f"**{prefix}:**{description}", f"**{prefix}:** {updated}", 1)
+        anchor["arithmetic_steps"][step - 1] = f"{prefix}: {updated}"
 
-    if state.tai_san_chung_vnd:
-        add_step_detail(
-            1, "Khối tài sản chung và phần của người chết được xác định theo Điều 33 "
-            "và khoản 2 Điều 66 Luật Hôn nhân và gia đình 2014.",
-        )
-    if state.tai_san_rieng_vnd:
-        add_step_detail(
-            1, f"Tài sản riêng của {state.deceased_name} được xác định theo Điều 43 Luật Hôn nhân và gia đình 2014."
-        )
+    def add_step_detail(step: int, detail: str) -> None:
+        edit_step(step, lambda old: f"{old} {detail}")
+
+    owner = state.deceased_name
+    sources = list(anchor["citations"])
+    if arithmetic := _estate_arithmetic(state):
+        add_step_detail(1, arithmetic)
+    if presentation.get("marriage_year", 0) and presentation["marriage_year"] >= 2015:
+        if state.tai_san_chung_vnd:
+            add_step_detail(1, "Theo Điều 33 Luật Hôn nhân và gia đình 2014, đối chiếu phần tài sản chung. "
+                            "Khoản 2 Điều 66 Luật Hôn nhân và gia đình 2014 áp dụng khi có yêu cầu chia di sản, "
+                            "trừ trường hợp có thỏa thuận về chế độ tài sản.")
+        if state.tai_san_rieng_vnd:
+            add_step_detail(1, f"Đối chiếu tài sản riêng của {owner} theo Điều 43 Luật Hôn nhân và gia đình 2014.")
+    if presentation["parents_predeceased"]:
+        add_step_detail(2, f"Cha và mẹ của {owner} đều đã chết trước {owner} theo đề. "
+                        "Hai người không được tính là người hưởng theo Điều 613 BLDS 2015.")
     direct = [node.name for node in state.heirs if node.relation in (
         HeirRelation.SPOUSE, HeirRelation.CHILD, HeirRelation.FATHER, HeirRelation.MOTHER,
     ) and node.status == HeirStatus.ALIVE]
     represented = [node for node in state.heirs if node.relation == HeirRelation.CHILD
                    and node.status == HeirStatus.PREDECEASED and node.children]
+    for branch in represented:
+        timing = presentation["timeline"].get(branch.name, {})
+        if timing.get("relative_to_opening") == "before":
+            edit_step(4, lambda old: old.replace(
+                f"{branch.name} đã qua đời trước hoặc cùng thời điểm và không trực tiếp hưởng di sản.",
+                f"{branch.name} chết trước {owner} {_date_text(timing['date'])} và không trực tiếp hưởng di sản.",
+            ))
     if direct and all(child.status == HeirStatus.ALIVE for branch in represented for child in branch.children):
         branch_names = [f"nhánh {branch.name} có {' và '.join(child.name for child in branch.children)}"
                         for branch in represented]
         add_step_detail(2, "Theo Điều 651 BLDS 2015, các suất ở hàng thứ nhất gồm "
                         + ", ".join(direct + branch_names) + ".")
     if alt.kind == "will":
+        add_step_detail(4, "Với di chúc hợp pháp theo giả thiết, di chúc có hiệu lực từ thời điểm mở thừa kế "
+                        "theo khoản 1 Điều 643 BLDS 2015.")
+        sources.append("Điều 643 BLDS 2015")
         forced = [row["heir_name"] for row in outcome["allocations"] if row["forced_heir_644_topup_vnd"]]
         if forced:
-            add_step_detail(3, "Những người được bù gồm " + ", ".join(forced) + ".")
+            reasons = [_forced_heir_reason(node, owner, presentation.get("spouse_role"))
+                       for node in state.heirs if node.name in forced]
+            detail = "Những người được bù gồm " + ", ".join(forced) + ". " + ". ".join(reasons) + "."
+            if any(node.name in forced and node.is_minor for node in state.heirs):
+                detail += " Người chưa đủ 18 tuổi thuộc nhóm chưa thành niên theo khoản 1 Điều 21 BLDS 2015."
+                sources.append("Điều 21 BLDS 2015")
+            if presentation["no_exclusions"]:
+                detail += " Theo đề, không có trường hợp loại trừ theo khoản 2 Điều 644 BLDS 2015."
+            add_step_detail(3, detail)
         testamentary = [row for row in outcome["allocations"] if row["amount_vnd"] and any(
             node.name == row["heir_name"] and (node.will_share_fraction or node.will_amount_vnd)
             for node in state.heirs
         )]
         if len(testamentary) == 1:
             testamentary_name = testamentary[0]["heir_name"]
-            add_step_detail(
-                4, f"Kết quả cuối của {testamentary_name} sau khi áp dụng kỷ phần bắt buộc là "
-                f"{_format_money(exact[testamentary_name])} đồng."
-            )
+            protected = [exact[name] for name in forced if name != testamentary_name]
+            full_will = any(node.name == testamentary_name and node.will_share_fraction == "1"
+                            for node in state.heirs)
+            amounts = _format_money(exact[testamentary_name])
+            if full_will and protected and exact_net - sum(protected) == exact[testamentary_name]:
+                amounts = _format_money(exact_net) + "".join(f" − {_format_money(value)}" for value in protected) + f" = {amounts}"
+            add_step_detail(4, f"Kết quả cuối của {testamentary_name} sau khi áp dụng kỷ phần bắt buộc là {amounts} đồng.")
+            edit_step(4, lambda old: old.replace("Tổng phần di chúc có hiệu lực", "Giá trị thuộc phạm vi định đoạt của di chúc"))
+        for branch in represented:
+            skipped = [child.name for child in branch.children if child.name in exact and not exact[child.name]
+                       and child.name not in forced]
+            if skipped and "Điều 644 BLDS 2015" in sources:
+                add_step_detail(4, f"{' và '.join(skipped)} không thuộc diện hưởng phần bắt buộc theo Điều 644 BLDS 2015. "
+                                "Bảng áp dụng đúng số tiền đã phân bổ trong giả thiết có di chúc.")
+    else:
+        edit_step(4, lambda old: old.replace("Không có di chúc hợp pháp", "Không có di chúc")
+                  .replace("(Điều 650)", "theo điểm a khoản 1 Điều 650 BLDS 2015"))
+        if represented:
+            add_step_detail(4, "Kết quả thế vị theo Điều 652 BLDS 2015 áp dụng cho những người trong nhánh "
+                            "nếu đều đủ điều kiện tại thời điểm mở thừa kế theo Điều 613 BLDS 2015.")
     if excluded:
         rows = "\n".join(f"| {name} | 0 | 0 |" for name in excluded)
         table_end = answer.find("\n\n", answer.find("| Người hưởng"))
@@ -459,7 +551,6 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str]) -> tupl
             for name, relative in excluded.items()
         )
         answer = f"{answer}\n\n{reason}"
-    sources = list(anchor["citations"])
     sources.append("Điều 611 BLDS 2015")
     if state.tai_san_chung_vnd:
         sources.extend(
@@ -498,14 +589,13 @@ def _total_section(
     if own < 0:
         raise bridge.IncompleteLegalFacts(f"phần tài sản và nghĩa vụ chung thuộc về {name}")
     property_note = (
-        f"Theo Điều 33 và khoản 2 Điều 66 Luật Hôn nhân và gia đình 2014, "
+        f"Theo phần sở hữu đề đã xác định, "
         f"phần sở hữu của {name} trong khối tài sản chung là {_format_money(own)} đồng."
     )
     if own_separate := outside["personal_assets_vnd"]:
         own += own_separate
         property_note += (
-            f" Tài sản riêng của {name} là {_format_money(own_separate)} đồng theo "
-            "Điều 43 Luật Hôn nhân và gia đình 2014."
+            f" Tài sản riêng của {name} theo dữ kiện đề là {_format_money(own_separate)} đồng."
         )
         for case, _ in pairs:
             if "HNGD2014:43" not in case["required_sources"]:
@@ -531,6 +621,46 @@ def _total_section(
         case["property_totals_exact_vnd"] = {name: str(amount)}
         lines.append(f"| {case['label']}) | {_format_money(own)} | {_format_money(inherited)} | {_format_money(amount)} |")
     return "\n\n".join(lines[:2]) + "\n\n" + "\n".join(lines[2:])
+
+
+def _legal_scope_notes(
+    owner: str, opening: Opening | None, presentation: dict, state: InheritanceCaseState, outside: dict,
+) -> tuple[list[str], list[str]]:
+    notes: list[str] = []
+    sources: list[str] = []
+    if opening:
+        detail = " Đề chưa nêu ngày cụ thể." if opening.start != opening.end else ""
+        notes.append(f"{owner} chết vào {_date_text(opening.label)}. Đây là thời điểm mở thừa kế "
+                     f"theo khoản 1 Điều 611 BLDS 2015.{detail}")
+    marriage_year = presentation.get("marriage_year")
+    has_property = state.tai_san_chung_vnd or state.tai_san_rieng_vnd or outside["personal_assets_vnd"]
+    if state.spouse_name and has_property and (marriage_year is None or marriage_year < 2015):
+        declared = (f"Đề cho biết {owner} và {state.spouse_name} kết hôn năm {marriage_year}."
+                    if marriage_year is not None
+                    else "Chưa xác định được năm kết hôn để kiểm tra quy định chuyển tiếp.")
+        note = (
+            f"{declared} Bài giải dùng dữ kiện đề đã cho về tài sản và phần sở hữu để xác định di sản "
+            "theo Điều 612 BLDS 2015. Phạm vi này không xác lập lại chế độ tài sản hay kết luận "
+            "về quy định chuyển tiếp của quan hệ hôn nhân."
+        )
+        comparisons = []
+        if state.tai_san_chung_vnd:
+            comparisons.extend(("Điều 33 Luật Hôn nhân và gia đình 2014",
+                                "khoản 2 Điều 66 Luật Hôn nhân và gia đình 2014"))
+        if state.tai_san_rieng_vnd or outside["personal_assets_vnd"]:
+            comparisons.append("Điều 43 Luật Hôn nhân và gia đình 2014")
+        if comparisons:
+            note += " Văn bản hiện hành dùng để tham khảo đối chiếu: " + ", ".join(comparisons) + "."
+        notes.append(note)
+    notes.append(
+        "Theo Điều 689 BLDS 2015, Bộ luật bắt đầu có hiệu lực từ 01/01/2017. "
+        "Ý có di chúc dùng giả thiết di chúc hợp pháp do đề cho. Khi di chúc được lập trước mốc này, "
+        "cần kiểm tra ngày lập, nội dung, hình thức và tình trạng thực hiện theo Điều 688 BLDS 2015 "
+        "để xác định quy định chuyển tiếp. Phép tính dưới đây áp dụng theo giả thiết của đề, "
+        "không xác minh độc lập tính hợp pháp hoặc lịch sử áp dụng của di chúc."
+    )
+    sources.extend(("BLDS2015:689", "BLDS2015:688"))
+    return notes, sources
 
 
 def solve_estate_exam(query: str) -> dict | None:
@@ -559,7 +689,7 @@ def solve_estate_exam(query: str) -> dict | None:
             raise bridge.IncompleteLegalFacts("một người để lại di sản chung cho hai giả thiết")
         if {name.casefold() for name in owners} != {deceased.casefold()}:
             raise bridge.IncompleteLegalFacts(f"di chúc hợp pháp riêng của {deceased} ở phần dữ kiện")
-        text, spouse, partners, opening, timeline, outside = _rewrite_common(common, deceased)
+        text, spouse, partners, opening, timeline, outside, presentation = _rewrite_common(common, deceased)
         if opening and opening.start < date(2017, 1, 1):
             raise bridge.IncompleteLegalFacts("căn cứ luật theo ngày mở thừa kế trước 01/01/2017")
         if not opening and re.search(r"\b(?:năm|tháng|ngày)\s+\d", common, re.I):
@@ -582,7 +712,7 @@ def solve_estate_exam(query: str) -> dict | None:
                     f"{', '.join(later)} theo người hưởng ở lần mở thừa kế đó"
                 )
             states.append(state)
-            cases.append(_case_output(alternative, data, partners))
+            cases.append(_case_output(alternative, data, partners, presentation))
         if states[0].compute_net_estate_fraction() != states[1].compute_net_estate_fraction():
             raise bridge.IncompleteLegalFacts("giá trị di sản ròng chung của hai giả thiết")
         first = states[0]
@@ -608,13 +738,10 @@ def solve_estate_exam(query: str) -> dict | None:
         ]
         if total_request:
             sections.append(_total_section(total_request, cases, first, outside))
-        sources = list(dict.fromkeys(source for case, _ in cases for source in case["required_sources"]))
-        if opening:
-            sections.insert(
-                0, f"Thời điểm mở thừa kế của {deceased} là {opening.label}, theo Điều 611 BLDS 2015."
-            )
+        notes, note_sources = _legal_scope_notes(deceased, opening, presentation, first, outside)
+        sources = list(dict.fromkeys([source for case, _ in cases for source in case["required_sources"]] + note_sources))
         return {
-            "status": "solved", "answer": "\n\n".join(sections), "required_sources": sources,
+            "status": "solved", "answer": "\n\n".join(notes + sections), "required_sources": sources,
             "numeric": {
                 "net_estate_vnd": cases[0][0]["net_estate_vnd"],
                 "net_estate_exact_vnd": cases[0][0]["net_estate_exact_vnd"],

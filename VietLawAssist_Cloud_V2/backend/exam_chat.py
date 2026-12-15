@@ -51,7 +51,7 @@ async def _paired(app, req, trace, result, hit):
         meta.update(numeric=result["numeric"], facts=result["facts"])
     trace.coverage.update(available=len(ids), required=len(result["required_sources"]),
                           packed=len(ids) if response["attempted"] else 0)
-    stat = {k: response.get(k) for k in ("prompt_tokens", "completion_tokens", "draft_source",
+    stat = {k: response.get(k) for k in ("prompt_tokens", "completion_tokens", "evidence_tokens", "draft_source",
                                         "model_contribution", "usage_receipts")}
     stat.update(model_attempted=response["attempted"], model_eligible=response["status"] == "answer",
                 repaired=response["repaired"], model_fallback=response["fallback"], model_authored=False)

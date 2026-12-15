@@ -173,10 +173,22 @@ async def test_all_original_facts_with_additive_candidate_and_real_tokenizer(tok
         query, solved, app=_app(legal, worker, tokenizer_real), as_of=_DAY, trace=ChatTrace("original", 15),
     )
     assert answer["status"] == "answer", answer
-    assert answer["draft_source"] == "llm" and answer["model_contribution"] == "selected_explanations"
+    assert answer["draft_source"] == "llm" and answer["model_contribution"] == "selected_explanations", (
+        answer.get("warnings"), answer.get("evidence_tokens"),
+    )
     assert len(worker.calls) == 1
     assert all(ref in answer["answer"] for ref in ("1,400,000,000", "1,500,000,000", "khoản 2 Điều 66"))
     assert any(doc.doc_id == "HNGD2014_D66" for doc in answer["docs"])
+    assert 0 < answer["evidence_tokens"] <= 3072
+    request = json.loads(worker.calls[0]["messages"][-1]["content"])
+    by_id = {source["id"]: source for source in request["sources"]}
+    assert set(by_id) == {ref.replace(":", "_D") for ref in solved["required_sources"]}
+    for ref, clause in (("BLDS2015_D21", "1"), ("BLDS2015_D643", "1"), ("HNGD2014_D66", "2")):
+        unit = legal.lookup(ref, date(2025, 3, 1), clause=clause)
+        assert by_id[ref]["clauses"] == [clause]
+        assert by_id[ref]["text"] == unit["unit_content"]
+    assert any("Điều 688" in source["title"] for source in request["sources"])
+    assert {"BLDS2015_D21", "BLDS2015_D643", "BLDS2015_D688", "BLDS2015_D689"} <= set(by_id)
 
 
 @pytest.mark.parametrize("draft", [

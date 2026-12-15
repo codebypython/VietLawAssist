@@ -132,13 +132,21 @@ def test_real_edition_estate_api_includes_verified_totals_and_dated_sources(tmp_
         assert prov["as_of"] == "2025-03-01" and prov["as_of_until"] == "2025-03-31"
         assert [part["label"] for part in exam["parts"]] == ["Ý a", "Ý b", "Ý c"]
         assert all("## " + p["label"] + "\n" in result["answer"] for p in exam["parts"])
-        assert len(prov["statutory_hits"]) == 15
+        source_ids = {hit["doc_id"] for hit in prov["statutory_hits"]}
+        assert len(prov["statutory_hits"]) == len(source_ids) == 19
+        assert {"BLDS2015_D21", "BLDS2015_D643", "BLDS2015_D688", "BLDS2015_D689"} <= source_ids
+        assert source_ids == set(prov["verified_parts"]["source_ids"])
+        assert {"BLDS2015_D21", "BLDS2015_D643"} <= set(exam["parts"][0]["source_ids"])
+        assert "BLDS2015_D643" not in exam["parts"][1]["source_ids"]
+        assert result["telemetry"]["exam_components"][0]["evidence_tokens"] <= 3072
         for hit in prov["statutory_hits"]:
             assert hit["as_of"] == prov["as_of"]
             law, article = hit["doc_id"].split("_D")
             params = dict(as_of=hit["as_of"], law_code=law, article_number=article)
             if hit["doc_id"] == "HNGD2014_D66":
                 params.update(clause_number=2)
+            elif hit["doc_id"] in {"BLDS2015_D21", "BLDS2015_D643"}:
+                params.update(clause_number=1)
             source = client.get("/api/v1/corpus/lookup", params=params)
             assert source.status_code == 200 and source.json()["article_id"] == hit["doc_id"]
         assert prov["answer_source"] == "symbolic" and prov["model_attempted"] and not prov["model_authored"]
