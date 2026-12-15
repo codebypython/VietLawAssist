@@ -412,7 +412,7 @@ def _live(args, cases, manifest):
                     "collector_sha256": stage.sha256(Path(__file__)), "part": args.part, "nonce": nonce,
                     "expires": expires, "opened_ms": opened, "metered_at_open": str(spend),
                 })
-                traces, worker = trial.remote(cases, worker_cls().generate)
+                traces, worker = trial.remote(cases, worker_cls().generate.hydrate())
                 stage.record(args.out / "worker.json", worker)
             finally:
                 stage_close.finish(app, workspace, args.out, True, expires, opened, spend)

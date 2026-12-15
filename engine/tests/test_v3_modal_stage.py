@@ -221,13 +221,21 @@ def test_private_rpc_failure_still_stops_the_attached_app(tmp_path, monkeypatch)
         def stop(self):
             lifecycle.append("explicit_stop")
 
-    generate = object()
+    class LazyMethod:
+        ready = False
+
+        def hydrate(self):
+            self.ready = True
+            return self
+
+    generate = LazyMethod()
+
     def worker_cls():
         assert lifecycle[-1] == "attached"
         return Namespace(generate=generate)
 
     def failed_remote(method):
-        assert method is generate
+        assert method is generate and method.ready
         lifecycle.append("rpc")
         raise RuntimeError("simulated RPC failure")
 

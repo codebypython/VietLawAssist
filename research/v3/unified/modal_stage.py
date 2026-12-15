@@ -336,7 +336,7 @@ def launch(args) -> dict:
                 available = lease_seconds(current, adjusted_credits)
                 if not MAX_REQUEST_SECONDS < expires - time.time() <= available:
                     raise RuntimeError("Remaining lease does not fit current billing or request timeout")
-                result = trial.remote(worker_cls().generate)
+                result = trial.remote(worker_cls().generate.hydrate())
                 record(args.out / "result.json", result)
             finally:
                 app.stop()

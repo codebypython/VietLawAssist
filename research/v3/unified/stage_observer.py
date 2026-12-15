@@ -491,7 +491,7 @@ def launch(args):
                     "runtime_sha256": args.runtime_sha256, "stage_lock_sha256": args.lock_sha256, **shard,
                     "nonce": nonce, "expires": expires, "opened_ms": opened, "metered_at_open": str(current),
                 })
-                portal, worker = trial.remote(app.app_id, worker_cls().generate)
+                portal, worker = trial.remote(app.app_id, worker_cls().generate.hydrate())
                 stage.record(args.out / "portal.json", portal)
                 stage.record(args.out / "worker.json", worker)
             finally:
