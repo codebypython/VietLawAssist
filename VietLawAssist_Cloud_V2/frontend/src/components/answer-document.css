@@ -61,6 +61,17 @@
     color: #152133 !important;
   }
 
+  .answer-print-sheet .export-question {
+    margin-block-end: 13pt;
+  }
+
+  .answer-print-sheet .export-question-line {
+    margin: 0;
+    min-block-size: 1.45em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .answer-print-sheet .legal-markdown {
     font-family: inherit;
     font-size: 11pt;

@@ -132,6 +132,25 @@ export function answerClipboardHtml(snapshot: HTMLElement): string {
   return container.outerHTML;
 }
 
+/** Add the original exam to the detached snapshot shared by Word and print. */
+export function prepareAnswerExport(snapshot: HTMLElement, title: string, question?: string) {
+  if (!question?.trim()) return { snapshot, title };
+  const document = snapshot.ownerDocument;
+  const section = document.createElement("section");
+  section.className = "export-question";
+  const heading = document.createElement("h2");
+  heading.textContent = "Đề bài";
+  section.append(heading);
+  for (const line of question.replace(/\r\n?/g, "\n").split("\n")) {
+    const paragraph = document.createElement("p");
+    paragraph.className = "export-question-line";
+    paragraph.textContent = line;
+    section.append(paragraph);
+  }
+  snapshot.prepend(section);
+  return { snapshot, title: "Lời giải VietLaw" };
+}
+
 export function suggestedWordName(title: string): string {
   const name = title.replace(/[<>:"/\\|?*\u0000-\u001F\u007F]/g, " ").trim().slice(0, 80);
   return "VietLaw - " + (name || "Lời giải") + ".docx";

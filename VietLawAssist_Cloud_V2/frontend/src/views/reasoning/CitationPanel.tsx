@@ -5,6 +5,7 @@ import type { Citation, Provenance, StatuteRequest } from "@/api/types";
 import {
   checkedArticle,
   needsDateReview,
+  sourceReviewDay,
   courseUrl,
   lawHit,
   articleUrl,
@@ -55,6 +56,12 @@ export function CitationPanel({
   evidence: Evidence;
 }) {
   const { sources, links } = evidence;
+  const mentionsBySource = new Map<number, Reference[]>();
+  for (const link of links) {
+    const existing = mentionsBySource.get(link.index);
+    if (existing) existing.push(link);
+    else mentionsBySource.set(link.index, [link]);
+  }
   const verified = p?.verified_parts?.source_ids ?? [];
   if (!sources.length && !verified.length)
     return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
@@ -68,7 +75,7 @@ export function CitationPanel({
         const checked = article
           ? checkedArticle(h, p)
           : !!id && !!h.content?.trim() && p?.verified_parts?.textbook_ids?.includes(id);
-        const mentions = links.filter((l) => l.index === i);
+        const mentions = mentionsBySource.get(i) ?? [];
         if (h.book && mentions.length) {
           const u = h.book;
           const name =
@@ -191,7 +198,7 @@ export function CitationPanel({
                     snapshot: h,
                     conflictingVersions: evidence.conflicts[i],
                     clauses: checked ? numbers : [],
-                    asOf: p?.exam ? h.as_of ?? p.as_of : p?.as_of,
+                    asOf: sourceReviewDay(h, p),
                   })
                 }
               >
@@ -222,7 +229,7 @@ export function CitationPanel({
                   h.effective_date && "Hiệu lực từ " + h.effective_date,
                   h.as_of_status === "active_in_snapshot" &&
                   !evidence.conflicts[i] &&
-                  !needsDateReview(h, p?.as_of)
+                  !needsDateReview(h, sourceReviewDay(h, p))
                     ? "Còn hiệu lực theo kho tại ngày đối chiếu"
                     : h.as_of_status
                       ? "Cần kiểm tra hiệu lực"

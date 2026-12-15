@@ -499,6 +499,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       {t.state !== "waiting" && t.answer && (
         <>
           <AnswerActions
+            originalQuestion={exam || t.query.length > 100 || /[\r\n]/.test(t.query) ? t.query : undefined}
             rootId={rootId}
             title={
               references

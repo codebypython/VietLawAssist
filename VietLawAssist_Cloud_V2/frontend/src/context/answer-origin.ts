@@ -71,6 +71,9 @@ export function answerOrigin(turn: Turn): string | undefined {
     return;
   const fallback =
     m?.model_fallback === true || p?.model_fallback === true || m?.outcome === "fallback";
+  if (source === "mixed" && p?.exam) {
+    return "Nguồn lời giải theo từng câu, ý." + (fallback ? " Có phần dùng lời giải dự phòng." : "");
+  }
   const rules = source === "symbolic" || source === "evidence_rule";
   if (fallback) {
     const code = m?.model_fallback_reason ?? p?.model_fallback_reason;

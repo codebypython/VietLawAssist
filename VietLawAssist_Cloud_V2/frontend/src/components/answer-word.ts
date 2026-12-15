@@ -28,7 +28,7 @@ import {
   type MathComponent,
   type ParagraphChild,
 } from "docx";
-import { exportHref, mathText } from "./answer-document";
+import { exportHref, mathText } from "./answer-document.ts";
 
 type WordBlock = Paragraph | Table;
 type BlockOptions = Omit<IParagraphOptions, "text" | "children">;
@@ -207,6 +207,13 @@ function blocks(container: Element, context: ExportContext, depth = 0, style: Bl
     } else if (/^H[1-6]$/.test(tagName)) {
       flush();
       output.push(paragraph(node, context, { ...style, heading: headings[Number(tagName[1]) - 1] }));
+    } else if (tagName === "P" && node.classList.contains("export-question-line")) {
+      flush();
+      output.push(new Paragraph({
+        ...style,
+        spacing: { after: 30, line: 280 },
+        children: [new TextRun({ text: node.textContent ?? "" })],
+      }));
     } else if (tagName === "P" || tagName === "SUMMARY") {
       flush();
       output.push(paragraph(node, context, style, { bold: tagName === "SUMMARY" }));

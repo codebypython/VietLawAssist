@@ -148,6 +148,7 @@ export function annotate(turn: Turn) {
   }
   const links: Reference[] = [];
   let unresolved = 0;
+  const datedMentions: { candidates: Hit[]; clauses: (ClauseNumber | undefined)[] }[] = [];
   const answer = presentedAnswer(turn);
   // Use positions in the original answer. Inserting markers before matching
   // claims changes their text and loses the exact quote for the citation.
@@ -284,7 +285,22 @@ export function annotate(turn: Turn) {
               h.article_number === Number(number) &&
               matchesLaw(h, name, year) && allowed(h, scope),
           );
-          if (candidates.length !== 1) {
+          const id = candidates[0] && sourceId(candidates[0]);
+          const expectedDates = scope && id
+            ? examSourceTargets(scope).filter((target) => target.id === id && target.explicitDate)
+            : [];
+          if (candidates.length !== 1 || expectedDates.length > 1) {
+            const clauses = group ?? [clause];
+            if (expectedDates.length > 1 && expectedDates.length === candidates.length && !point &&
+              expectedDates.every((target) => {
+                const hit = examPartSource(sources, target);
+                return hit && candidates.includes(hit) && clauses.every((item) =>
+                  item == null || (typeof item === "number" && extractSegment(hit, item)));
+              })) {
+              // The outline has an exact control for each edition. Leave the
+              // inline citation unlinked because the text does not specify one.
+              datedMentions.push({ candidates, clauses });
+            }
             unresolved++;
             for (const s of local) covered.add(s.key);
             continue;
@@ -386,7 +402,7 @@ export function annotate(turn: Turn) {
     })
     .join("");
   const conflicts = sources.map((h) => conflictingVersions(h, p));
-  return { markdown, preview: answer, sources, links, unresolved, conflicts };
+  return { markdown, preview: answer, sources, links, unresolved, datedMentions, conflicts };
 }
 export type Evidence = ReturnType<typeof annotate>;
 
@@ -503,6 +519,10 @@ export function conflictingVersions(h: Hit, p?: Turn["provenance"]) {
   );
 }
 
+export function sourceReviewDay(hit: Hit, p?: Turn["provenance"]) {
+  return p?.exam ? hit.as_of ?? p.as_of : p?.as_of;
+}
+
 export function checkedArticle(h: Hit, p?: Turn["provenance"]) {
   const id = sourceId(h);
   return Boolean(
@@ -513,7 +533,7 @@ export function checkedArticle(h: Hit, p?: Turn["provenance"]) {
     h.verification_source?.trim() &&
     !conflictingVersions(h, p) &&
     !p.claim_links?.some((c) => c.source_id === id && !matchesExcerpt(h, c)) &&
-    !needsDateReview(h, p?.exam ? h.as_of ?? p.as_of : p?.as_of),
+    !needsDateReview(h, sourceReviewDay(h, p)),
   );
 }
 
@@ -570,13 +590,15 @@ export function assess(t: Turn, evidence = annotate(t)) {
     .filter(Boolean);
   if (warnings.some((v) => v.trim()) && !reasons.length)
     reasons.push("Máy chủ yêu cầu kiểm tra lại lời giải.");
-  const used = evidence.sources.filter(
-    (h, index) =>
-      lawHit(h) && (ids.includes(sourceId(h)!) || evidence.links.some((l) => l.index === index)),
-  );
+  const cited = new Set(evidence.links.map((link) => link.index));
+  const dated = new Set(evidence.datedMentions.flatMap((mention) => mention.candidates));
+  const used = evidence.sources.filter((hit, index) =>
+    lawHit(hit) && (ids.includes(sourceId(hit)!) || cited.has(index) || dated.has(hit)));
+  const missingDated = p?.exam?.parts.some((examPart) => examPart.status === "answer" &&
+    examSourceTargets(examPart).some((target) => target.explicitDate && !examPartSource(evidence.sources, target)));
   const conflict = guard?.claim_entailment === "CONTRADICTED" || !!guard?.grounding_issue;
   if (conflict) reasons.push("Có dấu hiệu mâu thuẫn giữa lập luận và căn cứ.");
-  if (used.some((h) => needsDateReview(h, p?.as_of)))
+  if (used.some((h) => needsDateReview(h, sourceReviewDay(h, p))))
     reasons.push("Cần kiểm tra lại hiệu lực văn bản tại ngày làm bài.");
   if (p?.claim_links?.some((c) => !used.some((h) => matchesExcerpt(h, c))))
     reasons.push(
@@ -620,7 +642,9 @@ export function assess(t: Turn, evidence = annotate(t)) {
                 (!ref.clause || link.clause === ref.clause) &&
                 (!ref.point || link.point?.toLowerCase() === ref.point)
               );
-            }),
+            }) && !evidence.datedMentions.some(({ candidates, clauses }) =>
+              !ref.point && (!ref.clause || clauses.includes(ref.clause)) &&
+              candidates.some((hit) => hit.article_number === ref.articleNumber && hit.law_code === ref.lawCode)),
         )
       : [];
   if (gaps.length)
@@ -630,7 +654,7 @@ export function assess(t: Turn, evidence = annotate(t)) {
         "). Hãy kiểm tra lại văn bản và phạm vi áp dụng.",
     );
   const unlinked =
-    ids.length > 0 && !evidence.links.some((link) => lawHit(evidence.sources[link.index]));
+    ids.length > 0 && !dated.size && !evidence.links.some((link) => lawHit(evidence.sources[link.index]));
   if (unlinked && !gaps.length && !interrupted)
     reasons.push("Chưa có nhận định nào trong lời giải được liên kết với điều luật đã tìm thấy.");
   const incomplete = Boolean(
@@ -638,7 +662,8 @@ export function assess(t: Turn, evidence = annotate(t)) {
     p?.claim_links?.some((c) => !ids.includes(c.source_id)) ||
     guard?.unverified ||
     p?.missing_citations?.length ||
-    evidence.unresolved ||
+    missingDated ||
+    evidence.unresolved > evidence.datedMentions.length ||
     used.some((h) => !ids.includes(sourceId(h)!) || !checkedArticle(h, p)) ||
     ids.some((id) => !used.some((h) => sourceId(h) === id)),
   );

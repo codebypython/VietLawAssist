@@ -4,6 +4,7 @@ import {
   answerClipboardHtml,
   answerPlainText,
   answerSnapshot,
+  prepareAnswerExport,
   printAnswer,
   suggestedWordName,
 } from "./answer-document";
@@ -12,7 +13,11 @@ import "./answer-document.css";
 
 type Action = "text" | "html" | "print" | "word";
 
-export function AnswerActions({ rootId, title }: { rootId: string; title: string }) {
+export function AnswerActions({ rootId, title, originalQuestion }: {
+  rootId: string;
+  title: string;
+  originalQuestion?: string;
+}) {
   const ready = useMarkdownReady();
   const [working, setWorking] = useState<Action>();
   const [notice, setNotice] = useState("");
@@ -31,19 +36,22 @@ export function AnswerActions({ rootId, title }: { rootId: string; title: string
           "text/html": new Blob([answerClipboardHtml(snapshot)], { type: "text/html" }),
         })]);
         setNotice("Đã sao chép có định dạng.");
-      } else if (action === "print") {
-        await printAnswer(snapshot, title);
-        setNotice("Chọn Lưu dưới dạng PDF trong hộp thoại in.");
       } else {
-        const { answerWordFile } = await import("./answer-word");
-        const file = await answerWordFile(snapshot, title);
-        const url = URL.createObjectURL(file);
-        const download = document.createElement("a");
-        download.href = url;
-        download.download = suggestedWordName(title);
-        download.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-        setNotice("Đã tạo tài liệu Word.");
+        const prepared = prepareAnswerExport(snapshot, title, originalQuestion);
+        if (action === "print") {
+          await printAnswer(prepared.snapshot, prepared.title);
+          setNotice("Chọn Lưu dưới dạng PDF trong hộp thoại in.");
+        } else {
+          const { answerWordFile } = await import("./answer-word");
+          const file = await answerWordFile(prepared.snapshot, prepared.title);
+          const url = URL.createObjectURL(file);
+          const download = document.createElement("a");
+          download.href = url;
+          download.download = suggestedWordName(title);
+          download.click();
+          setTimeout(() => URL.revokeObjectURL(url), 10_000);
+          setNotice("Đã tạo tài liệu Word.");
+        }
       }
     } catch {
       if (action === "html" || action === "text") {
