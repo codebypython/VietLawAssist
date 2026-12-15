@@ -40,12 +40,18 @@ async def _paired(app, req, trace, result, hit):
     ids = [item["doc_id"] for item in hits]
     by_scenario = {s["label"]: {ref.replace(":", "_D") for ref in s["required_sources"]}
                    for s in result["numeric"]["scenarios"]}
+    scenario_ids = set().union(*by_scenario.values())
     rows = [_part_row(p, response["status"], response["source"],
-                      [doc for doc in ids if p.key not in by_scenario or doc in by_scenario[p.key]],
+                      [doc for doc in ids if doc in by_scenario.get(p.key, scenario_ids)],
                       response["as_of"]) for p in parts]
     meta = dict(statutory_hits=hits, warnings=response["warnings"], missing_citations=response["missing_ids"],
                 as_of=response["as_of"], as_of_until=response["as_of_until"])
     if response["status"] == "answer":
+        common_ids = {ref.replace(":", "_D") for ref in result["preamble_sources"]}
+        meta["preamble_sources"] = {
+            "source_ids": [key for key in ids if key in common_ids],
+            "as_of": response["as_of"], "as_of_until": response["as_of_until"],
+        }
         for row in rows:
             row["verified_parts"] = {"source_ids": row["source_ids"], "symbolic_calculation": "complete"}
         meta.update(numeric=result["numeric"], facts=result["facts"])
@@ -168,7 +174,8 @@ async def answer_exam(app, req, request, trace, run, hit):
     if "verified_parts" not in meta:
         verified = [row.get("verified_parts", {}) for row in rows]
         meta["verified_parts"] = {
-            key: sorted({identifier for item in verified for identifier in item.get(key, [])})
+            key: sorted({identifier for item in [*verified, meta.get("preamble_sources", {})]
+                         for identifier in item.get(key, [])})
             for key in ("source_ids", "textbook_ids")
         }
         # A mixed exam cannot be marked as a fully verified numerical solution.
@@ -189,7 +196,7 @@ async def answer_exam(app, req, request, trace, run, hit):
                   model_authored=complete and bool(stats) and all(stat.get("model_authored") for stat in stats))
     outline = {"version": 1, "complete": complete, "parts": rows,
                "model_authored_labels": [r["label"] for r in rows if r["source"] in ("llm", "llm_repaired")]}
-    for key in ("facts", "numeric"):
+    for key in ("facts", "numeric", "preamble_sources"):
         if key in meta:
             outline[key] = meta.pop(key)
     provenance = {**meta, **common, "session_id": session, "user_turn_id": user_id, "exam": outline,

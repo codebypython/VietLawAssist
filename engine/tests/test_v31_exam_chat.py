@@ -136,6 +136,15 @@ def test_real_edition_estate_api_includes_verified_totals_and_dated_sources(tmp_
         assert len(prov["statutory_hits"]) == len(source_ids) == 19
         assert {"BLDS2015_D21", "BLDS2015_D643", "BLDS2015_D688", "BLDS2015_D689"} <= source_ids
         assert source_ids == set(prov["verified_parts"]["source_ids"])
+        opening = exam["preamble_sources"]
+        assert opening["as_of"] == "2025-03-01" and opening["as_of_until"] == "2025-03-31"
+        assert set(opening["source_ids"]) == {
+            "BLDS2015_D611", "BLDS2015_D612", "BLDS2015_D688", "BLDS2015_D689",
+            "HNGD2014_D33", "HNGD2014_D43", "HNGD2014_D66",
+        }
+        assert all("BLDS2015_D688" not in part["source_ids"] for part in exam["parts"])
+        assert "Bước 4. Phân chia theo pháp luật" in result["answer"].split("## Ý b")[1]
+        assert "thế vị trong phép tính suất giả định" in result["answer"].split("## Ý b")[0]
         assert {"BLDS2015_D21", "BLDS2015_D643"} <= set(exam["parts"][0]["source_ids"])
         assert "BLDS2015_D643" not in exam["parts"][1]["source_ids"]
         assert result["telemetry"]["exam_components"][0]["evidence_tokens"] <= 3072

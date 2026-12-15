@@ -498,8 +498,15 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
         add_step_detail(2, "Theo Điều 651 BLDS 2015, các suất ở hàng thứ nhất gồm "
                         + ", ".join(direct + branch_names) + ".")
     if alt.kind == "will":
+        if represented:
+            edit_step(2, lambda old: old.replace(
+                "Có thừa kế thế vị theo Điều 652 BLDS 2015.",
+                "Xét thế vị trong phép tính suất giả định theo Điều 652 BLDS 2015 để xác định mức tối thiểu. "
+                "Suất giả định không phải số tiền thực nhận theo di chúc.",
+            ))
         add_step_detail(4, "Với di chúc hợp pháp theo giả thiết, di chúc có hiệu lực từ thời điểm mở thừa kế "
-                        "theo khoản 1 Điều 643 BLDS 2015.")
+                        "theo khoản 1 Điều 643 BLDS 2015. Phân chia theo ý chí của người lập di chúc "
+                        "theo khoản 1 Điều 659 BLDS 2015, có tính đến phần bắt buộc.")
         sources.append("Điều 643 BLDS 2015")
         forced = [row["heir_name"] for row in outcome["allocations"] if row["forced_heir_644_topup_vnd"]]
         if forced:
@@ -535,6 +542,10 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
     else:
         edit_step(4, lambda old: old.replace("Không có di chúc hợp pháp", "Không có di chúc")
                   .replace("(Điều 650)", "theo điểm a khoản 1 Điều 650 BLDS 2015"))
+        title = "Bước 4. Phân chia theo di chúc"
+        statutory = "Bước 4. Phân chia theo pháp luật"
+        answer = answer.replace(title, statutory, 1)
+        anchor["arithmetic_steps"][3] = anchor["arithmetic_steps"][3].replace(title, statutory, 1)
         if represented:
             add_step_detail(4, "Kết quả thế vị theo Điều 652 BLDS 2015 áp dụng cho những người trong nhánh "
                             "nếu đều đủ điều kiện tại thời điểm mở thừa kế theo Điều 613 BLDS 2015.")
@@ -547,7 +558,7 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
             answer = answer[:table_end] + "\n" + rows + answer[table_end:]
         reason = " ".join(
             f"{name} là người phối ngẫu của {relative}. Theo dữ kiện đề, {name} không thuộc hàng đang hưởng "
-            f"di sản của {state.deceased_name} theo Điều 651 BLDS 2015 và không có quyền thế vị theo Điều 652."
+            f"di sản của {state.deceased_name} theo Điều 651 BLDS 2015 và không có quyền thế vị theo Điều 652 BLDS 2015."
             for name, relative in excluded.items()
         )
         answer = f"{answer}\n\n{reason}"
@@ -630,6 +641,7 @@ def _legal_scope_notes(
     sources: list[str] = []
     if opening:
         detail = " Đề chưa nêu ngày cụ thể." if opening.start != opening.end else ""
+        sources.append("BLDS2015:611")
         notes.append(f"{owner} chết vào {_date_text(opening.label)}. Đây là thời điểm mở thừa kế "
                      f"theo khoản 1 Điều 611 BLDS 2015.{detail}")
     marriage_year = presentation.get("marriage_year")
@@ -644,13 +656,16 @@ def _legal_scope_notes(
             "về quy định chuyển tiếp của quan hệ hôn nhân."
         )
         comparisons = []
+        sources.append("BLDS2015:612")
         if state.tai_san_chung_vnd:
+            sources.extend(("HNGD2014:33", "HNGD2014:66"))
             comparisons.extend(("Điều 33 Luật Hôn nhân và gia đình 2014",
                                 "khoản 2 Điều 66 Luật Hôn nhân và gia đình 2014"))
         if state.tai_san_rieng_vnd or outside["personal_assets_vnd"]:
+            sources.append("HNGD2014:43")
             comparisons.append("Điều 43 Luật Hôn nhân và gia đình 2014")
         if comparisons:
-            note += " Văn bản hiện hành dùng để tham khảo đối chiếu: " + ", ".join(comparisons) + "."
+            note += " Bài giải tham khảo " + ", ".join(comparisons) + " để đối chiếu."
         notes.append(note)
     notes.append(
         "Theo Điều 689 BLDS 2015, Bộ luật bắt đầu có hiệu lực từ 01/01/2017. "
@@ -742,6 +757,7 @@ def solve_estate_exam(query: str) -> dict | None:
         sources = list(dict.fromkeys([source for case, _ in cases for source in case["required_sources"]] + note_sources))
         return {
             "status": "solved", "answer": "\n\n".join(notes + sections), "required_sources": sources,
+            "preamble_sources": note_sources,
             "numeric": {
                 "net_estate_vnd": cases[0][0]["net_estate_vnd"],
                 "net_estate_exact_vnd": cases[0][0]["net_estate_exact_vnd"],
