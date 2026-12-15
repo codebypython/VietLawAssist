@@ -7,6 +7,9 @@ from dataclasses import dataclass
 import re
 
 from VietLawAssist_Cloud_V2.backend.qhpl_loan import identify_goods_loan
+from VietLawAssist_Cloud_V2.backend.qhpl_roles import (
+    limited_guarantee, mistaken_transfer, paid_safekeeping, represented_sale,
+)
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
@@ -30,6 +33,20 @@ class _Case:
 
 
 _OFFICIAL_CONTENT = {
+    138: ("ca nhan phap nhan co the uy quyen", "xac lap thuc hien giao dich dan su"),
+    139: ("phu hop voi pham vi dai dien lam phat sinh quyen nghia vu doi voi nguoi duoc dai dien",),
+    141: ("chi duoc xac lap thuc hien giao dich dan su trong pham vi dai dien", "c noi dung uy quyen"),
+    335: ("cam ket voi ben co quyen", "thuc hien nghia vu thay cho ben co nghia vu",
+          "khi den thoi han thuc hien nghia vu"),
+    336: ("cam ket bao lanh mot phan hoac toan bo nghia vu",
+          "tien lai tren no goc tien phat tien boi thuong thiet hai", "tru truong hop co thoa thuan khac"),
+    339: ("ben nhan bao lanh co quyen yeu cau ben bao lanh", "khi nghia vu chua den han",
+          "bu tru nghia vu voi ben duoc bao lanh"),
+    340: ("trong pham vi nghia vu bao lanh da thuc hien", "tru truong hop co thoa thuan khac"),
+    579: ("2 nguoi duoc loi ve tai san ma khong co can cu phap luat lam cho nguoi khac bi thiet hai",
+          "phai hoan tra khoan loi do cho nguoi bi thiet hai"),
+    580: ("4 nguoi duoc loi ve tai san ma khong co can cu phap luat",
+          "cho nguoi bi thiet hai bang hien vat hoac bang tien"),
     245: ("bat dong san chiu huong quyen", "nham phuc vu cho viec khai thac mot bat dong san khac"),
     254: ("khong co hoac khong du loi di ra duong cong cong", "loi di hop ly", "phai den bu",
           "tru truong hop co thoa thuan khac", "vi tri gioi han chieu dai chieu rong chieu cao"),
@@ -55,7 +72,7 @@ _OFFICIAL_CONTENT = {
 }
 # The heading and requested dimensions belong to the user. Match facts before
 # those requests so an example listed in the prompt cannot become a case fact.
-_REQUEST = re.compile(r"(?i)(?<!\w)(?:hãy\s+)?(?:phân tích|xác định|trình bày|cho biết|chỉ ra)\b")
+_REQUEST = re.compile(r"(?i)(?<!\w)(?:hãy\s+)?(?:phân tích|xác định|trình bày|cho biết|chỉ ra|nêu)\b")
 _AMOUNT = r"\d+(?:[.,]\d+)*(?:\s+(?:tỷ|tỉ|triệu|nghìn|ngàn))?\s*(?:đồng|VNĐ)"
 _CURRENT_BLDS = re.compile(r"\b(?:blds|bo luat dan su)(?: nam)? 2015\b")
 _EARLIER_DATE = re.compile(r"\b(?:19\d{2}|200\d|201[0-6])\b")
@@ -84,23 +101,26 @@ _SAFEKEEPING_CONFLICT = re.compile(
 
 
 def _safekeeping(text: str, facts: str) -> _Case | None:
+    deposit = paid_safekeeping(facts)
+    confirmed = all(term in text for term in ("bao quan", "tra lai chinh")) and re.search(
+        r"\b(?:da giao nhan|giao nhan hop le|da giao .{0,65} de bao quan|da nhan giu)\b", text,
+    )
     if (
-        not all(term in text for term in ("bao quan", "tra lai chinh"))
-        or not re.search(r"\b(?:da giao nhan|giao nhan hop le|da giao .{0,65} de bao quan|da nhan giu)\b", text)
+        not (confirmed or deposit)
         or _SAFEKEEPING_CONFLICT.search(text)
         or re.search(r"\b(?:sua chua|cam do|cam co|muon|van chuyen|cham tra|da lam (?:mat|hong))\b", text)
     ):
         return None
-    actor = re.search(
+    actor = deposit or re.search(
         r"^(?P<sender>[^.!?;\d]{1,35}?)\s+thuê\s+(?P<keeper>[^.!?;\d]{1,75}?)\s+bảo quản\b", facts, re.I,
     )
     if actor:
         parties = f"- **Bên gửi** — {actor['sender']}.\n- **Bên giữ** — phía {actor['keeper']}."
     else:
         parties = "- **Bên gửi** — Người giao tài sản.\n- **Bên giữ** — Phía nhận để bảo quản."
-    if "ho kinh doanh" in text:
-        parties += ("\nTên hộ kinh doanh xác định phía nhận giữ. Đề chưa làm rõ ai đứng tên giao kết "
-                    "và ký nhân danh mình hay với tư cách đại diện.")
+    if re.search(r"\b(?:ho kinh doanh|cua hang|dai ly|co so)\b", text):
+        parties += ("\nCần xác định cá nhân hoặc tổ chức đứng tên giao kết và tư cách đại diện, "
+                    "nếu có. Tên cơ sở không tự xác lập tư cách pháp nhân.")
     fee = _amount(facts, "tiền công|tiền giữ")
     free = bool(re.search(r"\b(?:khong (?:phai )?tra tien cong|khong lay tien cong|gui giu mien phi)\b", text))
     if free and fee:
@@ -108,13 +128,17 @@ def _safekeeping(text: str, facts: str) -> _Case | None:
     payment = (
         f"Bên gửi có nghĩa vụ trả {fee} theo thỏa thuận, tương ứng với quyền nhận tiền công của bên giữ."
         if fee else
+        "Bên gửi trả tiền công theo giá đã thỏa thuận, tương ứng với quyền nhận tiền công của bên giữ."
+        if deposit and not free else
         ("Hai bên đã xác định việc gửi giữ miễn tiền công." if free else
          "Nếu việc gửi giữ có tiền công, bên gửi trả đủ theo thỏa thuận và bên giữ có quyền nhận khoản tiền đó.")
     )
     property_ref = re.search(r"\btrả lại chính\s+(?P<asset>[^.!?,;\n]{2,65}?)(?=\s+(?:vào|cuối|khi|đúng hạn)\b|[.!?,;\n]|$)", facts, re.I)
+    property_ref = property_ref or deposit
     specific = f" ({property_ref['asset'].strip()})" if property_ref else ""
-    duration = re.search(r"\btrong\s+(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+(giờ|ngày|tuần|tháng|năm)\b", facts, re.I)
-    agreed_duration = f" {duration[0]}" if duration else ""
+    duration = re.search(r"\b(?:trong|gửi giữ)\s+((?:\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)"
+                         r"\s+(?:giờ|ngày|tuần|tháng|năm))\b", facts, re.I)
+    agreed_duration = f" trong {duration[1]}" if duration else ""
     liability = "Nếu làm mất hoặc hư hỏng tài sản, bên giữ phải bồi thường, trừ trường hợp bất khả kháng."
     if re.search(r"\b(?:chua co hanh vi vi pham|chua xay ra vi pham|chua vi pham)\b", text):
         liability += " Chưa có hành vi vi phạm theo đề nên chưa phát sinh nghĩa vụ bồi thường."
@@ -131,6 +155,9 @@ def _safekeeping(text: str, facts: str) -> _Case | None:
         + ("Nếu có tiền công, khách thể của bên giữ gồm lợi ích nhận khoản tiền theo thỏa thuận." if not free else
            "Hai bên thỏa thuận việc bảo quản và hoàn trả theo điều kiện gửi giữ miễn công."),
     )
+    if deposit:
+        answer = (f"**Sự kiện pháp lý** — Các bên thỏa thuận gửi giữ và {deposit['sender']} "
+                  f"đã giao {deposit['asset']} cho bên nhận giữ.\n\n" + answer)
     return _Case("safekeeping", (554, 555, 557, 559),
                  "Xác định người giao là bên gửi và phía nhận bảo quản là bên giữ. Ghép bảo quản, hoàn trả, tiền công "
                  "thành các cặp quyền và nghĩa vụ. Đối chiếu Điều 554, 555, 557 và 559 BLDS 2015. Giữ riêng "
@@ -479,6 +506,93 @@ def _loan_case(question: str) -> _Case | None:
     )
 
 
+def _mistaken_transfer(_text: str, facts: str) -> _Case | None:
+    transfer = mistaken_transfer(facts)
+    if transfer is None:
+        return None
+    sender, recipient, amount = transfer.sender, transfer.recipient, transfer.amount
+    return _Case(
+        "mistaken_transfer", (579, 580),
+        f"{sender} chuyển nhầm còn {recipient} nhận. Xác định người bị thiệt hại và nghĩa vụ hoàn trả. "
+        "Không suy tư cách pháp nhân từ tên nhóm hoặc tên quỹ.",
+        f"**Sự kiện pháp lý** — {sender} chuyển nhầm {amount} và {recipient} nhận khoản tiền không có căn cứ hưởng.\n\n"
+        + _sections(
+            "Quan hệ nghĩa vụ hoàn trả khoản lợi về tài sản không có căn cứ pháp luật",
+            "Khoản 2 Điều 579 và khoản 4 Điều 580 BLDS 2015",
+            f"- **Bên có quyền** — Người bị thiệt hại do khoản tiền bị chuyển nhầm. Cần xác định chủ thể "
+            f"có quyền đối với khoản tiền của phía {sender} và người đại diện nếu có.\n"
+            f"- **Bên có nghĩa vụ** — {recipient}, người nhận khoản tiền.",
+            f"- Người bị thiệt hại có quyền yêu cầu hoàn trả {amount}. {recipient} có nghĩa vụ hoàn trả khoản lợi "
+            "tương ứng bằng tiền. Nghĩa vụ phát sinh theo luật dù hai bên không có hợp đồng.",
+            f"Khoản tiền chuyển nhầm là {amount}. Khách thể là lợi ích tài sản được khôi phục cho người bị thiệt hại.",
+        ),
+    )
+
+
+def _represented_sale(_text: str, facts: str) -> _Case | None:
+    sale = represented_sale(facts)
+    if sale is None:
+        return None
+    principal, actor, asset, seller = sale.principal, sale.representative, sale.asset, sale.seller
+    return _Case(
+        "represented_sale", (138, 139, 141, 430),
+        f"Phân biệt {actor} trực tiếp giao kết nhân danh {principal} với chủ thể của hợp đồng. "
+        f"Áp dụng đúng phạm vi đại diện và nghĩa vụ mua bán. Duy trì vai trò này trong kết luận.",
+        _sections(
+            "Quan hệ mua bán được xác lập thông qua người đại diện theo ủy quyền",
+            "Khoản 1 Điều 138, khoản 1 Điều 139, điểm c khoản 1 Điều 141 và Điều 430 BLDS 2015",
+            f"- **Bên mua** — {principal}, người được đại diện.\n"
+            f"- **Bên bán** — Chủ thể đứng tên bán tại {seller}.\n"
+            f"- {actor} trực tiếp giao kết đúng phạm vi ủy quyền, nhân danh {principal}. Hợp đồng phát sinh "
+            f"quyền, nghĩa vụ mua bán đối với {principal} và bên bán.",
+            f"- Bên bán có quyền nhận giá mua và nghĩa vụ giao {asset}, chuyển quyền sở hữu theo hợp đồng.\n"
+            f"- {principal} có quyền nhận tài sản và nghĩa vụ thanh toán giá mua theo thỏa thuận. "
+            f"Việc {actor} trực tiếp ký không chuyển quyền sở hữu hoặc nghĩa vụ trả giá sang cá nhân {actor}.",
+            f"Đối tượng mua bán là {asset}. Khách thể của {principal} là lợi ích nhận quyền sở hữu và sử dụng "
+            "tài sản. Khách thể của bên bán là lợi ích nhận giá mua.",
+        ),
+    )
+
+
+def _limited_guarantee(_text: str, facts: str) -> _Case | None:
+    loan = limited_guarantee(facts)
+    if loan is None:
+        return None
+    borrower, lender, guarantor, cap = loan.borrower, loan.lender, loan.guarantor, loan.cap
+    principal = (f"Tiền vay theo đề là {loan.principal}." if loan.principal
+                 else "Đề chưa nêu số tiền vay gốc.")
+    return _Case(
+        "limited_guarantee", (335, 336, 339, 340, 463),
+        "Tách khoản vay với cam kết bảo lãnh. Giữ riêng số tiền vay và giới hạn bảo lãnh. "
+        "Phân biệt quyền yêu cầu thực hiện bảo lãnh với quyền hoàn trả phần đã trả thay.",
+        _sections(
+            "Quan hệ vay tài sản và quan hệ bảo lãnh trong phạm vi đã cam kết",
+            "Điều 463, khoản 1 Điều 335, khoản 1 Điều 336, khoản 1 và khoản 2 Điều 339, Điều 340 BLDS 2015",
+            f"- **Quan hệ vay** — {borrower} là bên vay và {lender} là bên cho vay. {principal}\n"
+            f"- **Quan hệ bảo lãnh** — {guarantor} bảo lãnh cho {borrower} trước {lender}, bên nhận bảo lãnh. "
+            f"Cam kết giới hạn ở {cap}.",
+            f"- {borrower} phải trả nợ cho {lender} khi đến hạn theo hợp đồng vay.\n"
+            f"- Nếu đến hạn mà {borrower} không trả, {lender} có quyền yêu cầu {guarantor} thực hiện bảo lãnh "
+            f"đối với phần nghĩa vụ còn phải thực hiện, trong giới hạn {cap}.\n"
+            f"- Sau khi trả thay, {guarantor} có quyền yêu cầu {borrower} hoàn trả trong phạm vi đã thực hiện "
+            "nghĩa vụ bảo lãnh, trừ trường hợp có thỏa thuận khác.",
+            "Khách thể của quan hệ vay là lợi ích sử dụng và thu hồi khoản tiền vay. Khách thể của quan hệ "
+            "bảo lãnh là lợi ích bảo đảm thanh toán nghĩa vụ vay trong phạm vi cam kết.",
+        ),
+    )
+
+
+def _question_facts(question: str) -> str:
+    norm = normalize_nfc(question)
+    request = _REQUEST.search(norm)
+    # A standalone question may begin with an interrogative or a request to separate two relationships.
+    inquiry = re.search(
+        r"(?i)(?<=[.!?])\s+(?:(?:ai|chủ thể nào)\s+là|tách\s+(?:hai|các)\s+quan hệ)\b", norm,
+    )
+    boundaries = [match.start() for match in (request, inquiry) if match is not None]
+    return norm[:min(boundaries)].strip() if boundaries else norm
+
+
 def _case(question: str) -> _Case | None:
     parsed = parse_legal_query(question, mode=ArchetypeMode.QHPL_STRUCTURE)
     if (
@@ -488,12 +602,14 @@ def _case(question: str) -> _Case | None:
     ):
         return None
     norm = normalize_nfc(question)
-    request = _REQUEST.search(norm)
-    facts = norm[:request.start()].strip() if request else norm
+    facts = _question_facts(norm)
     if not facts:
         return None
     text = normalize_for_search(facts)
-    matches = [case for matcher in (_safekeeping, _passage, _wrong_kind, _gift, _ordinary_sale)
+    matches = [case for matcher in (
+        _safekeeping, _passage, _wrong_kind, _gift, _ordinary_sale,
+        _mistaken_transfer, _represented_sale, _limited_guarantee,
+    )
                if (case := matcher(text, facts)) is not None]
     if (loan := _loan_case(norm)) is not None:
         matches.append(loan)
@@ -535,3 +651,104 @@ def inspect_qhpl(question: str, evidence: Sequence[RetrievedDoc]) -> QhplAssessm
         guidance = f"{case.guidance} Cần bổ sung văn bản đã xác minh của Điều {', '.join(missing)} BLDS 2015."
         return QhplAssessment(None, guidance, source_ids, case.reason)
     return QhplAssessment(case.answer, case.guidance, source_ids, case.reason)
+
+_ROLE_SENTENCE_BOUNDARY = re.compile(r"[\n;!?]+|(?<!\d)\.(?!\d)|,\s+trong khi\s+", re.I)
+_CONDITIONAL_HEAD = re.compile(r"^(?:neu|gia su|trong truong hop|khi chua xac dinh|chua du du kien|khong the suy)\b")
+_ENTITY_NAME = r"(?:cua hang|ho kinh doanh|dai ly|quy lop|nhom hoc tap|to hoc tap|co so kinh doanh)"
+_ENTITY_CLAIM = re.compile(
+    rf"\b{_ENTITY_NAME}(?: (?!khong\b|chua\b|neu\b|can\b)[a-z0-9]+){{0,6}}?"
+    r" (?:(?:co|mang) tu cach phap nhan|la (?:mot )?phap nhan|la (?:mot )?to chuc phi chinh phu)\b"
+)
+_UNCONFIRMED_ENTITY = re.compile(
+    r"\b(?:chua (?:du|xac dinh|ro|the|co)|khong (?:co|du|ro|the)|can xac dinh|co the co)\b"
+)
+_NEGATIVE_ACT = r"(?:khong|chua|chang|khong he|khong the)"
+_RECEIVER_AS_SENDER = r"(?:da )?chuyen nham\b"
+_PAYER_AFTER_ACTION = (
+    r"(?:(?:da |se |phai |can )?(?:chiu |co |thuc hien )?(?:nghia vu )?"
+    r"(?:tra tien|thanh toan)|(?:co )?quyen so huu|so huu)\b"
+)
+_ASSERTED_AGE = r"(?:la nguoi |la )?(?:tu (?:du )?|du |tren |duoi )?\d+ tuoi\b"
+_WRONG_SENDER_RETURN = r"(?:(?:da |se |phai |co )?(?:nghia vu )?(?:hoan tra|tra lai))\b"
+_EXCESSIVE_GUARANTEE = re.compile(
+    r"\b(?:(?:bao lanh|tra thay|thanh toan thay) (?:cho )?(?:tat ca|toan bo)|"
+    r"pham vi bao lanh\b.{0,95}\bla (?:tat ca|toan bo))\b"
+)
+_EARLY_RECOURSE = re.compile(r"\b(?:co quyen|duoc) (?:yeu cau|doi)\b.{0,85}\b(?:tra lai|hoan tra|boi hoan)\b")
+_PRINCIPAL_CLAIM = r"(?:(?:co nghia vu |duoc )?(?:vay|no|tra (?:lai|no)|phai tra)(?: tien)?|tien vay(?: goc)?)"
+_AMOUNT_MARKER = r"(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|tram|nghin)"
+
+
+def _role_claims(draft: str):
+    for line in _ROLE_SENTENCE_BOUNDARY.split(draft):
+        clause = normalize_for_search(line)
+        clause = re.sub(r"^\d+ ", "", clause)
+        if clause and not _CONDITIONAL_HEAD.match(clause):
+            yield clause
+
+
+def _actor_claims(clauses: tuple[str, ...], actor: str, action: str):
+    key = re.escape(normalize_for_search(actor))
+    return (
+        clause for clause in clauses
+        if re.search(rf"\b{key} (?!{_NEGATIVE_ACT}\b)(?:{action})", clause)
+    )
+
+
+def _unproved_personhood(facts: str, clauses: tuple[str, ...]) -> bool:
+    norm = normalize_for_search(facts)
+    if re.search(rf"\b{_ENTITY_NAME}\b", norm) is None:
+        return False
+    if any(_ENTITY_CLAIM.search(clause) and not _UNCONFIRMED_ENTITY.search(clause)
+           for clause in _role_claims(facts)):
+        return False
+    return any(_ENTITY_CLAIM.search(clause) and not _UNCONFIRMED_ENTITY.search(clause)
+               for clause in clauses)
+
+
+def _wrong_recourse(clauses: tuple[str, ...], guarantor: str) -> bool:
+    guarantor_key = re.escape(normalize_for_search(guarantor))
+    return any(
+        re.search(rf"\b{guarantor_key}\b", clause)
+        and _EARLY_RECOURSE.search(clause)
+        and re.search(r"\b(?:truoc khi|ke ca khi chua|du chua)\b", clause)
+        and re.search(r"\b(?:tra|thanh toan|thuc hien)\b", clause)
+        for clause in clauses
+    )
+
+
+def qhpl_draft_issue(question: str, draft: str) -> str | None:
+    """Report an explicit contradiction against observed parties, or an unsupported entity claim."""
+    facts = _question_facts(question)
+    claims = tuple(_role_claims(draft))
+    if _unproved_personhood(facts, claims):
+        return "Chưa đủ căn cứ xác định tư cách pháp nhân từ tên nhóm, quỹ hoặc cơ sở kinh doanh."
+    if transfer := mistaken_transfer(facts):
+        if any(_actor_claims(claims, transfer.recipient, _RECEIVER_AS_SENDER)):
+            return f"Giữ đúng chiều chuyển nhầm từ {transfer.sender} đến {transfer.recipient}."
+        if any(_actor_claims(claims, transfer.sender, _WRONG_SENDER_RETURN)):
+            return f"Giữ đúng nghĩa vụ hoàn trả khoản lợi của {transfer.recipient}, người nhận khoản tiền."
+    if sale := represented_sale(facts):
+        if any(_actor_claims(claims, sale.representative, _PAYER_AFTER_ACTION)):
+            return f"Giữ quyền mua và nghĩa vụ thanh toán đối với {sale.principal} trong phạm vi đại diện."
+        if any(any(_actor_claims(claims, actor, _ASSERTED_AGE)) for actor in (sale.principal, sale.representative)):
+            return "Không gán độ tuổi hoặc năng lực hành vi cho người trong đề khi dữ kiện chưa nêu."
+    if loan := limited_guarantee(facts):
+        if loan.principal is None and any(_actor_claims(
+            claims, loan.borrower, rf"{_PRINCIPAL_CLAIM}(?: [a-z]+){{0,4}} {_AMOUNT_MARKER}\b",
+        )):
+            return "Tách số tiền vay gốc chưa xác định với mức bảo lãnh đã cam kết."
+        if any(_EXCESSIVE_GUARANTEE.search(clause)
+               and not re.search(r"\b(?:khong|chua|trong pham vi|gioi han)\b", clause) for clause in claims):
+            return f"Giữ giới hạn bảo lãnh {loan.cap} theo cam kết."
+        if _wrong_recourse(claims, loan.guarantor):
+            return "Chỉ nêu quyền yêu cầu hoàn trả trong phạm vi bảo lãnh đã thực hiện, trừ thỏa thuận khác."
+    if deposit := paid_safekeeping(facts):
+        keeper = normalize_for_search(deposit["keeper"])
+        if owner := re.fullmatch(rf"{_ENTITY_NAME} cua (.+)", keeper):
+            if any(_actor_claims(
+                claims, owner[1],
+                r"(?:(?:co )?quyen yeu cau (?:.+ )?tra lai|(?:co )?nghia vu (?:tra tien cong|gui tai san))\b",
+            )):
+                return f"Xác định {deposit['sender']} là bên gửi và người có quyền nhận lại tài sản."
+    return None

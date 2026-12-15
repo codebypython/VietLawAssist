@@ -147,6 +147,66 @@ def classify_fault(question: str) -> FaultAssessment | None:
     return _make_fault(kind, source)
 
 
+
+_FORESEEABILITY_WITH_OMISSION = re.compile(
+    r"\b(?:co the|co kha nang) (?:nhan biet|nhan ra|thay truoc|luong truoc|du lieu)"
+    r" (?:duoc )?(?:hau qua|rui ro|nguy co)\b.{0,85}\b(?:nhung|song) (?:lai )?quen\b"
+)
+_ACTUAL_FORESIGHT_FACT = re.compile(
+    r"\b(?:nhan biet|nhan ra|thay truoc|luong truoc|du lieu|biet)"
+    r" (?:duoc |rang )?[^.!?;]{0,44}\b"
+    r"(?:hau qua|nguy co|rui ro|co the (?:bi |gay |se )?(?:nga|roi|vo|hong|bi thuong|gay hai))\b"
+)
+_FAULT_DOUBT = re.compile(
+    r"\b(?:neu|gia su|gia dinh|lieu|hay khong|co the la|chua (?:du|xac dinh|the)|"
+    r"khong (?:the|du|chac|co du|co can cu)|theo loi khai|"
+    r"vi du|noi rang|cho rang|khong phai|la sai|la chua chinh xac)\b"
+)
+_SUGGESTED_ACTUAL_FAULT = re.compile(
+    r"^(?:(?:phan loai )?loi |ket luan |(?:day|do) la )?"
+    r"(?:co y (?:truc|gian) tiep|vo y (?:(?:vi|do) )?qua tu tin)\b"
+    r"|\b(?:(?:mac|co) loi|loi (?:nay )?la|thuoc (?:dang|loai)|day la)"
+    r" (?:loi )?(?:co y (?:truc|gian) tiep|vo y (?:(?:vi|do) )?qua tu tin)\b"
+)
+
+
+def _foresight_in_facts(clause: str) -> bool:
+    for match in _ACTUAL_FORESIGHT_FACT.finditer(clause):
+        if not re.search(
+            r"\b(?:khong|chua|can|phai|nen|co the|co kha nang)(?: (?:he|bao gio))?\s*$", clause[:match.start()]
+        ):
+            return True
+    return False
+
+
+def vppl_inferred_foresight_issue(question: str, answer: str) -> str | None:
+    """Guard the upgrade from an express ability to foresee and a lapse to actual foresight."""
+    facts = normalize_for_search(question)
+    if _INCONSISTENT_ACTORS.search(facts):
+        return None
+    clauses = [normalize_for_search(part) for part in re.split(r"[.!?;\n]", question)]
+    if not any(
+        _FORESEEABILITY_WITH_OMISSION.search(clause) and not _CONDITIONAL.search(clause)
+        and not _UNCERTAIN.search(clause)
+        for clause in clauses
+    ) or any(map(_foresight_in_facts, clauses)):
+        return None
+    for raw in re.split(r"(?<=[.!?])\s+|[\n;]+", answer):
+        if re.search(r"""[?“”"'\x60]|^\s*>""", raw):
+            continue
+        claim = normalize_for_search(raw)
+        if _FAULT_DOUBT.search(claim) or re.search(r"\b(?:khong|chua) (?:mac|co) loi\b", claim):
+            continue
+        if _SUGGESTED_ACTUAL_FAULT.search(claim) or _foresight_in_facts(claim):
+            return (
+                "Đề chỉ xác lập khả năng thấy trước nguy cơ và việc quên thao tác. "
+                "Hãy phân biệt có thể thấy trước với đã thấy trước, cùng việc chấp nhận, "
+                "mong muốn hoặc tin mình ngăn được hậu quả. Nếu dữ kiện còn thiếu thì nêu "
+                "điều kiện phân loại lỗi thay vì khẳng định trạng thái tâm lý."
+            )
+    return None
+
+
 _ADULT = re.compile(r"\b(?:(?:da )?thanh nien|(?:[2-9]\d|1[89]) tuoi|tu du 18 tuoi|nguoi truong thanh)\b")
 _MINOR = re.compile(r"\b(?:chua thanh nien|chua du 18 tuoi|(?:[1-9]|1[0-7]) tuoi)\b")
 _CAPACITY = re.compile(r"\b(?:day )?du nang luc\b")

@@ -4,7 +4,8 @@ import re
 from collections.abc import Sequence
 
 from VietLawAssist_Cloud_V2.backend.tf_civil_basics import (
-    basic_proposition, basic_source, collateral_transfer_proposition, passage_matches,
+    basic_proposition, basic_source, collateral_transfer_proposition,
+    conditional_transaction_form, passage_matches,
 )
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_test
 from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as _ExamFact, scenario_decisions
@@ -21,6 +22,7 @@ _PROPOSITION = (
     r"(?: (?:nay|tren|neu tren|trong de bai|rang trich dan))?"
 )
 _LABEL = rf"(?:{_PROPOSITION} (?:la )?)?"
+_CLOSING_PROPOSITION = rf"(?:{_PROPOSITION}|(?:phat bieu|cau noi) (?:nay|tren|neu tren|trich dan))"
 _VERDICT = r"(?P<verdict>dung|sai|khong dung|khong chinh xac)"
 _QUALIFIED = r"(?! (?:mot phan|hay (?:dung|sai)|hoac|ve|voi|neu|khi|trong truong hop)\b)"
 _OPENING = re.compile(rf"^(?:ket luan )?{_LABEL}{_VERDICT}\b{_QUALIFIED}")
@@ -30,7 +32,7 @@ _CLOSING = re.compile(
     rf"^(?:{_SUMMARY} )?"
     rf"(?:(?:ket luan(?: cuoi cung)?(?: cua {_AUTHOR})? (?:ve|doi voi) (?:toan bo )?)"
     rf"|(?:{_AUTHOR} ket luan (?:rang )?)|(?:ket luan ))?"
-    rf"{_PROPOSITION} (?:la )?{_VERDICT}(?: (?:vi|boi vi) .+)?$"
+    rf"{_CLOSING_PROPOSITION} (?:la )?{_VERDICT}(?: (?:vi|boi vi) .+)?$"
 )
 _CLOSING_LABEL = re.compile(rf"^ket luan {_VERDICT}$")
 _RESTATED = re.compile(rf"^{_SUMMARY} {_VERDICT}$")
@@ -626,6 +628,10 @@ _FOLLOWING_INSTRUCTION = re.compile(
     r"^(?:(?:hay |vui long )?giai thich(?:(?: bang | theo )(?:blds|bo luat dan su)(?: nam)? 2015)?"
     r"(?: va (?:cho|neu) (?:mot )?(?:phan )?vi du(?: ngan)?)?|cho (?:mot )?vi du(?: ngan)?)$"
 )
+_FORM_EXAMPLE_REQUEST = re.compile(
+    r"(?:hay |vui long )?(?:neu|chi ro) can cu(?: phap ly)?"
+    r"(?: va (?:neu |cho )?(?:mot )?(?:phan )?vi du(?: ngan| cu the)?)?"
+)
 _EXCEPTION_ASSUMPTION = re.compile(
     r"^(?:gia su|gia dinh) khong (?:co luat khac quy dinh|thuoc dieu 236(?: (?:blds|bo luat dan su)(?: nam)? 2015)?)$"
 )
@@ -720,6 +726,20 @@ def _collateral_candidate(
     return collateral_transfer_proposition(assertion, comparison)
 
 
+def _transaction_form_candidate(
+    parsed: ParsedQuery, facts: tuple[_ExamFact, ...], statements: tuple[_ExamFact, ...],
+) -> CivilTest | None:
+    parts = facts + statements
+    if parts and _FORM_EXAMPLE_REQUEST.fullmatch(parts[-1].normalized):
+        parts = parts[:-1]
+    if len(parts) != 1 or re.search(r"[¬≠=<>!∧∨⇒]", parsed.raw_query):
+        return None
+    assertion = parts[0].normalized
+    if not _single_exam_claim(parsed, assertion):
+        return None
+    return conditional_transaction_form(assertion)
+
+
 def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if (
         parsed.mode != ArchetypeMode.TRUE_FALSE
@@ -737,7 +757,12 @@ def _civil_test_candidate(parsed: ParsedQuery) -> CivilTest | None:
     if split is None:
         return None
     facts, statements = split
-    if candidate := (_collateral_candidate(parsed, facts, statements) or _minor_candidate(parsed, facts, statements)):
+    candidate = (
+        _collateral_candidate(parsed, facts, statements)
+        or _minor_candidate(parsed, facts, statements)
+        or _transaction_form_candidate(parsed, facts, statements)
+    )
+    if candidate:
         if all(
             ref.law_code in (None, "BLDS2015") and any(
                 ref.article_number == article and ref.clause_number in (None, clause)

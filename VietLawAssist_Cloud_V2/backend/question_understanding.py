@@ -168,6 +168,9 @@ _GREET_AND_IDENTITY = re.compile(
 )
 _OUTSIDE_ACTION = re.compile(
     r"\b(?:thoi tiet hom nay|du bao (?:thoi tiet|mua|nhiet do)|gia vang hom nay|"
+    r"giai (?:giup (?:minh|toi) )?(?:bai (?:tap )?(?:mon )?(?:vat ly|hoa hoc|toan)|"
+    r"(?:he )?phuong trinh (?:bac|luong giac|vi phan))|"
+    r"cong thuc (?:tinh )?(?:nhiet luong|dien tro|gia toc|van toc)|"
     r"cong thuc nau an|huong dan lap trinh|vong lap python|dat ve|choi game)\b"
 )
 _UNSURE = (

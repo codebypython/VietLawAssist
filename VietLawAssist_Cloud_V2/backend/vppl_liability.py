@@ -6,6 +6,7 @@ import re
 
 from VietLawAssist_Cloud_V2.backend.source_provenance import applicability
 from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_issue
+from VietLawAssist_Cloud_V2.backend.vppl_analysis import vppl_inferred_foresight_issue
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -14,7 +15,7 @@ from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 _DISCIPLINE = ("BLLD2019", 125)
 _TORT = ("BLDS2015", 584)
 _LABOUR_CONTEXT = re.compile(
-    r"\b(?:noi quy lao dong|noi quy hop le|quan he lao dong|nguoi lao dong|"
+    r"\b(?:noi quy lao dong|noi quy hop le|quan he lao dong|nguoi lao dong|nhan vien|"
     r"nguoi su dung lao dong|ky luat lao dong)\b"
 )
 _ADMIN_ASSERTION = re.compile(
@@ -23,7 +24,7 @@ _ADMIN_ASSERTION = re.compile(
     r"(?:mot )?(?:hanh vi )?(?:vi pham )?hanh chinh\b|"
     r"\bvi pham hanh chinh (?:theo|can cu)\b)"
 )
-_PAYMENT = re.compile(r"\b(?:phai|can|co nghia vu|buoc) (?:chiu trach nhiem )?boi thuong thiet hai\b")
+_PAYMENT = re.compile(r"\b(?:phai|can|co nghia vu|buoc) (?:chiu trach nhiem )?boi thuong (?:toan bo )?thiet hai\b")
 _NO_DAMAGE = re.compile(r"\b(?:khong (?:he )?gay|khong (?:he )?phat sinh) (?:bat ky )?thiet hai(?: nao)?$")
 _MISTAKEN_TAKING = re.compile(r"\b(?:lay|cam|mang|nhan) nham\b")
 _INTACT_RETURN = re.compile(r"\b(?:hoan tra|tra)(?: lai)? nguyen (?:trang|ven)$")
@@ -101,6 +102,181 @@ def _asserts_loss(sentence: str) -> bool:
     return "?" not in sentence and bool(_LOSS.search(plain)) and not _QUALIFIED.search(plain)
 
 
+_CONTRACT_DAMAGE = ("BLDS2015", 360)
+_EMPLOYER_DAMAGE = ("BLDS2015", 600)
+_ABSENCE = r"(?:tu y )?(?:bo|nghi)(?: viec| lam| ca)?"
+_ONE_ABSENCE = re.compile(
+    rf"\b{_ABSENCE} (?:chi |dung )?(?:mot|1) (?:ca|ngay)(?: (?:lam viec|lam|truc))?\b"
+    r"|\b(?:chi |dung )?(?:mot|1) (?:ca|ngay)(?: (?:lam viec|lam|truc))? (?:tu y )?bi bo\b"
+)
+_OTHER_DISMISSAL_FACT = re.compile(
+    r"\b(?:trom cap|tham o|danh bac|gay thuong tich|ma tuy|bi mat kinh doanh|"
+    r"bi mat cong nghe|so huu tri tue|quay roi tinh duc|tai pham|chua xoa ky luat|"
+    r"(?:de doa )?gay thiet hai (?:dac biet )?nghiem trong|"
+    r"(?:(?:5|05|20|nam|hai muoi) ngay|[2-9] ca) (?:cong don|tu y|trong|lien tiep)|"
+    r"truoc do.{0,36}(?:bo viec|bo ca|nghi viec|nghi lam)|"
+    r"(?:bo|nghi)(?: viec| lam| ca)? them)\b"
+)
+_DISMISSAL = re.compile(
+    r"\b(?:se bi|phai(?: bi)?|duoc|can|buoc phai|du can cu de) "
+    r"(?:(?:xu ly )?ky luat )?sa thai\b"
+    r"|^(?:ket luan )?sa thai (?:do|vi) (?:tu y )?(?:bo|nghi)\b"
+    r"|\b(ap dung|xu ly bang) (?:hinh thuc (?:ky luat )?)?sa thai "
+    r"(?:voi|doi voi) (?:nguoi lao dong|nhan vien|cong nhan)\b"
+)
+_DISMISSAL_SCOPE = re.compile(
+    r"\b(?:nguong|dieu kien de|vi du|de nghi|yeu cau|quyet dinh tam dinh chi|"
+    r"da (?:ap dung|xu ly bang) (?:hinh thuc (?:ky luat )?)?sa thai|"
+    r"(?:khong|chua) (?:\w+ ){0,6}sa thai)\b"
+)
+_EXCLUDES_EXEMPTION = re.compile(
+    r"\b(?:de (?:bai )?(?:da )?loai tru|khong co|loai tru|khong thuoc) "
+    r"(?:(?:tinh tiet|can cu) [a-z ]{0,38} va )?(?:(?:moi|cac|bat ky) )?"
+    r"(?:(?:can cu|truong hop|tinh tiet) )?mien (?:tru|trach nhiem)\b"
+)
+_VICTIM_FAULT = r"loi (?:cua )?(?:(?:ben|nguoi) bi (?:thiet hai|hai)|nan nhan)"
+_IMPOSES_EXEMPTION = re.compile(
+    rf"\b(?:dau hieu mien tru|can cu mien (?:tru|trach nhiem)) (?:la )?"
+    rf"(?:thiet hai (?:phat sinh )?)?(?:hoan toan )?do {_VICTIM_FAULT}\b"
+    rf"|\b(?:duoc mien (?:tru|trach nhiem)|khong (?:phai|can) boi thuong)"
+    rf"\b.{{0,78}}\b(?:hoan toan )?do {_VICTIM_FAULT}\b"
+    rf"|\b(?:thiet hai|hau qua|tai nan)(?: (?:phat sinh|xay ra))? hoan toan do {_VICTIM_FAULT}\b"
+)
+_EXEMPTION_SCOPE = re.compile(
+    r"\b(?:khong co|chua du) (?:dau hieu|can cu|du kien)|"
+    r"\b(?:khong duoc mien|chua duoc mien|de loai tru|de da loai tru|"
+    r"khong hoan toan do|khong the ket luan)\b"
+)
+_UNRESOLVED_DAMAGE = re.compile(
+    r"\b(?:chua (?:duoc )?(?:xac dinh|xac lap|chung minh)|chua ro|chua co "
+    r"(?:bang chung|du kien|thong tin)(?: nao)? (?:ve|cho thay)|khong co)"
+    r" (?:co |bat ky )?(?:thiet hai|ton that)(?: nao| thuc te| hay khong)*$"
+)
+_CONTRACT_CONTEXT = re.compile(r"\b(?:hop dong|vi pham nghia vu|ben co nghia vu)\b")
+_WORKER = r"(?:cong nhan|nhan vien|nguoi lam cong|nguoi hoc nghe)"
+_WORKER_PAYMENT = re.compile(
+    rf"\b{_WORKER}\b(?: [a-z]+){{0,3}} (?:phai|can|co nghia vu) (?:truc tiep )?"
+    r"boi thuong(?: (?:toan bo )?thiet hai)?\b"
+)
+_WORKER_IN_QUESTION = re.compile(rf"\b{_WORKER}\b")
+_INDIVIDUAL_ACTIVITY = re.compile(
+    r"\b(?:viec rieng|ngoai gio lam|khong (?:trong khi|phai) thuc hien cong viec duoc giao|"
+    r"tu y lam viec ca nhan|khong lien quan den cong viec)\b"
+)
+_PAYMENT_TO_EMPLOYER = re.compile(r"\b(?:cho|lai cho) (?:cong ty|don vi|nguoi su dung lao dong|chu su dung)\b")
+_PAYMENT_DENIED = re.compile(
+    r"\b(?:khong|chua) (?:phai|can|co nghia vu) (?:truc tiep )?boi thuong\b"
+)
+_ATTRIBUTED = re.compile(r"\b(?:khai rang|noi rang|cho rang|yeu cau|lap luan rang|vien dan sai)\b")
+_SAFE_CLAIM = re.compile(r"""[?“”‘’"]""")
+
+
+def _asserted_claims(answer: str) -> list[str]:
+    """Ignore quoted speech, code blocks, and questions in the advice."""
+    claims = []
+    fenced = False
+    for line in answer.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("\x60\x60\x60", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced or stripped.startswith(">"):
+            continue
+        for fragment in _SENTENCE.split(line):
+            plain = normalize_for_search(fragment)
+            if plain and not (_SAFE_CLAIM.search(fragment) or _ATTRIBUTED.search(plain)):
+                claims.append(plain)
+    return claims
+
+
+def _dismissal_issue(
+    topic: str, claims: Sequence[str], evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if (
+        _LABOUR_CONTEXT.search(topic) and _ONE_ABSENCE.search(topic)
+        and not _OTHER_DISMISSAL_FACT.search(topic)
+        and any(
+            _DISMISSAL.search(claim) and not _QUALIFIED.search(claim)
+            and not _DISMISSAL_SCOPE.search(claim)
+            for claim in claims
+        )
+        and _matching_source(
+            evidence, _DISCIPLINE, as_of,
+            "tu y bo viec 05 ngay cong don trong thoi han 30 ngay hoac 20 ngay cong don trong thoi han 365 ngay",
+        )
+    ):
+        return (
+            "Một ca hoặc một ngày vắng mặt chưa đủ ngưỡng tại khoản 4 Điều 125 Bộ luật Lao động. "
+            "Ngưỡng là 05 ngày cộng dồn trong 30 ngày hoặc 20 ngày cộng dồn trong 365 ngày, "
+            "không có lý do chính đáng. Xét nội quy hợp lệ, hình thức kỷ luật và thủ tục phù hợp "
+            "với dữ kiện. Chỉ kết luận sa thải khi có căn cứ tương ứng."
+        )
+    return None
+
+
+def _victim_exemption_issue(
+    facts: Sequence[str], claims: Sequence[str], evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if (
+        any(_EXCLUDES_EXEMPTION.search(fact) and not _QUALIFIED.search(fact) for fact in facts)
+        and any(
+            _IMPOSES_EXEMPTION.search(claim) and not _QUALIFIED.search(claim)
+            and not _EXEMPTION_SCOPE.search(claim)
+            for claim in claims
+        )
+        and _matching_source(evidence, _TORT, as_of, "hoac hoan toan do loi cua ben bi thiet hai")
+    ):
+        return (
+            "Đề đã loại trừ căn cứ miễn trách nhiệm. Khoản 2 Điều 584 Bộ luật Dân sự chỉ "
+            "cho phép viện căn cứ lỗi của bên bị thiệt hại để miễn trách nhiệm khi thiệt hại "
+            "hoàn toàn do lỗi của họ, còn tùy thỏa thuận và luật áp dụng. Việc không thấy "
+            "cảnh báo tự nó chưa xác định lỗi. Giữ giả thiết đề và xét hành vi, thiệt hại, nhân quả."
+        )
+    return None
+
+
+def _worker_payment_issue(
+    topic: str, claims: Sequence[str], evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if not (
+        _WORKER_IN_QUESTION.search(topic) and not _INDIVIDUAL_ACTIVITY.search(topic)
+        and any(
+            _WORKER_PAYMENT.search(claim)
+            and not any(check.search(claim) for check in (_QUALIFIED, _PAYMENT_DENIED, _PAYMENT_TO_EMPLOYER))
+            for claim in claims
+        )
+        and _matching_source(
+            evidence, _EMPLOYER_DAMAGE, as_of,
+            "do nguoi lam cong nguoi hoc nghe gay ra trong khi thuc hien cong viec duoc giao",
+        )
+    ):
+        return None
+    return (
+        "Đối chiếu Điều 600 Bộ luật Dân sự. Nếu thiệt hại do người làm công gây ra trong "
+        "khi thực hiện công việc được giao, cá nhân hoặc pháp nhân sử dụng người làm công "
+        "phải bồi thường và có thể yêu cầu người làm công có lỗi hoàn trả khoản tiền theo "
+        "quy định. Hãy xác định điều kiện áp dụng và phân biệt người bồi thường cho nạn nhân "
+        "với người hoàn trả theo quan hệ nội bộ."
+    )
+
+
+def _breach_damage_issue(
+    topic: str, facts: Sequence[str], sentences: Sequence[str],
+    evidence: Sequence[RetrievedDoc], as_of: date,
+) -> str | None:
+    if (
+        _CONTRACT_CONTEXT.search(topic) and any(_UNRESOLVED_DAMAGE.search(fact) for fact in facts)
+        and any(_asserts_under(sentence, _PAYMENT, _CONTRACT_DAMAGE) for sentence in sentences)
+        and _matching_source(evidence, _CONTRACT_DAMAGE, as_of, "co thiet hai do vi pham nghia vu gay ra")
+    ):
+        return (
+            "Phân biệt việc vi phạm nghĩa vụ với trách nhiệm bồi thường. Điều 360 Bộ luật Dân sự "
+            "yêu cầu xác định thiệt hại và quan hệ nhân quả với vi phạm, trừ khi thỏa thuận hoặc "
+            "luật quy định khác. Nêu điều kiện còn thiếu thay vì khẳng định nghĩa vụ bồi thường."
+        )
+    return None
+
+
 def liability_issue(
     question: str, answer: str, evidence: Sequence[RetrievedDoc], as_of: date,
 ) -> str | None:
@@ -108,8 +284,20 @@ def liability_issue(
     if issue := signal_issue(question, answer, evidence, as_of):
         return issue
     sentences = _SENTENCE.split(answer)
+    topic = normalize_for_search(question)
+    facts = _asserted_claims(question)
+    claims = _asserted_claims(answer)
+    issue = (
+        _victim_exemption_issue(facts, claims, evidence, as_of)
+        or _dismissal_issue(topic, claims, evidence, as_of)
+        or _worker_payment_issue(topic, claims, evidence, as_of)
+        or _breach_damage_issue(topic, facts, sentences, evidence, as_of)
+        or vppl_inferred_foresight_issue(question, answer)
+    )
+    if issue:
+        return issue
     if (
-        _LABOUR_CONTEXT.search(normalize_for_search(question))
+        _LABOUR_CONTEXT.search(topic)
         and any(_asserts_under(sentence, _ADMIN_ASSERTION, _DISCIPLINE) for sentence in sentences)
         and _matching_source(evidence, _DISCIPLINE, as_of, "hinh thuc xu ly ky luat sa thai")
     ):

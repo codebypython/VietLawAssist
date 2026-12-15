@@ -555,15 +555,28 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         nid: will_shares[nid] + intestate_shares[nid] for nid in node_by_id
     }
 
-    # Step 4: Forced Heirs (Điều 644 BLDS 2015) — ONLY when valid will creates a deficit
+    # A will can affect the distribution through a bequest or disinheritance.
+    # Check Article 644 even when no additional money needs to be allocated.
     topup_frac: Dict[str, Fraction] = {nid: Fraction(0, 1) for nid in node_by_id}
     final_shares: Dict[str, Fraction] = dict(pre_644)
     art_644_applied = False
+    has_effective_will = state.has_valid_will and (
+        any(will_shares.values()) or any(h.status == HeirStatus.DISINHERITED for h in state.heirs)
+    )
+    forced_heirs = [h for h in state.heirs if _is_art_644_forced_heir(h)]
 
-    if state.has_valid_will and n_order1 > 0:
+    if has_effective_will:
+        citations.append("Điều 644 BLDS 2015")
+    if not has_effective_will:
+        steps.append("Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.")
+    elif not forced_heirs:
+        steps.append(
+            "Bước 4 (Kỷ phần bắt buộc): Theo dữ kiện đề bài, không có người thuộc diện hưởng bắt buộc "
+            "theo Điều 644 BLDS 2015, nên không phải trích bù."
+        )
+    else:
         one_intestate_share = E / n_order1
         M = Fraction(2, 3) * one_intestate_share
-        forced_heirs = [h for h in state.heirs if _is_art_644_forced_heir(h)]
 
         deficits: Dict[str, Fraction] = {}
         for fh in forced_heirs:
@@ -573,7 +586,6 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         total_deficit = sum(deficits.values(), Fraction(0, 1))
         if total_deficit > 0:
             art_644_applied = True
-            citations.append("Điều 644 BLDS 2015")
             # Primary funding: proportional deduction from testamentary beneficiaries' surplus above their floor
             donor_surplus: Dict[str, Fraction] = {}
             for nid, w_amt in will_shares.items():
@@ -614,16 +626,17 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
                 legal_basis_map[fh_id].append("Điều 644 BLDS 2015 (Kỷ phần bắt buộc 2/3 suất)")
 
             steps.append(
-                f"Bước 4 (Kỷ phần bắt buộc Điều 644): 1 suất theo luật = {estate_money_text(one_intestate_share)} đ "
-                f"=> Ngưỡng 2/3 = {estate_money_text(M)} đ. Tổng bù trích cho {len(deficits)} người = "
+                f"Bước 4 (Kỷ phần bắt buộc): Theo Điều 644 BLDS 2015, "
+                f"một suất nếu chia toàn bộ theo luật là {estate_money_text(one_intestate_share)} đ, "
+                f"ngưỡng 2/3 suất là {estate_money_text(M)} đ. Tổng bù trích cho {len(deficits)} người là "
                 f"{estate_money_text(total_deficit)} đ."
             )
         else:
             steps.append(
-                "Bước 4 (Kiểm tra quyền lợi theo di chúc): Không có người thừa kế nào bị xâm phạm suất tối thiểu theo quy định pháp luật."
+                f"Bước 4 (Kỷ phần bắt buộc): Theo Điều 644 BLDS 2015, "
+                f"ngưỡng 2/3 suất nếu chia toàn bộ theo luật là {estate_money_text(M)} đ. "
+                "Mọi người thuộc diện hưởng bắt buộc đã được phân bổ ít nhất mức này, nên không phải trích bù."
             )
-    else:
-        steps.append("Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.")
 
     # Step 5: Hamilton pure-Fraction rounding (including Art. 622 state escheat if any)
     positive_shares: Dict[str, Fraction] = {nid: frac for nid, frac in final_shares.items() if frac > 0}

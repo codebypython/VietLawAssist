@@ -170,6 +170,14 @@ _POSSIBLE = re.compile(
     r"giao dich dan su (?P<modal>co the|khong the) (?:duoc )?(?:xac lap|the hien|giao ket) "
     r"bang (?P<form>loi noi|hanh vi cu the|van ban)"
 )
+_OPTIONAL_FORM = (
+    r"(?:phap )?luat khong "
+    r"(?:quy dinh(?: ve)?|bat buoc|yeu cau(?: ve)?|dat ra yeu cau ve) "
+    r"(?:mot )?hinh thuc(?: cu the| nhat dinh| bat buoc)?"
+)
+_FORM_IF = r"(?:neu|khi|trong truong hop)"
+_FORM_PREFIX = re.compile(rf"{_FORM_IF} {_OPTIONAL_FORM}(?: thi)? (?P<claim>giao dich dan su .+)")
+_FORM_SUFFIX = re.compile(rf"(?P<claim>giao dich dan su .+) {_FORM_IF} {_OPTIONAL_FORM}")
 _ONLY_WRITING = re.compile(
     r"giao dich dan su chi (?:co the )?(?:duoc )?(?:the hien|xac lap|giao ket) bang van ban"
 )
@@ -213,7 +221,7 @@ _SALE = (
 )
 
 
-def _form(conclusion: bool, *, form: str = "", contract: bool = False) -> CivilTest:
+def _form(conclusion: bool, *, form: str = "", contract: bool = False, conditional: bool = False) -> CivilTest:
     example = _SALE
     if form == "hanh vi cu the":
         example = (
@@ -224,14 +232,36 @@ def _form(conclusion: bool, *, form: str = "", contract: bool = False) -> CivilT
         example = "Hai người ký hợp đồng mua bán một chiếc bàn, ghi rõ giá và thời hạn giao bàn."
     link = "Hợp đồng là một loại giao dịch dân sự. " if contract else ""
     sources = ((119, 2), (116, None)) if contract else ((119, 2),)
+    scope = ""
+    if conditional:
+        sources += ((117, 2),)
+        scope = (
+            " Hình thức chỉ là điều kiện có hiệu lực khi luật quy định. Việc dùng một hình thức được phép "
+            "vẫn phải đi cùng các điều kiện có hiệu lực khác của giao dịch."
+        )
     return CivilTest(
         119, conclusion,
         f"{link}Giao dịch dân sự có thể được thể hiện bằng lời nói, bằng văn bản hoặc bằng hành vi cụ thể. "
         "Thông điệp dữ liệu đáp ứng quy định của pháp luật về giao dịch điện tử được coi là văn bản. "
         "Khi luật yêu cầu văn bản có công chứng, chứng thực hoặc đăng ký, các bên phải tuân theo "
-        "yêu cầu đó. Không thể áp dụng yêu cầu riêng này cho mọi giao dịch.",
+        "yêu cầu đó. Không thể áp dụng yêu cầu riêng này cho mọi giao dịch." + scope,
         example, clause=1, additional_sources=sources,
     )
+
+
+def conditional_transaction_form(text: str) -> CivilTest | None:
+    """Read a single permitted or denied form under an express no-mandatory-form premise."""
+    if basis := _BASIS.match(text):
+        if basis["article"] not in (None, "119") or basis["clause"] not in (None, "1"):
+            return None
+        text = text[basis.end():]
+    scoped = _FORM_PREFIX.fullmatch(text) or _FORM_SUFFIX.fullmatch(text)
+    if not scoped:
+        return None
+    claim = re.sub(r" bang mieng$", " bang loi noi", scoped["claim"])
+    if match := _POSSIBLE.fullmatch(claim):
+        return _form(match["modal"] == "co the", form=match["form"], conditional=True)
+    return None
 
 
 def _transactions(text: str, explicit: bool) -> CivilTest | None:

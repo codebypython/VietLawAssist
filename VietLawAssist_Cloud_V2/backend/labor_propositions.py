@@ -561,6 +561,29 @@ def _day_overtime(query: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     return "\n".join(lines) + f"\n\nTổng tiền lương làm thêm ban ngày tối thiểu là **{_dong(total)} đồng**."
 
 
+def disciplinary_example_issue(question: str, draft: str) -> str | None:
+    """Keep a wage-deduction example from prescribing unsupported sanctions."""
+    topic = normalize_for_search(question)
+    if not (re.search(r"\b(?:cat luong|tru luong|phat tien)\b", topic)
+            and re.search(r"\b(?:ky luat|noi quy|nguoi lao dong)\b", topic)):
+        return None
+    for sentence in re.split(r"[.!?;\n]+", draft):
+        claim = normalize_for_search(sentence)
+        # Split an explicit prohibition from any proposed alternative in the same sentence.
+        for part in re.split(r"\b(?:ma phai|nhung co the|thay vao do|tuy nhien)\b", claim):
+            if re.search(r"\b(?:khong|chua|cam|tranh|khong duoc phep)\b", part):
+                continue
+            if (re.search(r"\b(?:ky luat|ap dung|hinh thuc|xu ly)\b.{0,65}\bcanh cao\b", part)
+                    or (re.search(r"\b(?:den tre|di tre|di muon|di lam muon|den muon)\b", claim)
+                        and re.search(r"\bsa thai\b", part)
+                        and not re.search(r"\b(?:dieu 125|tai pham|tu y bo viec)\b", claim))):
+                return (
+                    "Sửa ví dụ theo đúng căn cứ đã cấp. Chỉ minh họa việc cấm phạt tiền hoặc "
+                    "cắt lương thay xử lý kỷ luật. Không tự đề xuất hình thức kỷ luật khác."
+                )
+    return None
+
+
 def labor_answer(
     query: str, mode: str, evidence: Sequence[RetrievedDoc], *, explain_separate_relationship: bool = False,
 ) -> str | None:

@@ -73,6 +73,7 @@ _WRITER_BY_MODE = {
         "Bảng Markdown giữ nguyên mọi dòng, tên, số tiền đầy đủ bằng đồng và tổng di sản ròng. "
         "Nếu có exact_fraction, điền cột Tỷ lệ di sản bằng phân số đã tính. Nếu thiếu, chỉ cần cột Người hưởng và Số tiền (đồng), không dùng dấu gạch thay tỷ lệ. "
         "Nếu làm tròn, giữ cả cột Số tiền chính xác (đồng) và Phân bổ làm tròn (đồng). "
+        "Nếu căn cứ đã xác minh có Điều 644, nêu tại Bước 3 cả khi không cần trích bù. "
         "Không tự suy ra quan hệ cha mẹ, tình trạng sống hoặc người hưởng thế vị."
     ),
     "CRIMINAL_AGE": (
@@ -81,7 +82,9 @@ _WRITER_BY_MODE = {
         "Nêu tuổi tại ngày thực hiện hành vi, giữ đúng số năm, tháng và ngày của age_str hoặc kết quả đã tính. "
         "Nêu mức cao nhất của hình phạt chính và loại tội theo Điều 9, chỉ dùng khung của đúng khoản đang xét. "
         "Tách hình phạt bổ sung khỏi khung chính. Điều thuộc danh mục không quyết định mức độ của tội. "
-        "Tách quy tắc chung của Điều 12 và việc áp dụng vào đề. Từ đủ 14 đến dưới 16 tuổi, xét cả danh mục và mức độ. "
+        "Tách quy tắc chung của Điều 12 và việc áp dụng vào đề. Chỉ xét điều về tội đang hỏi, không chép danh mục. "
+        "Từ đủ 14 đến dưới 16 tuổi, chỉ đáp ứng khi đồng thời thuộc danh mục khoản 2 Điều 12 "
+        "và là tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng. "
         "Từ đủ 16 tuổi, giữ ngoại lệ trừ những tội phạm mà Bộ luật có quy định khác. "
         "Kết luận rõ “đáp ứng điều kiện tuổi” hoặc “không đáp ứng điều kiện tuổi” theo kết quả đã kiểm chứng. "
         "Chỉ kết luận trong phạm vi điều kiện tuổi, không kết luận có tội."

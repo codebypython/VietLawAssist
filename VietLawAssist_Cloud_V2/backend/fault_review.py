@@ -23,6 +23,11 @@ _FORESIGHT = re.compile(r"\b(?:nhan thay truoc|thay truoc|luong truoc|du lieu tr
 _CONSEQUENCE = re.compile(
     r"\b(?:hau qua|rui ro|nguy co|su co|nguy hai|gay (?:hai|thiet hai|thuong tich))\b"
 )
+_PARENTHETICAL = re.compile(r"\([^()\r\n]*\)")
+_CAUSAL_COMPLEMENT = re.compile(
+    r"^(?:duoc )?rang (?:viec|hanh vi)\b(?:(?!\b(?:con|nguoc lai|trong khi)\b) [a-z0-9]+){1,32}"
+    r" (?:co the |se )?(?:gay|dan den|lam phat sinh) (?:ra )?(?:hau qua|rui ro|nguy co|su co|thiet hai)\b"
+)
 _RISK_PLUS_BELIEF = re.compile(r"\bbiet (?:ro )?(?:rui ro|nguy co)\b.*\bnhung (?:van )?(?:tin|cho rang)\b")
 _HYPOTHETICAL = re.compile(r"\b(?:(?:thi (?:do |day )?|do |day )la|thi thuoc)\b")
 _UNCERTAIN = re.compile(
@@ -93,7 +98,8 @@ def _sentences(answer: str):
             yield sentence, heading
 
 
-def _actual_foresight(claim: str) -> set[bool]:
+def _actual_foresight(part: str) -> set[bool]:
+    claim = normalize_for_search(_PARENTHETICAL.sub(" ", part))
     if not _CONSEQUENCE.search(claim):
         return set()
     seen = set()
@@ -101,8 +107,9 @@ def _actual_foresight(claim: str) -> set[bool]:
         prefix = claim[:match.start()]
         if _DUTY.search(prefix) or _MODAL_NEGATIVE.search(prefix):
             continue
-        tail = claim[match.end():].split()[:12]
-        if not _CONSEQUENCE.search(" ".join(tail)):
+        tail = claim[match.end():].strip()
+        near_consequence = _CONSEQUENCE.search(" ".join(tail.split()[:12]))
+        if not near_consequence and not _CAUSAL_COMPLEMENT.match(tail):
             continue
         seen.add(not bool(_NEGATIVE.search(prefix)))
     risk = _RISK_PLUS_BELIEF.search(claim)
@@ -161,7 +168,7 @@ def fault_teaching_issue(
                 labeled_definition or _DEFINITION.search(claim) or _ATTRIBUTED_LABEL.search(claim)
             ):
                 continue
-            facts = _actual_foresight(claim)
+            facts = _actual_foresight(part)
             if facts == ({True} if label == "cau tha" else {False}):
                 return ("Đối chiếu Điều 11 BLHS 2015. " if cited else "") + _RULE
     return None

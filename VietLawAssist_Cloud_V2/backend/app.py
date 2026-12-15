@@ -60,9 +60,9 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
     resolve_temperature,
 )
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
-from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl
+from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl, qhpl_draft_issue
 from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
-from VietLawAssist_Cloud_V2.backend.labor_propositions import labor_answer
+from VietLawAssist_Cloud_V2.backend.labor_propositions import disciplinary_example_issue, labor_answer
 from VietLawAssist_Cloud_V2.backend.public_propositions import (
     classify as public_proposition,
     constitutional_powers,
@@ -1126,6 +1126,10 @@ def create_app(
                             mode=review_mode.value, question=solving_query, draft=text,
                             reference=symbolic.answer, anchor=anchor,
                         )
+                    if trace and not problem and review_mode == ArchetypeMode.QHPL_STRUCTURE:
+                        problem = qhpl_draft_issue(solving_query, text)
+                    if trace and not problem and review_mode == ArchetypeMode.TRUE_FALSE:
+                        problem = disciplinary_example_issue(solving_query, text)
                     if trace and not problem:
                         problem = v3_chat.study_reference_issue(text, model_bundle.evidence, reference_ids)
                     if trace and not problem:
@@ -1374,13 +1378,26 @@ def create_app(
                             },
                         ]
                         if strict:
-                            # A rejected draft is generated data and cannot supply instructions.
+                            # Keep the first prompt intact. For a verified calculation, rewrite
+                            # from the checked facts instead of repeating a rejected derivation.
+                            rewrite = bool(
+                                trace and compose and anchor and anchor.get("status") == "VERIFIED"
+                                and review_mode in {ArchetypeMode.CRIMINAL_AGE, ArchetypeMode.CIVIL_INHERIT}
+                            )
+                            correction = repair_messages[-1]["content"]
+                            if rewrite:
+                                feedback = guardrail.get("grounding_issue") or "Kiểm tra lại các căn cứ."
+                                correction = (
+                                    "Viết lại từ du_kien_doi_chieu và ket_qua_bo_giai trong tin đầu. "
+                                    "Giữ đúng kết quả và giải thích từng bước. "
+                                    f"{feedback} Chỉ viện dẫn căn cứ đã cấp trong bài."
+                                )
                             repair_messages = [
                                 *llm_messages,
                                 {"role": "user", "content": encode_prompt_data({
                                     "cau_hoi": route_query,
-                                    "ban_nhap_can_sua": candidate,
-                                    "yeu_cau_doi_chieu": repair_messages[-1]["content"],
+                                    "ban_nhap_can_sua": "" if rewrite else candidate,
+                                    "yeu_cau_doi_chieu": correction,
                                 })},
                             ]
                         repair_block = None
@@ -1507,7 +1524,10 @@ def create_app(
                 }
 
             if strict and scope_kind == "mixed" and status == "answer":
-                answer += "\n\n" + STRICT_REFUSAL.answer
+                answer += "\n\n" + (
+                    "Phần yêu cầu còn lại nằm ngoài phạm vi môn Pháp luật đại cương."
+                    if trace else STRICT_REFUSAL.answer
+                )
 
             if trace:
                 trace.advance("saving")
