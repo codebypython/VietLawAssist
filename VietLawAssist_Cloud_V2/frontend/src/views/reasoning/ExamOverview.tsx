@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
 import { ArrowDown, ChevronRight } from "lucide-react";
 import type { ExamPart, ExamProvenance, Hit } from "@/api/types";
-import { lawHit, selectPartSource, studySection } from "@/context/evidence";
-import { examExcerpt, examHeading } from "@/context/exam-response";
+import { examPartSource, lawHit, studySection } from "@/context/evidence";
+import { jumpToExamPart } from "@/context/exam-jump";
+import { examExcerpt, examSourceTargets } from "@/context/exam-response";
 import { type OpenSource } from "./CitationPanel";
 import { modes } from "./constants";
 import "./exam-overview.css";
@@ -22,43 +24,37 @@ const origins = new Map([
   ["evidence_only", "Chỉ có căn cứ tham khảo"],
 ]);
 
-function jumpToPart(rootId: string, label: string) {
-  const body = document.getElementById(rootId)?.querySelector<HTMLElement>(".answer-body");
-  if (!body) return;
-  const section = body.closest("details");
-  if (section) section.open = true;
-  const heading = Array.from(body.querySelectorAll<HTMLHeadingElement>("h3")).find(
-    (node) => examHeading(node.textContent ?? "") === examHeading(label),
-  );
-  const destination = heading ?? body;
-  destination.tabIndex = -1;
-  destination.focus({ preventScroll: true });
-  destination.scrollIntoView({ block: "start" });
+function formattedDay(day: string) {
+  return day.split("-").reverse().join("/");
 }
 
 function Sources({ part, hits, open }: { part: ExamPart; hits: Hit[]; open: OpenSource }) {
-  if (!part.source_ids.length) return null;
+  const targets = examSourceTargets(part);
+  if (!targets.length) return null;
   return (
     <ul className="exam-sources" aria-label="Căn cứ của câu">
-      {part.source_ids.map((id) => {
-        const hit = selectPartSource(hits, id, part.as_of);
+      {targets.map((target) => {
+        const { id, asOf, explicitDate } = target;
+        const key = id + "@" + (asOf ?? "");
+        const date = explicitDate && asOf ? " · " + formattedDay(asOf) : "";
+        const hit = examPartSource(hits, target);
         if (!hit || (!lawHit(hit) && !studySection(hit) && !hit.book))
-          return <li className="sub" key={id}>{hit?.title || id} · Không có trích đoạn để mở</li>;
+          return <li className="sub" key={key}>{hit?.title || id}{date} · Không có trích đoạn để mở</li>;
         const title = lawHit(hit) && hit.article_number
           ? ["Điều " + hit.article_number, hit.law_code || hit.law_name].filter(Boolean).join(" · ")
           : hit.title || id;
         return (
-          <li key={id}>
+          <li key={key}>
             <button
               type="button"
               className="quiet"
               onClick={() => {
                 if (hit.book) open({ book: hit.book, fixture: hit.fixture, context: part.label });
                 else if (studySection(hit)) open({ studyNote: hit, context: part.label });
-                else open({ articleId: id, snapshot: hit, asOf: part.as_of, context: part.label });
+                else open({ articleId: id, snapshot: hit, asOf, context: part.label });
               }}
             >
-              {title}
+              {title}{date}
               <ChevronRight aria-hidden="true" />
             </button>
           </li>
@@ -75,6 +71,18 @@ export function ExamOverview({ exam, query, rootId, hits, open }: {
   hits: Hit[];
   open: OpenSource;
 }) {
+  const pendingJump = useRef<(() => void)>();
+  useLayoutEffect(() => () => {
+    pendingJump.current?.();
+    pendingJump.current = undefined;
+  }, [rootId]);
+
+  function jump(trigger: HTMLButtonElement, label: string) {
+    pendingJump.current?.();
+    const body = document.getElementById(rootId)?.querySelector<HTMLElement>(".answer-body");
+    pendingJump.current = body ? jumpToExamPart(body, trigger, label) : undefined;
+  }
+
   const answered = exam.parts.filter((part) => part.status === "answer").length;
   const titleId = rootId + "-outline";
   return (
@@ -89,10 +97,13 @@ export function ExamOverview({ exam, query, rootId, hits, open }: {
           {exam.parts.map((part) => {
             const excerpt = examExcerpt(query, part);
             const origin = origins.get(part.source);
+            const required = part.requires_results ?? [];
+            const related = part.depends_on.filter((label) => !required.includes(label));
+            const hasDatedSources = Object.values(part.source_dates ?? {}).some((ids) => ids.length > 0);
             return (
               <li key={part.label}>
                 <div className="exam-part-heading">
-                  <button type="button" className="quiet exam-jump" onClick={() => jumpToPart(rootId, part.label)}>
+                  <button type="button" className="quiet exam-jump" onClick={(event) => jump(event.currentTarget, part.label)}>
                     {part.label}
                     <ArrowDown aria-hidden="true" />
                   </button>
@@ -104,11 +115,12 @@ export function ExamOverview({ exam, query, rootId, hits, open }: {
                   <p className="sub">
                     {[
                       Object.prototype.hasOwnProperty.call(modes, part.mode) ? modes[part.mode] : undefined,
-                      part.as_of && "Đối chiếu ngày " + part.as_of.split("-").reverse().join("/"),
+                      part.as_of && !hasDatedSources && "Đối chiếu ngày " + formattedDay(part.as_of),
                       origin,
                     ].filter(Boolean).join(" · ")}
                   </p>
-                  {part.depends_on.length > 0 && <p className="sub">Dùng kết quả của {part.depends_on.join(", ")}.</p>}
+                  {required.length > 0 && <p className="sub">Cần kết quả của {required.join(", ")}.</p>}
+                  {related.length > 0 && <p className="sub">Có liên hệ với {related.join(", ")}.</p>}
                   <Sources part={part} hits={hits} open={open} />
                 </details>
               </li>

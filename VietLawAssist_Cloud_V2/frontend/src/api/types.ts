@@ -157,6 +157,9 @@ export interface ExamPart {
   source_ids: string[];
   as_of?: string;
   depends_on: string[];
+  requires_results?: string[];
+  /** Verified statutory snapshots associated with this part, grouped by date. */
+  source_dates?: Record<string, string[]>;
   /** Half-open Unicode code point range over the original question. */
   start: number;
   end: number;

@@ -1,6 +1,6 @@
 import type { ClauseNumber, CourseSource, ExamPart, Hit } from "../api/types";
 import type { Turn } from "./history";
-import { examHeading } from "./exam-response.ts";
+import { examHeading, examSourceTargets, type ExamSourceTarget } from "./exam-response.ts";
 import { evidenceOnly, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import {
@@ -185,8 +185,8 @@ export function annotate(turn: Turn) {
     if (!part) return false;
     let members = allowedCache.get(part);
     if (!members) {
-      members = new Set(part.source_ids
-        .map((id) => selectPartSource(sources, id, part.as_of))
+      members = new Set(examSourceTargets(part)
+        .map((target) => examPartSource(sources, target))
         .filter((item) => item !== undefined));
       allowedCache.set(part, members);
     }
@@ -230,8 +230,9 @@ export function annotate(turn: Turn) {
         let start = part.indexOf(claim);
         while (start >= 0) {
           const scope = partAt(start);
-          const index = sources.findIndex((h) =>
+          const candidates = sources.filter((h) =>
             sourceId(h) === source_id && lawHit(h) && allowed(h, scope));
+          const index = candidates.length === 1 ? sources.indexOf(candidates[0]) : -1;
           const hit = sources[index];
           if (hit && (typeof item.clause_number !== "string" || (
             item.quote && matchesExcerpt(hit, item) &&
@@ -419,6 +420,12 @@ export function selectPartSource(hits: Hit[], id: string, asOf?: string): Hit | 
   if (hits.some((hit) => sourceId(hit) === id && lawHit(hit) !== lawHit(first))) return;
   if (exact.some((hit) => !hit.content?.trim() || !sameSavedSource(first, hit))) return;
   return first;
+}
+
+export function examPartSource(hits: Hit[], target: ExamSourceTarget): Hit | undefined {
+  const hit = selectPartSource(hits, target.id, target.asOf);
+  if (target.explicitDate && (!hit || !lawHit(hit) || hit.as_of !== target.asOf)) return;
+  return hit;
 }
 
 function validDay(value: string) {
