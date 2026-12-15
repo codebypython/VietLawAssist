@@ -9,6 +9,7 @@ import time
 
 from .exam_estate import solve_estate_exam
 from .estate_exam_writer import write_estate
+from .exam_verified import specialized_answers, verified_section
 from .v3_chat import ChatTrace
 
 
@@ -16,7 +17,7 @@ def _part_row(part, status, source, source_ids=(), day=None):
     return {
         "label": part.label, "start": part.start, "end": part.end, "mode": part.mode,
         "status": status, "source": source, "source_ids": list(dict.fromkeys(source_ids)),
-        "depends_on": list(part.depends_on), "as_of": day,
+        "depends_on": list(part.depends_on), "requires_results": list(part.requires_results), "as_of": day,
     }
 
 
@@ -55,14 +56,16 @@ async def _paired(app, req, trace, result, hit):
     return _numbered_answers(parts, response["answer"]), rows, meta, [stat]
 
 
-async def _separate(app, req, request, trace, run):
+async def _separate(app, req, request, trace, run, hit):
     rows, stats, sections = [], [], {}
     meta = {"statutory_hits": [], "textbook_hits": [], "warnings": [], "missing_citations": []}
     hits, done = set(), set()
+    trace.advance("solver")
+    prepared = await asyncio.to_thread(specialized_answers, trace.exam, app.state.unified_rag.legal)
     trace.advance(None)
     for part in trace.exam.parts:
         remaining = trace.deadline - time.perf_counter()
-        if not set(part.depends_on).issubset(done) or remaining <= 0:
+        if part.label not in prepared and (not set(part.requires_results).issubset(done) or remaining <= 0):
             sections[part.label] = ("Chưa đủ kết quả từ các ý trước để kết luận." if remaining > 0 else
                                     "Đã hết thời gian xử lý. Hãy gửi riêng ý này cùng dữ kiện liên quan.")
             rows.append(_part_row(part, "partial", "incomplete"))
@@ -72,12 +75,28 @@ async def _separate(app, req, request, trace, run):
         child.started = trace.started
         child.advance("interpretation")
         prompt = part.prompt
-        if part.depends_on:
-            prior = "\n".join(f"{name}. {sections[name]}" for name in part.depends_on)
+        if part.requires_results and part.label not in prepared:
+            prior = "\n".join(f"{name}. {sections[name]}" for name in part.requires_results)
             prompt = f"{part.context}\n\nKết quả đã đối chiếu của các ý liên quan:\n{prior}\n\n{part.question}"
         child_req = req.model_copy(update={"query": prompt, "archetype_mode": part.mode,
                                            "messages": [], "inheritance_case_action": "new"})
         try:
+            if part.label in prepared:
+                result = prepared[part.label]
+                answer, source, day, evidence, extra, metric = await verified_section(
+                    app, part, result, child, hit,
+                )
+                for item in evidence:
+                    pair = item["doc_id"], item["as_of"]
+                    if pair not in hits:
+                        hits.add(pair)
+                        meta["statutory_hits"].append({**item, "rank": len(meta["statutory_hits"]) + 1})
+                rows.append({**_part_row(part, result["status"], source, result["source_ids"], day), **extra})
+                if result["status"] == "answer":
+                    done.add(part.label)
+                sections[part.label] = answer
+                stats.append(metric)
+                continue
             async with asyncio.timeout(max(0, trace.deadline - time.perf_counter())):
                 reply, error = await run(child_req, None, request, child, exam_part=part)
         except (OSError, sqlite3.OperationalError):
@@ -95,7 +114,7 @@ async def _separate(app, req, request, trace, run):
         stat, prov = reply["telemetry"], reply["provenance"]
         day = prov.get("as_of")
         source = prov["answer_source"]
-        outcome = "error" if error else stat["outcome"]
+        outcome = stat["outcome"]
         if error:
             outcome = "error"
         elif source in ("clarification", "missing_context"):
@@ -133,8 +152,7 @@ async def answer_exam(app, req, request, trace, run, hit):
     state = app.state
     session, exam = req.session_id, trace.exam
     trace.interpretation = exam.as_dict()
-    mode = exam.parts[0].mode if len({p.mode for p in exam.parts}) == 1 else "FREE_CHAT"
-    trace.interpretation["mode"] = mode
+    mode = trace.interpretation["mode"]
     user_id = state.session_store.append_turn(session, "user", req.query, mode=mode)
     paired = None
     if mode == "CIVIL_INHERIT":
@@ -143,7 +161,7 @@ async def answer_exam(app, req, request, trace, run, hit):
     if paired:
         answer, rows, meta, stats = await _paired(app, req, trace, paired, hit)
     else:
-        answer, rows, meta, stats = await _separate(app, req, request, trace, run)
+        answer, rows, meta, stats = await _separate(app, req, request, trace, run, hit)
 
     trace.advance("saving")
     complete = all(row["status"] == "answer" for row in rows)
