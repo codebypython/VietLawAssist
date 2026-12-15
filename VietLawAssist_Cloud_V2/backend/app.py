@@ -1494,6 +1494,8 @@ def create_app(
                                     issue=guardrail.get("grounding_issue"),
                                     citation_issue=invalid_reference or missing_reference or contradicted,
                                     allowed_titles=allowed_titles,
+                                    sources=model_bundle.evidence,
+                                    required=reference_ids,
                                 )
                             elif rewrite:
                                 feedback = guardrail.get("grounding_issue") or "Kiểm tra lại các căn cứ."
@@ -1504,7 +1506,7 @@ def create_app(
                                 )
                             else:
                                 correction = repair_messages[-1]["content"]
-                            if trace and not rewrite:
+                            if trace and not rewrite and not restart_exam:
                                 correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
                             repair_messages = [
                                 *llm_messages,

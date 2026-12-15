@@ -276,7 +276,26 @@ _EXAM_REPAIR_FOCUS = {
 }
 
 
-def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles):
+def _exam_study_sources(sources, required):
+    """Remind the model of required and available study IDs in the packed evidence."""
+    strict = []
+    available = []
+    for doc in sources:
+        if doc.doc_type != "textbook" or not doc.content.strip() or not _STUDY_ID.fullmatch(doc.doc_id):
+            continue
+        if doc.doc_id in required:
+            strict.append(f"[{doc.doc_id}]")
+        else:
+            available.append(f"[{doc.doc_id}]")
+    reminder = ""
+    if strict:
+        reminder += " Dùng đúng mã học liệu bắt buộc " + ", ".join(dict.fromkeys(strict)) + "."
+    if available:
+        reminder += " Khi dùng học liệu khác, dẫn mã trong " + ", ".join(dict.fromkeys(available)) + "."
+    return reminder
+
+
+def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles, sources=(), required=()):
     """Direct the single V3 retry from verified inputs, without a rejected draft."""
     focus = _EXAM_REPAIR_FOCUS[mode]
     feedback = f" Điểm cần sửa. {issue}" if issue else ""
@@ -284,8 +303,10 @@ def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles):
     return (
         "Soạn lại toàn bộ lời giải từ cau_hoi, du_kien_doi_chieu, ket_qua_bo_giai "
         "và các đoạn trích trong tin đầu. " + focus + feedback + citations
-        + f" Phạm vi điều luật. {allowed_titles}. Dẫn đúng khoản, điểm được trích "
+        + f" Không viện dẫn ngoài danh sách: {allowed_titles}. Nếu thiếu căn cứ, "
+        "nêu rõ phần chưa thể khẳng định. Dẫn đúng khoản, điểm được trích "
         "sau mệnh đề mà đoạn nguồn hỗ trợ. Chỉ trả lời giải đã sửa."
+        + _exam_study_sources(sources, required)
     )
 
 
