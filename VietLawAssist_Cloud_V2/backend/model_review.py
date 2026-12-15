@@ -19,7 +19,7 @@ from VietLawAssist_Cloud_V2.backend.tf_verifier import (
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import ART_12_CLAUSE_2_CATALOG
-from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, strip_vietnamese_diacritics
 
 
 VPPL_FAULT_REPAIR_GUIDANCE = (
@@ -29,6 +29,49 @@ VPPL_FAULT_REPAIR_GUIDANCE = (
     "hoặc không dự liệu hậu quả. Nếu dữ kiện xác lập không có lỗi, nêu căn cứ. "
     "Nếu thiếu dữ kiện, chỉ rõ mục nào chưa đủ dữ kiện và không suy đoán lỗi."
 )
+
+
+_VPPL_FAULT_ITEMS = {"ly tri": "lý trí", "y chi": "ý chí"}
+_VPPL_FAULT_TERM = r"\b(?:ly[ \t]+tri|y[ \t]+chi)\b"
+# The format class excludes sentence boundaries and list numbers, so the
+# scan cannot restart within a run or backtrack against the list number.
+_VPPL_FIELD_START = r"(?:^|(?<=[.!?;|\n]))[ \t#>*_+\-]*(?:\d+[.)][ \t#>*_+\-]*)?"
+_VPPL_FIELDS = re.compile(
+    rf"{_VPPL_FIELD_START}"
+    rf"(?:(?:ve|mat|khia canh)[ \t]+)?(?P<heading>{_VPPL_FAULT_TERM})"
+    rf"|(?P<inline>{_VPPL_FAULT_TERM})(?=[*_ \t]*[:—–-])"
+)
+_VPPL_FIELD_END = re.compile(
+    _VPPL_FIELD_START +
+    r"(?:mat[ \t]+)?(?:chu quan|khach quan|chu the|khach the|phan [123]|"
+    r"ket luan|can cu phap ly)\b"
+)
+_VPPL_JOINED_LABELS = re.compile(
+    rf"^(?:(?:va|hoac)[ \t]+)?{_VPPL_FAULT_TERM}(?:[ \t]+(?:va|hoac))?$"
+)
+
+
+def missing_vppl_fault_items(text: str) -> tuple[str, ...]:
+    """Reject visibly empty or repeated fault fields, preserving narrative analysis."""
+    folded = strip_vietnamese_diacritics(text).lower()
+    mentions = {normalize_for_search(label) for label in re.findall(_VPPL_FAULT_TERM, folded)}
+    bodies: dict[str, set[str]] = {}
+    fields = list(_VPPL_FIELDS.finditer(folded))
+    for field, following in zip(fields, [*fields[1:], None]):
+        label = normalize_for_search(field["heading"] or field["inline"])
+        segment = folded[field.end():following.start() if following else len(folded)]
+        end = _VPPL_FIELD_END.search(segment)
+        body = normalize_for_search(segment[:end.start()] if end else segment)
+        bodies.setdefault(label, set())
+        if body and not _VPPL_JOINED_LABELS.fullmatch(body):
+            bodies[label].add(body)
+
+    missing = {label for label in _VPPL_FAULT_ITEMS if label not in mentions or bodies.get(label) == set()}
+    # Require a difference in the complete bodies, so independently reasoned
+    # uncertainty can share a short opening such as "Chưa đủ dữ kiện."
+    if not missing and set(bodies) == set(_VPPL_FAULT_ITEMS) and len(set.union(*bodies.values())) == 1:
+        missing.update(_VPPL_FAULT_ITEMS)
+    return tuple(display for label, display in _VPPL_FAULT_ITEMS.items() if label in missing)
 
 
 _CURRENCY = r"(?:tỷ|tỉ|triệu|nghìn|ngàn|vnd|vnđ|đồng|đ)"
@@ -815,8 +858,10 @@ def review_draft(*, mode: str, question: str, draft: str, reference: str,
         if _SECTION.findall(draft) != ["1", "2", "3"]:
             return "Giữ đủ ba phần xác định vi phạm, phân tích cấu thành và xác định loại vi phạm."
         normalized = normalize_for_search(draft)
-        components = ("khach quan", "chu quan", "chu the", "khach the", "ly tri", "y chi")
-        for term in components:
-            if term in normalize_for_search(reference) and term not in normalized:
-                return VPPL_FAULT_REPAIR_GUIDANCE if term in {"ly tri", "y chi"} else "Giữ đủ bốn mặt cấu thành và tách lý trí, ý chí trong mặt chủ quan khi đã có căn cứ."
+        reference_norm = normalize_for_search(reference)
+        components = ("khach quan", "chu quan", "chu the", "khach the")
+        if any(term in reference_norm and term not in normalized for term in components):
+            return "Giữ đủ bốn mặt cấu thành và tách lý trí, ý chí trong mặt chủ quan khi đã có căn cứ."
+        if any(normalize_for_search(item) in reference_norm for item in missing_vppl_fault_items(draft)):
+            return VPPL_FAULT_REPAIR_GUIDANCE
     return None

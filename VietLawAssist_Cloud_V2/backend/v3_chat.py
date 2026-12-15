@@ -399,16 +399,17 @@ def rubric_issue(mode, text, *, question="", evidence_text=""):
         return _open_answer_issue(mode, text, norm, question, evidence_text)
     terms = {
         "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
-        "VPPL_ELEMENTS": ("khách quan", "chủ quan", "chủ thể", "khách thể", "lý trí", "ý chí"),
+        "VPPL_ELEMENTS": ("khách quan", "chủ quan", "chủ thể", "khách thể"),
         "CRIMINAL_AGE": ("Điều 9", "Điều 12"),
     }
     missing = [term for term in terms.get(mode, ()) if normalize_for_search(term) not in norm]
+    if mode == "VPPL_ELEMENTS":
+        from VietLawAssist_Cloud_V2.backend.model_review import VPPL_FAULT_REPAIR_GUIDANCE, missing_vppl_fault_items
+        if missing_fault := missing_vppl_fault_items(text):
+            items = ", ".join([*missing, *missing_fault])
+            return f"Cần phân tích rõ {items}. {VPPL_FAULT_REPAIR_GUIDANCE}"
     if missing:
-        issue = "Cần phân tích rõ " + ", ".join(missing) + "."
-        if mode == "VPPL_ELEMENTS" and {"lý trí", "ý chí"}.intersection(missing):
-            from VietLawAssist_Cloud_V2.backend.model_review import VPPL_FAULT_REPAIR_GUIDANCE
-            return issue + " " + VPPL_FAULT_REPAIR_GUIDANCE
-        return issue
+        return "Cần phân tích rõ " + ", ".join(missing) + "."
     if mode == "TRUE_FALSE":
         if issue := tf_verdict_issue(text)[0]:
             return issue
