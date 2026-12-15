@@ -3503,11 +3503,7 @@ def _verify_age_penalty_options(
     if first["art_417_rule"]:
         age_fact += f" {first['art_417_rule']}."
     if age < 14:
-        rule = (
-            "Theo khoản 2 Điều 12 BLHS, mốc tuổi tối thiểu là đủ 14 tuổi. "
-            "Người trong đề chưa đủ 14 tuổi và không đáp ứng điều kiện tuổi."
-            if article == 123 else "Chưa đủ 14 tuổi theo Điều 12 BLHS."
-        )
+        rule = "Theo khoản 2 Điều 12 BLHS, người chưa đủ 14 tuổi không phải chịu trách nhiệm hình sự."
     elif age < 16:
         catalog_fact = "thuộc" if first["in_art_12_clause_2_catalog"] else "không thuộc"
         rule = (
@@ -3527,11 +3523,17 @@ def _verify_age_penalty_options(
             f"{_classification_basis(row['severity_resolved'], row['maximum_label'])} "
             f"Trong trường hợp này, người thực hiện hành vi {assessment}."
         )
-    lines.extend([
-        conclusion,
-        "Đây là kiểm tra điều kiện tuổi. Việc xác định khoản nào áp dụng cần dựa vào "
-        "tình tiết định khung và các yếu tố cấu thành tội phạm.",
-    ])
+    if age < 14:
+        lines.append(
+            "**Kết luận về tuổi** — Người trong đề chưa đến tuổi chịu trách nhiệm hình sự "
+            "tại thời điểm thực hiện hành vi. Kết luận này không phụ thuộc vào việc chọn khung hình phạt."
+        )
+    else:
+        lines.extend([
+            conclusion,
+            "Đây là kiểm tra điều kiện tuổi. Việc xác định khoản nào áp dụng cần dựa vào "
+            "tình tiết định khung và các yếu tố cấu thành tội phạm.",
+        ])
     answer = "\n\n".join(lines)
     return {
         "normalized_query": query,

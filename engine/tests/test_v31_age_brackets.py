@@ -133,4 +133,31 @@ def test_asgi_returns_grounded_age_result(tmp_path, monkeypatch, corpus):
     assert "không đáp ứng điều kiện tuổi" in payload["answer"].casefold()
     assert "khoản 1 điều 123" in payload["answer"].casefold()
     assert "khoản 2 điều 123" in payload["answer"].casefold()
+    assert "người trong đề chưa đến tuổi chịu trách nhiệm hình sự" in payload["answer"].casefold()
     assert worker.calls == []
+
+
+@pytest.mark.parametrize("age", [12, 13, 14, 15, 16])
+@pytest.mark.parametrize(
+    "description",
+    [
+        "tội giết người",
+        "tội giết người theo khoản 1 và khoản 2 Điều 123 BLHS",
+        "tội trộm cắp tài sản theo khoản 2 và khoản 3 Điều 173 BLHS",
+    ],
+)
+def test_multiple_brackets_explain_the_absolute_lower_age_limit(age, description, corpus):
+    reply = solve(f"An {age} tuổi thực hiện {description}. An có phải chịu TNHS không?", corpus)
+    assert reply.source == "symbolic"
+    assert reply.anchor["status"] == "CONDITIONAL"
+    assert reply.anchor["criminal_liability_determined"] is False
+    assert reply.anchor["age_years"] == age
+    text = reply.answer.casefold()
+    if age < 14:
+        assert reply.anchor["age_requirement_met"] is False
+        assert "người chưa đủ 14 tuổi không phải chịu trách nhiệm hình sự" in text
+        assert "người trong đề chưa đến tuổi chịu trách nhiệm hình sự" in text
+        assert "không đáp ứng điều kiện tuổi" in text
+    else:
+        assert "phải chịu trách nhiệm hình sự" not in text
+        assert "chưa đến tuổi chịu trách nhiệm hình sự" not in text
