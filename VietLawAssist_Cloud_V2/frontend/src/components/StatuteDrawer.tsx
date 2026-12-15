@@ -228,14 +228,14 @@ function LawDrawer({
         return rows[0]!;
       }
       if (request.preview && request.articleNumber && request.lawCode) {
-        const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode };
+        const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode, asOf: request.asOf };
         const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
-        if (rows.length !== 1)
-          throw Error("Chưa xác định được văn bản. Hãy kiểm tra số điều trong Tra cứu luật.");
+        if (rows.length !== 1 || (request.asOf && rows[0]!.as_of !== request.asOf))
+          throw Error("Hãy kiểm tra lại số điều và ngày áp dụng trong Tra cứu luật.");
         return rows[0]!;
       }
       if (!request.articleId) throw Error("Không có mã nguồn cho điều luật này.");
-      const item = await apiClient.getArticleById(request.articleId);
+      const item = await apiClient.getArticleById(request.articleId, request.asOf);
       if (
         item.article_id !== request.articleId ||
         (request.lawCode && item.law_code !== request.lawCode) ||
@@ -295,19 +295,21 @@ function LawDrawer({
         {archived && (
           <p className="sub">
             Bản lưu cùng lời giải
-            {request.asOf ? " · Ngày đối chiếu " + request.asOf.slice(0, 10) : ""}
+            {request.asOf ? " · Ngày áp dụng " + request.asOf.slice(0, 10).split("-").reverse().join("/") : ""}
           </p>
         )}
         {!archived && current && (
           <p className="sub">
             Văn bản đang có trong kho
+            {current.as_of && " · Ngày áp dụng " + current.as_of.slice(0, 10).split("-").reverse().join("/")}
+            {current.legal_update_notice && <span className="block">{current.legal_update_notice}</span>}
             {request.preview ? " · Tra cứu theo đề, chưa phải căn cứ của lời giải." : ""}
           </p>
         )}
         {archived ? (
           error ? (
             <div role="status" className="callout">
-              Không đối chiếu được với kho hiện tại. Bạn vẫn có thể đọc bản lưu.{" "}
+              Chưa đối chiếu được điều luật theo ngày áp dụng. Bạn vẫn có thể đọc bản lưu.{" "}
               <button type="button" className="quiet" onClick={refresh}>
                 Thử lại
               </button>
@@ -332,7 +334,7 @@ function LawDrawer({
             <strong>Câu trả lời có thể chưa chính xác</strong>
             <p>Văn bản trong kho đã thay đổi. Phần bên dưới giữ nguyên bản lưu khi làm bài.</p>
             <details>
-              <summary>So sánh với bản đang có trong kho</summary>
+              <summary>So sánh với bản trong kho cho cùng ngày áp dụng</summary>
               <p className="sub">
                 {[current?.law_name, current?.source_doc, current?.effective_date]
                   .filter(Boolean)

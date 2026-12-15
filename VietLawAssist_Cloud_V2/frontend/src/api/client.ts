@@ -419,8 +419,15 @@ export const apiClient = {
     return requestJson<ArticleList>(`/api/v1/corpus/articles?${params.toString()}`);
   },
 
-  getArticleById: (articleId: string) =>
-    requestJson<StatuteArticle>(`/api/v1/corpus/articles/${encodeURIComponent(articleId)}`),
+  getArticleById: async (articleId: string, asOf?: string) => {
+    const suffix = asOf ? "?" + new URLSearchParams({ as_of: asOf }) : "";
+    const item = await requestJson<StatuteArticle>(
+      `/api/v1/corpus/articles/${encodeURIComponent(articleId)}${suffix}`,
+    );
+    if (asOf && item.as_of !== asOf)
+      throw Error("Điều luật trả về không khớp ngày áp dụng.");
+    return item;
+  },
 
   lookupStatute: ({
     articleNumber,

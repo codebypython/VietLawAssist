@@ -151,10 +151,10 @@ export default function CorpusExplorer({
                 onClick={() =>
                   open({
                     articleId: id,
+                    asOf: h.as_of,
                     ...(typeof exact?.clause === "string" && {
                       snapshot: { ...h, content: h.content || ("full_text" in h ? h.full_text : undefined),
                         doc_id: id, doc_type: "article" },
-                      asOf: h.as_of,
                     }),
                     clauses: exact?.clause ? [exact.clause] : [],
                     point: exact?.point,

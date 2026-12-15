@@ -281,6 +281,7 @@ export interface StatuteRequest {
 
 export interface StatuteArticle {
   as_of?: string;
+  legal_update_notice?: string;
   clause_number?: ClauseNumber;
   edition_id?: string;
   document_number?: string;
