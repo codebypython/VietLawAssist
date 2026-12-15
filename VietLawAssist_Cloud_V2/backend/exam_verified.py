@@ -9,6 +9,7 @@ from .estate_exam_writer import _collect
 from .evidence_packing import PackingError, count_prompt_tokens
 from .exam_age import solve_age_parts
 from .exam_ownership import solve_ownership_estate
+from .exam_partial_will import solve_partial_will
 from .exam_plan import Exam
 from .exam_classroom import classroom_messages, missing_sanction, prepare_classroom_part, render_classroom_answer
 from .exam_succession import solve_successive_estates
@@ -23,7 +24,7 @@ def specialized_answers(exam, legal):
         section = Exam(tuple(group))
         if len(section.parts) < 2 or any(p.mode != "CIVIL_INHERIT" for p in section.parts):
             continue
-        for solve in (solve_successive_estates, solve_ownership_estate):
+        for solve in (solve_successive_estates, solve_ownership_estate, solve_partial_will):
             if solved := solve(section, legal):
                 results.update(solved)
                 break

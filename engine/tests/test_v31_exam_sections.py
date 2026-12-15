@@ -41,3 +41,20 @@ def test_mixed_exam_preserves_two_openings_and_two_age_dates(candidate):
                        for key in row["source_ids"])
     assert payload["provenance"]["exam"]["complete"]
     assert payload["answer"].count("Bước 5") == 2
+
+
+def test_partial_will_contingency_keeps_uncertain_funding_out_of_the_final_allocations(candidate):
+    payload, rows = post(candidate, dev("estate-partial-gift"))
+    assert [row["status"] for row in rows] == ["answer"] * 3
+    assert rows[0]["facts"]["lapsed_legacy_exact_vnd"] == "150000000"
+    assert rows[1]["facts"]["actual_intestate_mass_exact_vnd"] == "902000000"
+    alt = rows[2]["facts"]
+    assert alt["actual_intestate_mass_exact_vnd"] == "752000000"
+    assert alt["sources_of_supplement"]["status"] == "underdetermined"
+    assert alt["allocations_exact_vnd"] is None
+    assert set(alt["supplement_exact_vnd"].values()) == {"448000000/9"}
+    assert "minh họa" in payload["answer"]
+    assert "điểm c khoản 2 Điều 650" in payload["answer"].split("## Ý b")[0]
+    assert all(row["as_of"] == "2025-08-20" for row in rows)
+    assert "điểm c khoản 2 Điều 650" not in payload["answer"].split("## Ý c")[1]
+    assert "điểm a và c khoản 2 Điều 650" not in payload["answer"].split("## Ý c")[1]
