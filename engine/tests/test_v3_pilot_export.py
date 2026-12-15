@@ -74,19 +74,25 @@ def test_preview_hashes_only_verified_dated_complete_source_and_preserves_target
     authored = [authored_row("QPPL_STRUCTURE", index) for index in range(24)]
     authored[1]["required_sources"] = ["BLDS2015:655"]
     authored[2]["as_of"] = "2035-01-01"
+    # An open edition may be used beyond the audit. A closed edition must still fail.
+    authored[3].update(required_sources=["BLDS2015:653"], as_of="2035-01-01")
     source_hash = "Hàng thừa kế, gồm các trường hợp quy định."
     catalog = SourceCatalog([
         Source("BLDS2015_D651", "legal", source_hash, date(2017, 1, 1), None, True, date(2026, 12, 14)),
+        Source("BLDS2015_D653", "legal", "Bản giả lập đã kết thúc.", date(2017, 1, 1),
+               date(2035, 1, 1), True, date(2026, 12, 14)),
         Source("BLDS2015_D655", "legal", "Văn bản không xác minh.", date(2017, 1, 1), None, False),
     ])
     rows = bind_cases(authored, lock)
     training, spans, audits = context_preview(rows, catalog)
+    future = next(row for row in training["train"] if row["id"] == authored[2]["id"])
+    assert future["as_of"] == "2035-01-01"
     assert len(training["train"]) == 18 and len(spans) == 1
     assert all(row["answer"] == authored[0]["gold"] for row in training["train"])
     assert spans[0]["text_sha256"] == sha256(source_hash.encode()).hexdigest()
     rejected = {row["id"]: row["failed_sources"][0]["status"]
                 for row in audits if row["failed_sources"]}
-    assert rejected == {authored[1]["id"]: "unverified_effectivity", authored[2]["id"]: "unverified_effectivity"}
+    assert rejected == {authored[1]["id"]: "unverified_effectivity", authored[3]["id"]: "wrong_edition"}
 
 
 def test_prepare_detects_reuse_and_d80_drift_and_never_writes_verification(tmp_path):

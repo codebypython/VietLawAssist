@@ -59,7 +59,12 @@ def test_exact_clause_date_and_source_bound_to_candidate(local_inputs):
     assert "tài sản chung của vợ chồng được chia đôi, trừ trường hợp" in clause["unit_content"]
     assert "thỏa thuận về chế độ tài sản" in clause["unit_content"]
     assert legal.lookup(supplement.ARTICLE_ID, date(2025, 3, 1), clause="5") is None
-    assert legal.get_article(supplement.ARTICLE_ID, date(2026, 12, 15)) is None
+    for day in (date(2026, 12, 15), date(2027, 1, 13), date(2027, 12, 14)):
+        assert legal.get_article(supplement.ARTICLE_ID, day).doc_id == supplement.ARTICLE_ID
+        applied = legal.lookup(supplement.ARTICLE_ID, day, clause="2")
+        assert applied["unit_content"] == clause["unit_content"]
+        assert applied["source_url"] == supplement.ARTICLE_URL
+        assert legal.lookup(supplement.ARTICLE_ID, day, clause="5") is None
     assert any(row["master_id"] == supplement.ARTICLE_ID for row in legal.search(
         "tài sản chung của vợ chồng được chia đôi", date(2025, 3, 1), limit=20,
     ))
