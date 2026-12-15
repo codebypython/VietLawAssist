@@ -92,6 +92,44 @@ class ClassroomClause:
     def delegation(self) -> bool:
         return self.permission and normalize_for_search(self.action).startswith("uy quyen ")
 
+    def exception_issue(self, answer: str) -> str | None:
+        """Reject explicit reapplication of the same conduct inside its exception."""
+        if not self.excluded:
+            return None
+
+        # Match the named action, allowing a restatement without a time or recipient.
+        # An unrelated duty in the same situation is not a contradiction.
+        action = normalize_for_search(self.action)
+        stem = re.split(r" (?:truoc khi|sau khi|cho nguoi|trong vong) ", action, maxsplit=1)[0]
+        if len(stem.split()) < 2:
+            stem = action
+        activity = re.escape(stem)
+        actor = normalize_for_search(self.actor)
+        subject = "|".join(re.escape(s) for s in (actor, " ".join(actor.split()[:2])))
+        modal = normalize_for_search(self.modal)
+        duty = modal in {"phai", "co nghia vu", "co trach nhiem"}
+        operator = r"(?:phai|co nghia vu|co trach nhiem|bat buoc phai)" if duty else re.escape(modal)
+        restated = rf"(?:(?:{subject}) )?(?:van )?{operator} {activity}"
+        applies = r"(?:quy tac|quy dinh|nghia vu|cach xu su) nay (?:van )?(?:duoc )?ap dung"
+        if duty:
+            applies += rf"|(?:viec )?(?:{re.escape(action)}|{activity}) (?:van )?(?:la )?bat buoc"
+        predicate = rf"(?:{restated}|{applies})\b"
+        context = (
+            r"(?:khi|neu|luc|(?:trong )?truong hop) (?:co )?(?:tinh huong |truong hop )?"
+            + re.escape(normalize_for_search(self.excluded))
+        )
+        # Keep the condition tied to its own predicate. In particular, “trừ khi”
+        # introduces the ordinary rule, and “không phải” negates an obligation.
+        leading = re.compile(rf"(?<!tru )\b{context} (?:thi )?{predicate}")
+        trailing = re.compile(rf"\b{predicate} (?:ke ca|ngay ca|ca) {context}\b")
+        for sentence in _pieces(answer.splitlines()):
+            if leading.search(sentence) or any(
+                not sentence[:match.start()].endswith(("khong ", "khong con ", "chua ", "khong the "))
+                for match in trailing.finditer(sentence)
+            ):
+                return "Không áp lại cách xử sự của trường hợp thông thường cho chính ngoại lệ trong đề."
+        return None
+
     def scope_issue(self, conditions: list[str], dispositions: list[str], sanctions: list[str]) -> str | None:
         if self.consequence:
             issue = self.consequence.grounding_issue(conditions, dispositions, sanctions)

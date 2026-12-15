@@ -81,6 +81,8 @@ def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
         return None
     if decision.classroom is not None:
         sections = _answer_sections(text.replace("**", "").replace("__", ""), _BAREM_SECTION)
+        if issue := decision.classroom.exception_issue(text):
+            return issue
         issue = decision.classroom.scope_issue(
             sections.get("giả định", []),
             sections.get("quy định", []),
