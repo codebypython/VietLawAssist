@@ -21,8 +21,8 @@ from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.unified_topics import (
-    authored_study_topics, course_topics, exam_part_articles, governing_articles, guarantee_articles,
-    primary_study_topics,
+    authored_study_topics, course_topics, exam_combined_civil_articles, exam_part_articles,
+    exam_temporal_scope, governing_articles, guarantee_articles, primary_study_topics,
 )
 
 
@@ -388,10 +388,26 @@ class UnifiedRetriever:
 
         issue_articles: dict[str, RetrievedDoc] = {}
         course_candidates: dict[str, RetrievedDoc] = {}
+        temporal_focus = bool(focus and not simulated and exam_temporal_scope(parsed, focus))
+        scoped_issues = (
+            exam_combined_civil_articles(parsed, focus)
+            if focus and not simulated and as_of >= date(2017, 1, 1) else []
+        )
+        if temporal_focus:
+            # The 2025 Act ends before any (different) successor text. Resolve
+            # by the request's edition, then use academic sources when needed.
+            scoped_issues = ["VBQPPL2025_D55", "VBQPPL2025_D58"]
+        if scoped_issues:
+            # Keep exact references and rubric-required sources. Shared facts
+            # alone should not rank fuzzy statutory matches for these parts.
+            candidates = {key: doc for key, doc in candidates.items()
+                          if doc.doc_type != "article" or key in scoped_issues or key in required_rank}
         source_lookup = getattr(self._candidate_pipeline.store, "get_doc_by_id", None)
         if source_lookup is not None:
             issue_ids = [] if simulated else governing_articles(parsed)
-            if focus and not simulated:
+            if scoped_issues:
+                issue_ids = scoped_issues
+            elif focus and not simulated:
                 issue_ids = list(dict.fromkeys([*exam_part_articles(parsed, focus), *issue_ids]))
             for doc_id in issue_ids:
                 if doc_id in selected:
@@ -407,7 +423,10 @@ class UnifiedRetriever:
                     # The offense definition and age/severity rules are required
                     # when specified by the case. Do not substitute another law.
                     required_rank.append(doc_id)
-            for doc_id in course_topics(parsed):
+            topic_ids = course_topics(parsed)
+            if temporal_focus:
+                topic_ids = list(dict.fromkeys(["TB_CH02_2.3.4_2.3.5", *topic_ids]))
+            for doc_id in topic_ids:
                 if doc_id in selected:
                     continue
                 doc = candidates.pop(doc_id, None) or source_lookup(doc_id, doc_type="textbook")
@@ -433,7 +452,7 @@ class UnifiedRetriever:
                 if example is not None:
                     issue_articles.setdefault(key, example)
 
-        if mode == ArchetypeMode.QHPL_STRUCTURE and (guarantees := guarantee_articles(parsed)):
+        if mode == ArchetypeMode.QHPL_STRUCTURE and not scoped_issues and (guarantees := guarantee_articles(parsed)):
             # The loan and its guarantee may fill the whole retrieval budget.
             # The generic course outline then yields to the controlling laws.
             required_rank = list(dict.fromkeys([*guarantees, *required_rank]))
@@ -448,6 +467,11 @@ class UnifiedRetriever:
         if mode == ArchetypeMode.VPPL_ELEMENTS and new_guide in course_candidates and old_guide in required_rank:
             required_rank = [new_guide if key == old_guide else key for key in required_rank]
             candidates.pop(old_guide, None)
+        if scoped_issues and not temporal_focus and all(key in issue_articles for key in scoped_issues):
+            # Arts. 116 and 117 are generic classroom context. Keep them
+            # available after the transaction-specific rules.
+            generic = {"BLDS2015_D116", "BLDS2015_D117"}
+            required_rank = [key for key in required_rank if key not in generic]
         candidates = {**issue_articles, **course_candidates, **candidates}
         required = list(dict.fromkeys([*selected, *required_rank]))
         for doc_id in required_rank:

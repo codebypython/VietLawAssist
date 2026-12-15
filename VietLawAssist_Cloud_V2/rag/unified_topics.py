@@ -8,7 +8,7 @@ from typing import TypeVar
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search
-from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 
 
 _OFFENSES = (
@@ -229,6 +229,50 @@ def governing_articles(parsed: ParsedQuery) -> list[str]:
             return ["BLHS2015_D11"]
         if laws <= {"BLDS2015"}:
             return _ids("BLDS2015", _selected(q, _CIVIL_PROPOSITIONS))
+    return []
+
+
+def exam_temporal_scope(parsed: ParsedQuery, focus: str) -> bool:
+    """Recognize a general proposition about time, without selecting an enactment."""
+    if (parsed.mode not in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY}
+            or parsed.citations or parsed.historical_laws
+            or parsed.out_of_corpus_law_mentioned):
+        return False
+    question = normalize_for_search(focus)
+    focus_laws = parse_legal_query(focus, mode=parsed.mode).mentioned_laws
+    temporal = (
+        _has(question, r"van ban|quy dinh")
+        and _has(question, r"hoi to|tro ve truoc|ap dung ve truoc"
+                 r"|(?:truoc|sau|ngay|thoi diem).{0,40}hieu luc"
+                 r"|hieu luc.{0,40}(?:truoc|sau|su kien|hanh vi)")
+        or (_has(question, r"van ban sua doi|van ban moi")
+            and _has(parsed.normalized_ascii, r"ngay hieu luc|thoi diem hieu luc|hieu luc theo thoi gian")
+            and _has(parsed.normalized_ascii, r"ap dung.{0,38}(?:su viec|su kien|hanh vi)"))
+    )
+    return temporal and not focus_laws and not _has(question, r"tnhs|hinh su|hinh phat|truy cuu")
+
+
+def exam_combined_civil_articles(parsed: ParsedQuery, focus: str) -> list[str]:
+    """Select rules for separate payment obligations within a shared transaction."""
+    if (parsed.mode != ArchetypeMode.QHPL_STRUCTURE or parsed.citations or parsed.historical_laws
+            or parsed.out_of_corpus_law_mentioned or not set(parsed.mentioned_laws) <= {"BLDS2015"}):
+        return []
+    question = normalize_for_search(focus)
+    context = parsed.normalized_ascii
+    sale = _has(context, r"dat mua|dat.{0,65}tu cua hang|hop dong mua ban|ben mua")
+    carriage = _has(context, r"cuoc van chuyen|hop dong.{0,30}van chuyen|hop dong.{0,20}cho hang")
+    guarantee = _has(context, r"bao lanh|cam ket.{0,45}tra (?:tien )?thay")
+    if sum((sale, carriage, guarantee)) < 2:
+        return []
+    payment = _has(question, r"thanh toan|tra tien|tra cuoc|thuc hien.{0,22}nghia vu")
+    termination = _has(question, r"cham dut|he qua.{0,90}(?:thanh toan|tra tien)|tu (?:tra tien|thanh toan)")
+    if guarantee and payment and termination:
+        return _ids("BLDS2015", (343, 339))
+    if payment and _has(question, r"thoi diem|thoi han|den han|khi nao|sau khi|nghiem thu"):
+        return _ids("BLDS2015", (n for n, relevant in ((440, sale), (533, carriage), (339, guarantee)) if relevant))
+    if _has(question, r"cac quan he|tung quan he|bang.{0,45}quan he") and _has(
+            question, r"chu the|khach the|nghia vu|noi dung"):
+        return _ids("BLDS2015", (n for n, relevant in ((430, sale), (530, carriage), (335, guarantee)) if relevant))
     return []
 
 
