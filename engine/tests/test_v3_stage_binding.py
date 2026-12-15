@@ -32,6 +32,17 @@ def args(monkeypatch, tmp_path):
     return options, lock, files
 
 
+def test_packaged_worker_cannot_differ_from_locked_content(args, tmp_path):
+    inputs, _, files = args
+    worker = tmp_path / "webroot" / binding.stage.GPU_WORKER
+    worker.write_bytes(worker.read_bytes() + b"\n# worker changed\n")
+    files[binding.stage.GPU_WORKER] = {"sha256": binding.stage.sha256(worker), "bytes": worker.stat().st_size}
+    path = tmp_path / "binding.json"
+    with pytest.raises(ValueError, match="packaged and locked AWQ worker sources differ"):
+        binding.prepare(path, **inputs)
+    assert not path.exists()
+
+
 def test_digest_is_of_the_canonical_runtime_bytes(args, tmp_path):
     inputs, _, _ = args
     path = tmp_path / "binding.json"
