@@ -52,8 +52,8 @@ def test_actual_multi_statement_development_question_keeps_dates_local(app_parts
         assert part["basis"] == "reviewed_course_material"
         assert part["requested_as_of"] == "2026-12-15" and not part.get("as_of")
         assert not part["verified_parts"]["source_ids"]
-    assert parts[2]["as_of"] == "2026-12-15" and not parts[2]["source_ids"]
-    assert not record["provenance"]["statutory_hits"]
+    assert parts[2]["as_of"] == "2026-12-15" and parts[2]["source_ids"]
+    assert record["provenance"]["statutory_hits"]
 
 
 @pytest.mark.parametrize("question", [
@@ -69,8 +69,9 @@ def test_actual_multi_statement_development_question_keeps_dates_local(app_parts
 def test_related_but_different_claim_stays_out_of_future_course_route(app_parts, question):
     client, _ = app_parts
     _, record = _request(client, question, archetype_mode="TRUE_FALSE")
-    assert record["provenance"]["answer_source"] in {"retrieval_abstain", "scope_abstain"}
-    assert not record["provenance"]["textbook_hits"]
+    assert record["provenance"]["answer_source"] != "academic_rule"
+    assert record["provenance"].get("evidence_basis") != "reviewed_course_material"
+    assert "9999" not in record["answer"]
 
 
 def test_real_case_context_stops_even_a_matching_proposition():

@@ -73,6 +73,17 @@ def fallback_references(bundle, *, question, mode, as_of):
     return (primary + others)[:max(3, len(primary))]
 
 
+def legal_freshness(legal, day: date) -> dict[str, str]:
+    """Report when the sources were checked, separately from the legal date."""
+    checked = getattr(legal, "checked_through", None)
+    if not isinstance(checked, date):
+        return {}
+    notice = f"Kho luật được cập nhật theo nguồn chính thức của Việt Nam đến ngày {checked:%d/%m/%Y}."
+    if day > checked:
+        notice += " Bài giải dùng các phiên bản đã lưu. Thay đổi sau mốc này có thể chưa được ghi nhận."
+    return {"legal_checked_through": checked.isoformat(), "legal_update_notice": notice}
+
+
 class DatedStore:
     """Run all legal lookups for a chat against the same checked edition as retrieval."""
 

@@ -145,6 +145,7 @@ class SearchRequest(BaseModel):
     query: str
     top_k: int = Field(default=5, ge=1, le=50)
     dense_mode: Optional[str] = "auto"
+    as_of: Optional[date] = None
 
 
 class SwitchModelRequest(BaseModel):
@@ -616,7 +617,7 @@ def create_app(
                 store = v3_chat.DatedStore(store, retriever.legal, as_of)
 
         local_reply = LOCAL_REPLIES.get(scope_kind)
-        if trace and not local_reply and retriever.legal and as_of > retriever.legal.checked_through:
+        if trace and not local_reply and retriever.legal and cfg.v3_academic_sha256:
             topic = None
             if (scope_kind == "default" and not scope.evidence_hint and not trusted_context
                     and not follow_up.case and not follow_up.rejection
@@ -628,14 +629,7 @@ def create_app(
                     context=exam_part.context if exam_part else "",
                     true_false=resolved_mode == ArchetypeMode.TRUE_FALSE,
                 )
-            if topic is None:
-                local_reply = LocalReply(
-                    "retrieval_abstain", "abstain",
-                    f"Kho luật mới được kiểm tra đến {retriever.legal.checked_through:%d/%m/%Y}. "
-                    "Mình chưa thể xác nhận văn bản áp dụng cho ngày bạn hỏi.",
-                )
-                trace.prompt_blocked = "source_not_applicable"
-            else:
+            if topic is not None:
                 trace.advance("retrieval")
                 course_reply = await _run_blocking(
                     academic_scope.render, topic,
@@ -660,15 +654,13 @@ def create_app(
         prep_report = preprocess_query_report(req.query)
         if local_reply:
             off_topic = local_reply.outcome == "abstain"
-            horizon = trace and trace.prompt_blocked == "source_not_applicable"
             bundle = EvidenceBundle(
                 query=req.query, mode=resolved_mode, corpus_sha256=store.corpus_sha256,
                 evidence=list(course_reply.documents) if course_reply else [],
                 telemetry={"academic_citations": course_reply.citations} if course_reply else {},
                 abstain=AbstainDecision(
                     should_abstain=off_topic,
-                    reason=(AbstainReason.ABSTAIN_MISSING_ARTICLE if horizon
-                             else AbstainReason.ABSTAIN_OFF_TOPIC if off_topic
+                    reason=(AbstainReason.ABSTAIN_OFF_TOPIC if off_topic
                              else AbstainReason.PASS_EVIDENCE if course_reply and course_reply.documents
                              else AbstainReason.PASS_LOCAL_SCOPE),
                     message_vi=local_reply.answer,
@@ -1082,8 +1074,7 @@ def create_app(
                 required_ids.update(c["article_id"] for c in anchor_refs["citations"]
                                     if c.get("verified") and c.get("article_id"))
             required_ids.update(reference_ids & legal_ids)
-            if not local_reply and (not v3_chat.references_applicable(evidence, required_ids, as_of)
-                                    or (retriever.legal and as_of > retriever.legal.checked_through)):
+            if not local_reply and not v3_chat.references_applicable(evidence, required_ids, as_of):
                 # A calculation grounded in a later edition cannot be used as a historical answer.
                 compose, abstained, source = False, True, "retrieval_abstain"
                 symbolic, anchor, verified_inheritance, rule_audit = None, None, None, None
@@ -1793,6 +1784,8 @@ def create_app(
                             f"Đề chỉ nêu năm {reference_year}. Ngày {as_of:%d/%m/%Y} là mốc tra cứu văn bản. "
                             "Cần biết ngày mất thực tế nếu có thay đổi pháp luật trong năm."
                         )
+                if trace and (final_provenance.get("statutory_hits") or expanded_docs):
+                    final_provenance.update(v3_chat.legal_freshness(retriever.legal, as_of))
                 final_provenance["warnings"] = warnings
                 telemetry["warnings"] = warnings
                 if callable(getattr(llm, "queue_ms", None)):
@@ -1988,7 +1981,12 @@ def create_app(
     # Search Routes (2: GET + POST /api/v1/search)
     # -----------------------------------------------------------------------
 
-    def _format_search_response(bundle: EvidenceBundle) -> Dict[str, Any]:
+    def _format_search_response(bundle: EvidenceBundle, *, day: Optional[date] = None) -> Dict[str, Any]:
+        results = [_doc_to_provenance_hit(d, i, day) for i, d in enumerate(bundle.evidence, start=1)]
+        if day is not None:
+            for row in results:
+                if row["doc_type"] == "article":
+                    row["as_of"] = day.isoformat()
         return {
             "query": bundle.query,
             "mode": bundle.mode.value,
@@ -1998,32 +1996,56 @@ def create_app(
             "latency_ms": bundle.telemetry.get("latency_ms", {}).get("total", 0.0),
             "sparse_engine": "SQLite FTS5 (unicode61 remove_diacritics 0)",
             "dense_engine": "BAAI/bge-m3" if not bundle.telemetry.get("dense_degraded") else "FTS5-Only (Neural Off)",
-            "results": [_doc_to_provenance_hit(d, i) for i, d in enumerate(bundle.evidence, start=1)],
+            "results": results,
         }
+
+    def _dated_catalog():
+        return getattr(getattr(app.state, "unified_rag", None), "legal", None)
+
+    def _fill_dated_search(bundle: EvidenceBundle, dated, query: str, day: date, top_k: int) -> EvidenceBundle:
+        # The portal ranks its current projection first. The dated index can
+        # also find terms that are unique to an older or newly effective text.
+        if len(bundle.evidence) >= top_k or bundle.missing_citations:
+            return bundle
+        if bundle.abstain.reason == AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW:
+            return bundle
+        documents = {doc.doc_id: doc for doc in bundle.evidence}
+        for hit in dated.search(query, day, limit=top_k):
+            key = hit["master_id"]
+            if key not in documents and (doc := dated.get_article(key, day)) is not None:
+                documents[key] = doc
+            if len(documents) >= top_k:
+                break
+        return bundle.model_copy(update={"evidence": list(documents.values())})
+
+    async def _search(query: str, top_k: int, as_of: Optional[date]) -> Dict[str, Any]:
+        app.state.metrics.record_search()
+        dated = _dated_catalog()
+        if dated is not None:
+            unified = app.state.unified_rag
+            day = unified.resolve_as_of(query, as_of)
+            bundle = await _run_blocking(unified.retrieve, query, as_of=day,
+                                         top_k=min(top_k, unified.candidate_limit))
+            bundle = await _run_blocking(_fill_dated_search, bundle, dated, query, day, top_k)
+            return {
+                **_format_search_response(bundle, day=day), "as_of": day.isoformat(),
+                **v3_chat.legal_freshness(dated, day),
+            }
+        bundle = await _run_blocking(app.state.rag_pipeline.retrieve, query, top_k=top_k)
+        return _format_search_response(bundle)
 
     @app.post("/api/v1/search", tags=["Search"])
     async def search_post(req: SearchRequest) -> Dict[str, Any]:
-        rag: RAGPipelineV2 = app.state.rag_pipeline
-        tracker: TelemetryTracker = app.state.metrics
-        tracker.record_search()
-        bundle = await _run_blocking(rag.retrieve, req.query, top_k=req.top_k)
-        return _format_search_response(bundle)
+        return await _search(req.query, req.top_k, req.as_of)
 
     @app.get("/api/v1/search", tags=["Search"])
     async def search_get(
         q: str = Query(..., min_length=1),
         top_k: int = Query(5, ge=1, le=50),
         dense_mode: str = Query("auto"),
+        as_of: Optional[date] = Query(None),
     ) -> Dict[str, Any]:
-        rag: RAGPipelineV2 = app.state.rag_pipeline
-        tracker: TelemetryTracker = app.state.metrics
-        tracker.record_search()
-        bundle = await _run_blocking(rag.retrieve, q, top_k=top_k)
-        return _format_search_response(bundle)
-
-    # -----------------------------------------------------------------------
-    # Corpus Routes (4)
-    # -----------------------------------------------------------------------
+        return await _search(q, top_k, as_of)
 
     @app.get("/api/v1/corpus/codes", tags=["Corpus"])
     async def corpus_codes() -> Dict[str, Any]:
@@ -2054,7 +2076,20 @@ def create_app(
         q: Optional[str] = Query(None),
         limit: int = Query(40, ge=1, le=250),
         offset: int = Query(0, ge=0),
+        as_of: Optional[date] = Query(None),
     ) -> Dict[str, Any]:
+        dated = _dated_catalog()
+        if dated is not None:
+            day = as_of or vietnam_today()
+            total, rows = await _run_blocking(dated.list_articles, day, law_code=law_code, q=q, limit=limit, offset=offset)
+            items = [{
+                **row, "article_id": row["id"], "as_of": day.isoformat(),
+                **legal_fields(CorpusStore._row_to_article(row), day),
+            } for row in rows]
+            return {
+                "total": total, "limit": limit, "offset": offset, "as_of": day.isoformat(),
+                "items": items, **v3_chat.legal_freshness(dated, day),
+            }
         store: CorpusStore = app.state.corpus_store
         conditions: List[str] = []
         params: List[Any] = []
@@ -2092,7 +2127,19 @@ def create_app(
         }
 
     @app.get("/api/v1/corpus/articles/{article_id}", tags=["Corpus"])
-    async def corpus_article_by_id(article_id: str) -> Dict[str, Any]:
+    async def corpus_article_by_id(article_id: str, as_of: Optional[date] = Query(None)) -> Dict[str, Any]:
+        dated = _dated_catalog()
+        if dated is not None:
+            day = as_of or vietnam_today()
+            doc = await _run_blocking(dated.get_article, article_id, day)
+            if doc is None:
+                raise HTTPException(status_code=404, detail=f"Article not found: {article_id}")
+            return {
+                "id": doc.doc_id, "article_id": doc.doc_id, "law_code": doc.law_code,
+                "law_name": doc.law_name, "article_number": doc.article_number, "title": doc.title,
+                "chapter": doc.chapter, "content": doc.content, "as_of": day.isoformat(),
+                **legal_fields(doc, day), **v3_chat.legal_freshness(dated, day),
+            }
         store: CorpusStore = app.state.corpus_store
         row = store._conn.execute(
             """
@@ -2129,22 +2176,18 @@ def create_app(
             raise HTTPException(status_code=422, detail="Cần nêu khoản đi cùng điểm.")
         unified = getattr(app.state, "unified_rag", None)
         dated = getattr(unified, "legal", None)
-        use_dated = as_of is not None or isinstance(clause, str) or point is not None
-        today = vietnam_today()
-        day = as_of or min(today, getattr(dated, "checked_through", today))
+        use_dated = dated is not None or as_of is not None or isinstance(clause, str) or point is not None
+        day = as_of or vietnam_today()
         if use_dated:
             if dated is None or ((isinstance(clause, str) or point is not None) and lc is None):
                 hits = []
             else:
-                if day > dated.checked_through:
-                    hits = []
-                else:
-                    hits = v3_chat.DatedStore(store, dated, day).exact_article_lookup(lc, article_number, clause)
-                    if clause is not None:
-                        hits = [doc.model_copy(update={"content": unit["unit_content"]})
-                                for doc in hits if (unit := dated.lookup(
-                                    doc.doc_id, day, clause=str(clause), point=point.casefold() if point else None,
-                                ))]
+                hits = v3_chat.DatedStore(store, dated, day).exact_article_lookup(lc, article_number, clause)
+                if clause is not None:
+                    hits = [doc.model_copy(update={"content": unit["unit_content"]})
+                            for doc in hits if (unit := dated.lookup(
+                                doc.doc_id, day, clause=str(clause), point=point.casefold() if point else None,
+                            ))]
         else:
             hits = store.exact_article_lookup(
                 lc, article_number, clause_number=clause, include_inactive=lc is not None
@@ -2170,7 +2213,7 @@ def create_app(
                 "verification_source": doc.verification_source,
                 "is_active": doc.is_active,
                 "deprecation_warning": doc.deprecation_warning,
-                **(legal_fields(doc, day) | {
+                **(legal_fields(doc, day) | v3_chat.legal_freshness(dated, day) | {
                     "as_of": day.isoformat(), "clause_number": clause,
                     "edition_id": dated.lookup(doc.doc_id, day)["edition_id"],
                 } if use_dated else {}),

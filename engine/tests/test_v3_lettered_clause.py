@@ -96,14 +96,16 @@ def test_dated_clauses_work_through_retrieval_api_and_composition(dated_server, 
     else:
         monkeypatch.setattr("VietLawAssist_Cloud_V2.backend.app.vietnam_today", lambda: date(2026, 12, 15))
         implicit = client.get("/api/v1/corpus/lookup", params={k: v for k, v in request.items() if k != "as_of"})
-        assert implicit.status_code == 200 and implicit.json()["as_of"] == day
+        assert implicit.status_code == 200 and implicit.json()["as_of"] == "2026-12-15"
         assert implicit.json()["content"] == exact["unit_content"]
-        assert client.get("/api/v1/corpus/lookup", params=request | {"as_of": "2026-12-15"}).status_code == 404
+        explicit = client.get("/api/v1/corpus/lookup", params=request | {"as_of": "2026-12-15"})
+        assert explicit.status_code == 200 and explicit.json() == implicit.json()
+        assert explicit.json()["legal_checked_through"] == "2026-12-14"
         point_unit = rag.legal.lookup(key, day_obj, clause="2", point="đ")
         point = client.get("/api/v1/corpus/lookup", params={
             "law_code": law, "article_number": number, "clause_number": 2, "point": "Đ",
         })
-        assert point.status_code == 200 and point.json()["as_of"] == day
+        assert point.status_code == 200 and point.json()["as_of"] == "2026-12-15"
         assert point.json()["point"] == "đ" and point.json()["content"] == point_unit["unit_content"]
 
     prefix = f"Theo khoản {clause} Điều {number} {name}"

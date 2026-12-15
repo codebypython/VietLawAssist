@@ -187,7 +187,8 @@ def test_benchmark_separates_top_five_from_packed_retention_and_records_missing_
     assert report["prompt_retention"]["rate"] == 2 / 3
 
 
-def test_reference_date_uses_named_event_without_taking_birthdate_or_stale_today():
+def test_reference_date_uses_named_event_and_real_today(monkeypatch):
+    monkeypatch.setattr("VietLawAssist_Cloud_V2.rag.unified.vietnam_today", lambda: date(2026, 12, 15))
     class Legal:
         checked_through = date(2025, 12, 31)
 
@@ -196,7 +197,7 @@ def test_reference_date_uses_named_event_without_taking_birthdate_or_stale_today
 
     rag = UnifiedRetriever(Legacy([]), legal=Legal())
     assert rag.resolve_as_of("H sinh ngày 01/01/2010, hành vi xảy ra ngày 16/04/2025.") == date(2025, 4, 16)
-    assert rag.resolve_as_of("Cho biết căn cứ hiện hành") == date(2025, 12, 31)
+    assert rag.resolve_as_of("Cho biết căn cứ hiện hành") == date(2026, 12, 15)
     assert rag.resolve_as_of("Cho biết căn cứ hiện hành", date(2027, 2, 19)) == date(2027, 2, 19)
 
 

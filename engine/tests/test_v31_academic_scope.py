@@ -75,14 +75,14 @@ def test_academic_answer_never_looks_up_law_after_the_checked_day(app_parts, mon
     "Theo lý luận, phân tích dữ kiện và cho biết bên bán phải hoàn trả tiền không?",
     "So sánh pháp luật và nhà nước rồi tính phần hưởng trong di sản.",
 ])
-def test_course_framing_never_opens_the_legal_gate(app_parts, prompt):
+def test_case_or_statute_never_uses_pure_course_route(app_parts, prompt):
     client, _ = app_parts
-    calls = len(client.app.state.llm_client.calls)
     _, record = _request(client, prompt, archetype_mode="GENERAL_THEORY")
-    assert record["provenance"]["answer_source"] in {"retrieval_abstain", "scope_abstain"}
-    assert not record["provenance"]["statutory_hits"]
-    assert not record["provenance"]["textbook_hits"]
-    assert len(client.app.state.llm_client.calls) == calls
+    p = record["provenance"]
+    assert p["answer_source"] != "academic_rule"
+    assert p.get("evidence_basis") != "reviewed_course_material"
+    assert p["as_of"] == FUTURE
+    assert "9999" not in record["answer"]
 
 
 @pytest.mark.parametrize("damage", ["pending", "tampered_text", "absent_source"])
@@ -114,8 +114,9 @@ def test_mixed_future_exam_keeps_study_source_local(app_parts):
     assert theory["status"] == "answer" and theory["basis"] == "reviewed_course_material"
     assert theory["requested_as_of"] == FUTURE and not theory.get("as_of")
     assert theory["verified_parts"]["textbook_ids"] == theory["source_ids"]
-    assert law["status"] == "abstain" and not law["source_ids"] and law["as_of"] == FUTURE
-    assert not record["provenance"]["exam"]["complete"]
+    assert law["as_of"] == FUTURE and "BLDS2015_D650" in law["source_ids"]
+    assert any(hit["doc_id"] == "BLDS2015_D650" and hit["as_of"] == FUTURE
+               for hit in record["provenance"]["statutory_hits"])
 
 
 @pytest.mark.parametrize("defect", ["missing", "wrong_hash", "page", "ineligible", "source", "content"])
@@ -157,7 +158,10 @@ def test_actual_development_questions_respect_per_part_evidence(app_parts, title
     exam = record["provenance"]["exam"]
     assert [row["status"] for row in exam["parts"]] == statuses
     p = record["provenance"]
-    assert not p["statutory_hits"]
+    if title == "mixed-library-exam":
+        assert p["statutory_hits"] and all(hit["as_of"] == FUTURE for hit in p["statutory_hits"])
+    else:
+        assert not p["statutory_hits"]
     for row in exam["parts"]:
         if row.get("basis") != "reviewed_course_material":
             continue

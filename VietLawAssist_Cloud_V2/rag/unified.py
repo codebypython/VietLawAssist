@@ -208,7 +208,7 @@ class UnifiedRetriever:
 
     def resolve_as_of(self, query: str, explicit: date | None = None, *,
                       inherited: date | None = None) -> date:
-        """Resolve an applicant's date, one clearly stated event date, or the verified snapshot date."""
+        """Resolve an applicant's date, one clearly stated event date, or today in Vietnam."""
         if explicit is not None:
             return explicit
         norm = normalize_for_search(query)
@@ -228,12 +228,11 @@ class UnifiedRetriever:
             if selected is not None:
                 return selected
         today = vietnam_today()
-        snapshot_date = min(today, getattr(self.legal, "checked_through", today))
         if year := estate_reference_year(query):
-            return snapshot_date if year == snapshot_date.year else date(year, 12, 31)
+            return today if year == today.year else date(year, 12, 31)
         if inherited is not None and not observed:
             return inherited
-        return snapshot_date
+        return today
 
     def _resolve(
         self, doc: RetrievedDoc, as_of: date, revision: date | None,

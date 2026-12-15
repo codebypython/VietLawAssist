@@ -136,35 +136,11 @@ def test_draft_must_address_both_explicit_legal_sources(server):
     assert reply["telemetry"]["answer_source"] not in {"llm", "llm_repaired"}
 
 
-def test_future_as_of_stops_before_legal_lookup(tmp_path, db, server):
-    """A dated corpus has a known horizon. Reject dates beyond it without lookup."""
-    import shutil
-    import sqlite3
-    from contextlib import closing
+def test_day_after_review_requires_applicable_evidence_not_blanket_rejection():
+    from research.v3.unified.judge_sources import Source
 
-    from VietLawAssist_Cloud_V2.backend.app import create_app
-    from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
-    from fastapi.testclient import TestClient
-
-    legal_db = tmp_path / "legal.db"
-    shutil.copy2(db, legal_db)
-    with closing(sqlite3.connect(legal_db)) as conn:
-        conn.execute("CREATE TABLE IF NOT EXISTS corpus_metadata (key TEXT PRIMARY KEY, value TEXT)")
-        conn.execute("INSERT INTO corpus_metadata VALUES ('legal_checked_through', '2026-12-14')")
-        conn.commit()
-    _, worker = server
-    app = create_app(settings=CloudV2Settings(
-        corpus_db_path=db,
-        sessions_db_path=tmp_path / "dated-state.db",
-        v3_enabled=True,
-        v3_tokenizer_path=tmp_path,
-        v3_legal_db=legal_db,
-    ), llm_client=worker)
-    with TestClient(app) as client:
-        response = client.post(
-            "/api/v1/chat", json=body("Điều 309 BLDS 2015 quy định gì?", as_of="2030-01-01"),
-        )
-    assert response.status_code in (200, 422)
-    assert not worker.calls
-    if response.status_code == 200:
-        assert response.json()["provenance"]["abstain"]["should_abstain"]
+    reviewed = date(2026, 12, 14)
+    after = date(2030, 1, 1)
+    current = Source("BLDS2015_D309", "legal", "Cầm cố tài sản", date(2017, 1, 1), None, True, reviewed)
+    assert current.is_applicable(after)
+    assert not current.is_applicable(date(2016, 12, 31))

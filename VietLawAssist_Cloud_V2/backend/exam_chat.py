@@ -10,7 +10,7 @@ import time
 from .exam_estate import solve_estate_exam
 from .estate_exam_writer import write_estate
 from .exam_verified import specialized_answers, verified_section
-from .v3_chat import ChatTrace
+from .v3_chat import ChatTrace, legal_freshness
 
 
 def _part_row(part, status, source, source_ids=(), day=None):
@@ -205,6 +205,12 @@ async def answer_exam(app, req, request, trace, run, hit):
             outline[key] = meta.pop(key)
     provenance = {**meta, **common, "session_id": session, "user_turn_id": user_id, "exam": outline,
                   "corpus_sha256": state.corpus_store.corpus_sha256, "abstain": {"should_abstain": not complete}}
+    # A compound exam can use several dates. Keep them on their own hits.
+    days = [date.fromisoformat(item["as_of"]) for item in meta["statutory_hits"] if item.get("as_of")]
+    if days:
+        if meta.get("as_of_until"):
+            days.append(date.fromisoformat(meta["as_of_until"]))
+        provenance.update(legal_freshness(state.unified_rag.legal, max(days)))
     telemetry = {**common, "exam_components": stats, "raw_llm_used": attempted,
                  "total_ms": round((time.perf_counter() - trace.started) * 1000, 2),
                  "outcome": "answer" if complete else "partial",
