@@ -22,7 +22,7 @@ import unicodedata
 
 from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
 from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query, normalize_for_search
-from VietLawAssist_Cloud_V2.rag.effective_text import bind_edition
+from VietLawAssist_Cloud_V2.rag.effective_text import VBQPPL_END, bind_edition, edition_end
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
 from research.v3.knowledge.legal import (
     P18_SHA, SEED, SEED_SHA, TRANSITION_CANDIDATES, _p18, _seed, normal, parse_structure, verify_span,
@@ -769,6 +769,8 @@ class LegalCorpus:
     def lookup(self, article_id: str, as_of: date, *, clause: str | None = None,
                point: str | None = None, allow_repealed: bool = False) -> dict | None:
         start = self._day(as_of)
+        if (until := edition_end(article_id, None)) and as_of >= until:
+            return None
         rows = self._rows("""
           SELECT e.*, u.unit_id, u.content AS unit_content, u.raw_sha256 AS unit_sha256
           FROM legal_editions e JOIN legal_units u ON u.edition_id=e.edition_id
@@ -807,6 +809,8 @@ class LegalCorpus:
 
         try:
             day = self._day(as_of)
+            if (until := edition_end(article_id, None)) and as_of >= until:
+                return None
         except ValueError:
             return None
         with closing(sqlite3.connect(self._uri, uri=True)) as db:
@@ -838,8 +842,9 @@ class LegalCorpus:
           FROM legal_editions_fts JOIN legal_editions e ON e.edition_id=legal_editions_fts.edition_id
           WHERE legal_editions_fts MATCH ? AND e.valid_from<=?
             AND (e.valid_until_exclusive IS NULL OR ?<e.valid_until_exclusive)
+            AND (? < ? OR e.master_id NOT GLOB 'VBQPPL2025_D*')
           ORDER BY bm25(legal_editions_fts,0.0,2.0,1.0), e.edition_id LIMIT ?
-        """, (fts, day, day, limit))
+        """, (fts, day, day, day, VBQPPL_END.isoformat(), limit))
 
     def list_articles(
         self, as_of: date, *, law_code: str | None = None, q: str | None = None,
@@ -847,7 +852,7 @@ class LegalCorpus:
     ) -> tuple[int, list[dict]]:
         """Filter and paginate the verified editions in force on one day."""
         day = self._day(as_of)
-        params = [day, day]
+        params = [day, day, day, VBQPPL_END.isoformat()]
         where = []
         if law_code and (lc := law_code.strip().upper()):
             where.append("a.law_code = ?")
@@ -866,6 +871,7 @@ class LegalCorpus:
             WITH active_edition AS (
                 SELECT edition_id FROM legal_editions
                 WHERE valid_from <= ? AND (valid_until_exclusive IS NULL OR ? < valid_until_exclusive)
+                  AND (? < ? OR master_id NOT GLOB 'VBQPPL2025_D*')
                 GROUP BY master_id HAVING COUNT(*) = 1
             )
         """

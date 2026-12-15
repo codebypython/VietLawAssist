@@ -11,6 +11,7 @@ import sqlite3
 
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+from VietLawAssist_Cloud_V2.rag.effective_text import edition_end
 
 from .judge_schema import Citation, source_key, strict_json
 
@@ -198,7 +199,7 @@ def versioned_sources(db: sqlite3.Connection):
         "SELECT edition_id,master_id,content,valid_from,valid_until_exclusive FROM legal_editions"
     ):
         for id_ in (master_id, edition_id):
-            yield Source(id_, "legal", body, iso_date(start), iso_date(end), True, cutoff)
+            yield Source(id_, "legal", body, iso_date(start), edition_end(master_id, iso_date(end)), True, cutoff)
     confirmed_ids = set()
     for unit_id, master_id, kind, clause, point, body, start, end in db.execute(
         """SELECT u.unit_id,e.master_id,u.kind,u.clause,u.point,u.content,e.valid_from,e.valid_until_exclusive
@@ -208,7 +209,7 @@ def versioned_sources(db: sqlite3.Connection):
         coordinate = f"{master_id}_K{clause}" + (f"_P{point}" if kind == "point" else "")
         confirmed_ids.add(coordinate)
         for id_ in (coordinate, unit_id):
-            yield Source(id_, "legal", body, iso_date(start), iso_date(end), True, cutoff)
+            yield Source(id_, "legal", body, iso_date(start), edition_end(master_id, iso_date(end)), True, cutoff)
     # Keep known research-only articles distinguishable from invented IDs.
     for id_, body, start in db.execute(
         """SELECT a.id,a.content,a.effective_date FROM articles a

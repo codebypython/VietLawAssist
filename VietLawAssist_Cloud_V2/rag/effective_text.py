@@ -36,7 +36,19 @@ _ORIGINAL = {
 }
 _START = date(2025, 4, 1)
 _AMENDED = date(2025, 7, 1)
-_END = date(2027, 3, 1)
+# Luật 32/2026/QH16, Điều 81. Điều 83 requires separate transitional analysis.
+# The successor is not an article-number alias of the previous instrument.
+VBQPPL_END = date(2027, 3, 1)
+
+
+def edition_end(master_id: str, end: date | None) -> date | None:
+    """Older pinned databases lack the general end of the 2025 Act."""
+    if master_id.startswith("VBQPPL2025_D"):
+        return min(end or VBQPPL_END, VBQPPL_END)
+    return end
+
+
+
 _DATE = re.compile(
     r"\b(?P<before>(?:ngay )?truoc (?:ngay )?)?"
     r"(?:(?P<year>\d{4}) (?P<month>\d{1,2}) (?P<day>\d{1,2})"
@@ -84,7 +96,7 @@ def edition(text: str) -> date | None:
     if "hien hanh" in text:
         dates.append(today)
     dates = dates or [today]
-    if any(d < _START or d >= _END or d > today for d in dates):
+    if any(d < _START or d >= VBQPPL_END for d in dates):
         return None
     revisions = {_AMENDED if d >= _AMENDED else _START for d in dates}
     return revisions.pop() if len(revisions) == 1 else None

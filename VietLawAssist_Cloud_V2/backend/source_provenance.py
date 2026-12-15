@@ -6,6 +6,7 @@ from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_MARKER, ClauseNumber, parse_clause_number
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
+from VietLawAssist_Cloud_V2.rag.effective_text import VBQPPL_END
 
 
 CAUTION = "Câu trả lời có thể chưa chính xác"
@@ -23,8 +24,10 @@ def applicability(doc: RetrievedDoc, as_of: date) -> str:
     if effective > as_of:
         return "not_yet_effective"
     if (not doc.is_active or (
-            doc.law_code == "VBQPPL2025" and doc.article_number in {54, 55, 57}
-            and ((effective == date(2025, 4, 1) and as_of >= date(2025, 7, 1)) or as_of >= date(2027, 3, 1))
+            doc.law_code == "VBQPPL2025" and (
+                as_of >= VBQPPL_END or (doc.article_number in {54, 55, 57}
+                    and effective == date(2025, 4, 1) and as_of >= date(2025, 7, 1))
+            )
     )):
         return "historical_or_inactive"
     if doc.verification_status != _OFFICIAL or not doc.verification_source:

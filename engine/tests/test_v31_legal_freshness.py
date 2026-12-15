@@ -74,3 +74,34 @@ def test_compound_exam_retains_the_original_day_and_citable_sources(candidate, d
     assert all(r["as_of"] == target and r["source_ids"] for r in p["exam"]["parts"])
     assert p["statutory_hits"] and all(r["as_of"] == target for r in p["statutory_hits"])
     assert all(r["model_attempted"] for r in record.json()["telemetry"]["exam_components"])
+
+
+def test_published_successor_ends_predecessor_without_mapping_article_numbers(candidate):
+    from contextlib import closing
+    import sqlite3
+    import os
+    from pathlib import Path
+    from research.v3.unified.judge_sources import versioned_sources
+
+    params = {"law_code": "VBQPPL2025", "article_number": 57}
+    start, end = "2027-02-28", "2027-03-01"
+    old = candidate.get(LOOKUP, params=params | {"as_of": "2025-06-30"}).json()
+    amended = candidate.get(LOOKUP, params=params | {"as_of": start}).json()
+    assert old["content"] != amended["content"]
+    assert amended["as_of_status"] == "active_in_snapshot"
+    assert candidate.get(LOOKUP, params=params | {"as_of": end}).status_code == 404
+    legal = candidate.app.state.unified_rag.legal
+    boundary = date.fromisoformat(end)
+    for n in (4, 53, 54, 55, 57):
+        key = f"VBQPPL2025_D{n}"
+        assert legal.get_article(key, date.fromisoformat(start))
+        assert legal.get_article(key, boundary) is None
+        assert legal.lookup(key, boundary) is None
+    assert legal.list_articles(boundary, law_code="VBQPPL2025")[0] == 0
+    assert not any(r["master_id"].startswith("VBQPPL2025_")
+                   for r in legal.search("hiệu lực", boundary, limit=50))
+    path = Path(os.environ["VLA_STAGE_PACKAGE"]) / "webroot/civil.db"
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        clauses = [item for item in versioned_sources(db) if item.source_id.startswith("VBQPPL2025_D57")]
+    assert clauses and all(item.is_applicable(boundary) is False for item in clauses)
+    assert any(item.is_applicable(date.fromisoformat(start)) for item in clauses)
