@@ -137,3 +137,26 @@ def test_no_misleading_signal_statement_or_blanket_exemption():
     assert liability_issue(CASE, "Đèn đỏ cấm đi theo Điều 11 khoản 4 điểm c. Không có lỗi cố ý.", DOCS, AS_OF)
     assert not liability_issue(CASE, VALID + " Nếu là xe máy, cần tra cứu thêm.", DOCS, AS_OF)
     assert not liability_issue(CASE, VALID + " Có thể có cảnh sát điều khiển giao thông.", DOCS, AS_OF)
+
+def test_signal_analysis_cites_supplied_elements_lesson_and_requires_its_source():
+    from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_fallback, signal_guidance
+    from VietLawAssist_Cloud_V2.backend.v3_chat import check_study_references
+
+    lesson = LAW.model_copy(update={
+        "doc_id": "F-LEARNING:section:2.4.1.2", "doc_type": "textbook",
+        "title": "Cấu thành của vi phạm pháp luật", "law_code": None, "article_number": None,
+        "content": "Mặt khách quan gồm hành vi. Mặt chủ quan xét lỗi qua lý trí và ý chí. "
+                   "Cần chỉ rõ chủ thể và khách thể bị xâm hại.",
+    })
+    for docs in ((lesson, *DOCS), (*DOCS, lesson)):
+        final = signal_fallback(CASE, docs, AS_OF)
+        assert check_study_references(final, docs) == ([lesson.doc_id], False)
+        section = final.split("**Phần 2.")[1].split("**Phần 3.")[0]
+        assert f"[{lesson.doc_id}]" in section
+        assert lesson.doc_id in signal_guidance(CASE, docs, AS_OF)
+        assert liability_issue(CASE, final, docs, AS_OF) is None
+    for patch in ({"content": ""}, {"content": "Hình thức xử phạt là gì?"},
+                  {"doc_type": "article"}, {"doc_id": "F-LEARNING:section:2.4.1.21"}):
+        docs = (*DOCS, lesson.model_copy(update=patch))
+        assert "F-LEARNING" not in signal_fallback(CASE, docs, AS_OF)
+        assert "F-LEARNING" not in signal_guidance(CASE, docs, AS_OF)

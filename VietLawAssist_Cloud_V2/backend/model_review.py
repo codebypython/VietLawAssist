@@ -9,7 +9,7 @@ import unicodedata
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
 from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import (
-    verified_assumptions, whole_estate_is_intestate,
+    canonicalize_representation_sentences, verified_assumptions, whole_estate_is_intestate,
 )
 from VietLawAssist_Cloud_V2.backend.inheritance_ledger import CASH, allocation_ledger, name_key, parse_money_cell, total_claims_match
 from VietLawAssist_Cloud_V2.backend.tf_minor_transactions import minor_transaction_explanation_issue
@@ -354,8 +354,13 @@ def _compulsory_share_claims(text: str) -> set[bool]:
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
     if anchor.get("status") == "CONDITIONAL" and anchor.get("primary_table_condition"):
         return _conditional_scenarios_issue(draft, reference)
-    if _STEPS.findall(draft) != list("12345"):
+    headings = list(_STEPS.finditer(draft))
+    if [heading[1] for heading in headings] != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
+    if anchor.get("representation_steps"):
+        start, end = headings[3].end(), headings[4].start()
+        step_four = canonicalize_representation_sentences(draft[start:end], anchor)
+        draft = draft[:start] + step_four + draft[end:]
     if whole_estate_is_intestate(anchor):
         step_three = _STEPS.split(draft)[6]
         if False not in _compulsory_share_claims(step_three) or True in _compulsory_share_claims(draft):

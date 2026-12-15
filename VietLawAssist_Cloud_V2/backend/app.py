@@ -27,6 +27,7 @@ from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_iss
 from VietLawAssist_Cloud_V2.backend.composition import (
     REPAIR_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor, writer_guidance,
 )
+from VietLawAssist_Cloud_V2.backend.academic_attribution import academic_attribution_issue
 from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue, source_context_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
@@ -69,7 +70,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
 )
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
 from VietLawAssist_Cloud_V2.backend.vppl_liability import liability_issue
-from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_fallback, signal_guidance
+from VietLawAssist_Cloud_V2.backend.traffic_signals import elements_lesson, signal_fallback, signal_guidance
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
     inspect_civil_application,
@@ -1028,6 +1029,8 @@ def create_app(
 
         if trace:
             reference_ids.update(bundle.telemetry.get("required_evidence_ids", []))
+            if signal_review and (lesson := elements_lesson(evidence)):
+                reference_ids.add(lesson)
             trace.coverage = {"available": len(evidence), "packed": 0, "required": len(reference_ids)}
             legal_ids = {doc.doc_id for doc in evidence if doc.doc_type == "article"}
             required_ids.update(ref["doc_id"] for ref in bundle.telemetry.get("resolved_explicit_refs", ()))
@@ -1069,6 +1072,20 @@ def create_app(
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
 
+            def record_rejection(stage: str, report: Dict[str, Any]) -> None:
+                if defer_provenance:
+                    rejected_draft_audits.append({"stage": stage, **report})
+                elif trace:
+                    # Keep diagnostics for both attempts when the final audit is replaced.
+                    # Rejected text, source names and repair instructions stay private.
+                    rejected_draft_audits.append({
+                        "stage": stage,
+                        "total_citations": report["total_citations"],
+                        "verified_count": report["verified_count"],
+                        "claim_entailment": report.get("claim_entailment"),
+                        "grounding_issue": bool(report.get("grounding_issue")),
+                    })
+
             def audit_answer(text: str, *, expand: bool = False) -> Dict[str, Any]:
                 audit_sources = model_bundle.evidence if trace and expand else evidence
                 audit_ids = {doc.doc_id for doc in audit_sources if doc.doc_type == "article"}
@@ -1091,6 +1108,7 @@ def create_app(
                     issue = (
                         quotation_issue(text, audit_sources)
                         or source_context_issue(text, audit_sources)
+                        or (academic_attribution_issue(text, audit_sources) if trace else None)
                         or requested_clause_issue(route_query, audit_sources, report["citations"])
                     )
                     if not issue and resolved_mode in {
@@ -1334,8 +1352,7 @@ def create_app(
                     contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
 
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
-                        if defer_provenance:
-                            rejected_draft_audits.append({"stage": "draft", **guardrail})
+                        record_rejection("draft", guardrail)
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
                         repair_detail = " ".join(filter(None, (bad_refs, guardrail.get("grounding_issue"))))
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
@@ -1397,8 +1414,7 @@ def create_app(
                                 answer = repaired_candidate
                                 answer_source = "llm_repaired"
                             else:
-                                if defer_provenance:
-                                    rejected_draft_audits.append({"stage": "repair", **guardrail})
+                                record_rejection("repair", guardrail)
                                 status = "fallback"
                         else:
                             status = "fallback"
@@ -1579,8 +1595,11 @@ def create_app(
             course_refs = []
             if course_id and status == "answer" and (answer_source == "evidence_rule" or compose):
                 course_refs = [course_id]
-            if trace and status == "answer" and answer_source in {"llm", "llm_repaired"}:
-                # Only accepted references from the actual packed model input are study citations.
+            if trace and status == "answer" and (
+                answer_source in {"llm", "llm_repaired"}
+                or (signal_review and answer_source == "evidence_rule")
+            ):
+                # Count only study passages actually cited in the final, verified answer.
                 study_refs, _ = v3_chat.check_study_references(answer, model_bundle.evidence)
                 course_refs.extend(study_refs)
             if course_refs:

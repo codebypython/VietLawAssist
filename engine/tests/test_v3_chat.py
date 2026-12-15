@@ -124,3 +124,51 @@ def test_no_unchecked_answer_after_second_error(server):
     assert meta["model_fallback"] and meta["fallback_reason"] and not meta["repaired"]
     assert len(worker.calls) == 2
     assert "Điều 309" in res.json()["answer"] and BAD_DRAFT not in res.text
+
+@pytest.mark.parametrize(("query", "fallback"), [
+    (QUESTION, "evidence_rule"),
+    ("Bà Hà chết năm 2025 có di sản ròng 600 triệu đồng, không di chúc. "
+     "Hàng thứ nhất nếu mọi người còn sống gồm con Ánh và con Lâm. "
+     "Lâm chết trước Hà, có con Mỹ và Huy còn sống. "
+     "Không có tình tiết loại trừ. Chia di sản.", "symbolic"),
+], ids=["rule", "inheritance"])
+def test_rejected_composition_attempts_report_only_verification_flags(server, query, fallback):
+    from research.v3.unified.dev_trace import attempt_diagnostics
+
+    client, worker = server
+    worker.drafts = [BAD_DRAFT] * 2
+    reply = client.post("/api/v1/chat", json=body(query)).json()
+    meta = reply["telemetry"]
+    assert meta["answer_source"] == fallback and meta["model_fallback"]
+    audits = meta["rejected_draft_audits"]
+    assert [x["stage"] for x in audits] == ["draft", "repair"]
+    assert set(audits[0]) == set(audits[1]) == {
+        "stage", "total_citations", "verified_count", "claim_entailment", "grounding_issue"
+    }
+    assert all(isinstance(x["grounding_issue"], bool) for x in audits)
+    assert "9999" not in str(reply)
+    assert "rejected_draft_audits" not in reply["provenance"]
+    traces = list(attempt_diagnostics([{"text": BAD_DRAFT}] * 2, meta))
+    assert all(x["decision"] == "verification_rejected" for x in traces)
+    assert all("unverified_citations" in x["audit_issues"] for x in traces)
+
+
+def test_unsupported_academic_title_repaired_without_exposing_failed_source(server):
+    client, worker = server
+    attribution = "Căn cứ vào giáo trình Luật hôn nhân và gia đình, "
+    worker.drafts = [attribution + GOOD_DRAFT, GOOD_DRAFT]
+    answer = client.post("/api/v1/chat", json=body()).json()
+    assert len(worker.calls) == 2
+    assert answer["answer"] == GOOD_DRAFT
+    assert answer["provenance"]["answer_source"] == "llm_repaired"
+    assert attribution not in str(answer)
+    audit, = answer["telemetry"]["rejected_draft_audits"]
+    assert audit["stage"] == "draft" and audit["grounding_issue"] is True
+
+
+def test_no_rejection_metadata_for_successful_first_draft(server):
+    client, worker = server
+    worker.drafts = [GOOD_DRAFT]
+    reply = client.post("/api/v1/chat", json=body()).json()
+    assert reply["answer"] == GOOD_DRAFT
+    assert "rejected_draft_audits" not in reply["telemetry"]

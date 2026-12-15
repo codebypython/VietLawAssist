@@ -80,6 +80,18 @@ def _deliberate_crossing(facts: str) -> bool:
     ))
 
 
+def elements_lesson(evidence: Sequence[RetrievedDoc]) -> str | None:
+    """Use the course note only when its framework is in the visible passage."""
+    for doc in evidence:
+        if doc.doc_type == "textbook" and doc.doc_id == "F-LEARNING:section:2.4.1.2":
+            text = normalize_for_search(doc.content)
+            if all(key in text for key in (
+                "mat khach quan", "mat chu quan", "ly tri", "y chi", "chu the", "khach the",
+            )):
+                return doc.doc_id
+    return None
+
+
 def signal_guidance(question: str, evidence: Sequence[RetrievedDoc], day: date) -> str:
     facts = normalize_for_search(question)
     colour = _signal(facts, evidence, day)
@@ -94,6 +106,8 @@ def signal_guidance(question: str, evidence: Sequence[RetrievedDoc], day: date) 
         note += " Đề chưa cho loại xe. Giữ nguyên cách gọi trong đề, không nêu hình thức hay mức phạt."
     if colour == "do" and _deliberate_crossing(facts):
         note += " Phân tích lỗi cố ý đối với hành động đi tiếp. Không suy đoán ý chí đối với hậu quả."
+    if lesson := elements_lesson(evidence):
+        note += f" Khi phân tích bốn yếu tố cấu thành, dẫn [{lesson}] ngay tại phần này."
     return note + " Điều giải thích từ ngữ không đủ để ấn định chế tài."
 
 
@@ -149,6 +163,10 @@ def signal_fallback(question: str, evidence: Sequence[RetrievedDoc], day: date) 
             or _VEHICLE.search(facts)
             or not _provision(evidence, day, "XLVPHC2012_D2", 1, None, "Vi phạm hành chính là hành vi có lỗi")):
         return None
+    lesson = elements_lesson(evidence)
+    framework = (
+        f"Theo học liệu [{lesson}], cần xét cả bốn yếu tố cấu thành.\n\n" if lesson else ""
+    )
     accident = ("Đề xác nhận không xảy ra tai nạn. " if "khong xay ra tai nan" in facts else "")
     return (
         "**Phần 1. Xác định vi phạm pháp luật**\n\n"
@@ -157,7 +175,7 @@ def signal_fallback(question: str, evidence: Sequence[RetrievedDoc], day: date) 
         "tín hiệu đèn màu đỏ là cấm đi. Với dữ kiện không có hiệu lệnh ưu tiên khác, đi tiếp là trái quy tắc này.\n"
         "- Người lái có lỗi cố ý đối với hành vi đi tiếp.\n"
         "- Người lái đã thành niên. Việc xác định trách nhiệm còn đòi hỏi khả năng nhận thức và điều khiển hành vi lúc đó.\n\n"
-        "**Phần 2. Phân tích cấu thành**\n\n"
+        f"**Phần 2. Phân tích cấu thành**\n\n{framework}"
         f"- **Mặt khách quan.** Đi tiếp trái tín hiệu gây nguy cơ mất an toàn. {accident}Chỉ từ nguy cơ này chưa thể suy ra "
         "thiệt hại thực tế hay quan hệ nhân quả với một thiệt hại cụ thể.\n"
         "- **Mặt chủ quan.** Lý trí — người lái biết tín hiệu đang cấm đi. "
