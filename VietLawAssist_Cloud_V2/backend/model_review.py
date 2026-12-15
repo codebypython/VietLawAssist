@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import re
+import unicodedata
 
 from VietLawAssist_Cloud_V2.backend.collateral import delivery_conflict
 from VietLawAssist_Cloud_V2.backend.inheritance_assumptions import verified_assumptions
@@ -32,9 +33,10 @@ _TF = re.compile(r"^(?:ket luan )?(?:(?:nhan dinh|menh de|khang dinh)(?: (?:nay|
 _AGE = re.compile(r"\b([0-9]+) tuoi(?: ([0-9]+) thang)?\b")
 _AGE_FACT = re.compile(r"\b(?:tuoi (?:cua nguoi|khi thuc hien|tai thoi diem|la)|khi thuc hien hanh vi|tai thoi diem thuc hien hanh vi)\b")
 _AGE_THRESHOLD = re.compile(r"(?:\btu (?:du )?|\bduoi |\btren |\bden (?:duoi )?)$")
+_AGE_THRESHOLD_AFTER = re.compile(r"^ la (?:mot )?(?:moc|nguong)\b")
 _AGE_LABEL = re.compile(r"\b(?:dac biet nghiem trong|rat nghiem trong|it nghiem trong|nghiem trong)\b")
 _AGE_VERDICT = re.compile(
-    r"\b(?P<no>khong |chua )?(?:dap ung|du|dat)(?: (?:dieu kien|moc))? tuoi\b"
+    r"\b(?P<no>(?:khong|chua) (?:(?:he|hoan toan|thuc su) )?)?(?:dap ung|du|dat)(?: (?:dieu kien|moc))? tuoi\b"
 )
 _AGE_LAW_PREFIX = re.compile(
     r"^(?:theo (?:quy dinh(?: tai| cua)? )?|can cu )?(?:(?:khoan [12] )dieu 12|dieu 12(?: khoan [12])?)"
@@ -69,7 +71,10 @@ _AGE_LAW_16_OR_OLDER = re.compile(
 _AGE_LAW_UNDER_14 = re.compile(
     rf"^{_AGE_LAW_SUBJECT} (?:chua du|duoi) 14 tuoi khong (?:phai )?chiu {_LIABILITY}$"
 )
-_GUILT = re.compile(rf"\b(?:co toi|(?:phai |can )?chiu {_LIABILITY}|bi truy cuu {_LIABILITY})\b")
+_GUILT = re.compile(
+    rf"\b(?:co toi|(?:phai |can )?(?:chiu|ganh(?: chiu)?) {_LIABILITY}|"
+    rf"bi (?:truy cuu {_LIABILITY}|truy to hinh su))\b"
+)
 _PENDING_LIABILITY = re.compile(
     r"^(?:(?:ket luan|luu y|can luu y|dong thoi) )?"
     r"(?:(?:chua|khong) the|chua du can cu de|can xem xet them truoc khi|"
@@ -96,6 +101,15 @@ _SEVERITY_APPLIED = re.compile(
     r"\b(?:la|thuoc|duoc xep(?: vao)?|xep vao|duoc phan loai(?: la)?|xac dinh la|"
     r"phan loai(?: la)?|phan loai theo dieu 9(?: blhs(?: 2015)?)?)"
     r"(?: muc(?: do)?| nhom| loai| toi| pham)* $"
+)
+_CASE_SEVERITY = re.compile(
+    r"\b(?:hanh vi|toi(?: pham)?|khung(?: hinh phat)?|truong hop|vu viec)"
+    r"(?: nay| dang xet| neu tren)? (?P<excluded>khong |chua )?"
+    r"(?:(?:co tinh chat|o muc(?: do)?|roi vao(?: nhom| loai)?) )?$"
+)
+_SEVERITY_REPEATED_PREDICATE = re.compile(
+    r"\b(?:va|hoac) (?:cung )?(?P<excluded>khong |chua )?"
+    r"(?:co tinh chat|o muc(?: do)?|roi vao(?: nhom| loai)?) $"
 )
 _SEVERITY_ARTICLE_CONTEXT = re.compile(r"^theo dieu 9(?: blhs(?: 2015)?)? ")
 _SEVERITY_CLASSIFICATION_TITLE = re.compile(
@@ -210,7 +224,10 @@ _UNCONDITIONAL = re.compile(
     r"(?:cac |nhung |bat ky )?(?:gia dinh|dieu kien)|"
     r"(?:gia dinh|dieu kien)(?: nay| tren)? khong can (?:thoa man|dap ung)|"
     r"(?:bang chia|ket qua|phep chia)(?: nay)? (?:luon|van) ap dung "
-    r"(?:du|ngay ca khi|ke ca khi))\b"
+    r"(?:du|ngay ca khi|ke ca khi)|"
+    r"(?:bang chia|ket qua|phep chia)(?: nay)? (?:cung |van |luon )?(?:dung|co gia tri) "
+    r"(?:du|khi|ngay ca khi|ke ca khi) (?:cac |nhung )?(?:gia dinh|dieu kien)"
+    r"(?: nay| tren)? (?:sai|khong (?:dung|thoa man|dap ung)))\b"
 )
 
 
@@ -248,12 +265,26 @@ def _conditional_estate_issue(draft: str, anchor: Mapping) -> str | None:
     return None
 
 
+def _conditional_scenarios_issue(draft: str, reference: str) -> str | None:
+    # The ledger checks one allocation. A two-outcome answer must preserve
+    # each calculation, condition and table from the solver, including prose
+    # that determines who receives a reserved share.
+    def normalize_layout(answer: str) -> str:
+        nfc = unicodedata.normalize("NFC", answer)
+        text = "\n".join(line.rstrip() for line in nfc.strip().splitlines())
+        return re.sub(r"\n{3,}", "\n\n", text)
+
+    if not reference.strip() or normalize_layout(draft) != normalize_layout(reference):
+        return "Giữ nguyên cả hai trường hợp có điều kiện và bảng phân bổ tương ứng từ lời giải đã kiểm chứng."
+    return None
+
+
 def _inheritance_issue(draft: str, reference: str, question: str, anchor: Mapping) -> str | None:
+    if anchor.get("status") == "CONDITIONAL" and anchor.get("primary_table_condition"):
+        return _conditional_scenarios_issue(draft, reference)
     if _STEPS.findall(draft) != list("12345"):
         return "Trình bày đủ năm bước thừa kế theo thứ tự trong kết quả tính đã kiểm chứng."
-    # Scenario-specific anchors can use a reserve or alternative table
-    # instead of prose assumptions. Keep their existing mechanism.
-    if anchor.get("assumptions") or anchor.get("status") == "CONDITIONAL" and not anchor.get("primary_table_condition"):
+    if anchor.get("assumptions") or anchor.get("status") == "CONDITIONAL":
         if issue := _conditional_estate_issue(draft, anchor):
             return issue
     rows = anchor.get("structured_table")
@@ -451,11 +482,14 @@ def _age_severity_mentions(text: str) -> tuple[set[str], set[str]]:
     for label in _AGE_LABEL.finditer(text):
         before = text[:label.start()]
         connector = text[previous_end:label.start()]
-        if _SEVERITY_THRESHOLD.search(before) or (
+        case_claim = _CASE_SEVERITY.search(before)
+        if not case_claim and preceding_kind == "asserted":
+            case_claim = _SEVERITY_REPEATED_PREDICATE.fullmatch(connector.lstrip())
+        if (case_claim and case_claim["excluded"]) or _SEVERITY_THRESHOLD.search(before) or (
                 preceding_kind == "excluded" and re.fullmatch(r" (?:hoac|va) (?:toi (?:pham )?)?", connector)):
             excluded.add(label[0])
             preceding_kind = "excluded"
-        elif (_SEVERITY_APPLIED.search(before)
+        elif (case_claim or _SEVERITY_APPLIED.search(before)
               or (preceding_kind == "asserted" and re.fullmatch(r" (?:hoac|va) (?:toi (?:pham )?)?", connector))
               or (before in {"", "toi ", "toi pham "} and not text[label.end():].startswith(" la "))):
             asserted.add(label[0])
@@ -485,15 +519,17 @@ def _review_age_facts(
 ) -> tuple[bool, bool, str | None]:
     age_found = verdict_found = False
     subject_found = bool(subject and re.search(rf"\b{re.escape(subject)}\b", text))
-    fact = subject_found or _AGE_FACT.search(text)
+    fact = bool(subject_found or _AGE_FACT.search(text))
     for match in _AGE.finditer(text):
-        if _AGE_THRESHOLD.search(text[:match.start()]):
+        if (_AGE_THRESHOLD.search(text[:match.start()])
+                or _AGE_THRESHOLD_AFTER.match(text[match.end():])):
             continue
         age_claim = int(match[1])
         months = int(match[2]) if match[2] is not None else None
         if fact and (age_claim != years or (month is not None and months != month)):
             return False, False, "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
-        if age_claim == years and (month is None or months == month):
+        is_case_age = fact or _AGE.fullmatch(text) is not None
+        if is_case_age and age_claim == years and (month is None or months == month):
             age_found = True
     for conclusion in _AGE_VERDICT.finditer(text):
         before = text[:conclusion.start()]

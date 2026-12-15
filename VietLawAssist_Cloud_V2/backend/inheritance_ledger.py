@@ -50,10 +50,12 @@ _CASH_VALUE = (
 )
 _CLAIM_TOTAL = re.compile(
     rf"(?im)(?:^|[.!?;]\s+)\s*(?:[-#*]+\s*)?(?:Bước\s+5[^:\n]*:\*{{0,2}}\s*)?"
-    rf"tổng\s+(?:phân bổ|chia|cộng|di sản ròng|"
+    rf"(?:tổng\s+(?:phân bổ|chia|cộng|di sản ròng|"
     rf"số tiền (?:được )?(?:chia|phân bổ)(?: cho (?:các (?:bên|thừa kế)|(?:từng|mọi) người))?|"
-    rf"(?:các )?phần (?:di sản )?(?:được |cùng )?(?:hưởng|chia|nhận))"
+    rf"(?:các )?phần (?:di sản )?(?:được |cùng )?(?:hưởng|chia|nhận))|"
+    rf"toàn bộ các phần(?: di sản)? cộng lại)"
     rf"(?P<rounded>\s+làm tròn)?(?:\s+là|\s*[:=])?\s*"
+    rf"(?:(?:≈|~|xấp xỉ\b|khoảng\b|gần\b)\s*)?"
     rf"(?P<cash>{_CASH_VALUE}\s*(?:{_UNIT})(?!\w))"
     rf"(?:\s*/\s*(?P<balance>{_CASH_VALUE}\s*(?:{_UNIT})(?!\w)))?"
 )

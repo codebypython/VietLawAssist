@@ -200,6 +200,32 @@ def _is_complete(passage: str) -> bool:
     return passage.rstrip(' ”’»"\')]').endswith((".", "!", "?", ";")) and not _OMISSION.search(passage)
 
 
+def _unique_quote_article(
+    fragments: list[str], reference: CitationRef, cited_docs: Sequence[RetrievedDoc],
+    evidence: Sequence[RetrievedDoc],
+) -> int | None:
+    """Find a full, contiguous quotation in one other article of the same law."""
+    if len(fragments) != 1 or len(fragments[0].split()) < 8:
+        return None
+    scopes = {(doc.law_code, doc.is_active) for doc in cited_docs}
+    if len(scopes) != 1:
+        return None
+    law_code, is_active = next(iter(scopes))
+    if not law_code:
+        return None
+
+    matches = {
+        doc.article_number for doc in evidence
+        if doc.doc_type == "article" and doc.law_code == law_code and doc.is_active == is_active
+        and doc.article_number is not None and doc.article_number != reference.article_number
+        and any(
+            complete and _contains_quote(passage.removeprefix(f"{doc.title}\n"), fragments)
+            for passage, complete in _passages(doc, None)
+        )
+    }
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
 def quotation_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
     """Report a mismatched explicit quotation only when matching evidence is present."""
     for heading, payload in _claims(text, evidence):
@@ -223,7 +249,10 @@ def quotation_issue(text: str, evidence: Sequence[RetrievedDoc]) -> str | None:
             provision = f"Điều {reference.article_number}"
             if clause is not None:
                 provision = f"khoản {clause} {provision}"
-            return f"Phần tự nhận trích nguyên văn {provision} không khớp với văn bản được cung cấp."
+            issue = f"Phần tự nhận trích nguyên văn {provision} không khớp với văn bản được cung cấp."
+            if (other := _unique_quote_article(fragments, reference, docs, evidence)) is not None:
+                issue += f" Đoạn này xuất hiện trong Điều {other} của cùng văn bản đã cung cấp. Hãy đối chiếu nguồn trực tiếp."
+            return issue
     return None
 
 _SENTENCE_BREAK = re.compile(r"\n+|(?<=[.!?])\s+")

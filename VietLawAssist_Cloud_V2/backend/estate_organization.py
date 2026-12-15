@@ -323,5 +323,5 @@ def _allocate(net, org_money, personal_money, org_label, beneficiary, children,
         **({"assumptions": assumptions} if assumptions else {}),
     )
     if assumptions:
-        answer = "Bảng chia dưới đây chỉ áp dụng nếu " + ", ".join(assumptions) + ".\n\n" + answer
+        answer = "**Giả định áp dụng**\n\nBảng chia dưới đây chỉ áp dụng nếu " + ", ".join(assumptions) + ".\n\n" + answer
     return answer, anchor

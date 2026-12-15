@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from VietLawAssist_Cloud_V2.backend.fault_review import fault_teaching_issue
 from VietLawAssist_Cloud_V2.backend.requested_clause import requested_clause_issue
 from VietLawAssist_Cloud_V2.backend.composition import (
-    WRITER_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor,
+    REPAIR_GUIDANCE, failure_reason, reference_bundle, source_review, writer_anchor, writer_guidance,
 )
 from VietLawAssist_Cloud_V2.backend.quotation_check import quotation_issue, source_context_issue
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
@@ -1232,7 +1232,7 @@ def create_app(
                         v3_rubric=trace is not None,
                     )
                     if compose:
-                        llm_messages[0]["content"] += WRITER_GUIDANCE
+                        llm_messages[0]["content"] += writer_guidance(review_mode.value)
                     if not strict and analysis and analysis.guidance:
                         llm_messages[0]["content"] += "\n\n[KIỂM TRA DỮ KIỆN]\n" + analysis.guidance
                     if scope_kind == "mixed":
@@ -1241,6 +1241,7 @@ def create_app(
                             "Nêu ngắn giới hạn đối với phần ngoài môn."
                         )
                     if trace:
+                        llm_messages[0]["content"] += REPAIR_GUIDANCE
                         llm_messages[0]["content"] += (
                             f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
                             "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi nguyên mã nguồn "
