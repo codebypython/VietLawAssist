@@ -14,6 +14,12 @@ _FRAME = re.compile(
     r"\b(?:de(?: bai)?|van ban|quy pham|quy tac|quy dinh|dieu khoan|(?:hai )?cau|dieu \d+) (?:gia dinh|mo phong)\b"
     r"|\bgia su (?:quy tac|quy dinh|dieu khoan|van ban) (?:ghi|viet|neu)\b"
 )
+_LITERAL_PARTS_TASK = re.compile(
+    r"(?:hay )?(?:(?:tach|xac dinh|chi ra) (?:dieu kien|tinh huong)(?: ap dung)?"
+    r"(?: moc tinh (?:thoi )?han)?(?: va)? (?:nghia vu|quy dinh|cach xu su)(?: va che tai)?"
+    r"|phan nao neu (?:dieu kien|tinh huong)(?: ap dung)? va phan nao neu "
+    r"(?:nghia vu|quy dinh|cach xu su))"
+)
 _TASK = re.compile(r"\b(?:gia dinh|quy dinh|che tai|bo phan|phan nao|cau truc|co cau)\b")
 _OUTSIDE_SCOPE = re.compile(
     r"\b(?:tra(?: cuu)? (?:nguon|van ban|dieu luat)|nguyen van|so hieu van ban|thuoc van ban nao|nguon chinh thuc|"
@@ -35,6 +41,14 @@ _NESTED_SCOPE = re.compile(
     r"được (?:ủy quyền|đề nghị|lựa chọn|đăng ký|nộp|sử dụng|tham gia)|"
     r"nếu|trường hợp|thì|nhưng|tuy nhiên|bị (?:phạt|xử lý)|buộc|trừ)\b", re.IGNORECASE,
 )
+_LEADING_CONDITION = re.compile(
+    r"Trường hợp (?P<condition>[^,;.!?:]+),\s*(?P<operative>[^,;.!?:]+\.?)\Z", re.I,
+)
+_CONDITION_QUALIFIER = re.compile(r"\b(?:chỉ khi|ngoại trừ|hoặc|nhưng)\b", re.I)
+_REQUESTED_RECIPIENT = re.compile(r"\bcho người có yêu cầu\s*\Z", re.I)
+_TIME_ORIGIN = re.compile(
+    r"\btrong \d{1,3} (?:phút|giờ|ngày|tuần|tháng|năm) kể từ khi (?P<origin>[^,;.!?:]+)\Z", re.I,
+)
 _ACTOR = re.compile(r"^(?:người|cá nhân|cơ sở|cơ quan|tổ chức|đơn vị|doanh nghiệp|chủ thể|bên|nhân viên)\b", re.I)
 _EXCEPTION = re.compile(r"^(?P<main>[^,]+),\s*trừ (?:trường hợp|khi)\s+(?P<excluded>[^,;.!?:]+?)\.?$", re.I)
 _DELEGATION = re.compile(r"\b(?:uy quyen|giao quyen|giao cho|nho (?:nguoi|ben) khac)\b")
@@ -54,6 +68,21 @@ class ClassroomClause:
     excluded: str | None
     companions: tuple[tuple[str, str], ...] = ()
     consequence: ClassroomConsequence | None = None
+    condition_prefix: str | None = None
+
+    @property
+    def hypothesis(self) -> str:
+        if self.condition_prefix is None:
+            return self.actor
+        text = f"Trường hợp {self.condition_prefix}. Chủ thể là {self.actor}"
+        if _REQUESTED_RECIPIENT.search(self.action):
+            text += ". Người nhận là người có yêu cầu"
+        return text
+
+    @property
+    def deadline_origin(self) -> str | None:
+        matched = _TIME_ORIGIN.search(self.action)
+        return matched["origin"] if matched else None
 
     @property
     def permission(self) -> bool:
@@ -269,9 +298,14 @@ def classroom_clause(query: str) -> ClassroomClause | None:
         return None
     frame = normalize_for_search(query[:quotes[0].start()])
     task = normalize_for_search(query[quotes[-1].end():])
-    if not _FRAME.search(frame) or not _TASK.search(task):
+    literal_parts = bool(_LITERAL_PARTS_TASK.fullmatch(task))
+    if not _FRAME.search(frame) or not (literal_parts or _TASK.search(task)):
         return None
-    if _OUTSIDE_SCOPE.search(re.sub(r"^gia su ", "", frame) + " " + task):
+    # A full task asking to identify the elements of the quote can name an
+    # application condition. Keep the scope check for any additional request.
+    if _OUTSIDE_SCOPE.search(re.sub(r"^gia su ", "", frame)) or (
+        not literal_parts and _OUTSIDE_SCOPE.search(task)
+    ):
         return None
     if len(quotes) == 2 and not re.fullmatch(r"[\s,;:.]*", query[quotes[0].end():quotes[1].start()]):
         return None
@@ -290,7 +324,22 @@ def classroom_clause(query: str) -> ClassroomClause | None:
         return fine if len(quotes) == 1 else None
     sentences = re.split(r"(?<=[.])\s+(?=[A-ZÀ-Ỹ])", text)
     if len(sentences) == 1 and len(quotes) == 1:
-        return _conduct(text) if len(text) <= 360 else None
+        if len(text) > 360:
+            return None
+        condition = _LEADING_CONDITION.fullmatch(text)
+        if condition or literal_parts:
+            quoted = parse_legal_query(text)
+            if quoted.out_of_corpus_law_mentioned or any(ref.law_code for ref in quoted.citations):
+                return None
+        if condition:
+            premise = condition["condition"]
+            if _NESTED_SCOPE.search(premise) or _CONDITION_QUALIFIER.search(premise):
+                return None
+            clause = _conduct(condition["operative"])
+            if clause is None or clause.companions:
+                return None
+            return replace(clause, condition_prefix=premise)
+        return _conduct(text)
     if len(sentences) != 2 or not (clause := _conduct(sentences[0])):
         return None
     consequence = _consequence(clause, sentences[1])

@@ -100,7 +100,8 @@ def civil_grounding_issue(decision: QPPLDecision, text: str) -> str | None:
                 if amount is not None and shown != {amount}:
                     return "Ghi đúng khoản tiền phạt nêu trong đoạn trích và đặt khoản tiền trong mục Chế tài."
             return None
-        return _direct_sanction_grounding_issue(text)
+        literal_condition = decision.classroom.condition_prefix is not None
+        return _direct_sanction_grounding_issue(text, classroom_condition=literal_condition)
     if decision.audit_no_sanction:
         return _direct_sanction_grounding_issue(text)
     if decision.reason == "delayed_acceptance":
@@ -279,8 +280,9 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
                 consequence.effect + ".",
             )
             return QPPLDecision("answer", _render(rule, None), "classroom_rule", classroom=clause)
+        subject = clause.actor[0].upper() + clause.actor[1:] if clause.condition_prefix else clause.actor
         disposition = " ".join(
-            f"{clause.actor} {modal} {action}."
+            f"{subject} {modal} {action}."
             for modal, action in ((clause.modal, clause.action), *clause.companions)
         )
         if clause.excluded:
@@ -288,7 +290,9 @@ def inspect_qppl(query: str, evidence: Sequence[RetrievedDoc]) -> QPPLDecision:
         if clause.permission and normalize_for_search(clause.action).startswith("de nghi "):
             disposition += " Đoạn trích xác định quyền đề nghị. Kết quả giải quyết chưa được xác định."
         sanction = consequence.render() if consequence else "Câu mô phỏng không nêu chế tài trực tiếp."
-        rule = Rule(clause.actor, disposition, sanction)
+        if origin := clause.deadline_origin:
+            disposition += f" Mốc tính thời hạn là khi {origin}."
+        rule = Rule(clause.hypothesis, disposition, sanction)
         return QPPLDecision("answer", _render(rule, None), "classroom_rule", classroom=clause)
     parsed = parse_legal_query(query, mode=ArchetypeMode.QPPL_STRUCTURE)
     compare_reward = reward_contrast(parsed)
@@ -607,12 +611,20 @@ def _sanction_sentences(text: str):
         yield from _CONTRAST.split(normalize_for_search(piece))
 
 
-def _direct_sanction_grounding_issue(answer: str) -> str | None:
+_CLASSROOM_SANCTION_DENIAL = re.compile(
+    rf"(?:{_SANCTION_DENIAL.pattern})|"
+    r"\b(?:khong|chua) (?:neu|quy dinh|de cap|the hien) (?:hau qua|he qua)(?: phap ly)? "
+    r"(?:neu|khi) (?:khong (?:thuc hien|tuan thu)(?: nghia vu| quy dinh)?|qua han|vi pham)\b"
+)
+
+
+def _direct_sanction_grounding_issue(answer: str, *, classroom_condition: bool = False) -> str | None:
+    denial = _CLASSROOM_SANCTION_DENIAL if classroom_condition else _SANCTION_DENIAL
     sections = _answer_sections(answer)
     pieces = list(_sanction_sentences(_SECTION_LABEL.sub(" ", answer)))
     denial_found = False
     for piece in pieces:
-        without_denial, count = _SANCTION_DENIAL.subn("", piece)
+        without_denial, count = denial.subn("", piece)
         if _SANCTION_ASSERTION.search(without_denial):
             return "Khoản đang xét không nêu chế tài trực tiếp. Giữ điều kiện và hệ quả của khoản trong đúng phần."
         denial_found |= bool(count)
@@ -623,7 +635,9 @@ def _direct_sanction_grounding_issue(answer: str) -> str | None:
         for section in sanctions:
             section_denial = False
             for piece in _sanction_sentences(section):
-                if _SHORT_SANCTION_DENIAL.fullmatch(piece.strip()) or _SANCTION_DENIAL.search(piece):
+                if _SHORT_SANCTION_DENIAL.fullmatch(piece.strip()) or denial.search(piece):
+                    if classroom_condition and _CIVIL_SANCTION_EFFECT.search(denial.sub("", piece)):
+                        return "Đoạn trích không đặt ra hậu quả pháp lý riêng khi vi phạm yêu cầu này."
                     section_denial = True
                 elif _CIVIL_SANCTION_EFFECT.search(piece):
                     return "Không gán hệ quả pháp lý hoặc nghĩa vụ trong quy định thành chế tài riêng của khoản."
