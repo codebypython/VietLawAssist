@@ -3,6 +3,7 @@ import type { ClauseNumber, StatuteArticle } from "../api/types";
 const editions: Record<string, [string, string]> = {
   "bộ luật dân sự": ["BLDS", "2015"],
   "bộ luật hình sự": ["BLHS", "2015"],
+  "luật hôn nhân và gia đình": ["HNGD", "2014"],
   "bộ luật lao động": ["BLLD", "2019"],
   "luật phòng, chống tham nhũng": ["PCTN", "2018"],
   "luật phòng chống tham nhũng": ["PCTN", "2018"],

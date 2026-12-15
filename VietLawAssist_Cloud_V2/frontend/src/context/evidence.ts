@@ -1,6 +1,6 @@
 import type { ClauseNumber, CourseSource, ExamPart, Hit } from "../api/types";
 import type { Turn } from "./history";
-import { examHeading, examSourceTargets, type ExamSourceTarget } from "./exam-response.ts";
+import { examHeading, examPreambleSources, examSourceTargets, type ExamSourceTarget } from "./exam-response.ts";
 import { evidenceOnly, sourceMismatch } from "./answer-origin.ts";
 import { bookTrace } from "./textbook.ts";
 import {
@@ -71,6 +71,7 @@ export function studySection(hit: Hit) {
 const family: Record<string, string> = {
   "bộ luật dân sự": "BLDS",
   "bộ luật hình sự": "BLHS",
+  "luật hôn nhân và gia đình": "HNGD",
   "bộ luật lao động": "BLLĐ",
   "luật ban hành văn bản quy phạm pháp luật": "VBQPPL",
   lbhvbqppl: "VBQPPL",
@@ -108,7 +109,7 @@ export interface Reference {
 // Keep the original answer immutable for follow-up. Only annotate unambiguous references,
 // and never infer a source from its rank or from a matching number in another code.
 const cite = new RegExp(
-  String.raw`(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(${clausePattern})[ \t]+)?điều[ \t]+(${articleNumbers})(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(${clausePattern})(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|VBQPPL|PCTN|Luật Phòng,?[ \t]+chống tham nhũng|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?`,
+  String.raw`(?:điểm[ \t]+([a-zđ])\)?[ \t]+)?(?:khoản[ \t]+(${clausePattern})[ \t]+)?điều[ \t]+(${articleNumbers})(?![\p{L}\d])(?:[ \t]+khoản[ \t]+(${clausePattern})(?![\p{L}\d]))?(?:[ \t]+(?:của[ \t]+)?(BLDS|BLHS|BLLĐ|BLLD|LBHVBQPPL|VBQPPL|PCTN|HNGD|Luật Hôn nhân và gia đình|Luật Phòng,?[ \t]+chống tham nhũng|Bộ luật Dân sự|Bộ luật Hình sự|Bộ luật Lao động|Luật Ban hành văn bản quy phạm pháp luật)(?!\p{L})(?:[ \t]*(?:năm[ \t]+)?(\d{4}))?)?`,
   "giu",
 );
 function presentedAnswer(turn: Turn) {
@@ -181,9 +182,18 @@ export function annotate(turn: Turn) {
   const examParts = new Map(p?.exam?.parts.map((part) => [examHeading(part.label), part]));
   const examMode = Boolean(examParts.size);
   const allowedCache = new Map<ExamPart, Set<Hit>>();
-  function allowed(hit: Hit, part: ExamPart | undefined) {
+  const preamble = examPreambleSources(p?.exam?.preamble_sources);
+  const preambleEnd = /^#{2,6}[ \t]+/m.exec(answer)?.index;
+  const commonSources = new Set(
+    preamble?.as_of === p?.as_of && preamble && preambleEnd !== undefined
+      ? preamble.source_ids
+        .map((id) => examPartSource(sources, { id, asOf: preamble.as_of, explicitDate: true }))
+        .filter((hit): hit is Hit => Boolean(hit && checkedArticle(hit, p)))
+      : [],
+  );
+  function allowed(hit: Hit, part: ExamPart | undefined, offset: number) {
     if (!examMode) return true;
-    if (!part) return false;
+    if (!part) return preambleEnd !== undefined && offset < preambleEnd && commonSources.has(hit);
     let members = allowedCache.get(part);
     if (!members) {
       members = new Set(examSourceTargets(part)
@@ -232,7 +242,7 @@ export function annotate(turn: Turn) {
         while (start >= 0) {
           const scope = partAt(start);
           const candidates = sources.filter((h) =>
-            sourceId(h) === source_id && lawHit(h) && allowed(h, scope));
+            sourceId(h) === source_id && lawHit(h) && allowed(h, scope, base + start));
           const index = candidates.length === 1 ? sources.indexOf(candidates[0]) : -1;
           const hit = sources[index];
           if (hit && (typeof item.clause_number !== "string" || (
@@ -283,7 +293,7 @@ export function annotate(turn: Turn) {
               lawHit(h) &&
               sourceId(h) &&
               h.article_number === Number(number) &&
-              matchesLaw(h, name, year) && allowed(h, scope),
+              matchesLaw(h, name, year) && allowed(h, scope, base + offset),
           );
           const id = candidates[0] && sourceId(candidates[0]);
           const expectedDates = scope && id

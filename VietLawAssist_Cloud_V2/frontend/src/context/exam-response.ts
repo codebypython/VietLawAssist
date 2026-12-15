@@ -58,6 +58,12 @@ export function examSourceTargets(part: ExamPart): ExamSourceTarget[] {
   return targets;
 }
 
+export function examPreambleSources(raw: unknown): ExamProvenance["preamble_sources"] {
+  if (!object(raw) || !labels(raw.source_ids) || !raw.source_ids.length ||
+    !day(raw.as_of) || !day(raw.as_of_until) || raw.as_of_until < raw.as_of) return;
+  return { source_ids: [...raw.source_ids], as_of: raw.as_of, as_of_until: raw.as_of_until };
+}
+
 export function examMetadata(raw: unknown, query: string): ExamProvenance | undefined {
   if (!object(raw) || raw.version !== 1 || typeof raw.complete !== "boolean" ||
     !Array.isArray(raw.parts) || raw.parts.length < 2 || raw.parts.length > 32) return;
@@ -98,7 +104,9 @@ export function examMetadata(raw: unknown, query: string): ExamProvenance | unde
   }
   if (parts.some((part) => [...part.depends_on, ...(part.requires_results ?? [])]
     .some((name) => name === part.label || !names.has(name)))) return;
+  const preamble = examPreambleSources(raw.preamble_sources);
   return {
+    ...(preamble ? { preamble_sources: preamble } : {}),
     version: 1,
     complete: raw.complete && parts.every(({ status }) => status === "answer"),
     parts,

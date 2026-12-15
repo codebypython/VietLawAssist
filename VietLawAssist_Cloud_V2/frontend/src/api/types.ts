@@ -165,7 +165,14 @@ export interface ExamPart {
   end: number;
 }
 
+export interface ExamPreambleSources {
+  source_ids: string[];
+  as_of: string;
+  as_of_until: string;
+}
+
 export interface ExamProvenance {
+  preamble_sources?: ExamPreambleSources;
   version: 1;
   complete: boolean;
   parts: ExamPart[];
