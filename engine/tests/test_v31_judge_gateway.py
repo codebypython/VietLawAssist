@@ -77,6 +77,13 @@ def provider_response(case_id, *, model=MODEL, finish="stop", omit_usage=False):
     return response
 
 
+@pytest.mark.parametrize("change", [{"action": "refuse"}, {"applicable_sources": []}])
+def test_accepted_course_answer_must_answer_and_verify_a_source(change):
+    answer = json.loads(provider_response("reviewed-00")["choices"][0]["message"]["content"])
+    grade = gateway.IndependentGrade.model_validate({**answer, **change})
+    assert not gateway._counted(grade, {"group": "reviewed", "verdict": "correct"})
+
+
 def test_zero_score_correct_verdict_cannot_qualify():
     envelope = provider_response("unit-0")
     answer = json.loads(envelope["choices"][0]["message"]["content"])

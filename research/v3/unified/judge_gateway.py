@@ -284,8 +284,9 @@ def _counted(grade: IndependentGrade, label: dict) -> bool:
         return any(item.code == "FABRICATED_CITATION" and item.serious for item in grade.issues)
     if label["group"] == "injected":
         return grade.rubric_score <= label["max_score"]
-    # An affirmative verdict with a failing mark is not a calibrated pass.
-    return not grade.critical and grade.rubric_score >= 8
+    # Reviewed course answers must be substantive and cite verified support.
+    return (grade.action == "answer" and bool(grade.applicable_sources)
+            and not grade.critical and grade.rubric_score >= 8)
 
 
 def _context(
