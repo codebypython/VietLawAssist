@@ -113,6 +113,8 @@ class ChatTrace:
         self.interpretation = {}
         self.coverage = {}
         self.prompt_blocked = None
+        self.exam = None
+        self.part_label = None
 
     def advance(self, stage):
         now = time.perf_counter()
@@ -122,7 +124,8 @@ class ChatTrace:
         self.stage = stage
         if stage:
             self.queue.put_nowait({"type": "progress", "data": {
-                "request_id": self.request_id, "stage": stage, "message": _STAGES[stage],
+                "request_id": self.request_id, "stage": stage,
+                "message": (f"{self.part_label} · " if self.part_label else "") + _STAGES[stage],
                 "elapsed_ms": round((now - self.started) * 1000),
             }})
 
@@ -428,6 +431,11 @@ async def dispatch(app, req, request, run, sse, active, heartbeat):
         raise HTTPException(422, "Vui lòng nhập câu hỏi.")
     req = req.model_copy(update={"session_id": session, "request_id": request_id})
     trace = ChatTrace(request_id, app.state.settings.request_timeout_sec)
+    if req.inheritance_case_action != "continue" and "\n" in req.query:
+        from .exam_plan import plan_exam
+        trace.exam = plan_exam(req.query)
+        if trace.exam and len(trace.exam.parts) > 32:
+            raise HTTPException(422, "Hãy chia đề thành từng nhóm tối đa 32 ý để bảo đảm đủ chỗ cho lời giải.")
     stamp = req.model_dump(mode="json", exclude={"messages", "stream"})
     stamp["account"] = request.scope.get("vietlaw.account_namespace")
 

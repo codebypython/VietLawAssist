@@ -500,7 +500,7 @@ def create_app(
             return await v3_chat.dispatch(app, req, request, _answer, _sse_line, active_chats, SSE_KEEPALIVE_SECONDS)
         return await _answer(req, response, request)
 
-    async def _answer(req, response, request, trace=None):
+    async def _answer(req, response, request, trace=None, *, exam_part=None):
         store: CorpusStore = app.state.corpus_store
         s_store: SessionStore = app.state.session_store
         rag: RAGPipelineV2 = app.state.rag_pipeline
@@ -509,6 +509,9 @@ def create_app(
         started = time.perf_counter()
 
         session_id = (req.session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
+        if trace and exam_part is None and trace.exam is not None:
+            from .exam_chat import answer_exam
+            return await answer_exam(app, req, request, trace, _answer, _doc_to_provenance_hit)
         if not trace:
             request.scope["vietlaw.chat_session"] = session_id
             active_chats[session_id] += 1
@@ -520,12 +523,15 @@ def create_app(
         if trace:
             retriever = app.state.unified_rag
             earlier = []
-            if req.inheritance_case_action != "new":
+            if not exam_part and req.inheritance_case_action != "new":
                 earlier = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
                 v3_seed = linked_seed(list(reversed(earlier)), accept_verified_rule=True)
             question = understand(req.query, requested_mode, previous_question=v3_seed["content"] if v3_seed else None)
             trace.interpretation = question.as_dict()
             scope, resolved_mode = question.scope, question.mode
+            if exam_part and scope.kind == "default":
+                resolved_mode = ArchetypeMode(exam_part.mode)
+                trace.interpretation["mode"] = resolved_mode.value
         elif strict:
             scope = classify_strict_scope(req.query)
         else:
@@ -534,7 +540,8 @@ def create_app(
             )
             if cfg.inheritance_follow_up and req.inheritance_case_action != "auto":
                 scope = StudyScope("default")
-        route_query = question.route_query if trace else scope.legal_query or req.query
+        route_query = (req.query if exam_part and scope.kind == "default" else
+                       question.route_query if trace else scope.legal_query or req.query)
         local_scope = scope.kind in STRICT_SCOPE_KINDS
         if local_scope:
             resolved_mode = ArchetypeMode.FREE_CHAT
@@ -543,7 +550,7 @@ def create_app(
         if requested_mode == "AUTO" and not local_scope and scope.kind == "default" and classroom_clause(route_query):
             resolved_mode = ArchetypeMode.QPPL_STRUCTURE
         follow_up = FollowUpPlan(route_query)
-        if cfg.inheritance_follow_up and not local_scope and (
+        if not exam_part and cfg.inheritance_follow_up and not local_scope and (
             req.inheritance_case_action != "auto"
             or (requested_mode in {"AUTO", "CIVIL_INHERIT"}
                 and detect_archetype_mode(route_query, "AUTO") != ArchetypeMode.CIVIL_INHERIT)
@@ -572,7 +579,7 @@ def create_app(
             linked_tail_id = earlier[0]["id"]
             trusted_context = v3_seed["content"]
         elif scope_kind == "followup":
-            if req.session_id and req.session_id.strip():
+            if not exam_part and req.session_id and req.session_id.strip():
                 turns = await _run_blocking(s_store.get_recent_turns, session_id, limit=8)
                 context_seed = linked_seed(list(reversed(turns)), accept_verified_rule=cfg.model_first)
                 if context_seed:
@@ -990,7 +997,7 @@ def create_app(
         expected_tail = follow_up.case.assistant_turn_id if follow_up.case else linked_tail_id
         turn_options = {"expected_tail_id": expected_tail} if expected_tail is not None else {}
         try:
-            user_turn_id = s_store.append_turn(
+            user_turn_id = None if exam_part else s_store.append_turn(
                 session_id, "user", req.query, mode=resolved_mode.value, **turn_options,
             )
         except SessionTurnConflict as exc:
@@ -1549,7 +1556,7 @@ def create_app(
                     if trace else STRICT_REFUSAL.answer
                 )
 
-            if trace:
+            if trace and not exam_part:
                 trace.advance("saving")
             total_ms = round((time.perf_counter() - started) * 1000.0, 2)
             generated_sec = max((total_ms - (ttft_ms or 0.0)) / 1000.0, 0.001)
@@ -1599,7 +1606,8 @@ def create_app(
                 telemetry["guardrail"] = guardrail
             if rejected_draft_audits:
                 telemetry["rejected_draft_audits"] = rejected_draft_audits
-            tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
+            if not exam_part:
+                tracker.record_chat(raw_llm_used=raw_llm_used, ttft_ms=ttft_ms, abstained=abstained)
             final_provenance = {
                 **provenance_payload, **model_info, "answer_source": answer_source, "user_turn_id": user_turn_id,
             }
@@ -1685,7 +1693,7 @@ def create_app(
                 telemetry["as_of"] = as_of.isoformat()
                 if "symbolic_proof" in final_provenance:
                     telemetry["symbolic_proof"] = final_provenance["symbolic_proof"]
-            turn_id = s_store.append_turn(
+            turn_id = None if exam_part else s_store.append_turn(
                 session_id, "assistant", answer, mode=resolved_mode.value,
                 provenance=final_provenance, telemetry=telemetry,
             )
