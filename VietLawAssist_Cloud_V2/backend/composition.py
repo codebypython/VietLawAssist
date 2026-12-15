@@ -55,7 +55,9 @@ _WRITER_BASE = (
 )
 _WRITER_BY_MODE = {
     "CIVIL_INHERIT": (
-        " Nêu đủ giả định trước Bước 1 theo câu điều kiện đã cho. Ghi đủ Bước 1 đến Bước 5. "
+        " Nếu kết quả tính có giả định (trường assumptions), trước Bước 1 ghi câu điều kiện theo mẫu “Bảng chia dưới đây chỉ áp dụng nếu …”. "
+        " Thay dấu ba chấm bằng toàn bộ các mệnh đề đã đối chiếu trong assumptions, giữ nguyên nội dung và nối bằng dấu phẩy. "
+        " Ghi đủ Bước 1 đến Bước 5. "
         "Bảng Markdown gồm Người hưởng | Tỷ lệ di sản | Số tiền (đồng). Giữ nguyên tên, "
         "số tiền đầy đủ bằng đồng và tổng di sản ròng. Nếu có làm tròn, giữ cả hai cột "
         "Số tiền chính xác (đồng) và Phân bổ làm tròn (đồng). "
@@ -63,7 +65,9 @@ _WRITER_BY_MODE = {
         "Không tự suy ra quan hệ cha mẹ, tình trạng sống hoặc người hưởng thế vị."
     ),
     "CRIMINAL_AGE": (
-        " Ghi đúng tuổi và tháng đã tính. Nêu mức cao nhất của khung hình phạt chính và viết rõ "
+        " Không chép lại đề. Ghi đúng tuổi và tháng đã tính. Khi tính tuổi tròn, lấy năm thực hiện "
+        "hành vi trừ năm sinh, chỉ trừ thêm một nếu chưa đến sinh nhật. "
+        "Nêu mức cao nhất của khung hình phạt chính và viết rõ "
         "tên loại tội đã xác định theo Điều 9. Phân biệt hình phạt bổ sung nếu có, dẫn đúng khoản và điều. "
         "Tách quy tắc chung của Điều 12 khỏi nhận xét cá nhân. Giữ điều kiện danh mục và mức độ "
         "tội phạm khi xét người từ đủ 14 đến dưới 16 tuổi, giữ ngoại lệ khi xét người từ đủ 16 tuổi. "

@@ -62,3 +62,63 @@ def test_does_not_confuse_article_9_band_with_bracket_maximum():
         "theo điểm d khoản 1 Điều 9 BLHS 2015.",
     )
     assert review(good) is None
+
+
+def test_age_calculation_heading_works_without_subject_name():
+    anchor = {**ANCHOR, "subject_name": None}
+    answer = REFERENCE.replace("An 15 tuổi.", "Tuổi khi phạm tội: 2025 - 2010 = 15 tuổi.")
+
+    assert review(answer, anchor=anchor) is None
+    assert review(answer.replace("= 15 tuổi", "= 16 tuổi"), anchor=anchor) == (
+        "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
+    )
+    assert review(answer + " An đã phạm tội và phải chịu TNHS.", anchor=anchor)
+
+
+def test_statutory_age_threshold_is_not_an_age_calculation():
+    anchor = {**ANCHOR, "subject_name": None}
+    answer = REFERENCE.replace("An 15 tuổi.", (
+        "Theo khoản 1 Điều 12, người từ đủ 16 tuổi phải chịu TNHS về mọi tội phạm, "
+        "trừ trường hợp có quy định khác."
+    ))
+
+    assert review(answer, anchor=anchor) == "Nêu tuổi đã tính tại thời điểm thực hiện hành vi."
+
+
+@pytest.mark.parametrize("heading", [
+    "Giả sử tuổi khi phạm tội là 15 tuổi.",
+    "Tuổi khi phạm tội có thể là 15 tuổi.",
+])
+def test_hypothetical_age_does_not_establish_the_case_age(heading):
+    answer = REFERENCE.replace("An 15 tuổi.", heading)
+
+    assert review(answer, anchor={**ANCHOR, "subject_name": "Chủ thể"}) == (
+        "Nêu tuổi đã tính tại thời điểm thực hiện hành vi."
+    )
+
+
+@pytest.mark.parametrize("equation", [
+    r"\(2031 - 2016 + 1 = 15\) tuổi",
+    "2029 – 2013 = 15 tuổi",
+    "**2028 − 2013 − 1 = 15** tuổi",
+    "2028 - 2014 + 1 = 15 tuổi",
+])
+def test_wrong_written_age_calculation_cannot_pass_with_right_age(equation):
+    assert "phép tính" in review(f"Tuổi của An khi thực hiện hành vi là {equation}. " + REFERENCE)
+
+
+@pytest.mark.parametrize("equation", [
+    r"\(2031 - 2016 = 15\) tuổi",
+    "2029 – 2013 – 1 = 15 tuổi",
+    "2028 − 2013 = 15 tuổi 0 tháng",
+])
+def test_completed_age_equation_with_correct_birthday_adjustment(equation):
+    assert review(f"Tuổi của An khi thực hiện hành vi là {equation}. " + REFERENCE) is None
+
+
+def test_age_guidance_uses_completed_years_and_omits_the_question():
+    from VietLawAssist_Cloud_V2.backend.composition import writer_guidance
+    instructions = writer_guidance("CRIMINAL_AGE")
+    assert "Không chép lại đề" in instructions
+    assert "chưa đến sinh nhật" in instructions
+    assert "chưa đến sinh nhật" not in writer_guidance("TRUE_FALSE")

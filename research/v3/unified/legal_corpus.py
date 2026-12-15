@@ -319,9 +319,14 @@ _ADDITIONAL_SOURCE_LAWS = {
     "law_public": frozenset(("HP2013", "XLVPHC2012")),
     "law_family": frozenset(("HNGD2014", "BLLD2019")),
     "law_procedure": frozenset(("VBQPPL2015", "VBQPPL2025", "BLTTHS2015", "BLHS2015", "TCTAND2024")),
+    "law_traffic": frozenset(("TTATGTDB2024",)),
     "law_special": frozenset(("ND1442021", "ND2822025", "ND1682024", "TTATGTDB2024",
                               "PCTN2018", "LDD2013", "LDD2024")),
 }
+
+
+# Exact source IDs this receipt may add to the inventory outside the pinned seed.
+_OFFICIAL_EXPANSIONS = {"law_traffic": {("TTATGTDB2024", "11"): "Chương II: Quy tắc giao thông đường bộ"}}
 
 
 def _publication_addition(rows: list[dict]) -> PublishedAddition:
@@ -357,7 +362,10 @@ def _load_additional_editions(
         pins[f"{provider}/verified.json"] = digest_before
         for (law, number), rows in rows_by_key.items():
             key = law, str(number)
-            if law not in _ADDITIONAL_SOURCE_LAWS[provider] or key not in seed_keys or not rows:
+            expansion = _OFFICIAL_EXPANSIONS.get(provider, {})
+            if (law not in _ADDITIONAL_SOURCE_LAWS[provider] or not rows
+                    or (expansion and key not in expansion)
+                    or (key not in seed_keys and key not in expansion)):
                 raise ValueError(f"{provider}: unexpected article in official receipt: {law}:{number}")
             if key in occupied or key in additions:
                 raise ValueError(f"{provider}: duplicate official receipt for {law}:{number}")
@@ -521,13 +529,19 @@ def build(
     )
     extensions.update(additions)
     outside_seed = set(extensions) - set(seed.articles)
+    official_chapters = {
+        key: chapter for provider in (additional_evidence or {})
+        for key, chapter in _OFFICIAL_EXPANSIONS.get(provider, {}).items()
+    }
+    opt_in_articles = outside_seed & official_chapters.keys()
     documents_by_law = {doc["code"]: doc for doc in fixture["documents"]}
     for law, number in sorted(outside_seed):
         addition = extensions[law, number]
         if law not in documents_by_law or not number.isdecimal() or not addition.title:
             raise ValueError(f"External article lacks catalogue metadata: {law}:{number}")
         documents_by_law[law]["articles"].append({
-            "article_number": int(number), "title": addition.title, "chapter_title": "",
+            "article_number": int(number), "title": addition.title,
+            "chapter_title": official_chapters.get((law, number), ""),
         })
     verification = _verification_index(evidence)
     boundaries = {(r["code"], r["article"]): r for r in evidence[DATES]["rows"]}
@@ -647,11 +661,15 @@ def build(
     ]
     totals = Counter(row["disposition"] for row in audit)
     report = {
-        "schema": 1, "candidate_articles": len(seed.articles), "candidate_documents": len(seed.documents),
+        "schema": 1, "candidate_articles": len(seed.articles) + len(opt_in_articles),
+        "candidate_documents": len(seed.documents),
         "p18_articles": len(p18.articles), "p18_subunits": len(p18.units),
-        "added_articles": len(seed.articles) - len(p18.articles), "article_status": dict(totals),
+        "added_articles": len(seed.articles) - len(p18.articles) + len(opt_in_articles),
+        "article_status": dict(totals),
         "added_by_status": dict(Counter(row["disposition"] for row in audit
-                                        if row["added"] and row["comparison"] != "OUTSIDE_SEED")),
+                                        if row["added"] and (
+                                            row["comparison"] != "OUTSIDE_SEED"
+                                            or (row["law_code"], row["article"]) in opt_in_articles))),
         "articles": audit, "checked_through": CHECKED_THROUGH.isoformat(),
         "p18_subunit_reconciliation": unit_audit["counts"],
         "p18_clause_and_point_notes": "Comparison counts refer to source rows. The versions table uses full article text.",

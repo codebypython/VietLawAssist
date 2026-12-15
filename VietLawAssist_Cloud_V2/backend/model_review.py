@@ -31,7 +31,16 @@ _MONEY = re.compile(_AMOUNT + rf"\s*({_CURRENCY})\b", re.IGNORECASE)
 _STEPS = re.compile(r"^\s{0,3}(?:#{1,6}\s+)?\**\s*Bước\s+([0-9]+)\b", re.IGNORECASE | re.MULTILINE)
 _TF = re.compile(r"^(?:ket luan )?(?:(?:nhan dinh|menh de|khang dinh)(?: (?:nay|tren))? (?:la )?)?(khong dung|khong chinh xac|dung|sai)\b")
 _AGE = re.compile(r"\b([0-9]+) tuoi(?: ([0-9]+) thang)?\b")
-_AGE_FACT = re.compile(r"\b(?:tuoi (?:cua nguoi|khi thuc hien|tai thoi diem|la)|khi thuc hien hanh vi|tai thoi diem thuc hien hanh vi)\b")
+# A correct result can still follow a wrong derivation. Restrict this check to
+# an explicit subtraction of calendar years followed by an age in years.
+_AGE_EQUATION = re.compile(
+    r"\b(\d{4})\s*[-−–]\s*(\d{4})(?:\s*([-−–+])\s*(\d{1,3}))?"
+    r"\s*=\s*(\d{1,3})(?:\\?\))?[\s*$]*tu[oổ]i\b", re.IGNORECASE,
+)
+_AGE_FACT = re.compile(
+    r"^tuoi khi pham toi(?= (?:la )?\d+\b)"
+    r"|\b(?:tuoi (?:cua nguoi|khi thuc hien|tai thoi diem|la)|khi thuc hien hanh vi|tai thoi diem thuc hien hanh vi)\b"
+)
 _AGE_THRESHOLD = re.compile(r"(?:\btu (?:du )?|\bduoi |\btren |\bden (?:duoi )?)$")
 _AGE_THRESHOLD_AFTER = re.compile(r"^ la (?:mot )?(?:moc|nguong)\b")
 _AGE_LABEL = re.compile(r"\b(?:dac biet nghiem trong|rat nghiem trong|it nghiem trong|nghiem trong)\b")
@@ -555,6 +564,15 @@ def _criminal_age_issue(draft: str, reference: str, anchor: Mapping) -> str | No
             return issue
     # The solver stores decimal years. Calendar months come from its date calculation.
     years = int(years)
+    for match in _AGE_EQUATION.finditer(draft):
+        event, birth, sign, adjustment, stated = match.groups()
+        if int(stated) != years:
+            return "Giữ nguyên tuổi đã tính tại thời điểm thực hiện hành vi."
+        # For completed years the birthday can only subtract one year.
+        delta = int(adjustment or 0) * (1 if sign == "+" else -1)
+        if delta not in (0, -1) or int(event) - int(birth) + delta != int(stated):
+            return ("Sửa phép tính tuổi tròn. Lấy năm xảy ra hành vi trừ năm sinh, "
+                    "chỉ trừ thêm một nếu chưa đến sinh nhật trong năm đó.")
     age_labeled = normalize_for_search(reference)
     month = next((int(m[2]) for m in _AGE.finditer(age_labeled) if int(m[1]) == years and m[2] is not None), None)
     expected_verdict = anchor.get("age_requirement_met")

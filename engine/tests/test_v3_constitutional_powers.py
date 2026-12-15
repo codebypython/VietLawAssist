@@ -38,9 +38,12 @@ def verified_corpus(db):
     corpus = Path(os.environ.get("VLA_V2_CIVIL_LEGAL_DB", db))
     if corpus != db:
         with corpus.open("rb") as stream:
-            assert file_digest(stream, "sha256").hexdigest() == (
-                "0f395cb7c200b144c40ee7f6f884d17dd56eff49ebe85f8331e7732754765460"
-            )
+            # Both dated corpora retain the same verified constitutional articles.
+            # The optional snapshot only adds Article 11 of Law 36/2024/QH15.
+            assert file_digest(stream, "sha256").hexdigest() in {
+                "0f395cb7c200b144c40ee7f6f884d17dd56eff49ebe85f8331e7732754765460",
+                "906d7f38e982b671e23fac3763ac27819b232e9dd0026b2164c904581e3adbc4",
+            }
     else:
         # Mirror the provenance fields carried by the dated official edition.
         # Public stage runs point at the actual signed snapshot above.

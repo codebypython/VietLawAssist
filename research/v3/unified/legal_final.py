@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 from .judge_schema import Case, Citation, strict_json
 from .judge_sources import SourceCatalog
 from .legal_corpus import (
-    AUDIT_NAME, COURSE, COURSE_SHA256, PRODUCTION_DB, _ADDITIONAL_SOURCE_LAWS, _pinned_bytes, build,
+    AUDIT_NAME, COURSE, COURSE_SHA256, PRODUCTION_DB, _ADDITIONAL_SOURCE_LAWS, _OFFICIAL_EXPANSIONS,
+    _pinned_bytes, build,
 )
 from .splits import MODES
 
@@ -92,16 +93,21 @@ def _indexed_editions(path: Path) -> set[tuple]:
         ))
 
 
-def compare_baseline(baseline: Path, candidate: Path, report: dict) -> dict:
+def compare_baseline(baseline: Path, candidate: Path, report: dict,
+                     *, expected_additions: frozenset[str] = frozenset()) -> dict:
     _pinned_bytes(baseline / PRODUCTION_DB, BASELINE_SHA256)
     previous = strict_json(_pinned_bytes(baseline / AUDIT_NAME, BASELINE_AUDIT_SHA256).decode("utf-8"))
     if previous["sqlite_sha256"] != BASELINE_SHA256:
         raise ValueError("Baseline audit does not identify legal-next-3")
     baseline_rows = {row["source_id"]: row for row in previous["articles"]}
     current_rows = {row["source_id"]: row for row in report["articles"]}
-    if (len(baseline_rows) != previous["candidate_articles"] or baseline_rows.keys() != current_rows.keys()
+    if (len(baseline_rows) != previous["candidate_articles"]
+            or baseline_rows.keys() - current_rows.keys()
+            or current_rows.keys() - baseline_rows.keys() != expected_additions
             or len(current_rows) != len(report["articles"])):
-        raise ValueError("Unexpected change in the 882-article inventory")
+        raise ValueError("Unexpected change in the 882-article inventory or approved expansion")
+    if any(current_rows[key]["disposition"] != "DATED_TEXT_MATCH" for key in expected_additions):
+        raise ValueError("Official expansion is missing current-date proof")
     if _indexed_editions(baseline / PRODUCTION_DB) - _indexed_editions(candidate):
         raise ValueError("Candidate changed a verified prior edition or legal unit")
     promoted = []
@@ -122,6 +128,7 @@ def compare_baseline(baseline: Path, candidate: Path, report: dict) -> dict:
         else:
             unresolved.append(item)
     return {
+        **({"approved_new_articles": sorted(expected_additions)} if expected_additions else {}),
         "baseline_sha256": BASELINE_SHA256,
         "candidate_sha256": report["sqlite_sha256"],
         "checked_through": report["checked_through"],
@@ -150,7 +157,12 @@ def build_candidate(workspace: Path, home: Path, output: Path, receipts: Mapping
             social_evidence=unified / "legal-social/verified-v3.json", additional_evidence=receipts,
         )
         legal_db = candidate_dir / PRODUCTION_DB
-        changes = compare_baseline(unified / "legal-next-3", legal_db, report)
+        expected_additions = frozenset(
+            f"{law}_D{number}" for provider in receipts for law, number in _OFFICIAL_EXPANSIONS.get(provider, {})
+        )
+        changes = compare_baseline(
+            unified / "legal-next-3", legal_db, report, expected_additions=expected_additions,
+        )
         coverage = prove_d80_sources(unified / "dev/d80.jsonl", [
             legal_db, unified / "academic/academic.sqlite", workspace / COURSE,
         ])

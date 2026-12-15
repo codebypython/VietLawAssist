@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from VietLawAssist_Cloud_V2.backend.age_penalty_classification import (
     render_penalty_classification, supporting_penalty_sources, verified_penalty_brackets,
 )
-from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
+from VietLawAssist_Cloud_V2.backend.citation_points import cited_instrument_numbers, cited_points
 from VietLawAssist_Cloud_V2.backend.inheritance_death_order import (
     DeathOrder,
     DeathOrderUnclear,
@@ -3925,6 +3925,7 @@ def audit_citations_against_corpus(
     """Verify citations and check supported topic rules when a question is supplied."""
     parsed = parse_legal_query(text or "")
     points_by_citation = cited_points(parsed)
+    instruments_by_citation = cited_instrument_numbers(parsed)
     citations: List[Dict[str, Any]] = []
     verified_labels: List[str] = []
     unverified_labels: List[str] = []
@@ -3935,7 +3936,9 @@ def audit_citations_against_corpus(
     cursor = 0
     for cit in parsed.citations:
         label = cit.label()
-        points = points_by_citation.get((cit.law_code, cit.article_number, cit.clause_number), ())
+        key = (cit.law_code, cit.article_number, cit.clause_number)
+        points = points_by_citation.get(key, ())
+        instruments = instruments_by_citation.get(key, ())
         if points:
             label = f"Điểm {', '.join(points)} {label}"
         corpus_hits = []
@@ -3988,6 +3991,22 @@ def audit_citations_against_corpus(
         ):
             hit = corpus_hits[0]
             is_expanded = True
+
+        # A number written next to a citation must agree with its resolved source.
+        # It can reject a hit, but never resolves ambiguity or expands the scope.
+        if instruments and (
+            hit is None or any(
+                normalize_for_search(number) != normalize_for_search(hit.source_doc or "")
+                for number in instruments
+            )
+        ):
+            label = f"{label} (số hiệu ghi: {', '.join(instruments)})"
+            if hit is not None:
+                reason = "INSTRUMENT_NUMBER_MISMATCH"
+            hit = None
+            is_expanded = False
+
+        if is_expanded and hit is not None:
             expanded_count += 1
             if hit.doc_id not in seen_expanded_ids:
                 expanded_docs.append(hit)
@@ -4016,7 +4035,9 @@ def audit_citations_against_corpus(
                 else (
                     "Đối chiếu mã điều, khoản và phạm vi nguồn."
                     if hit is not None
-                    else "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn."
+                    else ("Số hiệu ghi trong câu trả lời khác số hiệu văn bản được đối chiếu."
+                          if reason == "INSTRUMENT_NUMBER_MISMATCH"
+                          else "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn.")
                 )
             ),
             "law_code": hit.law_code if hit is not None else cit.law_code,

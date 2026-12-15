@@ -202,8 +202,8 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
         "- Trình bày đủ 5 bước (không rút gọn), tuân thủ 100% `arithmetic_steps` & `structured_table`:\n"
         "  1. **Bước 1**: Xác định di sản ròng (tài sản chung/riêng, nợ chung/riêng, mai táng).\n"
         "  2. **Bước 2**: Chia theo pháp luật giả định (hàng thừa kế, thế vị, loại trừ nếu có) -> 1 suất.\n"
-        "  3. **Bước 3**: Chia theo di chúc (nếu có di chúc hợp pháp; không có thì chia theo luật).\n"
-        "  4. **Bước 4**: Kiểm tra người thừa kế không phụ thuộc vào nội dung di chúc nếu có di chúc hợp pháp; nếu chia thuần theo pháp luật thì kết luận rõ không phát sinh kỷ phần bắt buộc.\n"
+        "  3. **Bước 3**: Kiểm tra người thừa kế không phụ thuộc vào nội dung di chúc nếu có di chúc hợp pháp; nếu chia thuần theo pháp luật thì kết luận rõ không phát sinh kỷ phần bắt buộc.\n"
+        "  4. **Bước 4**: Chia theo di chúc (nếu có di chúc hợp pháp; không có thì chia theo luật).\n"
         "  5. **Bước 5**: Bảng tổng kết số tiền/phân số từng người được hưởng (bảo toàn 100% di sản)."
     ),
     ArchetypeMode.CRIMINAL_AGE: (

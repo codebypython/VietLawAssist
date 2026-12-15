@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 import re
 
-from VietLawAssist_Cloud_V2.data.text_norm import ClauseNumber
+from VietLawAssist_Cloud_V2.data.text_norm import ClauseNumber, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.query_parser import (
     _ART_BLOCK_RE,
     _CLAUSE_BEFORE_ART_RE,
@@ -25,6 +25,16 @@ _POINT_SUFFIX = re.compile(rf"\s*,?\s*({_POINT_LIST})", re.IGNORECASE)
 _POINT_TOKEN = re.compile(_POINT_LETTER, re.IGNORECASE)
 _VIEWPOINT = re.compile(r"\bquan\s+$", re.IGNORECASE)
 _NEXT_PROVISION = re.compile(r"\s*,?\s*(?:khoản|khoan|điều|dieu)\s+\d", re.IGNORECASE)
+
+_NUMBERED_INSTRUMENT = re.compile(
+    r"\b(?:bộ luật|bo luat|luật|luat|nghị định|nghi dinh|nghị quyết|nghi quyet|"
+    r"quyết định|quyet dinh|thông tư|thong tu)"
+    r"(?:[ 	]+(?:[^\W\d_]+[ 	]+){0,12}(?:số|so))?"
+    r"[ 	]+(?P<number>[0-9]{1,4}[ 	]*/[ 	]*[0-9]{4}[ 	]*/[ 	]*"
+    r"[a-zđ][a-zđ0-9]*(?:[-–][a-zđ][a-zđ0-9]*)*)\b",
+    re.IGNORECASE,
+)
+
 
 CitationKey = tuple[str | None, int, ClauseNumber | None]
 
@@ -84,3 +94,28 @@ def cited_points(parsed: ParsedQuery) -> dict[CitationKey, tuple[str, ...]]:
                     points_by_citation.setdefault(key, {}).update(dict.fromkeys(points))
 
     return {key: tuple(points) for key, points in points_by_citation.items()}
+
+
+def cited_instrument_numbers(parsed: ParsedQuery) -> dict[CitationKey, tuple[str, ...]]:
+    """Retain an explicit instrument number from a single citation scope for audit."""
+    if "/" not in parsed.normalized_nfc:
+        return {}
+
+    global_scopes = parsed.mentioned_laws + parsed.historical_laws
+    one_global_scope = len(global_scopes) == 1 and not parsed.out_of_corpus_law_mentioned
+    numbers_by_citation: dict[CitationKey, dict[str, str]] = {}
+    for line in parsed.normalized_nfc.splitlines():
+        for segment in _SEGMENT_SPLIT_RE.split(line):
+            numbers = {
+                normalize_for_search(match["number"]): match["number"]
+                for match in _NUMBERED_INSTRUMENT.finditer(segment)
+            }
+            if len(numbers) != 1:
+                continue
+            for ref in parse_legal_query(segment).citations:
+                law_code = ref.law_code
+                if law_code is None and one_global_scope:
+                    law_code = global_scopes[0]
+                key = (law_code, ref.article_number, ref.clause_number)
+                numbers_by_citation.setdefault(key, {}).update(numbers)
+    return {key: tuple(numbers.values()) for key, numbers in numbers_by_citation.items()}
