@@ -229,6 +229,7 @@ def build(base: Path, sources: Path, output: Path) -> dict:
             "schema": 1,
             "base_sha256": BASE_SHA256,
             "candidate_sha256": candidate,
+            "sqlite_sha256": candidate,
             "checked_through": CHECKED_THROUGH,
             "article_id": ARTICLE_ID,
             "added_editions": 1,

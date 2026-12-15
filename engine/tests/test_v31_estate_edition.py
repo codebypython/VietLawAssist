@@ -41,6 +41,9 @@ def test_exact_clause_date_and_source_bound_to_candidate(local_inputs):
     receipt = supplement.build(base, sources, work / "candidate")
     corpus_path = work / "candidate" / "vietlaw_legal.db"
     assert receipt["candidate_sha256"] == sha256(corpus_path.read_bytes()).hexdigest()
+    from research.v3.unified.stage_bundle import _legal_source
+    pin = _legal_source(corpus_path, corpus_path.with_name("audit.json"), "sqlite_sha256")
+    assert pin["sha256"] == receipt["candidate_sha256"]
     assert sha256(base.read_bytes()).hexdigest() == supplement.BASE_SHA256
     assert receipt["checked_through"] == "2026-12-14"
     legal = LegalCorpus(corpus_path, expected_sha256=receipt["candidate_sha256"])
