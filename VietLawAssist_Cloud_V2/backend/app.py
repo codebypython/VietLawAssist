@@ -1115,6 +1115,7 @@ def create_app(
             guardrail = rule_audit
             gift_used = False
             audited_candidate_stage = None
+            repair_timed_out = False
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
 
@@ -1554,6 +1555,7 @@ def create_app(
                             if repair_block:
                                 pass
                             elif repair_err:
+                                repair_timed_out = repair_err["code"] == "LLM_TIMEOUT"
                                 fallback_reason = failure_reason(repair_err, status)
                             elif not upstream_done or finish_reason != "stop":
                                 fallback_reason = "incomplete"
@@ -1576,10 +1578,12 @@ def create_app(
                     expanded_docs = []
                     status, answer_source, answer = "answer", "evidence_rule", analysis.answer
                     guardrail = tort_fallback
+                repair_rejected = audited_candidate_stage == "repair"
+                signal_repair_timed_out = signal_review and repair_timed_out and audited_candidate_stage == "draft"
                 if (status == "fallback" and (signal_review or gift_review) and self_repair_attempted
-                        and audited_candidate_stage == "repair" and not symbolic and not analysis):
-                    # Only the failed repair unlocks a derivation. Keep both rejected audits
-                    # and apply the same packed-source checks to the replacement.
+                        and (repair_rejected or signal_repair_timed_out) and not symbolic and not analysis):
+                    # A verified derivation can follow a rejected repair, or a confirmed
+                    # repair timeout for the restricted traffic case. Audit against packed sources.
                     if signal_review:
                         alternative = signal_fallback(solving_query, model_bundle.evidence, as_of)
                         expected = {"TTATGTDB2024_D11", "XLVPHC2012_D2"}
