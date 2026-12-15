@@ -10,6 +10,7 @@ from time import perf_counter
 from typing import Protocol
 
 from VietLawAssist_Cloud_V2.backend.citation_points import cited_points
+from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_references
 from VietLawAssist_Cloud_V2.backend.source_provenance import _verbatim_excerpt
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import extract_word_tokens, normalize_for_search
@@ -521,6 +522,18 @@ class UnifiedRetriever:
             if len(selected) >= top_k:
                 break
             selected.setdefault(doc.doc_id, doc)
+
+        # A complete authored lesson replaces the overlapping general outline.
+        # Keep both governing laws intact, including the priority of other signals.
+        if (mode == ArchetypeMode.VPPL_ELEMENTS and new_guide in required
+                and new_guide in selected and not parsed.citations and not missing):
+            signal_ids = signal_references(
+                query, [*issue_articles.values(), *authored_candidates.values()], as_of,
+            )
+            if signal_ids and all(key in selected for key in signal_ids):
+                selected.pop(new_guide)
+                required.remove(new_guide)
+                required.extend(key for key in signal_ids if key not in required)
 
         evidence = list(selected.values())
         if parsed.out_of_corpus_law_mentioned or baseline.abstain.reason in _HARD_ABSTAIN:

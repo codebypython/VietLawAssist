@@ -92,6 +92,15 @@ def elements_lesson(evidence: Sequence[RetrievedDoc]) -> str | None:
     return None
 
 
+def signal_references(question: str, evidence: Sequence[RetrievedDoc], day: date) -> tuple[str, ...]:
+    """Require both governing laws when the authored section covers the full framework."""
+    lesson = elements_lesson(evidence)
+    if (lesson and _signal(normalize_for_search(question), evidence, day)
+            and _provision(evidence, day, "XLVPHC2012_D2", 1, None, "Vi phạm hành chính là hành vi có lỗi")):
+        return "TTATGTDB2024_D11", "XLVPHC2012_D2", lesson
+    return ()
+
+
 def signal_guidance(question: str, evidence: Sequence[RetrievedDoc], day: date) -> str:
     facts = normalize_for_search(question)
     colour = _signal(facts, evidence, day)

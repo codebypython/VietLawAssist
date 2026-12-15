@@ -138,8 +138,9 @@ def test_no_misleading_signal_statement_or_blanket_exemption():
     assert not liability_issue(CASE, VALID + " Nếu là xe máy, cần tra cứu thêm.", DOCS, AS_OF)
     assert not liability_issue(CASE, VALID + " Có thể có cảnh sát điều khiển giao thông.", DOCS, AS_OF)
 
+
 def test_signal_analysis_cites_supplied_elements_lesson_and_requires_its_source():
-    from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_fallback, signal_guidance
+    from VietLawAssist_Cloud_V2.backend.traffic_signals import signal_fallback, signal_guidance, signal_references
     from VietLawAssist_Cloud_V2.backend.v3_chat import check_study_references
 
     lesson = LAW.model_copy(update={
@@ -148,6 +149,16 @@ def test_signal_analysis_cites_supplied_elements_lesson_and_requires_its_source(
         "content": "Mặt khách quan gồm hành vi. Mặt chủ quan xét lỗi qua lý trí và ý chí. "
                    "Cần chỉ rõ chủ thể và khách thể bị xâm hại.",
     })
+    assert signal_references(CASE, [lesson, *DOCS], AS_OF) == (LAW.doc_id, DEFINITIONS.doc_id, lesson.doc_id)
+    for incomplete in (
+        [lesson, LAW], [lesson, DEFINITIONS], DOCS,
+        [lesson, LAW, DEFINITIONS.model_copy(update={"is_active": False})],
+        [*DOCS, lesson.model_copy(update={"content": "Lý trí và ý chí."})],
+        [lesson, DEFINITIONS, LAW.model_copy(update={"content": "4. Chưa rõ tín hiệu."})],
+    ):
+        assert not signal_references(CASE, incomplete, AS_OF)
+    assert not signal_references(CASE, [lesson, *DOCS], date(2024, 1, 1))
+    assert not signal_references("Phân tích thiệt hại tài sản.", [lesson, *DOCS], AS_OF)
     for docs in ((lesson, *DOCS), (*DOCS, lesson)):
         final = signal_fallback(CASE, docs, AS_OF)
         assert check_study_references(final, docs) == ([lesson.doc_id], False)

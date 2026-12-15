@@ -76,7 +76,9 @@ _WRITER_BY_MODE = {
         "Không tự suy ra quan hệ cha mẹ, tình trạng sống hoặc người hưởng thế vị."
     ),
     "CRIMINAL_AGE": (
-        " Nêu tuổi tại ngày thực hiện hành vi, giữ đúng số năm, tháng và ngày của age_str hoặc kết quả đã tính. "
+        " Không chép lại đề. Tuổi tròn bằng năm xảy ra hành vi trừ năm sinh, "
+        "trừ thêm một nếu chưa đến sinh nhật trong năm đó. "
+        "Nêu tuổi tại ngày thực hiện hành vi, giữ đúng số năm, tháng và ngày của age_str hoặc kết quả đã tính. "
         "Nêu mức cao nhất của hình phạt chính và loại tội theo Điều 9, chỉ dùng khung của đúng khoản đang xét. "
         "Tách hình phạt bổ sung khỏi khung chính. Điều thuộc danh mục không quyết định mức độ của tội. "
         "Tách quy tắc chung của Điều 12 và việc áp dụng vào đề. Từ đủ 14 đến dưới 16 tuổi, xét cả danh mục và mức độ. "

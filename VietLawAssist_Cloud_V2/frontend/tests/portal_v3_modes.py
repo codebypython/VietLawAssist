@@ -65,7 +65,8 @@ EXERCISES = (
         "2 triệu đồng. Đề chỉ hỏi trách nhiệm dân sự theo Điều 584 BLDS 2015. Phân tích đủ bốn mặt cấu thành vi phạm pháp luật.",
         "### Phần 1. Xác định vi phạm\n\nTuấn chủ động ném vỡ kính nhà Mai, trái nghĩa vụ tôn trọng tài sản của người khác, "
         "có lỗi cố ý và có năng lực chịu trách nhiệm. Điều 584 BLDS 2015 điều chỉnh trách nhiệm bồi thường ngoài hợp đồng.\n\n"
-        "### Phần 2. Phân tích cấu thành\n\n- Khách quan: Ném vỡ kính gây thiệt hại 2 triệu đồng, với quan hệ nhân quả trực tiếp.\n"
+        "### Phần 2. Phân tích cấu thành\n\nTheo học liệu [F-LEARNING:section:2.4.1.2], cần xét bốn mặt.\n\n"
+        "- Khách quan: Ném vỡ kính gây thiệt hại 2 triệu đồng, với quan hệ nhân quả trực tiếp.\n"
         "- Chủ quan: Về lý trí, Tuấn biết ném làm vỡ kính. Về ý chí, Tuấn cố ý thực hiện hành vi.\n"
         "- Chủ thể: Tuấn là người thành niên có năng lực chịu trách nhiệm.\n"
         "- Khách thể: Quan hệ tài sản bị xâm phạm qua quyền sở hữu kính của Mai.\n\n"
