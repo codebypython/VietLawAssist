@@ -77,6 +77,14 @@ def provider_response(case_id, *, model=MODEL, finish="stop", omit_usage=False):
     return response
 
 
+def test_zero_score_correct_verdict_cannot_qualify():
+    envelope = provider_response("unit-0")
+    answer = json.loads(envelope["choices"][0]["message"]["content"])
+    answer["criteria"]["data"]["score"] = 0
+    grade = gateway.IndependentGrade.model_validate(answer)
+    assert not gateway._counted(grade, {"group": "reviewed", "verdict": "correct"})
+
+
 def test_pins_and_excerpt_validation(tmp_path):
     files = setup_cohort(tmp_path)
     pins = tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in files)
