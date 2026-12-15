@@ -118,8 +118,26 @@ def test_mixed_future_exam_keeps_study_source_local(app_parts):
     assert not record["provenance"]["exam"]["complete"]
 
 
-def test_comparison_without_reviewed_material_for_one_side_asks_for_a_source(app_parts):
-    client, _ = app_parts
+@pytest.mark.parametrize("defect", ["missing", "wrong_hash", "page", "ineligible", "source", "content"])
+def test_comparison_without_reviewed_material_for_one_side_asks_for_a_source(app_parts, monkeypatch, defect):
+    client, index = app_parts
+    original = index.get
+
+    def get(key):
+        row = original(key)
+        if key != "textbook_2023:GT298_CH02_P063_L028":
+            return row
+        if defect == "missing":
+            return None
+        return {**row, **{
+            "wrong_hash": {"content_sha256": "0" * 64},
+            "page": {"spans": [{**row["spans"][0], "printed": 97}]},
+            "ineligible": {"eligible": False},
+            "source": {"source_sha256": "0" * 64},
+            "content": {"content": row["content"] + " thêm câu chưa đối chiếu"},
+        }[defect]}
+
+    monkeypatch.setattr(index, "get", get)
     _, record = _request(client, MORALS)
     assert record["telemetry"]["outcome"] == "clarification"
     assert not record["provenance"]["textbook_hits"]
@@ -127,7 +145,7 @@ def test_comparison_without_reviewed_material_for_one_side_asks_for_a_source(app
 
 
 @pytest.mark.parametrize(("title", "statuses"), [
-    ("theory-law-morality", ["clarification", "clarification", "clarification"]),
+    ("theory-law-morality", ["answer", "answer", "answer"]),
     ("theory-state-and-law", ["answer", "answer", "answer"]),
     ("study-coach-avoid-inference", ["answer", "answer", "answer"]),
     ("study-coach-verify-links", ["answer", "answer", "answer"]),
@@ -148,6 +166,49 @@ def test_actual_development_questions_respect_per_part_evidence(app_parts, title
             verified = row["verified_parts"]
             assert verified["source_ids"] == []
             assert verified["textbook_ids"] == row["source_ids"]
+
+
+def test_ethics_comparison_is_grounded_without_promoting_pending_ocr(app_parts):
+    client, index = app_parts
+    req, record = _request(client, MORALS)
+    answer = record["answer"]
+    for term in ("Nguồn hình thành", "Phạm vi", "Hình thức", "Bảo đảm", "dư luận", "cưỡng chế"):
+        assert term in answer
+    assert "chiếc ví" not in answer and "dụng cụ" not in answer
+    p = record["provenance"]
+    assert p["answer_source"] == "academic_rule" and not p["statutory_hits"]
+    book = [hit for hit in p["textbook_hits"] if hit["source_id"] == "textbook_2023"]
+    assert {hit["reviewed_excerpt_page"] for hit in book} >= {42, 49, 62}
+    for hit in book:
+        assert hit["doc_id"] in answer and not hit["is_current_law"]
+        assert hit["review_status"] == index.get(hit["doc_id"])["review_status"] == "pending"
+        assert hit["text_image_checked"] is False
+    assert client.post("/api/v1/chat", json=req).json() == record
+
+
+def test_ethical_examples_follow_material_facts_and_explain_both_limits(app_parts):
+    client, _ = app_parts
+    _, record = _request(client, dev("theory-law-morality"))
+    answer = record["answer"]
+    for term in ("chiếc ví", "dụng cụ", "thẩm quyền", "thời điểm", "Khi giải đề"):
+        assert term in answer
+    assert answer.count("Nguồn hình thành") == 1
+    assert not record["provenance"]["statutory_hits"]
+
+
+def test_unrelated_moral_examples_cannot_inherit_the_illustrations():
+    from VietLawAssist_Cloud_V2.backend import academic_scope
+
+    topic = academic_scope.select("Dùng hai tình huống trong đề để minh họa giới hạn của hai nhận định.",
+                                  context="So sánh pháp luật và đạo đức. Ví dụ về giúp người già và đi học muộn.")
+    assert topic in (None, "morals_missing_examples")
+    for facts in ("Bạn làm rơi ví nhưng người nhặt không hoàn trả.",
+                  "Bạn làm rơi ví và người nhặt từ chối hoàn trả.",
+                  "Bạn làm rơi ví và được hoàn trả. Tôi đang tranh chấp."):
+        assert academic_scope.select(
+            "Dùng hai tình huống trong đề để minh họa giới hạn của hai nhận định.",
+            context=f"Pháp luật và đạo đức. {facts} Nội quy yêu cầu nộp dụng cụ đúng hạn.",
+        ) in (None, "morals_missing_examples")
 
 
 def test_academic_model_only_gets_to_emphasize_exact_reviewed_prose(app_parts, monkeypatch):

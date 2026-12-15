@@ -24,6 +24,18 @@ _PASSAGES = {
     "2.3.1": "9657d52762f0366229f371ffacf8158ec08b67179eda467922c71f4c5a7a4d24",
     "2.3.1.5": "ea3a27d88a79c7fb6bf53d00ce4d77fdf1ab1131e3d1c2c7dcb8a7fdef5f1cda",
 }
+# Only the passages used in these notes were checked against the printed pages.
+# The complete OCR chunks keep their original review status in the index and UI.
+_TEXTBOOK_SHA = "021d8ee053e1ddbbd077003b5ee0f1f6abb8880d5a6f984b4f1a948a2ab2c5ff"
+_EXCERPTS = {
+    # Section, printed page, first line and exact digest of the enclosing OCR chunk.
+    "overlap": ("P043_L001", 42, 1, "ebb7445fbec312bee324e43b868e066f3f6f02bd1e1ec94afa6a0dda4b932d5c"),
+    "assurance": ("P050_L015", 49, 15, "7ff63584d9def95a6e1b997d536fdee33715130977509f3b68666327c3745f2e"),
+    "legal_form": ("P050_L023", 49, 23, "a8c8241ae473033fbddbb3ee99ad8d15e1bc0b18e72758e4f517a8f21e28fd74"),
+    "authority": ("P061_L020", 60, 20, "402ba66361c7d4740895ed215d671c67ed9cdba3eb9a3ec66fe77f71d5aaf924"),
+    "opinion": ("P063_L028", 62, 28, "b2bc7f182f80f22bf893207670cde4d8292411e9f8b559ec80f11d96de890642"),
+    "unlawfulness": ("P072_L015", 71, 15, "2253f4df03d4570705fa236ffdcfbfd4c65e3c1819a2dd894b1d3b68a2595486"),
+}
 _REQUEST = re.compile(
     r"\b(?:phan tich|giai thich|trinh bay|tong hop|so sanh|phan biet|minh hoa|"
     r"huong dan|goi y|quy trinh|cac buoc|mau khung|mau dien|cau hoi|tu kiem tra)\b"
@@ -96,7 +108,21 @@ def _select(topic: str, task: str, original_task: str):
     if "dao duc" in topic and "phap luat" in topic and re.search(
         r"\b(?:dao duc|hai (?:nhan dinh|he thong|tinh huong)|viec phan biet)\b", task
     ):
-        return "morals"
+        if "hai tinh huong" in task or "hai nhan dinh" in task:
+            if (re.search(r"\b(?:roi|mat) vi\b", topic)
+                    and re.search(r"\bduoc (?:\w+ ){0,5}hoan tra\b", topic)
+                    and not re.search(r"\b(?:khong|chua|tu choi|dinh|se|chong)\b.{0,32}\bhoan tra\b", topic)
+                    and not _OUTSIDE.search(re.sub(
+                        r"\bkhong yeu cau xac dinh trach nhiem thuc te\b", "", topic
+                    ))
+                    and "nop dung cu dung han" in topic and "noi quy" in topic):
+                return "morals_examples"
+            return "morals_missing_examples"
+        if "viec phan biet" in task and ("giai de" in task or "doan ket" in task):
+            return "morals_method"
+        if re.search(r"\b(?:so sanh|phan biet|phan tich)\b", task):
+            return "morals"
+        return None
     if "nha nuoc" in topic and "phap luat" in topic and re.search(
         r"\b(?:chieu tac dong|hai chieu|nha nuoc.{0,35}phap luat|phap luat.{0,35}nha nuoc)\b", task
     ):
@@ -148,6 +174,37 @@ _STATE = (
     "Pháp luật định hình tổ chức quyền lực qua căn cứ thành lập, phạm vi thẩm quyền và trách nhiệm của cơ quan.",
 )
 _ANSWERS = {
+    "morals": (
+        "**Nguồn hình thành.** Nhà nước ban hành hoặc thừa nhận quy tắc pháp luật. "
+        "Chuẩn mực đạo đức hình thành trong đời sống cộng đồng qua quan niệm về điều tốt và điều xấu."
+        "\n\n**Phạm vi.** Pháp luật áp dụng cho các chủ thể và quan hệ thuộc phạm vi điều chỉnh của quy tắc. "
+        "Đạo đức còn đánh giá những cách ứng xử thường ngày mà pháp luật có thể để cá nhân tự lựa chọn."
+        "\n\n**Hình thức.** Pháp luật có thể biểu hiện qua văn bản quy phạm pháp luật, tập quán pháp "
+        "hoặc tiền lệ pháp. Chuẩn mực đạo đức có thể truyền qua lời dạy, cách ứng xử và cả văn bản."
+        "\n\n**Bảo đảm thực hiện.** Nhà nước tổ chức thực hiện pháp luật bằng thuyết phục và cưỡng chế. "
+        "Đạo đức dựa vào sự tự giác, lương tâm và dư luận xã hội."
+        "\n\nCả hai cùng định hướng cách cư xử. Một chuẩn mực đạo đức có thể được Nhà nước thừa nhận "
+        "thành quy tắc pháp luật. Sự bất bình của cộng đồng tự nó chưa đủ để kết luận có vi phạm pháp luật.",
+        ("2.1.1", "overlap", "legal_form", "assurance", "opinion", "unlawfulness"),
+    ),
+    "morals_examples": (
+        "**Trả lại chiếc ví.** Theo giả thiết ví được hoàn trả, việc làm này minh họa tính trung thực. "
+        "Nếu một cách xử sự bị chê trách "
+        "về đạo đức, riêng sự chê trách đó chưa chứng minh có hành vi trái pháp luật. "
+        "Muốn xác định nghĩa vụ pháp lý, cần biết ai có quyền đối với ví, người kia nhặt được hay nhận giữ, "
+        "thời điểm xảy ra sự việc và quy tắc có hiệu lực khi ấy."
+        "\n\n**Nộp dụng cụ đúng hạn.** Quy tắc lớp học được viết ra và có cách xử lý nội bộ. "
+        "Hai dấu hiệu này chưa đủ để coi từng điều khoản là quy phạm pháp luật. "
+        "Cần kiểm tra căn cứ ban hành hoặc thừa nhận, thẩm quyền, đối tượng áp dụng và điều kiện phát sinh nghĩa vụ.",
+        ("2.1.1", "authority", "unlawfulness"),
+    ),
+    "morals_method": (
+        "Khi giải đề, cần nhận diện nguồn của quy tắc trước khi đối chiếu với hành vi. "
+        "Nếu đề mới cho biết dư luận phản đối hoặc nội quy bị vi phạm, hãy nêu giới hạn ấy. "
+        "Muốn kết luận hành vi trái pháp luật còn phải tìm quy phạm điều chỉnh và kiểm tra "
+        "chủ thể, thời điểm cùng các điều kiện áp dụng.",
+        ("2.1.1", "authority", "unlawfulness"),
+    ),
     "norm_components_in_one_sentence": (
         "**Giải thích.** Giả định nêu chủ thể và hoàn cảnh, quy định nêu cách xử sự, "
         "chế tài nêu hậu quả pháp lý bất lợi khi vi phạm. Các bộ phận có thể nằm "
@@ -218,17 +275,45 @@ _ANSWERS = {
 }
 
 
+def _reviewed_excerpt(index, section):
+    suffix, page, line, digest = _EXCERPTS[section]
+    key = "textbook_2023:GT298_CH02_" + suffix
+    row = index.get(key)
+    if (not row or row.get("doc_id") != key or row.get("source_id") != "textbook_2023"
+            or not row.get("eligible") or row.get("flags") or row.get("review_status") != "pending"
+            or row.get("source_sha256") != _TEXTBOOK_SHA or row.get("content_sha256") != digest
+            or not isinstance(row.get("content"), str) or sha256(row["content"].encode()).hexdigest() != digest
+            or not row.get("page_verified") or not any(
+                span.get("printed") == page and span.get("pdf") == page + 1
+                and span.get("first_line") == line and span.get("folio_status") == "visual_match"
+                for span in row.get("spans") or ()
+            )):
+        return None
+    return row
+
+
 def render(topic: str, index) -> Reply:
     """Return only fixed text whose complete reviewed source set still matches."""
     missing = (
         "Bạn cho mình tên và mục hoặc trang của học liệu đang dùng nhé. "
         "Mình cần đoạn học liệu đã đối chiếu để giải thích đầy đủ phần này."
     )
+    if topic == "morals_missing_examples":
+        return Reply("Bạn gửi nội dung hai tình huống và nhận định cần đối chiếu nhé.", (), {})
     if topic not in _ANSWERS or index is None:
         return Reply(missing, (), {})
     answer, required = _ANSWERS[topic]
     documents, citations = [], {}
     for section in required:
+        if section in _EXCERPTS:
+            row = _reviewed_excerpt(index, section)
+            if not row:
+                return Reply(missing, (), {})
+            documents.append(_academic_doc(row))
+            citations[row["doc_id"]] = {
+                **_academic_metadata(row), "reviewed_excerpt_page": _EXCERPTS[section][1],
+            }
+            continue
         key = _PREFIX + section
         row = index.get(key)
         if (
@@ -245,7 +330,10 @@ def render(topic: str, index) -> Reply:
     if topic in _THEORY_FALSE:
         return Reply(f"SAI.\n\n**Căn cứ lý luận.** {joined}.\n\n{answer}", tuple(documents), citations)
     heading, grounding, emphasis = "**Theo học liệu Pháp luật Đại cương**", "", None
-    if topic.startswith(("state_", "law_to_state")):
+    if topic.startswith("morals"):
+        pages = sorted({_EXCERPTS[s][1] for s in required if s in _EXCERPTS})
+        grounding = "Giáo trình 2023, trang " + ", ".join(map(str, pages)) + ".\n\n"
+    elif topic.startswith(("state_", "law_to_state")):
         emphasis = (answer, "Quan hệ giữa nhà nước và pháp luật ở mức lý luận.")
     elif topic.startswith("fact_"):
         heading = "**Gợi ý tự học**"
