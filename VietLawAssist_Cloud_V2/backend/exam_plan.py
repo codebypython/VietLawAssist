@@ -34,9 +34,70 @@ _RULES = (
     ("CIVIL_INHERIT", re.compile(r"di san|di chuc|chia thua ke|thua ke the vi|suat thua ke|phan huong")),
     ("GENERAL_THEORY", re.compile(r"so sanh|phan biet|dao duc|nha nuoc|co so ly luan|ban chat phap luat")),
 )
-_COMPARE = re.compile(r"(?:ca|tung|cac) (?:hai )?(?:gia thiet|truong hop|kich ban|lan)|"
-                      r"(?:dua (?:vao|tren)|tu) (?:ket qua|cau|y|phan) (?:[a-z0-9]|tren)\b|"
-                      r"(?:tong hop|doi chieu|so sanh) (?:ket qua|phan|hai|tong)")
+_EXPLICIT = re.compile(
+    r"\b(?:dua (?:vao|tren)|tu|theo|su dung|dung lai|ket qua (?:o|tai)|nhu o)\s+"
+    r"(?:ket qua (?:o |tai )?)?(?:y|phan|cau|bai)\s+([a-z]|\d+)(?: (?:va )?([a-z]|\d+))?\b"
+)
+_COMPARE = re.compile(
+    r"\b(?:(?:ca|tung|cac) (?:hai )?(?:gia thiet|truong hop|kich ban|lan)|"
+    r"tong hop|(?:doi chieu|so sanh) (?:ket qua|ket luan|hai|tong)|"
+    r"(?:viet|trinh bay) (?:mot )?doan ket|ket qua (?:o )?tren)\b"
+)
+_CONTINUATION = {
+    "VPPL_ELEMENTS": r"tung (?:nguoi|hanh vi|chu the)|yeu to loi|tac dong (?:den|vao) nhan dinh",
+    "CRIMINAL_AGE": r"(?:ap dung|theo|xet) dieu 12|tung nguoi|du kien phap ly con thieu|cach tiep tuc",
+    "QHPL_STRUCTURE": r"vai tro|nghia vu (?:thanh toan|giao|tra)|tung nghia vu|doi voi quan he",
+    "QPPL_STRUCTURE": r"ngoai le|dieu kien de ap dung|che tai|dan chieu|doan trich",
+    "GENERAL_THEORY": r"minh hoa (?:cho|gioi han)|van dung|cac (?:tieu chi|nhan dinh) tren",
+    "CIVIL_INHERIT": r"tinh suat|phan bat buoc|phan chenh lech|lap lai bang|cong thuc phan huong",
+    "FREE_CHAT": r"luyen tap|khung ghi chu|tu kiem tra|tu ra soat",
+}
+
+
+def _boundaries(masked: str):
+    """Recover lost line breaks at sentence boundaries without shifting source spans."""
+    if not re.search(r"(?:câu|bài)\s+\d|[a-zđ\d]\)", masked, re.I):
+        return masked
+    marker = r"(?:câu(?: hỏi)?|bài(?: tập)?)\s+[1-9]\d?\b"
+    # Lettered clauses inside quoted law and multiple-choice answers are not demands.
+    if re.search(r"\b(?:chia di san|cac (?:truong hop|gia thiet|yeu cau|cau hoi)|"
+                 r"tung (?:y|nhan dinh)|dung (?:hay )?sai|tra loi|hay (?:phan tich|giai))\b",
+                 normalize_for_search(masked)):
+        marker += r"|(?:[a-zđ]|[1-9]\d?)\)(?=\s)"
+    return re.sub(rf"(?i)(?<=[.!?;:])[ \t](?=[ \t]*(?:{marker}))", "\n", masked)
+
+
+def _dependencies(parts, mode, norm, *, top):
+    """Separate cross-references requiring a result from links useful for explanation."""
+    empty = (), ()
+    if not parts or "doc lap" in norm:
+        return empty
+    mentioned = {key for pair in _EXPLICIT.findall(norm) for key in pair if key}
+    if mentioned:
+        refs = tuple(p.label for p in parts if p.key in mentioned)
+        return refs, refs
+    if top or mode == "TRUE_FALSE":
+        return empty
+    previous = tuple(p.label for p in parts if p.mode == mode)
+    if not previous:
+        return empty
+    if mode == "CIVIL_INHERIT" and re.search(
+        r"\blan mo thua ke (?:thu nhat|truoc)|phan (?:da |duoc )?huong tu lan", norm
+    ):
+        return previous[:1], previous[:1]
+    if _COMPARE.search(norm) or (
+        mode == "FREE_CHAT" and re.search(r"tu kiem tra|tu ra soat", norm)
+    ):
+        return previous, previous if mode == "CIVIL_INHERIT" else ()
+    if mode == "VPPL_ELEMENTS" and re.search(r"(?:xem xet|danh gia) lai", norm):
+        return previous[:1], ()
+    if mode == "QPPL_STRUCTURE" and "lap bang" in norm:
+        return previous[:1], ()
+    if mode == "QHPL_STRUCTURE" and "he qua doi voi" in norm:
+        return previous, ()
+    if mode in _CONTINUATION and re.search(_CONTINUATION[mode], norm):
+        return previous[-1:], ()
+    return empty
 
 
 @dataclass(frozen=True)
@@ -49,6 +110,7 @@ class Part:
     context: str
     question: str
     depends_on: tuple[str, ...]
+    requires_results: tuple[str, ...] = ()
 
     @property
     def prompt(self) -> str:
@@ -63,9 +125,10 @@ class Exam:
     parts: tuple[Part, ...]
 
     def as_dict(self) -> dict:
-        return {"mode": self.parts[0].mode,
+        return {"mode": self.parts[0].mode if len({p.mode for p in self.parts}) == 1 else "FREE_CHAT",
                 "demands": [{"label": p.key, "mode": p.mode, "span": {"start": p.start, "end": p.end},
-                             "depends_on": list(p.depends_on)} for p in self.parts]}
+                             "title": p.label, "depends_on": list(p.depends_on),
+                             "requires_results": list(p.requires_results)} for p in self.parts]}
 
 
 def _intent(text: str) -> str | None:
@@ -95,22 +158,20 @@ def _group(text, common, prefix, marks, stop):
             mode = dominant
         if mode is None:
             mode = understand(body).mode.value
-        deps = ()
-        if parts and _COMPARE.search(norm):
-            deps = tuple(p.label for p in parts)
+        deps, required = _dependencies(parts, mode, norm, top=bool(m["top"]))
         end = m.start() + len(text[m.start():end].rstrip())
-        parts.append(Part(key, label, mode, m.start(), end, common, body, deps))
+        parts.append(Part(key, label, mode, m.start(), end, common, body, deps, required))
     return parts
 
 
 def plan_exam(text: str) -> Exam | None:
-    if "\n" not in text or contains_message_control(text):
+    if contains_message_control(text):
         return None
     norm = normalize_for_search(text)
     if _SYSTEM_CONTROL.search(norm) or re.search(r"\b(?:chon (?:mot )?(?:dap an|phuong an)|trac nghiem)\b", norm):
         return None
     masked = _QUOTE.sub(lambda m: " " * len(m[0]), text)
-    marks = list(_HEADER.finditer(masked))
+    marks = list(_HEADER.finditer(_boundaries(masked)))
     if len(marks) < 2:
         return None
     tops = [m for m in marks if m["top"]]

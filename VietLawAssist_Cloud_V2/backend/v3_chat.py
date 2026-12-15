@@ -431,7 +431,7 @@ async def dispatch(app, req, request, run, sse, active, heartbeat):
         raise HTTPException(422, "Vui lòng nhập câu hỏi.")
     req = req.model_copy(update={"session_id": session, "request_id": request_id})
     trace = ChatTrace(request_id, app.state.settings.request_timeout_sec)
-    if req.inheritance_case_action != "continue" and "\n" in req.query:
+    if req.inheritance_case_action != "continue":
         from .exam_plan import plan_exam
         trace.exam = plan_exam(req.query)
         if trace.exam and len(trace.exam.parts) > 32:
