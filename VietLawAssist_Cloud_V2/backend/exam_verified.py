@@ -7,7 +7,7 @@ import time
 from .estate_exam_writer import _collect
 from .evidence_packing import PackingError, count_prompt_tokens
 from .exam_age import solve_age_parts
-from .exam_classroom import classroom_messages, prepare_classroom_part, render_classroom_answer
+from .exam_classroom import classroom_messages, missing_sanction, prepare_classroom_part, render_classroom_answer
 from .exam_succession import solve_successive_estates
 from .llm_client import CloudLLMError
 from .prompts import encode_prompt_data
@@ -18,7 +18,8 @@ def specialized_answers(exam, legal):
     for part in exam.parts:
         if plan := prepare_classroom_part(part):
             if answer := render_classroom_answer(plan):
-                results[part.label] = {"answer": answer, "status": "answer", "as_of": None,
+                status = "clarification" if missing_sanction(plan) else "answer"
+                results[part.label] = {"answer": answer, "status": status, "as_of": None,
                                        "source_ids": [], "classroom": plan}
     return results
 
@@ -117,7 +118,10 @@ async def verified_section(app, part, result, trace, hit):
     source = "clarification" if result["status"] != "answer" else (
         "evidence_rule" if result.get("classroom") else "symbolic"
     )
-    details = {"source_dates": dates}
+    details = {"source_dates": dates, "verified_parts": {
+        "source_ids": sorted({key for keys in dates.values() for key in keys}),
+        "symbolic_calculation": "complete" if source == "symbolic" and result.get("facts") else "none",
+    }}
     if result.get("facts"):
         details["facts"] = result["facts"]
     if result.get("as_of_until"):

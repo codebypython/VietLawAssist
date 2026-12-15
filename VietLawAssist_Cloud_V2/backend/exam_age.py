@@ -396,7 +396,10 @@ def _procedural(events, births, legal, *, followup: bool):
                     "khoản 1 Điều 12 BLHS và xét ngoại lệ trong Bộ luật.")
     elif followup:
         text.append("Cần phiên bản luật đã xác minh ở ngày xảy ra hành vi để đối chiếu các điều kiện tiếp theo.")
-    return _contract([(None, day, source_ids.get(day, set())) for day in dates], rows, text, complete=complete)
+    if not followup:
+        text.append("Bạn có thể bổ sung khoản cụ thể của điều luật và mức cao nhất của khung hình phạt chính không?")
+    return _contract([(None, day, source_ids.get(day, set())) for day in dates], rows, text,
+                     complete=followup and complete)
 
 
 def _part(part: Part, births, events, legal):

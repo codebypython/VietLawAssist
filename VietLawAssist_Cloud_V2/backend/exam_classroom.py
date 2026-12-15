@@ -86,6 +86,7 @@ _REMOVE_PREFIX = re.compile(
 )
 _ROLES = {
     "subject": "Giả định về chủ thể",
+    "referenced_duty": "Nghĩa vụ được dẫn chiếu từ quy định trước",
     "condition": "Giả định về điều kiện áp dụng",
     "disposition": "Quy định về cách xử sự",
     "exception": "Điều kiện của ngoại lệ",
@@ -137,6 +138,8 @@ def _parts(text, *, continuation_exception=False):
         fragments.append(_role_fragment("condition", condition.group()))
     if premise:
         role = "condition" if _CONDITION.match(premise) or denial else "subject"
+        if re.match(r"^(?:việc|nghĩa vụ|thủ tục)\s", premise, re.I) and _REF.search(premise):
+            role = "referenced_duty"
         fragments.append(_role_fragment(role, premise))
     if penalty and penalty.start() > leading:
         duty = re.sub(r"(?:[,;]?\s*(?:và|đồng thời)\s*)$", "", text[leading:penalty.start()], flags=re.I)
@@ -358,6 +361,16 @@ def _escape(text: str) -> str:
     return re.sub(r"([\\\x60*_\[\]<>|#])", r"\\\1", " ".join(text.split()))
 
 
+def missing_sanction(plan: dict) -> list[str]:
+    """A missing penalty amount matters separately from a missing procedure."""
+    if plan["focus"] != "limits" or plan["show_table"]:
+        return []
+    unknown = {r["label"] for r in plan["references"] if r["status"] != "provided"}
+    return sorted({_label(ref.group()) for passage in plan["passages"] if passage["id"] in plan["selection"]
+                   for fragment in passage["fragments"] if fragment["role"] == "sanction_reference"
+                   for ref in _REF.finditer(fragment["text"]) if _label(ref.group()) in unknown})
+
+
 def render_classroom_answer(plan: dict, draft: str | None = None) -> str | None:
     """Render validated selected passages or a deterministic fallback."""
     order = plan["selection"] if draft is None else _ordered(plan, draft)
@@ -370,6 +383,9 @@ def render_classroom_answer(plan: dict, draft: str | None = None) -> str | None:
         "sanction": {"subject", "condition", "secondary_duty", "sanction", "sanction_reference"},
     }
     focus = plan["focus"]
+    if refs := missing_sanction(plan):
+        groups.append("Chưa thể xác định mức chế tài cụ thể. Bạn có thể bổ sung nguyên văn "
+                      + ", ".join(refs) + " quy định biện pháp xử lý không?")
     for key in order:
         passage = by_id[key]
         title = passage["heading"] or f'Đoạn {key[1:]}'

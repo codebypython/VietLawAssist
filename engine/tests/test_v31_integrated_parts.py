@@ -76,7 +76,9 @@ def test_age_crossing_birthday_keeps_both_references(candidate):
 @pytest.mark.parametrize("title", ["rule-borrowed-penalty", "rule-hidden-regulation"])
 def test_provided_rule_is_local_to_question_even_when_lookup_date_is_unavailable(candidate, title):
     result, parts = submit(candidate, title)
-    assert all(p["status"] == "answer" and p["basis"] == "provided_hypothetical_text" for p in parts)
+    expected = "clarification" if title == "rule-borrowed-penalty" else "answer"
+    assert [p["status"] for p in parts] == ["answer"] * (len(parts) - 1) + [expected]
+    assert all(p["basis"] == "provided_hypothetical_text" for p in parts)
     assert not result["provenance"]["statutory_hits"] and result["telemetry"]["model_attempted"]
     assert all(not p["source_ids"] and not p.get("as_of") for p in parts)
     assert any(r["status"] == "not_provided" for p in parts for r in p["references"])

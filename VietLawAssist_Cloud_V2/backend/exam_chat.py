@@ -46,6 +46,8 @@ async def _paired(app, req, trace, result, hit):
     meta = dict(statutory_hits=hits, warnings=response["warnings"], missing_citations=response["missing_ids"],
                 as_of=response["as_of"], as_of_until=response["as_of_until"])
     if response["status"] == "answer":
+        for row in rows:
+            row["verified_parts"] = {"source_ids": row["source_ids"], "symbolic_calculation": "complete"}
         meta.update(numeric=result["numeric"], facts=result["facts"])
     trace.coverage.update(available=len(ids), required=len(result["required_sources"]),
                           packed=len(ids) if response["attempted"] else 0)
@@ -163,6 +165,16 @@ async def answer_exam(app, req, request, trace, run, hit):
     else:
         answer, rows, meta, stats = await _separate(app, req, request, trace, run, hit)
 
+    if "verified_parts" not in meta:
+        verified = [row.get("verified_parts", {}) for row in rows]
+        meta["verified_parts"] = {
+            key: sorted({identifier for item in verified for identifier in item.get(key, [])})
+            for key in ("source_ids", "textbook_ids")
+        }
+        # A mixed exam cannot be marked as a fully verified numerical solution.
+        meta["verified_parts"]["symbolic_calculation"] = (
+            "complete" if all(item.get("symbolic_calculation") == "complete" for item in verified) else "none"
+        )
     trace.advance("saving")
     complete = all(row["status"] == "answer" for row in rows)
     sources = {row["source"] for row in rows}
@@ -175,7 +187,8 @@ async def answer_exam(app, req, request, trace, run, hit):
                             eligible=any(stat["model_eligible"] for stat in stats), source=source)
     common.update(model_fallback=used_fallback, answer_source=source, mode=mode,
                   model_authored=complete and bool(stats) and all(stat.get("model_authored") for stat in stats))
-    outline = {"version": 1, "complete": complete, "parts": rows}
+    outline = {"version": 1, "complete": complete, "parts": rows,
+               "model_authored_labels": [r["label"] for r in rows if r["source"] in ("llm", "llm_repaired")]}
     for key in ("facts", "numeric"):
         if key in meta:
             outline[key] = meta.pop(key)

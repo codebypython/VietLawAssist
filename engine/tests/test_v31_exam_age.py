@@ -71,7 +71,8 @@ def test_missing_clause_and_partial_birth_protect_what_can_be_calculated(legal, 
     first, second, third = _run(query, legal).values()
     assert first["status"] == status and first["facts"]["people"][0]["age_range"] == ages
     assert first["source_ids"] == []
-    assert second["status"] == third["status"] == "answer"
+    assert second["status"] == "clarification"
+    assert third["status"] == "answer"
     assert "mức hình phạt đề xuất" in second["answer"].casefold()
     assert "khoản 2 Điều 12" in third["answer"] and "rất nghiêm trọng" in third["answer"]
     assert set(third["source_ids"]) == {"BLHS2015_D9", "BLHS2015_D12"}
