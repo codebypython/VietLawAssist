@@ -12,11 +12,16 @@ from .study_scope import contains_message_control, _SYSTEM_CONTROL
 from ..data.text_norm import normalize_for_search
 
 
+_SUB_KEY = r"[a-zđ]|[1-9]\d?"
+_SUB_PREFIX = r"(?:ý|phần)[ \t]+"
+_PREFIXED_MARKER = rf"{_SUB_PREFIX}(?:{_SUB_KEY})[.):]"
+
 _HEADER = re.compile(
     r"(?im)^[ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?"
     r"(?:(?:câu(?: hỏi)?|bài(?: tập)?)[ \t]+(?P<top>[1-9]\d?)"
     r"(?:[ \t]*\(\d+(?:[.,]\d+)?[ \t]*(?:điểm|đ)\))?(?:[.:)]|(?=[ \t]*\r?$))"
-    r"|(?P<sub>[a-zđ]|[1-9]\d?)[.)])(?:\*\*)?[ \t]*(?=\S|\r?$)"
+    rf"|(?P<sub_prefix>{_SUB_PREFIX})?(?P<sub>{_SUB_KEY})(?(sub_prefix)[.):]|[.)]))"
+    r"(?:\*\*)?[ \t]*(?=\S|\r?$)"
 )
 _QUOTE = re.compile(r'“[^”]*”|"[^"]*"|‘[^’]*’|\x60[^\x60]*\x60')
 _TASK = re.compile(r"\b(?:phan tich|tinh|xet|xac dinh|hay|chia|cho biet|dua ra|giai thich|neu|"
@@ -56,9 +61,9 @@ _CONTINUATION = {
 
 def _boundaries(masked: str):
     """Recover lost line breaks at sentence boundaries without shifting source spans."""
-    if not re.search(r"(?:câu|bài)\s+\d|[a-zđ\d]\)", masked, re.I):
+    if not re.search(rf"(?:câu|bài)\s+\d|{_PREFIXED_MARKER}|[a-zđ\d]\)", masked, re.I):
         return masked
-    marker = r"(?:câu(?: hỏi)?|bài(?: tập)?)\s+[1-9]\d?\b"
+    marker = rf"(?:câu(?: hỏi)?|bài(?: tập)?)\s+[1-9]\d?\b|{_PREFIXED_MARKER}(?=\s)"
     # Lettered clauses inside quoted law and multiple-choice answers are not demands.
     if re.search(r"\b(?:chia di san|cac (?:truong hop|gia thiet|yeu cau|cau hoi)|"
                  r"tung (?:y|nhan dinh)|dung (?:hay )?sai|tra loi|hay (?:phan tich|giai))\b",
