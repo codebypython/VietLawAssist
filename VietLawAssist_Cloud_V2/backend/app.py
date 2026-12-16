@@ -1122,6 +1122,7 @@ def create_app(
             repair_timed_out = False
             final_qppl_audit = None
             rejected_draft_audits: List[Dict[str, Any]] = []
+            removed_exercises = {}
 
             def record_rejection(stage: str, report: Dict[str, Any]) -> None:
                 if defer_provenance:
@@ -1185,6 +1186,10 @@ def create_app(
                         problem = v3_chat.study_reference_issue(text, model_bundle.evidence, reference_ids)
                     if trace and not problem:
                         problem = v3_chat.check_passages(text, report["citations"], model_bundle.evidence)
+                    if trace and not problem and removed_exercises:
+                        problem = v3_chat.copied_study_exercise(
+                            text, solving_query, model_bundle.evidence, removed_exercises,
+                        )
                     if trace and not problem:
                         problem = v3_chat.rubric_issue(
                             review_mode.value, text, question=solving_query,
@@ -1372,6 +1377,9 @@ def create_app(
                         )
                     if trace:
                         llm_messages[0]["content"] += REPAIR_GUIDANCE
+                        llm_messages[0]["content"] += v3_chat.study_exercise_guidance(
+                            context_bundle.evidence, removed_exercises,
+                        )
                         llm_messages[0]["content"] += v3_chat.study_guidance(review_mode.value, solving_query, as_of)
                         llm_messages[0]["content"] += (
                             "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi nguyên mã nguồn "
@@ -1394,6 +1402,11 @@ def create_app(
 
                 if trace:
                     trace.advance("packing")
+                    packed_sources, removed_exercises = v3_chat.study_examples_for_writer(
+                        review_mode.value, solving_query, model_bundle.evidence,
+                    )
+                    if removed_exercises:
+                        model_bundle = model_bundle.model_copy(update={"evidence": packed_sources})
                     try:
                         packed = await _run_blocking(
                             pack_evidence, app.state.tokenizer, model_bundle,
@@ -1503,6 +1516,7 @@ def create_app(
                                     mode=review_mode.value, question=solving_query, draft=candidate,
                                     issue=guardrail.get("grounding_issue"), allowed_titles=allowed_titles,
                                     sources=model_bundle.evidence, required=reference_ids,
+                                    removed_exercises=removed_exercises,
                                 )
                             if study_restart:
                                 correction = study_restart

@@ -25,7 +25,7 @@ from .citation_points import cited_points
 from .tf_verifier import tf_verdict_issue
 from ..rag.query_parser import parse_legal_query
 from ..rag.unified_topics import authored_study_topics, course_topics, governing_articles
-from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search
+from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search, normalize_nfc
 
 _STAGES = {
     "interpretation": "Đang xác định yêu cầu và dữ kiện.",
@@ -308,20 +308,94 @@ def _exam_study_sources(sources, required):
     return reminder
 
 
-def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, sources, required):
-    """Restart an open answer only when its attribution or study labels failed."""
+# F-LEARNING puts authored explanatory prose and the activity prompt in
+# separate fields. Its catalog join adds a standalone "Ví dụ" heading.
+_EXERCISE_DIRECTIVE = re.compile(
+    r"^(?:thử |trước khi .{1,90} )?(?:"
+    r"phân tích|phân biệt|phân loại|giải thích|xác định|xác minh|đối chiếu|kiểm tra|"
+    r"chỉ ra|nêu|tìm|đọc|ghi|lập|vẽ|nối|chọn|tách|xếp|gắn|xét|liên hệ|"
+    r"đề xuất|điền|đánh dấu|dùng|xem|cộng số)\b"
+)
+_EXERCISE_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+_PRACTICE_REQUEST = re.compile(
+    r"\b(?:(?:tao|cho|soan|tao ra|ra) (?:\w+ ){0,4}(?:bai tap|bo cau hoi|de luyen|de on)"
+    r"|tu (?:luyen|kiem tra) (?:bang|voi))\b"
+)
+_EXERCISE_REPAIR = (
+    "Thay câu giao bài của học liệu bằng phân tích đã hoàn thành. "
+    "Sau mỗi ví dụ, nêu chủ thể, việc làm và chi tiết cho thấy ví dụ minh họa đúng ý đang giải thích."
+)
+
+
+def study_examples_for_writer(mode, question, sources):
+    """Project authored examples for a direct answer, preserving other retrieved text."""
+    if mode not in {"GENERAL_THEORY", "FREE_CHAT"}:
+        return sources, {}
+    query = normalize_for_search(question)
+    if _practice_key(query) or _PRACTICE_REQUEST.search(query):
+        return sources, {}
+    projected, removed = [], {}
+    for doc in sources:
+        projected_doc = doc
+        if (doc.doc_type == "textbook" and doc.content and doc.source_doc == "F-LEARNING"
+                and doc.verification_status == "authored" and _AUTHORED_STUDY_ID.fullmatch(doc.doc_id)):
+            lesson, separator, example = doc.content.rpartition("\nVí dụ\n")
+            if separator and lesson.strip():
+                sentences = _EXERCISE_SENTENCE.split(example.strip())
+                kept, directives = [], []
+                for sentence in filter(None, sentences):
+                    words = " ".join(normalize_nfc(sentence).casefold().split())
+                    conditional = words.startswith(("nếu ", "khi ", "muốn ", "trước khi "))
+                    if (_EXERCISE_DIRECTIVE.match(words) or words.startswith(("hãy ", "vui lòng "))
+                            or (conditional and " hãy " in words)):
+                        directives.append(sentence)
+                    else:
+                        kept.append(sentence)
+                if directives:
+                    content = lesson + (separator + " ".join(kept) if kept else "")
+                    projected_doc = doc.model_copy(update={"content": content})
+                    removed[doc.doc_id] = tuple(directives)
+        projected.append(projected_doc)
+    return projected, removed
+
+
+def copied_study_exercise(text, question, packed_sources, removed):
+    """Flag a copied activity prompt from the packed authored sources only."""
+    answer = " " + normalize_for_search(text) + " "
+    query = " " + normalize_for_search(question) + " "
+    for doc in packed_sources:
+        for directive in removed.get(doc.doc_id, ()):
+            exact = " " + normalize_for_search(directive) + " "
+            if len(exact.split()) >= 5 and exact in answer and exact not in query:
+                return _EXERCISE_REPAIR
+    return None
+
+
+def study_exercise_guidance(packed_sources, removed):
+    if any(doc.doc_id in removed for doc in packed_sources):
+        return (
+            "\nVí dụ trong học liệu chỉ là dữ kiện minh họa. Tự trình bày phần phân tích còn thiếu và "
+            "nêu chi tiết của tình huống gắn với đúng khái niệm. Giữ nguyên tình huống người học đã cho. "
+        )
+    return ""
+
+
+def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, sources, required,
+                               removed_exercises=None):
+    """Restart an open answer if it copied an exercise or used an invalid attribution."""
     if mode not in {"GENERAL_THEORY", "FREE_CHAT"}:
         return ""
     attribution = academic_attribution_issue(draft, sources)
     labels = study_reference_issue(draft, sources, required)
-    if not (attribution or labels):
+    copied = copied_study_exercise(draft, question, sources, removed_exercises) if removed_exercises else None
+    if not (attribution or labels or copied):
         return ""
 
     rubric = rubric_issue(
         mode, draft, question=question,
         evidence_text="\n".join(doc.content or "" for doc in sources),
     )
-    feedback = " ".join(dict.fromkeys(filter(None, (issue, attribution, labels, rubric))))
+    feedback = " ".join(dict.fromkeys(filter(None, (issue, attribution, labels, rubric, copied))))
     references = _exam_study_sources(sources, required)
     if references:
         references += (
@@ -405,7 +479,7 @@ _REQUEST_EXAMPLE = re.compile(
     r"\b(?:(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + _EXAMPLE + r"|minh hoa bang)\b"
 )
 _OMIT_EXAMPLE = re.compile(
-    r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co |dua ra )?(?:mot |hai )?" + _EXAMPLE + r"\b"
+    r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co |dua ra |su dung |dung )?(?:mot |hai )?" + _EXAMPLE + r"\b"
 )
 
 
@@ -416,6 +490,13 @@ _SIDE_HINT = (
     "Nêu hai ví dụ riêng, mỗi mặt một tình huống cụ thể. "
     "Ghi Ví dụ 1 và Ví dụ 2, giải thích vì sao từng ví dụ minh họa mặt tương ứng."
 )
+
+
+def _example_query(question):
+    # Folding accents first makes "dùng" and "đừng" indistinguishable.
+    words = normalize_nfc(question).casefold()
+    words = re.sub(r"\bdùng\b", "lấy", words)
+    return normalize_for_search(words)
 
 
 def _needs_separate_examples(query):
@@ -471,6 +552,7 @@ def study_guidance(mode, question, as_of):
                 "đánh số trước, không tiết lộ tên hình thức. Ghi mục Đáp án riêng ở cuối theo "
                 "cùng số thứ tự. Không viện điều luật cho tình huống giả định. "
             )
+        query = _example_query(question)
         if _needs_separate_examples(query):
             return "\n" + _SIDE_HINT + " "
         if _asks_for_example(query):
@@ -506,6 +588,7 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
         return relation_issue(question, text) or None
     if _practice_key(query):
         return _practice_issue(norm)
+    query = _example_query(question)
     if _needs_separate_examples(query):
         return None if _has_two_examples(text) else _SIDE_HINT
     if _asks_for_example(query):

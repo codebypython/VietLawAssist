@@ -105,3 +105,56 @@ def test_a_number_or_a_duplicate_does_not_create_an_extra_example(bad):
 def test_shared_heading_can_introduce_two_numbered_examples():
     answer = "Nhà nước có tính giai cấp và tính xã hội. Ví dụ:\n1. Duy trì đặc quyền cho giai cấp cầm quyền.\n2. Tổ chức bảo vệ sức khỏe cộng đồng."
     assert not rubric_issue("GENERAL_THEORY", answer, question=PROMPT)
+
+
+@pytest.mark.parametrize("tail", [
+    "Dùng ví dụ về việc bảo đảm nước sạch do đề nêu.",
+    "Hãy lấy ví dụ về việc bảo vệ sức khỏe cộng đồng.",
+    "Minh họa bằng ví dụ về một đơn vị tổ chức cứu trợ.",
+    "Sử dụng tình huống nêu trên làm ví dụ.",
+])
+def test_dependent_example_constraints_survive_as_user_text(tail):
+    raw = PROMPT + " " + tail
+    q = understand(raw)
+    assert q.scope.kind == "default"
+    assert len(q.demands) == 1
+    assert q.demands[0].span.text == raw and q.route_query.endswith(tail)
+
+
+@pytest.mark.parametrize("excluded", [
+    "Dùng ví dụ về việc dự báo thời tiết ngày mai.",
+    "Viết mã Python để tính nhiệt lượng.",
+])
+def test_requested_example_does_not_reopen_outside_scope(excluded):
+    q = understand(PROMPT + " " + excluded)
+    assert excluded not in q.route_query
+
+
+def test_writer_sees_the_requested_topic_and_the_two_example_constraint(server):
+    client, worker = server
+    tail = "Dùng ví dụ về việc bảo đảm nước sạch do đề nêu."
+    worker.drafts = [ONE, BOTH]
+    response = client.post("/api/v1/chat", json=body(PROMPT + " " + tail, as_of="2026-12-15"))
+    assert response.status_code == 200
+    assert len(worker.calls) == 2
+    for call in worker.calls:
+        q = json.loads(call[-1]["content"])["cau_hoi"]
+        assert TAIL in q and tail in q
+
+
+@pytest.mark.parametrize("request_text", [
+    "Dùng ví dụ về việc xây dựng trường học.",
+    "DÙNG một ví dụ về thuế.",
+    unicodedata.normalize("NFD", "Hãy dùng ví dụ về đời sống."),
+])
+def test_using_an_example_is_not_a_negative_request(request_text):
+    no_example = "Nhà nước có tính giai cấp vì quyền lực công phản ánh lợi ích giai cấp."
+    assert rubric_issue("GENERAL_THEORY", no_example, question=MAIN + " " + request_text)
+
+
+@pytest.mark.parametrize("request_text", [
+    "Đừng nêu ví dụ.", "Không cần dùng ví dụ.", "Đừng dùng một ví dụ.", "Không cần ví dụ."
+])
+def test_explicit_omission_stays_negative(request_text):
+    no_example = "Nhà nước có tính giai cấp vì quyền lực công phản ánh lợi ích giai cấp."
+    assert not rubric_issue("GENERAL_THEORY", no_example, question=MAIN + " " + request_text)
