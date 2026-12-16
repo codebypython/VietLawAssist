@@ -115,6 +115,37 @@ _STATE_RELATION = re.compile(
     r"(?:moi )?quan he (?:qua lai )?(?:giua )?(?:nha nuoc (?:va|voi) phap luat"
     r"|phap luat (?:va|voi) nha nuoc))\b"
 )
+_REPRESENTATIVE_SIGNATURE = re.compile(r"\bky (?:thay|theo uy quyen|thua uy quyen)\b")
+_OUTSIDE_DELEGATION = re.compile(
+    r"\b(?:ngoai|vuot(?: qua)?) pham vi (?:duoc giao|uy quyen|tham quyen)\b"
+)
+_REVIEW_DUTY = re.compile(
+    r"\b(?:co trach nhiem|co nghia vu|phai) (?:xem xet|ra soat|kiem tra) lai\b"
+    r".{0,100}\btheo (?:dung )?(?:thu tuc|trinh tu)\b"
+)
+_UNCONFIRMED_PREMISE = re.compile(
+    r"\b(?:neu|gia su|gia dinh|lieu|co the|chua|khong|du kien|nghi rang)\b"
+)
+
+
+def _delegation_topic(text: str) -> str:
+    # Keep the declarative verb “nêu” distinct from the conditional “nếu”.
+    declarative = re.sub(r"\bnêu\b", "trình bày", text, flags=re.I)
+    sentences = [normalize_for_search(sentence) for sentence in re.split(r"[.!?\n]+", declarative)]
+    selected = "law_to_state_example"
+    for sentence, following in zip(sentences, [*sentences[1:], ""]):
+        signature = _REPRESENTATIVE_SIGNATURE.search(sentence)
+        if not signature:
+            continue
+        outside = _OUTSIDE_DELEGATION.search(sentence, signature.end())
+        if not outside or _UNCONFIRMED_PREMISE.search(sentence, 0, outside.end()):
+            continue
+        selected = "law_to_state_delegation_scope"
+        for review_text in (sentence[outside.end():], following):
+            review = _REVIEW_DUTY.search(review_text)
+            if review and not _UNCONFIRMED_PREMISE.search(review_text, 0, review.end()):
+                return "law_to_state_delegation_review"
+    return selected
 
 
 def _select(topic: str, task: str, original_task: str):
@@ -144,10 +175,10 @@ def _select(topic: str, task: str, original_task: str):
             generic = re.sub(r"\b(?:cho|neu|gan voi)(?: mot)? vi du co dieu kien\b", "", task)
             return None if _APPLICATION.search(generic) else "state_to_law"
         if "chieu tac dong tu phap luat" in task:
-            if "ky thay" in task:
+            if _REPRESENTATIVE_SIGNATURE.search(task):
                 return "law_to_state_example"
             return None if _APPLICATION.search(task) else "law_to_state"
-        if "ky thay" in topic:
+        if _REPRESENTATIVE_SIGNATURE.search(topic):
             return "state_and_law_example"
         return None if _APPLICATION.search(task) else "state_and_law"
     if "dan chieu" in task and _VERIFY.search(task):
@@ -185,13 +216,15 @@ def select(question: str, *, context: str = "", true_false: bool = False) -> str
             return None
         return next((topic for topic, pattern in _THEORY_FALSE.items() if pattern.fullmatch(task)), None)
     topic = normalize_for_search(prompt)
-    return _select(topic, task, question)
+    selected = _select(topic, task, question)
+    return _delegation_topic(context or question) if selected == "law_to_state_example" else selected
 
 
 _STATE = (
     "Nhà nước tạo lập hoặc thừa nhận quy tắc xử sự chung, tổ chức thực thi và bảo đảm cho pháp luật đi vào đời sống.",
     "Pháp luật định hình tổ chức quyền lực qua căn cứ thành lập, phạm vi thẩm quyền và trách nhiệm của cơ quan.",
 )
+_SCOPE_EXAMPLE = _STATE[1] + " Trong tình huống, người ký vượt phạm vi được giao."
 _ANSWERS = {
     "morals": (
         "**Nguồn hình thành.** Nhà nước ban hành hoặc thừa nhận quy tắc pháp luật. "
@@ -251,6 +284,16 @@ _ANSWERS = {
     ),
     "law_to_state_example": (
         _STATE[1] + " Trong ví dụ ký thay, cần biết căn cứ giao thẩm quyền, phạm vi được giao và thủ tục trước khi đánh giá quyết định.",
+        ("1.1.3",),
+    ),
+    "law_to_state_delegation_scope": (
+        _SCOPE_EXAMPLE + " Dữ kiện này minh họa rằng việc giao quyền vẫn ràng buộc người ký vào "
+        "phạm vi đã được giao.",
+        ("1.1.3",),
+    ),
+    "law_to_state_delegation_review": (
+        _SCOPE_EXAMPLE + " Trách nhiệm xem xét lại theo "
+        "thủ tục minh họa cách pháp luật kiểm soát việc sử dụng quyền lực đã được giao.",
         ("1.1.3",),
     ),
     "state_and_law": (

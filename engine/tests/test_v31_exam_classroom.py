@@ -65,9 +65,34 @@ def test_named_provided_procedure_does_not_discard_direct_sanction():
         part("Cho biết thông tin nào được xác định và nội dung dẫn chiếu.", source),
     )
     assert plan["references"] == [{"label": "Điều 13", "status": "provided"}]
+    roles = {item["text"]: item["role"] for group in plan["passages"] for item in group["fragments"]}
+    assert roles["bị đình chỉ quyền quản lý"] == "sanction"
+    assert roles["theo trình tự quy định tại Điều 13"] == "procedure_reference"
     answer = classroom.render_classroom_answer(plan)
     assert "bị đình chỉ" in answer and "Chế tài nêu trực tiếp" in answer
     assert "thông báo trước một ngày" in answer
+
+
+def test_missing_procedure_scope_leaves_the_stated_penalty_known_in_table():
+    source = (
+        "Quy tắc vận hành giả định. "
+        "Điều 8 quy định người cố ý sửa thời điểm nhận hàng bị tước quyền duyệt phiếu "
+        "trong một tháng theo thủ tục quy định tại Điều 14. Điều 14 chưa được cung cấp."
+    )
+    plan = classroom.prepare_classroom_part(
+        part("Lập bảng nêu thông tin nào được xác định và thông tin nào còn thiếu.", source),
+    )
+    answer = classroom.render_classroom_answer(plan)
+    assert any(
+        line.startswith("| Điều 8 |") and "bị tước quyền duyệt phiếu trong một tháng" in line
+        for line in answer.splitlines()
+    )
+    assert any(
+        line.startswith("| Điều 14 |") and "thủ tục áp dụng chế tài" in line
+        for line in answer.splitlines()
+    )
+    limits = classroom.prepare_classroom_part(part("Mức chế tài cụ thể được xác định thế nào?", source))
+    assert classroom.missing_sanction(limits) == []
 
 
 def test_wrapper_declines_real_law_controls_and_other_parts():
@@ -157,3 +182,18 @@ def test_comparison_between_exception_and_sanction_uses_both_provisions():
     answer = classroom.render_classroom_answer(plan)
     assert "xác nhận mất điện" in answer
     assert "bỏ trống sổ" in answer and "chế tài" in answer.casefold()
+
+
+def test_exception_contrast_keeps_the_conjunctive_conditions_and_distinct_trigger():
+    source = (
+        "Quy tắc vận hành giả định. "
+        "Điều 3 cho phép gia hạn nếu kho bị ngập và có biên bản của đơn vị vận hành. "
+        "Điều 5 quy định người cố ý làm giả biên bản bị cảnh cáo."
+    )
+    plan = classroom.prepare_classroom_part(part(
+        "Giải thích gia hạn và phân biệt với tình huống cố ý làm giả biên bản.", source,
+    ))
+    answer = classroom.render_classroom_answer(plan)
+    assert "nếu kho bị ngập và có biên bản của đơn vị vận hành" in answer
+    assert "cố ý làm giả biên bản" in answer and "bị cảnh cáo" in answer
+    assert "Hành vi làm phát sinh chế tài ở Điều 5 tự nó chưa xác lập điều kiện ngoại lệ của Điều 3." in answer

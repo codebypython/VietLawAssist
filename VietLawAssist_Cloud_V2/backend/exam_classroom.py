@@ -69,6 +69,10 @@ _BREACH = re.compile(
     re.I,
 )
 _REFERRED = re.compile(r"\b(?:theo|tại|ở|dẫn chiếu(?: tới| đến)?)\b", re.I)
+_PROCEDURE_REFERENCE = re.compile(
+    rf"\btheo\s+(?:đúng\s+)?(?:trình tự|thủ tục|quy trình)\b[^.!?;]{{0,64}}?\b(?:{_REF_TEXT})",
+    re.I,
+)
 _AMOUNT_ASK = re.compile(
     r"\b(?:thong tin nao (?:duoc xac dinh|con thieu)|thong tin can tra|"
     r"co the (?:khang|xac) dinh|muc (?:che tai|xu ly|phat) cu the|can tra them)\b"
@@ -94,6 +98,7 @@ _ROLES = {
     "secondary_duty": "Nghĩa vụ phát sinh khi không tuân thủ",
     "sanction": "Chế tài nêu trực tiếp",
     "sanction_reference": "Chế tài dưới dạng dẫn chiếu",
+    "procedure_reference": "Trình tự, thủ tục áp dụng được dẫn chiếu",
 }
 _TEACHER = (
     "Đề yêu cầu phân tích văn bản giả định do đề cung cấp. Dùng vai trò pháp lý đã đối chiếu "
@@ -146,10 +151,13 @@ def _parts(text, *, continuation_exception=False):
         fragments.append(_role_fragment("secondary_duty" if denial else "disposition", duty))
         tail = text[penalty.start():]
     if penalty:
-        # For a stated consequence such as suspension, a referred procedure is a
-        # limitation of detail. Do not present the whole consequence as unknown.
-        role = "sanction_reference" if not _DIRECT.search(tail) and _REF.search(tail) else "sanction"
-        fragments.append(_role_fragment(role, tail))
+        procedure = _PROCEDURE_REFERENCE.search(tail)
+        if procedure and _DIRECT.search(tail, 0, procedure.start()):
+            fragments.append(_role_fragment("sanction", tail[:procedure.start()]))
+            fragments.append(_role_fragment("procedure_reference", tail[procedure.start():]))
+        else:
+            role = "sanction_reference" if not _DIRECT.search(tail) and _REF.search(tail) else "sanction"
+            fragments.append(_role_fragment(role, tail))
     else:
         exceptional = continuation_exception or bool(re.search(r"\b(?:gia hạn|nộp lại)\b", tail, re.I))
         exception = _EXCEPT.search(tail) or (_CONDITION.search(tail) if exceptional else None)
@@ -371,6 +379,40 @@ def missing_sanction(plan: dict) -> list[str]:
                    for ref in _REF.finditer(fragment["text"]) if _label(ref.group()) in unknown})
 
 
+def _render_limits_table(passages: list[tuple[str, list[dict]]], references: list[dict]) -> str:
+    rows = ["| Phần văn bản | Đã xác định trong đề | Cần đối chiếu |", "| --- | --- | --- |"]
+    procedure_refs = set()
+    for title, fragments in passages:
+        details = []
+        for fragment in fragments:
+            role, text = fragment["role"], fragment["text"]
+            if role == "procedure_reference":
+                procedure_refs.update(_label(ref.group()) for ref in _REF.finditer(text))
+            else:
+                details.append(f'{_ROLES[role]} — “{_escape(text)}”')
+        if details:
+            rows.append(f"| {title} | " + " · ".join(details) + " | |")
+    for row in references:
+        label, status = row["label"], row["status"]
+        if label in procedure_refs:
+            detail = {
+                "not_provided": "Cần bổ sung trình tự, thủ tục áp dụng chế tài",
+                "provided": "Trình tự, thủ tục áp dụng chế tài được cung cấp trong đề",
+                "ambiguous": "Cần xác định điều khoản quy định trình tự, thủ tục áp dụng chế tài",
+            }[status]
+        else:
+            detail = {
+                "not_provided": "Cần bổ sung nguyên văn phần được dẫn chiếu",
+                "provided": "Đã có đoạn tương ứng trong đề",
+                "ambiguous": "Cần xác định chính xác điều khoản được dẫn chiếu",
+            }[status]
+        if status == "provided":
+            rows.append(f"| {label} | {detail} | |")
+        else:
+            rows.append(f"| {label} | | {detail} |")
+    return "\n".join(rows)
+
+
 def render_classroom_answer(plan: dict, draft: str | None = None) -> str | None:
     """Render validated selected passages or a deterministic fallback."""
     order = plan["selection"] if draft is None else _ordered(plan, draft)
@@ -378,9 +420,11 @@ def render_classroom_answer(plan: dict, draft: str | None = None) -> str | None:
         return None
     by_id = {p["id"]: p for p in plan["passages"]}
     groups = []
+    passages = []
     role_filters = {
         "exception": {"subject", "condition", "exception", "exception_disposition"},
-        "sanction": {"subject", "condition", "secondary_duty", "sanction", "sanction_reference"},
+        "sanction": {"subject", "condition", "secondary_duty", "sanction", "sanction_reference",
+                     "procedure_reference"},
     }
     focus = plan["focus"]
     if refs := missing_sanction(plan):
@@ -389,28 +433,32 @@ def render_classroom_answer(plan: dict, draft: str | None = None) -> str | None:
     for key in order:
         passage = by_id[key]
         title = passage["heading"] or f'Đoạn {key[1:]}'
+        fragments = [item for item in passage["fragments"]
+                     if focus not in role_filters or item["role"] in role_filters[focus]]
+        if not fragments:
+            continue
+        passages.append((title, fragments))
+        if plan["show_table"]:
+            continue
         lines = [f"**{title} trong đề.**"]
-        for item in passage["fragments"]:
-            if focus in role_filters and item["role"] not in role_filters[focus]:
-                continue
+        for item in fragments:
             lines.append(f'- {_ROLES[item["role"]]} — “{_escape(item["text"])}”.')
             if item["role"] == "disposition" and _REF.search(item["text"]) and re.search(
                 r"\b(?:thực hiện qua|thực hiện bằng)\b", item["text"], re.I,
             ):
                 lines.append("- Phần dẫn chiếu bổ sung cách thực hiện nghĩa vụ.")
-        if len(lines) > 1:
-            groups.append("\n".join(lines))
-    if not groups:
-        return None
-    if plan["show_table"] and plan["references"]:
-        descriptions = {
-            "not_provided": "Cần bổ sung nguyên văn phần được dẫn chiếu",
-            "provided": "Đã có đoạn tương ứng trong đề",
-            "ambiguous": "Cần xác định chính xác điều khoản được dẫn chiếu",
-        }
-        lines = ["| Phần dẫn chiếu | Thông tin có thể dùng |", "| --- | --- |"]
-        lines.extend(f'| {row["label"]} | {descriptions[row["status"]]} |' for row in plan["references"])
         groups.append("\n".join(lines))
+    if not passages:
+        return None
+    if plan["show_table"]:
+        groups.append(_render_limits_table(passages, plan["references"]))
+    if focus == "exception_contrast":
+        exceptions = [title for title, fragments in passages if any(f["role"] == "exception" for f in fragments)]
+        sanctions = [title for title, fragments in passages
+                     if any(f["role"] in {"sanction", "sanction_reference"} for f in fragments)]
+        if exceptions and sanctions and set(exceptions).isdisjoint(sanctions):
+            groups.append(f"Hành vi làm phát sinh chế tài ở {', '.join(sanctions)} tự nó chưa "
+                          f"xác lập điều kiện ngoại lệ của {', '.join(exceptions)}.")
     if missing := [row["label"] for row in plan["references"] if row["status"] != "provided"]:
         groups.append(
             "Đoạn trích chưa đủ căn cứ để chốt phần nội dung được dẫn chiếu tại "

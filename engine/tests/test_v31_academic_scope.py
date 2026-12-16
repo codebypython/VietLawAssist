@@ -14,13 +14,22 @@ TUTORIAL = "Hướng dẫn mình quy trình kiểm tra phiên bản văn bản v
 CURRENT = "So sánh pháp luật và đạo đức rồi cho biết điều nào áp dụng cho vụ việc của tôi."
 
 
-@pytest.fixture
-def app_parts(candidate, monkeypatch):
+def _open_course_index():
     from research.v3.unified.academic import AcademicIndex
 
-    app = candidate.app
     research = Path.home() / ".codex/vietlaw-v3/unified/academic/academic.sqlite"
-    index = AcademicIndex(research, expected_sha256="ee35c6323fb90d652e8acfe04552df99bb7ab8cd62173e72754f261ed2d4b09b")
+    return AcademicIndex(research, expected_sha256="ee35c6323fb90d652e8acfe04552df99bb7ab8cd62173e72754f261ed2d4b09b")
+
+
+@pytest.fixture(scope="module")
+def course_index():
+    return _open_course_index()
+
+
+@pytest.fixture
+def app_parts(candidate, monkeypatch):
+    app = candidate.app
+    index = _open_course_index()
     monkeypatch.setattr(app.state.unified_rag, "academic", index)
     monkeypatch.setattr(app.state.settings, "v3_academic_sha256", "ee35c6323fb90d652e8acfe04552df99bb7ab8cd62173e72754f261ed2d4b09b")
     return candidate, index
@@ -271,3 +280,47 @@ def test_course_template_does_not_answer_other_topics_or_skip_requested_examples
 def test_covered_course_topics_still_use_reviewed_explanations(question, topic):
     from VietLawAssist_Cloud_V2.backend.academic_scope import select
     assert select(question) == topic
+
+
+def test_law_to_state_uses_given_scope_and_review_without_deciding_validity(course_index):
+    from VietLawAssist_Cloud_V2.backend import academic_scope
+
+    context = (
+        "Trong giờ Pháp luật Đại cương, nhóm thảo luận quan hệ giữa nhà nước và pháp luật. "
+        "Một nhóm nêu ví dụ nhân viên ký theo ủy quyền vượt quá phạm vi ủy quyền, "
+        "đơn vị có thẩm quyền phải kiểm tra lại văn bản theo trình tự đã quy định."
+    )
+    apply = "Phân tích chiều tác động từ pháp luật đến nhà nước, dùng tình huống ký theo ủy quyền để minh họa."
+    reply = academic_scope.render(academic_scope.select(apply, context=context), course_index)
+    assert reply.documents
+    assert "vượt phạm vi được giao" in reply.answer
+    assert "xem xét lại theo thủ tục" in reply.answer
+    assert "cần kiểm tra căn cứ giao thẩm quyền" not in reply.answer
+
+    synthesize = "Tổng hợp hai chiều và giải thích giới hạn khi đánh giá hiệu lực."
+    reply = academic_scope.render(academic_scope.select(synthesize, context=context), course_index)
+    assert "cần kiểm tra căn cứ giao thẩm quyền và thủ tục cụ thể" in reply.answer
+
+
+@pytest.mark.parametrize("example", [
+    "Cán bộ chỉ ký thay trong phạm vi được giao. Cơ quan chưa phải xem xét lại quyết định theo thủ tục.",
+    "Nếu cán bộ ký thay ngoài phạm vi được giao thì cơ quan phải xem xét lại quyết định theo thủ tục.",
+    "Cán bộ chưa ký thay vào văn bản ngoài phạm vi được giao. Cơ quan chưa phải xem xét lại theo thủ tục.",
+])
+def test_law_to_state_does_not_assert_conditional_or_negated_premises(course_index, example):
+    from VietLawAssist_Cloud_V2.backend import academic_scope
+
+    question = "Phân tích chiều tác động từ pháp luật đến nhà nước, dùng tình huống ký thay để minh họa."
+    answer = academic_scope.render(academic_scope.select(question, context=example), course_index).answer
+    assert "vượt phạm vi được giao" not in answer
+    assert "xem xét lại theo thủ tục" not in answer
+
+
+def test_law_to_state_keeps_explicit_scope_when_review_is_uncertain(course_index):
+    from VietLawAssist_Cloud_V2.backend import academic_scope
+
+    context = "Cán bộ ký thay ngoài phạm vi được giao. Chưa rõ cơ quan có trách nhiệm xem xét lại theo thủ tục."
+    question = "Phân tích chiều tác động từ pháp luật đến nhà nước, dùng tình huống ký thay để minh họa."
+    topic = academic_scope.select(question, context=context)
+    answer = academic_scope.render(topic, course_index).answer
+    assert "vượt phạm vi được giao" in answer and "xem xét lại theo thủ tục" not in answer
