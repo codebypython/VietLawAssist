@@ -1,5 +1,6 @@
 """Verify explicit TRUE_FALSE conclusions and selected civil-law implications."""
 
+from datetime import date
 import re
 from collections.abc import Sequence
 
@@ -12,7 +13,9 @@ from VietLawAssist_Cloud_V2.backend.tf_obligations import CivilTest, ExamFact as
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import CLAUSE_LINE_RE, normalize_for_search
 from VietLawAssist_Cloud_V2.rag.fts_search import RetrievedDoc
-from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
+from VietLawAssist_Cloud_V2.backend.source_provenance import applicability
+from VietLawAssist_Cloud_V2.backend.study_scope import contains_message_control
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
 
 
 _QUOTED = re.compile(r'"[^"\n]+"|“[^”]+”|«[^»]+»|‘[^’]+’')
@@ -703,6 +706,98 @@ def _single_exam_claim(parsed: ParsedQuery, assertion: str) -> bool:
         ):
             return False
     return True
+
+
+_SUBLEASE_ACTION = (
+    r"(?:cho nguoi khac thue lai|cho thue lai)"
+    r"(?: tai san(?: ma minh da thue| minh da thue| da thue)?)?"
+)
+_SUBLEASE_PERMISSION_WITHOUT_CONSENT = re.compile(
+    rf"(?:he )?ben thue (?:muon {_SUBLEASE_ACTION} thi )?"
+    rf"(?:(?:van|luon|mac nhien) )?(?:duoc(?: quyen)?|co quyen|co the) {_SUBLEASE_ACTION}(?: ngay)? "
+    r"(?:(?:du|cho du|mac du|ngay ca khi|ke ca khi|khi|ma) ben cho thue (?:chua|khong) dong y"
+    r"|khong can (?:su )?dong y cua ben cho thue)"
+)
+_SUBLEASE_REQUEST = re.compile(
+    r"(?:(?:hay|vui long) )?(?:neu|chi ro) can cu(?: phap ly)?"
+    r"(?: va (?:neu |cho )?(?:ngoai le|(?:mot )?(?:phan )?vi du(?: cu the)?))?"
+)
+_SUBLEASE_ISSUE = (
+    "Theo Điều 475 BLDS 2015, chỉ được cho thuê lại tài sản đã thuê khi bên cho thuê đồng ý."
+)
+
+
+def sublease_decision(
+    question: str, evidence: Sequence[RetrievedDoc], as_of: date,
+) -> CivilTest | None:
+    """Resolve a single, generic subletting proposition against the full unnumbered article."""
+    parsed = parse_legal_query(question, mode=ArchetypeMode.TRUE_FALSE)
+    if (
+        parsed.historical_laws or parsed.out_of_corpus_law_mentioned
+        or set(parsed.mentioned_laws) - {"BLDS2015"} or parsed.citations
+        or contains_message_control(question)
+        or not re.match(r"^\s*(?:đúng hay sai|đúng sai|sai hay đúng)\s*[:?]", question, re.IGNORECASE)
+    ):
+        return None
+    split = _split_exam_statement(question)
+    if split is None:
+        return None
+    facts, statements = split
+    if facts or not (1 <= len(statements) <= 2):
+        return None
+    assertion = statements[0].normalized
+    if (
+        not _single_exam_claim(parsed, assertion)
+        or not _SUBLEASE_PERMISSION_WITHOUT_CONSENT.fullmatch(assertion)
+        or (len(statements) == 2 and not _SUBLEASE_REQUEST.fullmatch(statements[1].normalized))
+    ):
+        return None
+    if not any(
+        _supports(doc, 475, None) and applicability(doc, as_of) == "active_in_snapshot"
+        for doc in evidence
+    ):
+        return None
+    return CivilTest(
+        475, False, _SUBLEASE_ISSUE + " Bên thuê muốn cho thuê lại cũng phải đáp ứng điều kiện này.",
+        "Lan thuê một chiếc xe máy của Minh. Minh từ chối cho thuê lại, nên Lan không được tự ý "
+        "cho người khác thuê lại chiếc xe đó.",
+        clause=None,
+    )
+
+
+def sublease_draft_issue(answer: str) -> str | None:
+    """Detect an affirmative verdict or an explicit opposite permission."""
+    body = _QUOTED.sub(" trich dan ", answer)
+    statements = [norm for text in _SENTENCE_END.split(body) if (norm := normalize_for_search(text))]
+    if statements:
+        leading = re.sub(r"^(?:dung hay sai|dung sai|sai hay dung) ", "", statements[0])
+        opening = _OPENING.match(leading)
+        if opening and _verdict(opening):
+            return _SUBLEASE_ISSUE
+    for statement in statements:
+        claim = re.sub(r"^(?:(?:theo|can cu) )?(?:khoan \d+ )?dieu 475 (?:blds|bo luat dan su) 2015 (?:quy dinh )?", "", statement)
+        if _SUBLEASE_PERMISSION_WITHOUT_CONSENT.fullmatch(claim):
+            return _SUBLEASE_ISSUE
+    return None
+
+
+def sublease_citation_error(citations: list[dict], evidence: Sequence[RetrievedDoc]) -> bool:
+    """Recover after one missing clause of an article already supplied to the model."""
+    failed = [citation for citation in citations if not citation["verified"]]
+    if len(failed) != 1:
+        return False
+    reference = failed[0]
+    return (
+        reference["reason"] == "MISSING_IN_CORPUS"
+        and reference["law_code"] == "BLDS2015"
+        and reference["clause_number"] is not None
+        and any(
+            doc.doc_type == "article" and doc.law_code == reference["law_code"]
+            and doc.article_number == reference["article_number"]
+            for doc in evidence
+        )
+    )
+
 
 
 _AUTOMATIC_CIVIL_CLAIM = re.compile(

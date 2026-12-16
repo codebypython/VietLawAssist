@@ -63,7 +63,11 @@ from VietLawAssist_Cloud_V2.backend.prompts import (
 from VietLawAssist_Cloud_V2.backend.session_store import SessionStore, SessionTurnConflict
 from VietLawAssist_Cloud_V2.backend.qhpl_analysis import inspect_qhpl, qhpl_draft_issue
 from VietLawAssist_Cloud_V2.backend.qhpl_gift import GIFT_LAWS, gift_fallback
+from VietLawAssist_Cloud_V2.backend.tf_civil_basics import indexed_sources_match
 from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
+from VietLawAssist_Cloud_V2.backend.tf_verifier import (
+    sublease_citation_error, sublease_decision, sublease_draft_issue,
+)
 from VietLawAssist_Cloud_V2.backend.labor_propositions import disciplinary_example_issue, labor_answer
 from VietLawAssist_Cloud_V2.backend.public_propositions import (
     classify as public_proposition,
@@ -1189,6 +1193,10 @@ def create_app(
                         )
                     if problem and not report.get("grounding_issue"):
                         report["grounding_issue"] = problem
+                if (expand and trace and strict and review_mode == ArchetypeMode.TRUE_FALSE
+                        and sublease_decision(solving_query, audit_sources, as_of)):
+                    if issue := sublease_draft_issue(text):
+                        result["guardrail"].update(grounding_issue=issue, claim_entailment="CONTRADICTED")
                 if expand and trace and review_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if issue := liability_issue(solving_query, text, audit_sources, as_of):
                         # A missing rubric element must not hide a substantive
@@ -1612,6 +1620,27 @@ def create_app(
                             expanded_docs = []
                             guardrail = checked
                             gift_used = gift_review
+                if (
+                    status == "fallback" and trace and strict and review_mode == ArchetypeMode.TRUE_FALSE
+                    and self_repair_attempted and repair_rejected and not symbolic and not analysis
+                    and guardrail["claim_entailment"] != "CONTRADICTED"
+                    and sublease_citation_error(guardrail["citations"], model_bundle.evidence)
+                ):
+                    decision = sublease_decision(solving_query, model_bundle.evidence, as_of)
+                    if decision and indexed_sources_match(store, decision.required_sources):
+                        alternative = decision.render(counterexample=True)
+                        checked = audit_answer(alternative, expand=True)["guardrail"]
+                        if (
+                            checked["verified_count"] == checked["total_citations"] == 1
+                            and checked["citations"][0]["article_id"] == "BLDS2015_D475"
+                            and checked["claim_entailment"] != "CONTRADICTED"
+                            and not checked.get("grounding_issue")
+                        ):
+                            status, answer_source, answer = "answer", "evidence_rule", alternative
+                            expanded_docs = []
+                            guardrail = checked
+
+
                 if status == "fallback" and qppl is not None:
                     expanded_docs = []
                     if qppl.outcome == "answer" and qppl_scope_matches:

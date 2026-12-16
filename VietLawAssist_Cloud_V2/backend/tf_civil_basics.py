@@ -10,6 +10,7 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
 # Reviewed passages of 91/2015/QH13. Compare whole clauses, including negations.
 _SOURCE = "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942"
 _TEXT = {
+    (475, None): "Bên thuê có quyền cho thuê lại tài sản mà mình đã thuê, nếu được bên cho thuê đồng ý.",
     (21, 2): (
         "Giao dịch dân sự của người chưa đủ sáu tuổi do người đại diện theo pháp luật "
         "của người đó xác lập, thực hiện."
