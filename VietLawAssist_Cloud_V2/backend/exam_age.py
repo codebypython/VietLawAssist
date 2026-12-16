@@ -10,6 +10,7 @@ import unicodedata
 
 from ..contracts.solver_models import CrimeSeverity
 from ..data.text_norm import normalize_for_search
+from ..rag.fts_search import RetrievedDoc
 from ..rag.query_parser import ArchetypeMode, parse_legal_query
 from ..symbolic.criminal_age_v2 import meets_minor_art12_conditions
 from .age_penalty_classification import dated_offence_bracket
@@ -222,8 +223,8 @@ def _art_id(number: int) -> str:
 
 @dataclass(frozen=True)
 class Rules:
-    art9: bool = False
-    art12: bool = False
+    art9: RetrievedDoc | None = None
+    art12: RetrievedDoc | None = None
     catalogue: frozenset[int] = frozenset()
 
 
@@ -231,11 +232,12 @@ def _local_rules(legal, day: date | None) -> Rules:
     if not legal or day is None:
         return Rules()
     d9, d12 = (legal.get_article(_art_id(number), day) for number in (9, 12))
-    art9 = False
+    art9 = None
     if d9 and applicability(d9, day) == "active_in_snapshot":
         normalized = normalize_for_search(d9.content)
-        art9 = ("muc cao nhat cua khung hinh phat" in normalized and
-                all(phrase in normalized for phrase in _AGE_9_THRESHOLDS))
+        if ("muc cao nhat cua khung hinh phat" in normalized
+                and all(phrase in normalized for phrase in _AGE_9_THRESHOLDS)):
+            art9 = d9
     if not d12 or applicability(d12, day) != "active_in_snapshot":
         return Rules(art9=art9)
     first = legal.lookup(_art_id(12), day, clause="1")
@@ -248,17 +250,30 @@ def _local_rules(legal, day: date | None) -> Rules:
             or "tu du 14 tuoi den duoi 16 tuoi" not in clause2
             or "rat nghiem trong toi pham dac biet nghiem trong" not in clause2 or not catalogue):
         return Rules(art9=art9)
-    return Rules(art9, True, frozenset(map(int, re.findall(r"\d+", catalogue[1]))))
+    return Rules(art9, d12, frozenset(map(int, re.findall(r"\d+", catalogue[1]))))
 
 
-def _principal_clause(event: Event, legal):
+def _offense_article(event: Event) -> int | None:
     articles = {article for article, _ in event.clauses}
-    article = next(iter(articles)) if len(articles) == 1 else None
-    if not article or not legal or event.day is None:
-        return article, None, None
+    return next(iter(articles)) if len(articles) == 1 else None
+
+
+def _minor_group(ages: list[int] | None) -> bool:
+    return ages is not None and 14 <= ages[0] <= ages[1] < 16
+
+
+def _edition(doc: RetrievedDoc) -> str:
+    start = date.fromisoformat(doc.effective_date)
+    instrument = f" theo văn bản số {doc.source_doc}" if doc.source_doc else ""
+    return f" (phiên bản{instrument}, hiệu lực từ {start:%d/%m/%Y})"
+
+
+def _principal_clause(event: Event, legal, article: int | None):
+    if article is None or not legal or event.day is None:
+        return None, None, None
     doc = legal.get_article(_art_id(article), event.day)
     if not doc or applicability(doc, event.day) != "active_in_snapshot":
-        return article, None, None
+        return None, None, None
     resolved = []
     unknown = False
     for number, clause in sorted(event.clauses, key=lambda ref: (ref[0], str(ref[1]))):
@@ -277,9 +292,9 @@ def _principal_clause(event: Event, legal):
         else:
             unknown = True
     if unknown or len(resolved) != 1:
-        return article, None, None
+        return None, None, None
     clause, bracket = resolved[0]
-    return article, clause, bracket
+    return clause, bracket, doc
 
 
 def _provisional_answer(name: str, ages: list[int] | None, day: date | None) -> str:
@@ -293,47 +308,62 @@ def _provisional_answer(name: str, ages: list[int] | None, day: date | None) -> 
     return f"{prefix} Có thể đủ {ages[0]} hoặc {ages[1]} tuổi. Cần ngày sinh chính xác để xác định tuổi tròn."
 
 
+def _catalogue_condition(article: int, in_catalogue: bool, art12: RetrievedDoc) -> str:
+    rule = f"khoản 2 Điều 12 BLHS{_edition(art12)}"
+    if in_catalogue:
+        return (f"Điều {article} thuộc danh mục {rule}. "
+                "Cần xác định đúng khoản và mức cao nhất của khung để kiểm tra điều kiện về loại tội. "
+                "Tội phạm phải thuộc loại rất nghiêm trọng hoặc đặc biệt nghiêm trọng.")
+    return f"Điều {article} không thuộc danh mục {rule}."
+
+
 def _evaluate(person: Birth, event: Event, legal, *, classification: bool, liability: bool):
     day = event.day
     ages = _ages(person, day)
     rules = _local_rules(legal, day) if classification or liability else Rules()
-    article, clause, bracket = _principal_clause(event, legal) if rules.art9 else (None, None, None)
-    catalogue = article in rules.catalogue if bracket and rules.art12 else None
+    article = _offense_article(event) if day is not None and (classification or liability) else None
+    minor = _minor_group(ages)
+    catalogue = article in rules.catalogue if liability and rules.art12 and minor and article is not None else None
+    clause, bracket, offense_doc = (
+        _principal_clause(event, legal, article) if rules.art9 and (classification or catalogue) else (None, None, None)
+    )
     age = ages[0] if ages and ages[0] == ages[1] else None
     meets = None
     citations = set()
     lines = [_provisional_answer(person.name, ages, day)]
-    if bracket and classification:
-        lines.append(f"Khoản {clause} Điều {article} BLHS có mức cao nhất của khung hình phạt chính "
-                     f"là **{bracket.maximum_label}**. Theo Điều 9 BLHS, đây là tội phạm **{_SEVERITY[bracket.severity]}**.")
+    if bracket and offense_doc and rules.art9:
+        lines.append(f"Khoản {clause} Điều {article} BLHS{_edition(offense_doc)} có mức cao nhất của "
+                     f"khung hình phạt chính là **{bracket.maximum_label}**. Theo Điều 9 BLHS{_edition(rules.art9)}, "
+                     f"đây là tội phạm **{_SEVERITY[bracket.severity]}**.")
         citations.update((_art_id(9), _art_id(article)))
     elif classification:
         issue = ("cần xác định chính xác khoản quy định khung hình phạt chính đang xét" if rules.art9 else
                  "chưa có căn cứ Điều 9 áp dụng vào ngày thực hiện hành vi trong kho luật")
         lines.append(f"Chưa thể phân loại vì {issue}.")
     if liability and rules.art12:
+        art12 = f"Điều 12 BLHS{_edition(rules.art12)}"
         if age is not None and age < 14:
             meets = False
-            lines.append("Chưa đủ 14 tuổi nên chưa đạt ngưỡng tối thiểu theo Điều 12 BLHS.")
+            lines.append(f"Chưa đủ 14 tuổi nên chưa đạt ngưỡng tối thiểu theo {art12}.")
         elif age is not None and age >= 16:
             meets = True
-            lines.append("Đạt ngưỡng tuổi chung theo khoản 1 Điều 12 BLHS, trừ trường hợp Bộ luật có quy định khác.")
+            lines.append(f"Đạt ngưỡng tuổi chung theo khoản 1 {art12}, trừ trường hợp Bộ luật có quy định khác.")
             if age < 18:
                 lines.append("Cần xét quy định áp dụng cho người dưới 18 tuổi nếu đề hỏi cách xử lý.")
-        elif age is not None and catalogue is False:
+        elif catalogue is False:
             meets = False
-            lines.append(f"Điều {article} không thuộc danh mục khoản 2 Điều 12 BLHS.")
-        elif age is not None and bracket and catalogue is True:
+            lines.append(_catalogue_condition(article, catalogue, rules.art12))
+        elif catalogue is True and bracket:
             meets = meets_minor_art12_conditions(bracket.severity, catalogue)
             result = "đạt" if meets else "chưa đạt"
-            lines.append(f"Điều {article} thuộc danh mục khoản 2 Điều 12 BLHS. Người đủ {age} tuổi {result} điều kiện "
-                         f"tuổi đối với tội phạm {_SEVERITY[bracket.severity]} theo khoản 2 Điều 12 BLHS.")
+            lines.append(f"Điều {article} thuộc danh mục khoản 2 {art12}. {person.name} {result} điều kiện "
+                         f"tuổi đối với tội phạm {_SEVERITY[bracket.severity]} trong tình huống này.")
+        elif catalogue is True:
+            lines.append(_catalogue_condition(article, catalogue, rules.art12))
         else:
             lines.append("Cần đối chiếu đồng thời ngưỡng tuổi, danh mục khoản 2 Điều 12 BLHS và loại tội "
                          "theo mức cao nhất của khung đã áp dụng.")
         citations.add(_art_id(12))
-        if age is not None and 14 <= age < 16 and bracket and catalogue is True:
-            citations.update((_art_id(9), _art_id(article)))
     elif liability:
         lines.append("Kho luật chưa có căn cứ Điều 12 BLHS áp dụng vào ngày thực hiện hành vi để đối chiếu ngưỡng tuổi.")
 
@@ -374,21 +404,30 @@ def _procedural(events, births, legal, *, followup: bool):
     text = ["Cần biết khoản quy định khung hình phạt chính áp dụng cho hành vi và mức cao nhất của khung đó. "
             "Mức hình phạt đề xuất trong buổi thảo luận không thay thế mức tối đa do luật quy định."]
     rows = []
-    dates = set()
-    source_ids = {}
+    solved = []
     complete = True
     for key, group in events.items():
         for event in group:
             day = event.day
             _, detail, _, _ = _evaluate(births[key], event, legal, classification=False, liability=False)
+            detail["offense_article"] = _offense_article(event) if day is not None else None
             rows.append(detail)
-            dates.add(day)
+            citations = set()
             if followup:
                 rules = _local_rules(legal, day)
-                complete &= rules.art9 and rules.art12
-                source_ids[day] = {_art_id(9)} if rules.art9 else set()
+                complete &= bool(rules.art9 and rules.art12)
+                if rules.art9:
+                    citations.add(_art_id(9))
                 if rules.art12:
-                    source_ids[day].add(_art_id(12))
+                    citations.add(_art_id(12))
+                    article = detail["offense_article"]
+                    if article is not None and _minor_group(detail["age_range"]):
+                        catalogue = article in rules.catalogue
+                        detail["in_article_12_catalogue"] = catalogue
+                        text.append(f"**{births[key].name} · {day:%d/%m/%Y}.** "
+                                    "Thuộc nhóm từ đủ 14 đến dưới 16 tuổi. "
+                                    + _catalogue_condition(article, catalogue, rules.art12))
+            solved.append((key, day, citations))
     if followup and complete:
         text.append("Khi bổ sung khoản, tra phiên bản luật áp dụng theo ngày thực hiện hành vi và phân loại theo Điều 9 BLHS. "
                     "Người từ đủ 14 đến dưới 16 tuổi chỉ đạt điều kiện tuổi đối với tội rất nghiêm trọng hoặc đặc biệt "
@@ -398,8 +437,7 @@ def _procedural(events, births, legal, *, followup: bool):
         text.append("Cần phiên bản luật đã xác minh ở ngày xảy ra hành vi để đối chiếu các điều kiện tiếp theo.")
     if not followup:
         text.append("Bạn có thể bổ sung khoản cụ thể của điều luật và mức cao nhất của khung hình phạt chính không?")
-    return _contract([(None, day, source_ids.get(day, set())) for day in dates], rows, text,
-                     complete=followup and complete)
+    return _contract(solved, rows, text, complete=followup and complete)
 
 
 def _part(part: Part, births, events, legal):
@@ -409,13 +447,12 @@ def _part(part: Part, births, events, legal):
     liability = bool(_LIABILITY_TASK.search(norm)) or change is not None
     if not (classification or liability or _AGE_TASK.search(norm) or _MISSING_TASK.search(norm)):
         return None
+    has_clause = any(clause is not None for group in events.values() for event in group for _, clause in event.clauses)
     if _MISSING_TASK.search(norm):
-        if any(clause is not None for group in events.values() for event in group for _, clause in event.clauses):
+        if has_clause:
             return None
         return _procedural(events, births, legal, followup=bool(_FOLLOWUP_TASK.search(norm)))
-    if _FOLLOWUP_TASK.search(norm) and not any(
-        clause is not None for group in events.values() for event in group for _, clause in event.clauses
-    ):
+    if _FOLLOWUP_TASK.search(norm) and not has_clause:
         return _procedural(events, births, legal, followup=True)
     if change:
         tail = normalize_for_search(part.question[change.end():])
@@ -425,6 +462,7 @@ def _part(part: Part, births, events, legal):
         if (updates_more or len(re.findall(_DATE, part.question)) != 1 or _offense_references(part.question)
                 or any(len(group) != 1 for group in events.values())):
             return None
+        classification = classification or has_clause
     if change is None and (
         _ACT_DATE.search(part.question) or re.match(r"^(?:neu|gia su|gia thiet)\b", norm)
     ):
@@ -450,7 +488,7 @@ def _part(part: Part, births, events, legal):
             known &= complete
             if change:
                 _, before, before_ids, comparable = _evaluate(
-                    births[key], base, legal, classification=False, liability=True,
+                    births[key], base, legal, classification=classification, liability=True,
                 )
                 baseline_people.append(before)
                 solved.append((key, base.day, before_ids))

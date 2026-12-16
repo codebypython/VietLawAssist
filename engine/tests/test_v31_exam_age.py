@@ -54,6 +54,34 @@ def test_calculate_each_birthday_and_dated_principal_bracket(legal):
     json.dumps(moved["facts"])
 
 
+def test_date_change_resolves_and_cites_both_legal_editions(legal):
+    original_day = date(2025, 12, 31)
+    changed_day = date(2026, 1, 1)
+    first, _, moved = _run(_question_at(original_day), legal).values()
+    article = "BLHS2015_D134"
+    original_edition = legal.get_article(article, original_day)
+    changed_edition = legal.get_article(article, changed_day)
+    assert original_edition.source_doc != changed_edition.source_doc
+    assert original_edition.source_doc in first["answer"]
+    assert changed_edition.source_doc in moved["answer"]
+    assert "01/01/2026" in moved["answer"]
+    assert set(moved["facts"]["dated_sources"][original_day.isoformat()]) == {
+        "BLHS2015_D9", "BLHS2015_D12", article,
+    }
+    assert set(moved["facts"]["dated_sources"][changed_day.isoformat()]) == {
+        "BLHS2015_D9", "BLHS2015_D12", article,
+    }
+
+
+def test_hypothetical_date_always_cites_its_published_bracket(legal):
+    moved = _run(_COMMON, legal)["Ý c"]
+    changed = moved["facts"]["people"]
+    assert all(person["maximum"] == "6 năm tù" and person["severity"] == "SERIOUS" for person in changed)
+    assert set(moved["facts"]["dated_sources"]["2026-02-26"]) == {
+        "BLHS2015_D9", "BLHS2015_D12", "BLHS2015_D134",
+    }
+
+
 @pytest.mark.parametrize(("birth", "status", "ages"), [
     ("ngày 14/6/2011", "answer", [14, 14]),
     ("trong tháng 6/2011", "clarification", [14, 15]),
@@ -76,8 +104,33 @@ def test_missing_clause_and_partial_birth_protect_what_can_be_calculated(legal, 
     assert "mức hình phạt đề xuất" in second["answer"].casefold()
     assert "khoản 2 Điều 12" in third["answer"] and "rất nghiêm trọng" in third["answer"]
     assert set(third["source_ids"]) == {"BLHS2015_D9", "BLHS2015_D12"}
+    assert "Điều 134 thuộc danh mục khoản 2 Điều 12 BLHS" in third["answer"]
+    assert "rất nghiêm trọng hoặc đặc biệt nghiêm trọng" in third["answer"]
+    assert third["facts"]["people"][0]["offense_article"] == 134
+    assert third["facts"]["people"][0]["in_article_12_catalogue"] is True
     assert third["facts"]["people"][0]["offense_clause"] is None
     assert third["facts"]["people"][0]["meets_age_condition"] is None
+
+
+@pytest.mark.parametrize(("article", "listed"), [(123, True), (156, False)])
+def test_procedural_followup_uses_the_dated_catalogue_for_other_articles(legal, article, listed):
+    query = (
+        "An sinh trong tháng 3/2011 và thực hiện hành vi ngày 15/3/2026. "
+        f"Bản chép mất phần xác định khoản của Điều {article} BLHS.\n"
+        "1) Tính tuổi tròn vào ngày xảy ra hành vi.\n"
+        "2) Trình bày cách tiếp tục nếu bổ sung căn cứ xác định khoản và mức cao nhất của khung. "
+        "Chỉ ra thông tin nào cần đối chiếu thêm theo Điều 12."
+    )
+    followup = _run(query, legal)["Ý 2"]
+    assert followup["status"] == "answer"
+    person = followup["facts"]["people"][0]
+    assert person["offense_article"] == article
+    assert person["in_article_12_catalogue"] is listed
+    assert person["age_range"] == [14, 15]
+    assert person["offense_clause"] is None
+    assert person["meets_age_condition"] is None
+    membership = "thuộc" if listed else "không thuộc"
+    assert f"Điều {article} {membership} danh mục khoản 2 Điều 12 BLHS" in followup["answer"]
 
 
 def test_person_specific_events_and_brackets_do_not_leak(legal):
