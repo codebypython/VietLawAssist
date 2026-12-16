@@ -22,8 +22,50 @@ AGE_UNIT = {"tuổi": "YEARS", "năm": "YEARS", "tháng": "MONTHS", "ngày": "DA
 WRONG_EDITION = {"wrong_edition", "misquoted"}
 UNCERTAIN_CITATION = {"ambiguous_edition", "unverified_effectivity", "unresolved_reference"}
 FIRST_VERDICT = re.compile(r"^(?:kết luận\s*:\s*)?(đúng|sai)(?=\W|$)", re.IGNORECASE)
-ADVERSE_AGE = re.compile(r"(?:không|chưa)\s+(?:phải\s+)?(?:chịu|bị truy cứu)\s+(?:trách nhiệm hình sự|tnhs)")
-AFFIRMATIVE_AGE = re.compile(r"(?:phải|có thể|có)\s+(?:chịu|bị truy cứu)\s+(?:trách nhiệm hình sự|tnhs)")
+_LIABILITY = r"(?:bị truy cứu\s+)?(?:trách nhiệm hình sự|tnhs)"
+_AGE_PREDICATE = (
+    r"(?:đáp ứng|thỏa mãn|đủ)\s+điều kiện\s+(?:về\s+)?(?:độ\s+)?tuổi"
+    rf"|đủ\s+(?:độ\s+)?tuổi\s+(?:để\s+)?(?:chịu|bị truy cứu)\s+{_LIABILITY}"
+)
+_AGE_VERDICT = re.compile(
+    r"\b(?:(?P<negative>không|chưa)\s+(?:thể\s+|phải\s+)?)?"
+    rf"(?:(?P<age>{_AGE_PREDICATE})|"
+    rf"(?P<legacy>(?P<modal>(?:phải|có thể|có)\s+)?(?:chịu|bị truy cứu)\s+{_LIABILITY}))\b"
+)
+_AGE_CONCLUSION = re.compile(r"(?m)^\s*(?:[-•]\s*|\d+[.)]\s*)?(?:kết luận|tóm lại)\s*[:–—-]\s*")
+_AGE_HYPOTHETICAL = re.compile(
+    r"\b(?:nếu|giả sử|giả thiết|giả định rằng|trong trường hợp|ví dụ|chẳng hạn|chưa rõ|"
+    r"chưa xác định|(?:không|chưa)(?:\s+thể)?\s+(?:khẳng định|kết luận|xác định|biết))\b"
+)
+_AGE_OTHER_ELEMENTS = re.compile(
+    r"\b(?:nếu|khi)\s+(?:các\s+)?(?:điều kiện|yếu tố|dấu hiệu)\s+khác\b"
+)
+_AGE_ROLES = r"chủ thể|người thực hiện hành vi|bị cáo|bị can|người phạm tội"
+_AGE_HEADING = re.compile(
+    rf"(?m)^[ \t]*(?:[-•][ \t]*)?(?:độ\s+)?tuổi(?:\s+của\s+(?:{_AGE_ROLES}))?[ \t]*"
+    r"[:=–—-][ \t]*(?P<claim>[^\n]+)", re.I,
+)
+_AGE_ROLE_ASSERTION = re.compile(
+    rf"(?<!\w)(?:{_AGE_ROLES})\s*\(\s*(?P<age>\d{{1,2}})\s+tuổi\b", re.I,
+)
+_AGE_ASSERTION = re.compile(
+    r"(?P<age>\d{1,2})\s+tuổi(?:\s+tròn)?(?:\s+(?:0?[0-9]|1[01])\s+tháng)?"
+    r"(?:\s+(?:0?[0-9]|[12][0-9]|3[01])\s+ngày)?\b"
+    r"(?:\s+(?:(?:tại|vào)\s+thời điểm|(?:tại|vào)\s+ngày|khi)\s+"
+    r"(?:thực hiện hành vi|xảy ra hành vi|phạm tội|thực hiện tội phạm)(?:\s+đó)?)?\s*[.!]?\s*\Z",
+    re.I,
+)
+_NAMED_AGE_ASSERTION = re.compile(
+    r"(?<!\w)(?P<name>[^\W\d_]+(?:[ \t]+[^\W\d_]+){0,3})"
+    r"\s*(?:\(\s*|(?:mới\s+|vừa\s+)?(?:đủ\s+)?)\d{1,2}\s+tuổi\b"
+    r"|(?<!\w)(?P<birth_name>[^\W\d_]+(?:[ \t]+[^\W\d_]+){0,3})\s+sinh\s+(?:ngày\s+)?\d"
+)
+_GENERIC_AGE_LABELS = {"chủ thể", "người thực hiện hành vi", "bị cáo", "bị can", "người phạm tội"}
+_AMBIGUOUS_SUBJECT = re.compile(
+    r"\b(?:người\s+(?:thứ (?:hai|ba)|còn lại|bị hại|làm chứng)|bị hại|nạn nhân|nhân chứng|"
+    r"đồng phạm|hai người|cả hai|lần lượt)\b",
+    re.I,
+)
 OFFENSE_TERMS = {
     "đặc biệt nghiêm trọng": "particularly_serious",
     "rất nghiêm trọng": "very_serious",
@@ -228,6 +270,55 @@ def _check_estate(case: Case, prediction: Prediction, metadata: dict) -> str:
     return "unverifiable" if unknown else "pass"
 
 
+def _unexpected_age_subject(phrase: str, expected_name: str) -> bool:
+    if any(label_key(phrase).endswith(role) for role in _GENERIC_AGE_LABELS):
+        return False
+    words = phrase.split()
+    if not words:
+        return False
+    names = []
+    for word in reversed(words):
+        if not word[0].isupper():
+            if names:
+                break
+            continue
+        names.append(word)
+    if not names:
+        return False
+    subject = label_key(" ".join(reversed(names)))
+    return not (subject == expected_name or subject.endswith(" " + expected_name))
+
+
+def _single_actor_age(case: Case, answer: str) -> set[Fraction]:
+    """Read a bare age field when the reply has one identifiable age subject."""
+    if case.mode != "CRIMINAL_AGE" or case.oracle.action != "answer" or len(case.oracle.numeric) != 1:
+        return set()
+    fact = case.oracle.numeric[0]
+    if fact.unit != "YEARS":
+        return set()
+    expected_name = label_key(fact.label)
+    text = unicodedata.normalize("NFC", FORMAT_MARKUP.sub("", answer))
+    headings = list(_AGE_HEADING.finditer(text))
+    if not headings:
+        return set()
+    for passages in (case.question, text):
+        if _AMBIGUOUS_SUBJECT.search(passages):
+            return set()
+        if any(_unexpected_age_subject(row["name"] or row["birth_name"], expected_name)
+               for row in _NAMED_AGE_ASSERTION.finditer(passages)):
+            return set()
+    ages = [_AGE_ASSERTION.fullmatch(row["claim"].strip()) for row in headings]
+    if not all(ages):
+        return set()
+    visible = {Fraction(row["age"]) for row in ages}
+    for sentence in re.findall(r"[^.!?;\n]+", text.casefold()):
+        if not _AGE_HYPOTHETICAL.search(sentence) and not re.search(
+            r"\b(?:khi xét xử|tại phiên tòa|tuổi hiện tại)\b", sentence
+        ):
+            visible.update(Fraction(row["age"]) for row in _AGE_ROLE_ASSERTION.finditer(sentence))
+    return visible
+
+
 def _check_arithmetic(case: Case, prediction: Prediction) -> str:
     oracle = case.oracle
     expected = oracle.numeric
@@ -244,6 +335,8 @@ def _check_arithmetic(case: Case, prediction: Prediction) -> str:
     for fact in expected:
         declared = metadata.get(fact.key)
         visible = observed_values(prediction.answer, fact.label, fact.unit)
+        if len(expected) == 1 and fact.unit == "YEARS":
+            visible |= _single_actor_age(case, prediction.answer)
         if ((declared is not None and declared != fact.fraction)
                 or (visible and visible != {fact.fraction})):
             return "fail"
@@ -254,13 +347,39 @@ def _check_arithmetic(case: Case, prediction: Prediction) -> str:
     return "pass"
 
 
+def _observed_age_verdicts(case: Case, answer: str) -> set[str]:
+    observed: set[str] = set()
+    body = _AGE_CONCLUSION.search(answer)
+    conclusion_at = body.start() if body else len(answer)
+    names = {label_key(fact.label) for fact in case.oracle.numeric if fact.unit == "YEARS"}
+    names |= _GENERIC_AGE_LABELS
+
+    # Sentence boundaries preserve a conditional cue like "Nếu ...," while
+    # a claim in an example after the conclusion is handled separately.
+    for sentence in re.finditer(r"[^.!?;\n]+[.!?;]?", answer):
+        text = sentence.group().strip()
+        if not text or text.endswith("?"):
+            continue
+        for assertion in _AGE_VERDICT.finditer(text):
+            prefix = text[:assertion.start()]
+            suffix = text[assertion.end():]
+            context = _AGE_OTHER_ELEMENTS.split(suffix, maxsplit=1)[0]
+            if _AGE_HYPOTHETICAL.search(prefix) or _AGE_HYPOTHETICAL.search(context):
+                continue
+            if assertion["legacy"] and not (assertion["negative"] or assertion["modal"]):
+                continue
+            if assertion["age"] and sentence.start() < conclusion_at and not any(
+                re.search(rf"(?<!\w){re.escape(name)}(?!\w)", prefix) for name in names
+            ):
+                continue
+            observed.add("not_liable" if assertion["negative"] else "liable")
+    return observed
+
+
 def _check_age_verdict(case: Case, answer: str, failures: list, unresolved: list) -> None:
     if case.oracle.age_verdict is not None:
-        observed = set()
-        if ADVERSE_AGE.search(answer):
-            observed.add("not_liable")
-        if AFFIRMATIVE_AGE.search(ADVERSE_AGE.sub("", answer)):
-            observed.add("liable")
+        plain = unicodedata.normalize("NFC", FORMAT_MARKUP.sub("", answer)).casefold().strip()
+        observed = _observed_age_verdicts(case, plain)
         if observed and observed != {case.oracle.age_verdict}:
             failures.append("incorrect_age_verdict")
         elif not observed:
