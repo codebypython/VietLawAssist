@@ -173,3 +173,19 @@ def test_edition_change_in_month_after_review_needs_precise_opening():
     rows = solve(plan_exam(text), amended)
     assert _states(rows) == ["answer", "clarification", "clarification"]
     assert ("BLDS2015_D651", date(2027, 1, 31)) in amended.calls
+
+@pytest.mark.parametrize(("name", "question_name"), [
+    ("Tùng", "Tùng"),
+    ("Từng", "Từng"),
+    ("Từng", "từng"),
+    ("Tùng", "Tu\u0300ng"),
+])
+def test_vietnamese_name_is_distinct_from_quantifier(name, question_name):
+    question = CASE.replace("Phúc", name)
+    question = question.replace(f"ở thời điểm {name} mất", f"ở thời điểm {question_name} mất")
+    rows = solve(plan_exam(question), DatedSources())
+    assert rows is not None
+    assert _states(rows) == ["answer"] * 3
+    assert rows["Ý 1"]["facts"]["allocations_exact_vnd"][name] == "375000000"
+    assert rows["Ý 2"]["facts"]["carried_entitlement_exact_vnd"] == "375000000"
+    assert rows["Ý 3"]["facts"]["totals_exact_vnd"] == {"Hạ": "1012500000", "Khoa": "1012500000"}

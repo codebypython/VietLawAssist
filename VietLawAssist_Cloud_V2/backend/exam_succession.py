@@ -317,10 +317,15 @@ def _task_type(question: str, first: str, second: str) -> str | None:
     norm = normalize_for_search(lead)
     if not re.search(r"\b(?:di san|phan huong|thua ke)\b", norm):
         return None
-    named = [
-        tag for tag, name in (("first", first), ("second", second)) if
-        re.search(rf"(?<!\w){re.escape(normalize_for_search(name))}(?!\w)", norm)
-    ]
+    # Keep accents and name capitalization so common words such as "từng"
+    # cannot be mistaken for a person. A death predicate also identifies a
+    # lowercase name without treating other lowercase mentions as names.
+    lead = unicodedata.normalize("NFC", lead)
+    named = []
+    for tag, name in (("first", first), ("second", second)):
+        person = rf"(?<!\w){re.escape(name)}(?!\w)"
+        if re.search(person, lead) or re.search(rf"{person}\s+(?:đã\s+)?{_DEATH}\s*$", lead, re.I):
+            named.append(tag)
     if len(named) == 1:
         return named[0]
     for tag, number in (("first", r"(?:1|nhat|mot)"), ("second", r"(?:2|hai)")):
