@@ -61,7 +61,7 @@ _THEORY = re.compile(
     r"co quan lap phap|quoc hoi|chinh phu|hoi dong nhan dan|uy ban nhan dan)\b"
 )
 _THEORY_ASK = re.compile(
-    r"\b(?:la gi|the nao|khi nao|vi sao|bao gom|gom (?:cac|nhung)|co nhung |"
+    r"\b(?:la gi|the nao|khi nao|vi sao|tai sao|bao gom|gom (?:cac|nhung)|co nhung |"
     r"khai niem|phan loai|phan biet|so sanh|ban chat|dac diem|vai tro|nguyen tac|phuong dien nao|"
     r"giai thich (?:cac |nhung )?loai|giai thich luat|ly luan|phan tich ly thuyet|cho vi du)\b"
 )
@@ -431,6 +431,42 @@ def is_mock_provision(text: str) -> bool:
     ))
 
 
+# A request for an illustration or an explanation can depend entirely
+# on the preceding legal question. Standalone fragments still need a topic.
+_STUDY_CONTINUATION = re.compile(
+    r"(?:(?:hay|vui long) )?(?:"
+    r"(?:(?:neu|cho|lay|kem(?: theo)?|dua ra|them) )?(?:(?:moi|tung) (?:mat|y|loai) )?"
+    r"(?:(?:mot|hai|1|2) )?(?:phan )?vi du(?: (?:ngan|cu the|minh hoa|thuc te|don gian|"
+    r"cho (?:moi|tung) (?:mat|y|loai)|minh hoa (?:hai|cac|nhung) (?:dau hieu|yeu to|mat) "
+    r"(?:cung xuat hien|dong thoi|tren)))?"
+    r"|(?:giai thich|phan tich|minh hoa) (?:ca )?(?:hai|tung|moi) (?:mat|y|loai|truong hop) "
+    r"bang (?:mot )?vi du(?: cho (?:moi|tung) (?:mat|y|loai|truong hop))?"
+    r"|(?:neu|giai thich|chi ra|phan tich) (?:y nghia|vai tro|dac diem) (?:cua )?"
+    r"(?:tung|moi|cac) (?:dau hieu|yeu to|mat|tieu chi|dac diem)"
+    r"|(?:dung|lay) .{1,150} de minh hoa|minh hoa bang (?:viec|tinh huong|truong hop) .{1,150}"
+    r"|(?:noi|giai thich|chi ra|neu) (?:hai|cac) (?:nhom |mat |yeu to )?"
+    r"(?:chuc nang |nay )?(?:lien he|quan he|tac dong) (?:voi nhau )?(?:the nao|ra sao)"
+    r")"
+)
+_AGE_CONTINUATION = re.compile(
+    r"(?:muc|hinh phat|muc phat) cao nhat .{1,85}\b(?:phan loai|phan vao loai|loai toi)\b"
+    r".{0,95}\b(?:tuoi|tnhs|trach nhiem hinh su)(?: ra sao| the nao| nhu the nao)?"
+)
+
+
+def _continues_question(value: _Input, previous: tuple[int, int], start: int, end: int) -> bool:
+    left, right = previous
+    # Never bridge a removed demand by expanding a source span across it.
+    if value.view[right:start].strip().casefold() not in {"", "đồng thời", "rồi", "và", "sau đó", "ngoài ra"}:
+        return False
+    tail = normalize_for_search(value.view[start:end])
+    if _STUDY_CONTINUATION.fullmatch(tail):
+        return True
+    return bool(
+        _AGE_CONTINUATION.fullmatch(tail) and _mode(_expand(value.view[left:right])) == ArchetypeMode.CRIMINAL_AGE
+    )
+
+
 def _subquestions(value: _Input) -> tuple[list[tuple[int, int]], bool]:
     starts_ends = []
     cursor = 0
@@ -455,6 +491,9 @@ def _subquestions(value: _Input) -> tuple[list[tuple[int, int]], bool]:
             pending.clear()
             continue
         is_new_number = bool(_ENUMERATED.match(phrase))
+        if accepted and not pending and not is_new_number and _continues_question(value, accepted[-1], start, end):
+            accepted[-1] = accepted[-1][0], end
+            continue
         if accepted and not pending and not is_new_number and _NORM_PART.search(normalize_for_search(phrase)):
             previous = value.view[accepted[-1][0]:accepted[-1][1]]
             if is_mock_provision(previous) and not previous.endswith("?") and not _positive(phrase):

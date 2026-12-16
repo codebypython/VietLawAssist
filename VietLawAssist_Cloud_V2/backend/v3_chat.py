@@ -409,6 +409,33 @@ _OMIT_EXAMPLE = re.compile(
 )
 
 
+_EXAMPLE_PER_SIDE = re.compile(
+    r"\b(?:vi du cho (?:moi|tung) (?:mat|ben)|(?:moi|tung) (?:mat|ben) (?:mot |1 )?vi du)\b"
+)
+_SIDE_HINT = (
+    "Nêu hai ví dụ riêng, mỗi mặt một tình huống cụ thể. "
+    "Ghi Ví dụ 1 và Ví dụ 2, giải thích vì sao từng ví dụ minh họa mặt tương ứng."
+)
+
+
+def _needs_separate_examples(query):
+    return _EXAMPLE_PER_SIDE.search(query) and not _OMIT_EXAMPLE.search(query)
+
+
+def _has_two_examples(text):
+    # Preserve list punctuation so an article or a quantity cannot start another example.
+    labeled = re.sub(r"(?m)(?:^|(?<=:)|(?<=;))[ \t]*[-*]?[ \t]*\(?[12][.)]\s+", " ví dụ ", text)
+    parts = re.split(
+        r"\b(?:vi du|minh hoa|chang han|don cu|vd|gia su|tinh huong gia dinh)\b",
+        normalize_for_search(labeled),
+    )
+    if not re.search(r"\b(?:vi du|minh hoa|chang han|don cu|vd|gia su|tinh huong gia dinh)\b",
+                     normalize_for_search(text)):
+        return False
+    examples = {re.sub(r"^(?:1|2|thu nhat|thu hai) ", "", part.strip()) for part in parts[1:]}
+    return sum(len(set(item.split())) >= 4 for item in examples) >= 2
+
+
 def _asks_for_example(query):
     return _REQUEST_EXAMPLE.search(query) and not _OMIT_EXAMPLE.search(query)
 
@@ -444,6 +471,8 @@ def study_guidance(mode, question, as_of):
                 "đánh số trước, không tiết lộ tên hình thức. Ghi mục Đáp án riêng ở cuối theo "
                 "cùng số thứ tự. Không viện điều luật cho tình huống giả định. "
             )
+        if _needs_separate_examples(query):
+            return "\n" + _SIDE_HINT + " "
         if _asks_for_example(query):
             return (
                 f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
@@ -477,6 +506,8 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
         return relation_issue(question, text) or None
     if _practice_key(query):
         return _practice_issue(norm)
+    if _needs_separate_examples(query):
+        return None if _has_two_examples(text) else _SIDE_HINT
     if _asks_for_example(query):
         marker = re.search(r"\b(?:" + _EXAMPLE + r"|gia su|gia dinh rang|tinh huong gia dinh)\b", norm)
         if not marker and has_delivery_scenario(question, text):
