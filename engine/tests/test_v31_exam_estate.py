@@ -193,3 +193,45 @@ def test_surviving_adult_child_receives_directly_and_children_do_not_represent()
     assert no_will["allocations_vnd"]["E"] == 300_000_000
     assert no_will["allocations_vnd"].get("M", 0) == 0
     assert no_will["allocations_vnd"].get("N", 0) == 0
+
+
+def test_whole_dong_allocations_respect_compulsory_fractional_floor():
+    query = (FACTS + QUESTION).replace("2,4 tỷ", "3,6 tỷ").replace("300 triệu", "420 triệu")
+    query = query.replace("240 triệu", "135 triệu").replace("60 triệu", "85 triệu")
+    reply = solve_estate_exam(query)
+    assert reply["status"] == "solved", reply["answer"]
+    will, intestate = reply["numeric"]["scenarios"]
+    awards = will["allocations_vnd"]
+    assert sum(awards.values()) == 2_000_000_000
+    assert awards["B"] == awards["D"] == 333_333_334
+    assert awards["C"] == 1_333_333_332
+    assert will["allocations_exact_vnd"]["B"] == will["allocations_exact_vnd"]["D"] == "1000000000/3"
+    assert "| B | 1/6 | 1000000000/3 | 333,333,334 |" in reply["answer"]
+    assert intestate["allocations_vnd"]["B"] == 500_000_000
+
+
+def test_exposes_only_exact_awards_when_protected_floors_exceed_whole_dong_estate():
+    from VietLawAssist_Cloud_V2.backend.exam_estate import Alternative, _case_output
+    from VietLawAssist_Cloud_V2.contracts.solver_models import HeirNode, HeirRelation, InheritanceCaseState
+    from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import solve_inheritance
+
+    state = InheritanceCaseState(
+        deceased_name="A", stated_net_estate_vnd=1, has_valid_will=True,
+        heirs=[
+            HeirNode(id="B", name="B", relation=HeirRelation.SPOUSE),
+            HeirNode(id="C", name="C", relation=HeirRelation.CHILD, will_share_fraction="1"),
+            HeirNode(id="D", name="D", relation=HeirRelation.CHILD, is_minor=True),
+        ],
+    )
+    data = {"case_state": state.model_dump(mode="json"),
+            "v2_result": solve_inheritance(state).model_dump(mode="json")}
+    summary, answer = _case_output(
+        Alternative(label="a", kind="will", clause="Có di chúc"), data, {},
+        {"parents_predeceased": False, "timeline": {}, "no_exclusions": True},
+    )
+
+    assert summary["allocations_vnd"] is None
+    assert summary["allocations_exact_vnd"] == {"B": "2/9", "C": "5/9", "D": "2/9"}
+    assert "Phân bổ làm tròn" not in answer
+    assert "| B | 2/9 | 2/9 |" in answer
+    assert "mức tối thiểu" in summary["arithmetic_steps"][-1]

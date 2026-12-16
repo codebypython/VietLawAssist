@@ -8,11 +8,12 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
+from math import ceil
 
 from VietLawAssist_Cloud_V2.backend import symbolic_bridge as bridge
 from VietLawAssist_Cloud_V2.contracts.solver_models import HeirNode, HeirRelation, HeirStatus, InheritanceCaseState
 from VietLawAssist_Cloud_V2.symbolic.ast_sandbox import check_fraction_identity, check_sum
-from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import estate_money_text
+from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import compulsory_share_floors, estate_money_text
 
 _NAME = r"(?:[A-ZÀ-ỸĐ][^\W\d_]*(?:-[A-ZÀ-ỸĐ][^\W\d_]*)?)"
 _TITLE = r"(?:(?i:ông|bà|anh|chị|cháu|bé)\s+)?"
@@ -419,6 +420,38 @@ def _forced_heir_reason(node: HeirNode, owner: str, spouse_role: str | None) -> 
     return f"{node.name} là {role} của {owner}"
 
 
+def _keep_compulsory_minima(
+    allocations: dict[str, int], exact: dict[str, Fraction], floors: dict[str, Fraction],
+    total: Fraction,
+) -> dict[str, int] | None:
+    """Preserve total and integer minima while correcting the ordinary rounding."""
+    if total.denominator != 1:
+        return None
+    minimums = {name: ceil(value) for name, value in floors.items()}
+    if sum(minimums.values()) > total:
+        return None
+
+    updated = {name: max(value, minimums.get(name, 0)) for name, value in allocations.items()}
+    excess = sum(updated.values()) - int(total)
+    for _ in range(excess):
+        donor = min(
+            (name for name, value in updated.items() if value > minimums.get(name, 0)),
+            key=lambda name: (exact[name] - updated[name], name),
+        )
+        updated[donor] -= 1
+    return updated
+
+
+def _exact_awards_table(answer: str, exact: dict[str, Fraction], total: Fraction) -> str:
+    start = answer.index("| Người hưởng |")
+    _, after, rest = answer[start:].partition("\n\n")
+    table = ["| Người hưởng | Tỷ lệ di sản | Số tiền chính xác (đồng) |", "| --- | ---: | ---: |"]
+    for name, amount in exact.items():
+        label = " ".join(name.splitlines()).replace("|", r"\|")
+        table.append(f"| {label} | {amount / total} | {_format_money(amount)} |")
+    return answer[:start] + "\n".join(table) + after + rest
+
+
 def _case_output(alt: Alternative, data: dict, partners: dict[str, str], presentation: dict) -> tuple[dict, str]:
     outcome = data["v2_result"]
     state = InheritanceCaseState.model_validate(data["case_state"])
@@ -448,6 +481,20 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
     for partner in excluded:
         allocations[partner] = 0
         exact[partner] = Fraction()
+    original = allocations
+    if "Điều 644 BLDS 2015" in outcome["citations"]:
+        floors = compulsory_share_floors(state)
+        if floors:
+            minimums = {row["heir_name"]: floors[row["heir_id"]] for row in outcome["allocations"]
+                        if row["heir_id"] in floors}
+            allocations = _keep_compulsory_minima(original, exact, minimums, exact_net)
+    if allocations is not None and allocations != original:
+        outcome = {
+            **outcome,
+            "allocations": [{**row, "amount_vnd": allocations[row["heir_name"]]} for row in outcome["allocations"]],
+            "state_escheat_622_vnd": allocations.get("Nhà nước", 0),
+        }
+        data = {**data, "v2_result": outcome}
     answer, anchor = bridge._render_inheritance(data)
     # The per-scenario view omits the legacy gross-spouse subtotal because
     # the separate question may include personally owned assets and debts.
@@ -465,6 +512,19 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
 
     def add_step_detail(step: int, detail: str) -> None:
         edit_step(step, lambda old: f"{old} {detail}")
+
+    if allocations is None:
+        constraint = (
+            "Không có cách chia nguyên đồng vừa bảo toàn tổng di sản vừa bảo đảm mức tối thiểu theo Điều 644."
+            if exact_net.denominator == 1
+            else "Di sản ròng có phần lẻ dưới một đồng, nên cần giữ phân số để bảo toàn tổng."
+        )
+        edit_step(5, lambda _: f"Tổng phân bổ chính xác là {_format_money(exact_net)} đồng. {constraint}")
+        answer = _exact_awards_table(answer, exact, exact_net)
+        if government:
+            answer = answer.replace(
+                f"\n\n- Thuộc về Nhà nước theo Điều 622 BLDS 2015: {government:,} đồng.", "", 1,
+            )
 
     owner = state.deceased_name
     sources = list(anchor["citations"])
@@ -508,7 +568,8 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
                         "theo khoản 1 Điều 643 BLDS 2015. Phân chia theo ý chí của người lập di chúc "
                         "theo khoản 1 Điều 659 BLDS 2015, có tính đến phần bắt buộc.")
         sources.append("Điều 643 BLDS 2015")
-        forced = [row["heir_name"] for row in outcome["allocations"] if row["forced_heir_644_topup_vnd"]]
+        forced = [row["heir_name"] for row in outcome["allocations"]
+                  if any(basis.startswith("Điều 644 ") for basis in row["legal_basis"])]
         if forced:
             reasons = [_forced_heir_reason(node, owner, presentation.get("spouse_role"))
                        for node in state.heirs if node.name in forced]
@@ -519,7 +580,7 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
             if presentation["no_exclusions"]:
                 detail += " Theo đề, không có trường hợp loại trừ theo khoản 2 Điều 644 BLDS 2015."
             add_step_detail(3, detail)
-        testamentary = [row for row in outcome["allocations"] if row["amount_vnd"] and any(
+        testamentary = [row for row in outcome["allocations"] if exact[row["heir_name"]] and any(
             node.name == row["heir_name"] and (node.will_share_fraction or node.will_amount_vnd)
             for node in state.heirs
         )]
@@ -552,7 +613,7 @@ def _case_output(alt: Alternative, data: dict, partners: dict[str, str], present
     if excluded:
         rows = "\n".join(f"| {name} | 0 | 0 |" for name in excluded)
         table_end = answer.find("\n\n", answer.find("| Người hưởng"))
-        if table_end != -1:
+        if allocations is not None and table_end != -1:
             if "Phân bổ làm tròn" in answer[answer.find("| Người hưởng"):table_end]:
                 rows = "\n".join(f"| {name} | 0 | 0 | 0 |" for name in excluded)
             answer = answer[:table_end] + "\n" + rows + answer[table_end:]

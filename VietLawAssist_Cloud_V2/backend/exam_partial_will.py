@@ -328,10 +328,11 @@ def _effect(case, calculation):
         provision = (f"{case.legatee} còn sống và đủ điều kiện nhận khi mở thừa kế. Cả hai khoản định đoạt "
                      "có hiệu lực theo dữ kiện đề và Điều 613, khoản 1 Điều 643 BLDS 2015.")
     else:
-        provision = (f"Khoản {_money(case.other_gift)} đồng cho {case.legatee} không có hiệu lực vì người "
-                     f"này chết trước {case.owner} và không có người thay thế theo giả thiết. Khoản "
-                     f"{_money(case.first_gift)} đồng cho {case.first_beneficiary} vẫn có hiệu lực, theo "
-                     "Điều 613, điểm a khoản 2 và khoản 4 Điều 643 BLDS 2015.")
+        provision = (f"Khoản {_money(case.other_gift)} đồng cho {case.legatee} không có hiệu lực theo "
+                     f"điểm a khoản 2 Điều 643 BLDS 2015 vì người này chết trước {case.owner} và không "
+                     f"có người thay thế theo giả thiết. Theo đoạn cuối khoản 2 Điều 643 BLDS 2015, "
+                     f"chỉ phần liên quan đến {case.legatee} mất hiệu lực. Khoản {_money(case.first_gift)} "
+                     f"đồng cho {case.first_beneficiary} vẫn có hiệu lực theo dữ kiện đề.")
     remainder = (f"Phần chưa định đoạt là {_money(calculation.unallocated)} đồng "
                  "theo điểm a khoản 2 Điều 650 BLDS 2015.")
     if calculation.lapsed:

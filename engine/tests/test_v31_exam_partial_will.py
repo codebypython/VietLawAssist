@@ -199,3 +199,16 @@ def test_fixture_legal_corpus_has_all_rules_at_opening():
     assert legal.lookup("BLDS2015_D643", DAY, clause="2", point="a")
     assert legal.lookup("BLDS2015_D650", DAY, clause="2", point="a")
     assert legal.lookup("BLDS2015_D650", DAY, clause="2", point="c")
+
+
+@pytest.mark.parametrize("variant", [False, True])
+def test_lapsed_gift_has_distinct_article_643_grounds(variant):
+    first, second, third = _run(question(variant=variant)).values()
+    for section in (first, second):
+        assert "điểm a khoản 2 Điều 643" in section["answer"]
+        assert "đoạn cuối khoản 2 Điều 643" in section["answer"]
+        assert "khoản 4 Điều 643" not in section["answer"]
+    assert "điểm c khoản 2 Điều 650" in first["answer"]
+    assert first["facts"]["lapsed_legacy_exact_vnd"] == str(150 * M)
+    assert second["facts"]["actual_intestate_mass_exact_vnd"] == str(902 * M)
+    assert "đoạn cuối khoản 2 Điều 643" not in third["answer"]

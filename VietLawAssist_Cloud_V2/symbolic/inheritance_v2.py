@@ -324,6 +324,26 @@ def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, step
     )
 
 
+def _compulsory_floor(estate: Fraction, statutory_branches: int) -> Fraction:
+    return Fraction(2, 3) * (estate / statutory_branches)
+
+
+def compulsory_share_floors(state: InheritanceCaseState) -> dict[str, Fraction]:
+    """Return Article 644 minima by heir ID for an effective will."""
+    heirs = [node for node in state.heirs if _is_art_644_forced_heir(node)]
+    if not heirs:
+        return {}
+    branches, _, _, _ = _collect_intestate_order_branches(
+        heirs=state.heirs,
+        relations=_FIRST_ORDER_RELATIONS,
+        order_num=1,
+        legal_basis_map={node.id: [] for node in _flatten_all_nodes(state.heirs)},
+        allow_representation=True,
+    )
+    floor = _compulsory_floor(state.compute_net_estate_fraction(), len(branches))
+    return {node.id: floor for node in heirs}
+
+
 def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     """Solve CIVIL_INHERIT deterministically using exact Fractions and Hamilton rounding."""
     net_fraction = state.compute_net_estate_fraction()
@@ -576,7 +596,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         )
     else:
         one_intestate_share = E / n_order1
-        M = Fraction(2, 3) * one_intestate_share
+        M = _compulsory_floor(E, n_order1)
 
         deficits: Dict[str, Fraction] = {}
         for fh in forced_heirs:
