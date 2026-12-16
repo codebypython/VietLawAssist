@@ -154,3 +154,47 @@ def test_structure_rechecked_even_with_rehashed_bytes(tmp_path, study, forms):
     path.write_bytes(gzip.compress(canonical_json(raw)))
     with pytest.raises(ValueError):
         release.load(path, sha256(path.read_bytes()).hexdigest(), q.digest(list(forms[1:])))
+
+
+@pytest.mark.parametrize(("size", "arm"), [(448, "C3"), (1000, "C4")])
+def test_worker_connects_the_released_cohort_to_the_real_schedule(tmp_path, study, forms, size, arm, monkeypatch):
+    from VietLawAssist_Cloud_V2.training.v3 import registration, scale_job
+    from VietLawAssist_Cloud_V2.training.v3.dry_run import synthetic_identity
+
+    path = tmp_path / "tokens.gz"
+    digest = freeze(path, study, forms)
+    approval = q.digest(list(forms[1:]))
+    config = sc.pair_config(study, size)
+    identities = {
+        key: {
+            **synthetic_identity(key), "run_id": f"scale-{size}-{key}", "seed": study.recipe.seed,
+            "model_revision": q.REVISION, "data_digest": digest, "manifest_sha256": approval,
+            "config_sha256": q.digest(config), "budget_receipt": "4" * 64,
+        }
+        for key in ("C3", "C4")
+    }
+    scope = scale_job.Scope(digest, approval, registration.registration_pin(identities), size, arm, "mock")
+    lease = scale_job.Lease(scope, "4" * 64, "T4", "modal", "mock-allocation", 1020, 1030, 0, 0)
+    monkeypatch.setattr(scale_job.time, "time", lambda: 1000)
+    monkeypatch.setattr(scale_job, "ensure_disk", Mock())
+
+    fresh = Mock(return_value=object())
+    monkeypatch.setattr(q, "load_fresh", fresh)
+
+    def fit(engine, train, validation, plan, identity, output, authorize, *, study, resume):
+        assert engine is fresh.return_value and authorize()
+        assert identity == identities[arm] and len(train) == size and len(validation) == 64
+        assert len(plan) == config["updates"] == 250
+        sc.validate_fit(study, train, validation, plan, identity)
+        return {
+            "training": [{"step": step.step} for step in plan],
+            "validation": [{"step": 63, "mean_nll": 0.5, "manifest_sha256": "5" * 64}],
+        }
+
+    monkeypatch.setattr(q, "fit", fit)
+    result = scale_job.run_frozen_arm(
+        scope=scope, release=path, identities=identities, current_lease=lambda _: lease,
+        root=tmp_path / "attempt", base=tmp_path / "model",
+    )
+    fresh.assert_called_once()
+    assert result["arm"] == arm and result["completed_steps"] == 250 and result["full_budget"]
