@@ -94,12 +94,12 @@ def create_local_app(home, sessions=None):
             return v2.StudyScope("default")
         return scope
 
-    def symbolic(mode, query, *, db_path=None, evidence=()):
+    def symbolic(mode, query, *, db_path=None, evidence=(), as_of=None):
         # Submit these statements to the same pinned public rule and citation audit
         # as the numbered route. The generic fallback can otherwise decide first.
         if mode == mode_type.TRUE_FALSE and (civil_form(query) or reference_conflict(query)):
             return None
-        return v2.resolve_symbolic_reply(mode, query, db_path=db_path, evidence=evidence)
+        return v2.resolve_symbolic_reply(mode, query, db_path=db_path, evidence=evidence, as_of=as_of)
 
     class CourseRAG(v2.RAGPipelineV2):
         def retrieve(self, query, *, mode=mode_type.AUTO, top_k=None):
