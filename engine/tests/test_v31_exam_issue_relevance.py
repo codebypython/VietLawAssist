@@ -94,3 +94,57 @@ def test_distinct_civil_obligations_retrieve_their_own_sources(client, index, ex
     assert not any("_D" in x and not x.startswith("BLDS2015_") for x in source_ids), source_ids
     for number in expected:
         assert f"Điều {number}" in packed[index] or f"BLDS2015_D{number}" in packed[index]
+
+
+def test_private_equipment_rules_do_not_introduce_road_law(client):
+    from engine.tests.test_v31_integrated_parts import dev
+
+    portal, worker = client
+    parts, packed = call(portal, worker, dev("violation-consent-case"), "2026-12-15")
+    assert len(parts) == len(packed) == 3
+    for part, context in zip(parts, packed, strict=True):
+        assert part["mode"] == "VPPL_ELEMENTS" and part["source"] == "evidence_only"
+        assert {"PR_GT_PLDC_VPPL_ELEMENTS", "F-LEARNING:section:2.4.1.2"} <= set(part["source_ids"])
+        assert not any("_D" in key for key in part["source_ids"]), part["source_ids"]
+        assert "TTATGTDB2024" not in context and "giao thông đường bộ" not in context.lower()
+
+
+def test_internal_policy_does_not_hide_a_real_traffic_signal(client):
+    portal, worker = client
+    query = (
+        "Nội quy công ty yêu cầu giao hàng đúng giờ. Nam, 24 tuổi, có đầy đủ năng lực, "
+        "lái xe máy trên đường bộ, thấy đèn đỏ tại ngã tư nhưng cố ý vượt qua để kịp giao hàng.\n"
+        "a) Phân tích cấu thành vi phạm pháp luật của Nam.\n"
+        "b) Phân tích mặt chủ quan, lý trí và ý chí của Nam."
+    )
+    parts, packed = call(portal, worker, query, "2026-12-15")
+    assert len(parts) == 2 and all(p["mode"] == "VPPL_ELEMENTS" for p in parts)
+    for part in parts:
+        assert "TTATGTDB2024_D11" in part["source_ids"], part
+    assert packed and all("Điều 11" in text or "TTATGTDB2024_D11" in text for text in packed)
+
+
+def test_combined_authority_and_paid_delivery_do_not_import_incidental_laws(client):
+    from engine.tests.test_v31_integrated_parts import dev
+
+    portal, worker = client
+    parts, packed = call(portal, worker, dev("mixed-library-exam"), "2026-12-15")
+    relationship, violation = parts[0], parts[2]
+    assert relationship["mode"] == "QHPL_STRUCTURE" and violation["mode"] == "VPPL_ELEMENTS"
+    assert {"BLDS2015_D139", "BLDS2015_D141", "BLDS2015_D530"} <= set(relationship["source_ids"])
+    assert not any(key.startswith("TTATGTDB") for p in (relationship, violation) for key in p["source_ids"])
+    assert packed and "Điều 530" in packed[0]
+
+
+def test_internal_rules_preserve_cited_and_statutory_issues():
+    from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+    from VietLawAssist_Cloud_V2.rag.unified_topics import exam_internal_duty
+
+    def internal(text):
+        return exam_internal_duty(parse_legal_query(text, mode=ArchetypeMode.VPPL_ELEMENTS))
+
+    assert internal("Theo nội quy thư viện, phải ghi vào sổ trước khi vào kho.")
+    assert not internal("Theo nội quy công ty, xử lý kỷ luật lao động theo Điều 122 Bộ luật Lao động 2019.")
+    assert not internal("Nội quy trường cấm vượt đèn đỏ khi tham gia giao thông.")
+    assert not internal("Quy định của gia đình về việc chia tài sản sau ly hôn.")

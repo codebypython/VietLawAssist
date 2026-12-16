@@ -24,8 +24,8 @@ from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_parser import CitationRef, ParsedQuery, parse_legal_query
 from VietLawAssist_Cloud_V2.rag.unified_topics import (
-    authored_study_topics, course_topics, exam_combined_civil_articles, exam_part_articles,
-    exam_temporal_scope, governing_articles, guarantee_articles, primary_study_topics,
+    authored_study_topics, course_topics, exam_combined_civil_articles, exam_internal_duty,
+    exam_part_articles, exam_temporal_scope, governing_articles, guarantee_articles, primary_study_topics,
 )
 
 
@@ -494,7 +494,8 @@ class UnifiedRetriever:
             # The 2025 Act ends before any (different) successor text. Resolve
             # by the request's edition, then use academic sources when needed.
             scoped_issues = ["VBQPPL2025_D55", "VBQPPL2025_D58"]
-        if scoped_issues:
+        internal_duty = bool(focus and exam_internal_duty(parsed))
+        if scoped_issues or internal_duty:
             # Keep exact references and rubric-required sources. Shared facts
             # alone should not rank fuzzy statutory matches for these parts.
             candidates = {key: doc for key, doc in candidates.items()
@@ -583,7 +584,7 @@ class UnifiedRetriever:
             generic = {"BLDS2015_D116", "BLDS2015_D117"}
             required_rank = [key for key in required_rank if key not in generic]
         dated_candidates: dict[str, RetrievedDoc] = {}
-        if (not simulated and not scoped_issues and not parsed.citations
+        if (not simulated and not scoped_issues and not internal_duty and not parsed.citations
                 and not parsed.out_of_corpus_law_mentioned and not parsed.historical_laws
                 and baseline.abstain.reason not in _HARD_ABSTAIN):
             # A dated phrase outranks other fuzzy matches, never an explicit

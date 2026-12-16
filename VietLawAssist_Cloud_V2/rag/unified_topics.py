@@ -252,6 +252,23 @@ def exam_temporal_scope(parsed: ParsedQuery, focus: str) -> bool:
     return temporal and not focus_laws and not _has(question, r"tnhs|hinh su|hinh phat|truy cuu")
 
 
+def exam_internal_duty(parsed: ParsedQuery) -> bool:
+    """An internal duty alone does not identify a statute for a violation analysis."""
+    if (parsed.mode != ArchetypeMode.VPPL_ELEMENTS or parsed.citations or parsed.mentioned_laws
+            or parsed.historical_laws or parsed.out_of_corpus_law_mentioned):
+        return False
+    text = parsed.normalized_ascii
+    internal = (
+        _has(text, r"noi quy|quy (?:tac|dinh|trinh).{0,45}(?:noi bo|cua (?:cau lac bo|truong|don vi))"
+                   r"|(?:giao|phan cong).{0,40}phu trach")
+        or _has(parsed.normalized_nfc.lower(), r"quy (?:tắc|định|trình).{0,45}giả định")
+    )
+    return internal and not _has(
+        text, r"giao thong|duong bo|lai xe|dieu khien xe|vuot den do|an toan lao dong"
+              r"|xu phat hanh chinh|truy cuu|toi pham|boi thuong|ky luat lao dong",
+    )
+
+
 def exam_combined_civil_articles(parsed: ParsedQuery, focus: str) -> list[str]:
     """Select rules for separate payment obligations within a shared transaction."""
     if (parsed.mode != ArchetypeMode.QHPL_STRUCTURE or parsed.citations or parsed.historical_laws
@@ -262,6 +279,12 @@ def exam_combined_civil_articles(parsed: ParsedQuery, focus: str) -> list[str]:
     sale = _has(context, r"dat mua|dat.{0,65}tu cua hang|hop dong mua ban|ben mua")
     carriage = _has(context, r"cuoc van chuyen|hop dong.{0,30}van chuyen|hop dong.{0,20}cho hang")
     guarantee = _has(context, r"bao lanh|cam ket.{0,45}tra (?:tien )?thay")
+    # A paid carrier contracted separately from an authorized representative
+    # is distinct from the seller's own delivery obligation.
+    if (_has(question, r"uy quyen|dai dien") and _has(question, r"giao hang|van chuyen|chuyen cho hang")
+            and _has(context, r"don vi (?:giao hang|van chuyen)|ben van chuyen|thue (?:nguoi )?giao hang")
+            and _has(context, r"thanh toan phi|tra (?:phi|cuoc)|cuoc van chuyen")):
+        return _ids("BLDS2015", (139, 141, 530))
     if sum((sale, carriage, guarantee)) < 2:
         return []
     payment = _has(question, r"thanh toan|tra tien|tra cuoc|thuc hien.{0,22}nghia vu")
