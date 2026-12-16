@@ -387,6 +387,14 @@ _TRANSACTION_DATE = re.compile(
 )
 
 
+def _nonassertive_prefix(prefix: str) -> bool:
+    return bool(
+        _NONASSERTION.search(prefix)
+        or _DIRECT_NEGATION.search(prefix)
+        or re.search(r"\bneu\b", prefix)
+    )
+
+
 def _asserts_scoped(claim: str, pattern: re.Pattern[str]) -> bool:
     """Keep negation local and retain an explicit assertion after an adversative."""
     if _REJECTED_AFTER.search(claim):
@@ -396,8 +404,7 @@ def _asserts_scoped(claim: str, pattern: re.Pattern[str]) -> bool:
     for clause in _REASONING_BOUNDARY.split(claim):
         for match in pattern.finditer(clause):
             prefix = clause[:match.start()].rstrip()
-            if (_NONASSERTION.search(prefix) or _DIRECT_NEGATION.search(prefix)
-                    or re.search(r"\bneu\b", prefix)):
+            if _nonassertive_prefix(prefix):
                 continue
             return True
     return False
@@ -571,10 +578,11 @@ _MISTAKEN_AS_OWN = re.compile(
     r"(?:la )?(?:(?:do|vat|tai san) )?cua minh\b"
 )
 _PROPERTY_DESCRIPTION = re.compile(r"\b(?:giong het|giong nhu|cua)\b")
-_PROPERTY_HEDGE = re.compile(
-    r"\b(?:co the|co kha nang|duoc cho la|dinh|noi|ke|khai|bao|cho biet|theo loi khai|"
-    r"khong ro|khong chac|chua ro|khong cho biet|chua cho biet|sai neu)\b"
+_PROPERTY_HEDGE_WORDS = (
+    r"co the|co kha nang|duoc cho la|noi|ke|khai|bao|cho biet|theo loi khai|"
+    r"khong ro|khong chac|chua ro|khong cho biet|chua cho biet|sai neu"
 )
+_PROPERTY_HEDGE = re.compile(rf"\b(?:{_PROPERTY_HEDGE_WORDS}|dinh)\b")
 _DIFFERENT_EVENT = re.compile(
     r"\b(?:vu (?:viec )?khac|tinh huong khac|truong hop khac|lan (?:thu hai|sau)|"
     r"tiep do|ve sau|sau do|sau khi|luc tra|khi tra|bay gio|luc nay)\b"
@@ -604,6 +612,7 @@ def _fault_ruling(fault: str) -> re.Pattern[str]:
     return re.compile(
         rf"^(?:(?:\d+ )?(?:(?:dau hieu |phan loai |loai |ve )?loi(?: nay)?|"
         rf"mat chu quan|ket luan)(?: duoc xac dinh)?(?: la)? )?{fault}\b"
+        rf"|^(?:loi )?loi trong truong hop nay la {fault}\b"
         rf"|\b(?:da|co|mac|pham|thuoc(?: loai| dang)?|day la|do la|"
         rf"loi(?: nay)?(?: duoc xac dinh)? la) {fault}\b"
     )
@@ -724,6 +733,12 @@ _MISTAKE_DISCOVERY = re.compile(
 _BELIEVED_OWN = re.compile(
     r"\b(?:tuong|nghi|tin)(?: rang)?(?: [a-z]+){0,9} (?:la )?cua minh\b"
 )
+_DISCOVERY_HEDGE = re.compile(
+    rf"\b(?:{_PROPERTY_HEDGE_WORDS}|du dinh|du kien|cho rang|trong truong hop)\b"
+    r"|(?<!\by )\bdinh\b"
+    r"|\b(?:co y dinh|se|can|phai|nen)(?: (?:som|lai|tu|tu minh|ngay|kip|chac chan|cuoi cung))*$"
+)
+_DISCOVERY_CONDITION = re.compile(r"\b(?:neu|gia su|gia dinh|chi khi)\b")
 _EARLY_DISCOVERY = re.compile(
     rf"\b(?:truoc khi|ngay khi|ngay luc|tai thoi diem) (?:[a-z]+ )?{_PROPERTY_ACTION}\b"
 )
@@ -738,14 +753,23 @@ _FULL_VPPL = ("xac dinh vi pham phap luat", "phan tich cau thanh", "xac dinh loa
 
 
 def _mentions_discovery(claims: Sequence[str], other_actor: re.Pattern[str]) -> bool:
-    return any(
-        _asserts_scoped(claim, _MISTAKE_DISCOVERY)
-        and not _EARLY_DISCOVERY.search(claim)
-        and not other_actor.search(claim[:match.start()].rstrip())
-        and not _PROPERTY_HEDGE.search(claim[:match.start()])
-        for claim in claims
-        for match in _MISTAKE_DISCOVERY.finditer(claim)
-    )
+    for claim in claims:
+        if any(guard.search(claim) for guard in (
+            _DISCOVERY_CONDITION, _EARLY_DISCOVERY, _REJECTED_AFTER,
+        )):
+            continue
+        for clause in _REASONING_BOUNDARY.split(claim):
+            for match in _MISTAKE_DISCOVERY.finditer(clause):
+                prefix = clause[:match.start()].rstrip()
+                # Apply the guards to the candidate itself. A noun such as
+                # "ý định chiếm đoạt" does not qualify the discovery event.
+                if not (
+                    _nonassertive_prefix(prefix)
+                    or _DISCOVERY_HEDGE.search(prefix)
+                    or other_actor.search(prefix)
+                ):
+                    return True
+    return False
 
 
 def _mentions_initial_belief(claims: Sequence[str], other_actor: re.Pattern[str]) -> bool:
@@ -801,9 +825,10 @@ def _property_fact_issue(facts: Sequence[str], claims: Sequence[str]) -> str | N
     fact_index, property_name, stated_owner = anchor
     item = rf"{_PROPERTY_CLASSIFIER}{re.escape(property_name)}\b"
     owner = "nguoi khac" if not stated_owner else rf"(?:nguoi khac|{re.escape(stated_owner)})"
+    actor_taking = rf"minh (?:dang |da )?{_PROPERTY_ACTION}"
     ownership = re.compile(
         r"\b(?:biet(?: ro)?|nhan thuc(?: duoc| ro)?)(?: rang)? "
-        rf"{item}(?: (?:do|no))?(?: minh {_PROPERTY_ACTION})? (?:la cua {owner}|khong phai (?:la )?cua minh)\b"
+        rf"{item}(?: (?:do|no))?(?: {actor_taking})? (?:la cua {owner}|khong phai (?:la )?cua minh)\b"
     )
     item_loss = rf"{item}(?: cua {owner})? (?:da )?bi (?:mat|that lac)\b"
     stated_loss = re.compile(rf"{item_loss}|\b(?:lam|danh) mat {item}(?: cua {owner})?")
@@ -833,7 +858,7 @@ def _property_fact_issue(facts: Sequence[str], claims: Sequence[str]) -> str | N
                     or _CONTINUES_TAKING.search(suffix)
                     or claim.startswith("ly tri ")
                     or (index > 0 and re.search(r"\bly tri$", claims[index - 1]))
-                    or (re.search(rf"\bminh {_PROPERTY_ACTION}\b", aware[0])
+                    or (re.search(rf"\b{actor_taking}\b", aware[0])
                         and re.search(r"\b(?:nhung tin|cho thay)\b", suffix))
                 )
             ):
