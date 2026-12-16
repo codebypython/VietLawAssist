@@ -671,6 +671,19 @@ class UnifiedRetriever:
             selected.setdefault(doc_id, doc)
             academic_candidates.pop(doc_id, None)
 
+        # A request for the lookup method gives no basis for applying random
+        # statutes which happen to mention a date. Preserve exact references,
+        # governing rules, exam subparts and every rubric-required passage.
+        if (mode in _THEORY and not focus and not issue_articles
+                and not (parsed.citations or parsed.mentioned_laws or parsed.historical_laws
+                         or parsed.out_of_corpus_law_mentioned)
+                and ("F-LEARNING:section:2.2.2" in selected
+                     or "TB_CH02_2.3.4_2.3.5" in selected)):
+            from VietLawAssist_Cloud_V2.backend.academic_scope import lookup_method_only
+
+            if lookup_method_only(query):
+                candidates = {key: doc for key, doc in candidates.items() if doc.doc_type != "article"}
+
         # Leave a slot for a matching academic source without displacing laws
         # that the legal rules explicitly mark as required.
         if course_candidates and mode in _COURSE_BALANCE and len(selected) < top_k:

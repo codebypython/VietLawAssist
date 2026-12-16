@@ -200,6 +200,17 @@ def _select(topic: str, task: str, original_task: str):
     return None
 
 
+def lookup_method_only(question: str) -> bool:
+    """Allow ranking course sources alone only for an unambiguous lookup lesson."""
+    if (len(question) > 12_000 or contains_message_control(question)
+            or re.search(r"https?://|www\.", question, re.I) or not edition_tutorial(question)):
+        return False
+    query = normalize_for_search(question)
+    return not (_OUTSIDE.search(query) or re.search(
+        r"\b(?:xac dinh|ket luan|danh gia|phan tich)(?: them)? (?:trach nhiem|vu viec|tranh chap)\b", query,
+    ))
+
+
 def select(question: str, *, context: str = "", true_false: bool = False) -> str | None:
     """Accept familiar lesson requests. Any request for application stays dated."""
     prompt = f"{context}\n{question}" if context else question

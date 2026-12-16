@@ -96,7 +96,8 @@ def relation_guidance(question: str) -> str:
     )
     if request := _requested_example(query):
         guidance += (
-            " Dùng ví dụ giả định có ghi rõ giả định nếu học liệu chưa cho một vụ việc cụ thể. "
+            " Nếu chưa có ví dụ trong đề hoặc nguồn, dùng một cơ quan giả định. "
+            "Nêu rõ đây là ví dụ giả định, không tự gán tên cơ quan thật, số điều hay văn bản. "
             "Nêu cơ quan, việc cơ quan làm và quy tắc minh họa, dùng dữ kiện của đề nếu đã có."
         )
         if _limit_example_requested(query, request):

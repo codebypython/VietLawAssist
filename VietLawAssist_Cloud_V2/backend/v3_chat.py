@@ -399,6 +399,7 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     copied = copied_study_exercise(draft, question, sources, removed_exercises) if removed_exercises else None
     unsupported_law = invalid_reference and study_only(mode, sources)
     shared = _needs_shared_example(_example_query(question))
+    method_hint = (edition_guidance(question) or relation_guidance(question)) if unsupported_law else ""
     if not (attribution or labels or copied or unsupported_law or shared):
         return ""
 
@@ -407,7 +408,7 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
         evidence_text="\n".join(doc.content or "" for doc in sources),
     )
     feedback = " ".join(dict.fromkeys(filter(None, (
-        issue, attribution, labels, rubric, copied, _SHARED_HINT if shared else None,
+        issue, attribution, labels, rubric, copied, method_hint, _SHARED_HINT if shared else None,
     ))))
     references = _exam_study_sources(sources, required)
     if references:
@@ -635,7 +636,7 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
     if edition_tutorial(question):
         # The actual checklist establishes relevance even if the student asked
         # about a circular and the explanation uses the general term văn bản.
-        if issue := edition_issue(norm):
+        if issue := edition_issue(norm, text=text):
             return issue
     else:
         content = _topic_phrases(text)

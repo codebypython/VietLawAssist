@@ -31,7 +31,10 @@ _METHOD_HINT = (
     "Đây là câu hỏi cách tra phiên bản. Ngày tra cứu không phải ngày xảy ra sự việc. "
     "Hướng dẫn ghi ngày sự kiện, xác định phạm vi áp dụng, tra ngày bắt đầu và hết hiệu lực "
     "của từng điều khoản, đối chiếu sửa đổi hoặc thay thế, kiểm tra chuyển tiếp và điều kiện hồi tố. "
-    "Không tự chọn luật, số hiệu hoặc ngày cho đề. Nếu cần minh họa, dùng điều khoản giả định."
+    "Phân biệt ngày ban hành, ngày đăng, ngày đối chiếu kho với ngày có hiệu lực. "
+    "Nếu thiếu ngày sự kiện, hỏi lại hoặc nêu giả định. Chỉ cách ghi tên, số hiệu, phiên bản, "
+    "điều, khoản, điểm sau khi đối chiếu. Không tự gán một điều luật cho đề chỉ dựa vào ngày. "
+    "Nếu cần minh họa, dùng văn bản giả định."
 )
 
 # Accept alternative classroom terms. Neither the calendar in the request
@@ -60,6 +63,32 @@ _NAMED_CHOICE = re.compile(
 )
 
 
+_APPLIED_ARTICLE = re.compile(
+    r"\b(?:ap dung|chon|phai dung) (?:theo )?(?:khoan \d+ )?dieu \d+[a-z]?\b"
+)
+_DATE_ONLY = re.compile(
+    r"\b(?:chi vi|cu (?:sau|tu)|sau ngay|truoc ngay|tu ngay|ngay nay|"
+    r"moi (?:su kien|truong hop|hanh vi)|mac nhien|tu dong)\b"
+)
+_CAUTION = re.compile(
+    r"\b(?:khong|chua|tranh|dung)(?: nen| the| duoc| can| du| co| co so| can cu|"
+    r" de| mac nhien| tu dong| voi| tu y| ket luan| rang| phai){0,6} $"
+)
+
+
+def _date_inference(text: str) -> bool:
+    """A date by itself cannot identify the rule governing an unnamed fact pattern."""
+    for clause in re.split(r"[.!?;\n]+", text):
+        normalized = normalize_for_search(clause)
+        for match in _APPLIED_ARTICLE.finditer(normalized):
+            before = normalized[:match.start()]
+            if _CAUTION.search(before):
+                continue
+            if _DATE_ONLY.search(before[-120:] + " " + normalized[match.end():match.end() + 80]):
+                return True
+    return False
+
+
 def edition_tutorial(question: str) -> bool:
     q = normalize_for_search(question)
     return bool(_METHOD.search(q) and _INSTRUMENT.search(q) and _EDITION.search(q)
@@ -70,8 +99,10 @@ def edition_guidance(question: str) -> str:
     return _METHOD_HINT if edition_tutorial(question) else ""
 
 
-def edition_issue(normalized_answer: str) -> str | None:
+def edition_issue(normalized_answer: str, *, text: str = "") -> str | None:
     """Review an already identified tutorial, without declaring any law in force."""
+    if _date_inference(text or normalized_answer):
+        return _METHOD_HINT
     if _IGNORES_EXCEPTION.search(normalized_answer) or _NAMED_CHOICE.search(normalized_answer):
         return _METHOD_HINT
     for match in _FIXED_CHOICE.finditer(normalized_answer):
