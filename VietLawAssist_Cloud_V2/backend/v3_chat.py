@@ -401,15 +401,22 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     labels = study_reference_issue(draft, sources, required)
     copied = copied_study_exercise(draft, question, sources, removed_exercises) if removed_exercises else None
     unsupported_law = invalid_reference and study_only(mode, sources)
-    shared = _needs_shared_example(_example_query(question))
-    method_hint = (edition_guidance(question) or relation_guidance(question)) if unsupported_law else ""
+    query = _example_query(question)
+    shared = _needs_shared_example(query)
+    relation_hint = relation_guidance(question)
     example_issue = _study_example_issue(question, draft)
-    if not (attribution or labels or copied or unsupported_law or shared or example_issue):
-        return ""
-
     rubric = rubric_issue(
         mode, draft, question=question,
         evidence_text="\n".join(doc.content or "" for doc in sources),
+    )
+    rebuild_example = bool(rubric and (
+        _asks_for_example(query) or _needs_separate_examples(query) or relation_hint
+    ))
+    if not (attribution or labels or copied or unsupported_law or shared or example_issue or rebuild_example):
+        return ""
+
+    method_hint = (
+        relation_hint or (edition_guidance(question) if unsupported_law else "")
     )
     feedback = " ".join(dict.fromkeys(filter(None, (
         issue, attribution, labels, rubric, example_issue, copied, method_hint, _SHARED_HINT if shared else None,
@@ -429,7 +436,9 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     )
     return (
         "Viết lại từ cau_hoi và các đoạn trích trong tin đầu. Giải thích từng ý theo đúng yêu cầu, "
-        "ghi rõ giả định trong ví dụ. " + feedback + law_scope + references
+        "ghi rõ giả định trong ví dụ. "
+        + ("Giữ đúng người, hành vi và dữ kiện minh họa đã nêu trong đề. " if rebuild_example else "")
+        + feedback + law_scope + references
         + " Chỉ trả lời bài giải."
     )
 
