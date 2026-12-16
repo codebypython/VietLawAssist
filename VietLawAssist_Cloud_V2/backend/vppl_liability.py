@@ -562,6 +562,363 @@ def _ungrounded_transaction_timing_issue(
     return None
 
 
+_PROPERTY_ACTION = r"(?:lay|cam|mang|nhan)"
+_PROPERTY_CLASSIFIER = r"(?:(?:mot )?(?:chiec|cai|mon|vat) )?"
+_MISTAKEN_AS_OWN = re.compile(
+    rf"\b{_PROPERTY_ACTION} nham {_PROPERTY_CLASSIFIER}"
+    r"(?P<property>[a-z]+(?: [a-z]+){0,11}?) "
+    r"(?:vi|do|boi) (?:nham )?tuong (?:(?:do|no|vat do|tai san do) )?"
+    r"(?:la )?(?:(?:do|vat|tai san) )?cua minh\b"
+)
+_PROPERTY_DESCRIPTION = re.compile(r"\b(?:giong het|giong nhu|cua)\b")
+_PROPERTY_HEDGE = re.compile(
+    r"\b(?:co the|co kha nang|duoc cho la|dinh|noi|ke|khai|bao|cho biet|theo loi khai|"
+    r"khong ro|khong chac|chua ro|khong cho biet|chua cho biet|sai neu)\b"
+)
+_DIFFERENT_EVENT = re.compile(
+    r"\b(?:vu (?:viec )?khac|tinh huong khac|truong hop khac|lan (?:thu hai|sau)|"
+    r"tiep do|ve sau|sau do|sau khi|luc tra|khi tra|bay gio|luc nay)\b"
+)
+_COUNTER_ARGUMENT = re.compile(
+    r"^(?:nhan dinh|ket luan|cach lap luan|lap luan) (?:do|tren|nay) "
+    r"(?:la )?(?:sai|khong dung|khong chinh xac|khong co can cu|thieu can cu)\b"
+)
+_AT_OR_BEFORE_TAKING = re.compile(
+    rf"\b(?:truoc khi|ngay khi|ngay luc|trong luc|luc|khi|tai thoi diem) "
+    rf"(?:(?:anh|chi|nguoi nay|chu the) )?{_PROPERTY_ACTION}\b"
+)
+_FOUND_OUT_LATER = re.compile(
+    r"\b(?:chi (?:biet|nhan thuc)|moi (?:biet|nhan thuc)|sau khi|ve sau|sau do|khi (?:phat hien|"
+    r"kiem tra|quay lai|mo tui|duoc bao|duoc goi|duoc nhac))\b"
+)
+_CONTINUES_TAKING = re.compile(rf"\b(?:nhung )?van (?:co y |co tinh )?{_PROPERTY_ACTION}\b")
+_RETURNED = re.compile(r"\b(?:hoan tra|tra)(?: lai)? ")
+_RETURN_CONDITION = re.compile(r"\b(?:dinh|se|nen|can|phai|de|khong|chua|khong the|duoc yeu cau)$")
+
+
+_CARELESS_FAULT = r"(?:loi )?vo y (?:(?:do|vi) )?cau tha"
+_OVERCONFIDENT_FAULT = r"(?:loi )?vo y (?:(?:do|vi) )?qua tu tin"
+
+
+def _fault_ruling(fault: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"^(?:(?:\d+ )?(?:(?:dau hieu |phan loai |loai |ve )?loi(?: nay)?|"
+        rf"mat chu quan|ket luan)(?: duoc xac dinh)?(?: la)? )?{fault}\b"
+        rf"|\b(?:da|co|mac|pham|thuoc(?: loai| dang)?|day la|do la|"
+        rf"loi(?: nay)?(?: duoc xac dinh)? la) {fault}\b"
+    )
+
+
+_CARELESS_RULING = _fault_ruling(_CARELESS_FAULT)
+_OVERCONFIDENT_RULING = _fault_ruling(_OVERCONFIDENT_FAULT)
+_FAULT_QUALIFIER = re.compile(
+    r"\b(?:neu|gia su|gia dinh|chi khi|trong truong hop|"
+    r"can (?:danh gia|xem xet|doi chieu)|chua (?:xac lap|chung minh)|"
+    r"khong (?:nhat thiet|chung minh duoc|xac lap duoc|roi vao truong hop))\b"
+    r"|\b(?:co the|co kha nang)(?: (?:da|se|bi|duoc))*$"
+)
+_FAULT_RULE_OR_HYPOTHESIS = re.compile(
+    r"^(?:la (?:truong hop|khi|mot dang)|duoc hieu|co the|hay khong|neu|doi hoi|can co|"
+    r"chi (?:khi|dat ra|co the|duoc|ap dung)|nay (?:co the|chi)|"
+    r"can (?:danh gia|xem xet|doi chieu)|"
+    r"theo .{0,50} (?:doi hoi|can|duoc hieu|la truong hop))\b"
+)
+_CARE_ACTION = (
+    r"(?:thay truoc|luong truoc|du lieu|nhan biet|nhan ra|nhan thuc|phan biet|"
+    r"biet|kiem tra|xac minh|doi chieu|doc (?:duoc |ro )?(?:ten|nhan|ma))"
+)
+_CARE_DUTY = re.compile(
+    rf"\b(?:phai|bat buoc|co nghia vu|co trach nhiem) "
+    rf"(?:va (?:dong thoi )?(?:co the|co kha nang) )?{_CARE_ACTION}\b"
+)
+_CARE_CAPACITY = re.compile(
+    rf"\b(?:co the|co (?:du )?kha nang|du kha nang|du dieu kien) (?:de )?{_CARE_ACTION}\b"
+)
+_CARE_FACT_UNCERTAINTY = re.compile(
+    r"\b(?:gia su|gia dinh|chi khi|trong truong hop|noi|ke|khai|bao|cho biet|"
+    r"co the (?:phai|co nghia vu|co kha nang))\b"
+)
+
+
+def _has_care_fact(facts: Sequence[str], condition: re.Pattern[str], other_actor: re.Pattern[str]) -> bool:
+    for fact in facts:
+        if not _asserts_scoped(fact, condition):
+            continue
+        match = condition.search(fact)
+        prefix = fact[:match.start()].rstrip()
+        if not any(guard.search(prefix) for guard in (
+            _CARE_FACT_UNCERTAINTY, _DIFFERENT_EVENT, other_actor,
+        )):
+            return True
+    return False
+
+
+def _asserts_property_fault(
+    claim: str, ruling: re.Pattern[str], other_actor: re.Pattern[str],
+) -> bool:
+    match = ruling.search(claim)
+    if not match or not _asserts_scoped(claim, ruling):
+        return False
+    prefix, suffix = claim[:match.start()].rstrip(), claim[match.end():].lstrip()
+    return not (
+        _FAULT_QUALIFIER.search(prefix)
+        or _DIFFERENT_EVENT.search(prefix)
+        or other_actor.search(prefix)
+        or _FAULT_RULE_OR_HYPOTHESIS.search(suffix)
+    )
+
+
+def _original_property(facts: Sequence[str]) -> tuple[int, str, str] | None:
+    """Extract only an explicit mistaken belief attached to a named item."""
+    mentions = []
+    for index, fact in enumerate(facts):
+        if not _asserts_scoped(fact, _MISTAKEN_AS_OWN):
+            continue
+        for match in _MISTAKEN_AS_OWN.finditer(fact):
+            prefix = fact[:match.start()].strip()
+            if any(guard.search(prefix) for guard in (_PROPERTY_HEDGE, _DIFFERENT_EVENT, _DIRECT_NEGATION)):
+                continue
+            description = match["property"]
+            property_name = _PROPERTY_DESCRIPTION.split(description, maxsplit=1)[0].strip()
+            _, _, owner = description.partition(" cua ")
+            if property_name and len(property_name.split()) <= 5:
+                mentions.append((index, property_name, owner))
+    if len(mentions) != 1:
+        return None
+    index, property_name, _ = mentions[0]
+    item = rf"{_PROPERTY_CLASSIFIER}{re.escape(property_name)}\b"
+    repeated_taking = re.compile(rf"\b{_PROPERTY_ACTION} (?:di )?{item}")
+    if any(_asserts_scoped(fact, repeated_taking) for i, fact in enumerate(facts) if i != index):
+        return None
+    return mentions[0]
+
+
+def _returned_same_item(facts: Sequence[str], index: int, item: str) -> bool:
+    for local_index in range(index, min(index + 2, len(facts))):
+        fact = facts[local_index]
+        if not _asserts_scoped(fact, _RETURNED):
+            continue
+        for returned in _RETURNED.finditer(fact):
+            prefix = fact[:returned.start()].strip()
+            if _RETURN_CONDITION.search(prefix) or _PROPERTY_HEDGE.search(prefix):
+                continue
+            outcome = fact[returned.end():]
+            if _DIFFERENT_EVENT.search(outcome):
+                continue
+            if re.fullmatch(rf"{item}(?: cua [a-z]+(?: [a-z]+){{0,3}})? nguyen (?:trang|ven)", outcome):
+                return True
+            if re.fullmatch(r"nguyen (?:trang|ven)", outcome) and (
+                local_index == index or re.match(
+                    r"^(?:(?:ngay )?(?:sau )?khi (?:biet|phat hien)(?: lay)? nham|"
+                    r"(?:sau do|tiep do|roi))\b", prefix,
+                )
+            ):
+                return True
+    return False
+
+
+_MISTAKE_DISCOVERY = re.compile(
+    r"\b(?:biet|phat hien|nhan ra)(?: rang| la)?(?: minh)?(?: da)? "
+    rf"(?:(?:{_PROPERTY_ACTION}) )?nham(?: lan)?\b"
+)
+_BELIEVED_OWN = re.compile(
+    r"\b(?:tuong|nghi|tin)(?: rang)?(?: [a-z]+){0,9} (?:la )?cua minh\b"
+)
+_EARLY_DISCOVERY = re.compile(
+    rf"\b(?:truoc khi|ngay khi|ngay luc|tai thoi diem) (?:[a-z]+ )?{_PROPERTY_ACTION}\b"
+)
+_RETURN_INTACT = r"nguyen (?:trang|ven)"
+_RETURN_VERB = re.compile(r"\b(?:(?:hoan tra|tra)(?: lai)?|dua lai) ")
+_UNCERTAIN_RETURN = re.compile(
+    r"\b(?:du dinh|du kien|se|nen|can|phai|chua|khong|dinh|de)"
+    r"(?: (?:duoc|lai|ngay|som))*$"
+)
+_THEFT = re.compile(r"\btrom cap\b")
+_FULL_VPPL = ("xac dinh vi pham phap luat", "phan tich cau thanh", "xac dinh loai vi pham")
+
+
+def _mentions_discovery(claims: Sequence[str], other_actor: re.Pattern[str]) -> bool:
+    return any(
+        _asserts_scoped(claim, _MISTAKE_DISCOVERY)
+        and not _EARLY_DISCOVERY.search(claim)
+        and not other_actor.search(claim[:match.start()].rstrip())
+        and not _PROPERTY_HEDGE.search(claim[:match.start()])
+        for claim in claims
+        for match in _MISTAKE_DISCOVERY.finditer(claim)
+    )
+
+
+def _mentions_initial_belief(claims: Sequence[str], other_actor: re.Pattern[str]) -> bool:
+    return any(
+        _asserts_scoped(claim, _BELIEVED_OWN)
+        and not any(guard.search(claim[:match.start()].rstrip())
+                    for guard in (_DIFFERENT_EVENT, _PROPERTY_HEDGE, other_actor))
+        for claim in claims
+        for match in _BELIEVED_OWN.finditer(claim)
+    )
+
+
+def _mentions_intact_return(
+    claims: Sequence[str], item: str, other_actor: re.Pattern[str],
+) -> bool:
+    item_or_pronoun = rf"(?:{item}|tai san|do vat|no)(?: (?:do|nay))?"
+    to_recipient = r"cho [a-z]+(?: [a-z]+){0,3}"
+    details = re.compile(
+        rf"(?:{item_or_pronoun} )?(?:{to_recipient} )?{_RETURN_INTACT}\b"
+        rf"|{_RETURN_INTACT} {item_or_pronoun}\b"
+    )
+    return any(
+        _asserts_scoped(claim, _RETURN_VERB)
+        and not any(guard.search(claim[:match.start()].rstrip())
+                    for guard in (_UNCERTAIN_RETURN, _PROPERTY_HEDGE, other_actor))
+        and details.match(claim[match.end():])
+        for claim in claims
+        for match in _RETURN_VERB.finditer(claim)
+    )
+
+
+def _complete_property_analysis(claims: Sequence[str]) -> bool:
+    return (
+        all(any(section in claim for claim in claims) for section in _FULL_VPPL)
+        or all(any(label in claim for claim in claims) for label in
+               ("khach quan", "chu quan", "chu the", "khach the", "ly tri", "y chi"))
+    )
+
+
+def _other_property_actor(stated_owner: str) -> re.Pattern[str]:
+    owner = "|" + re.escape(stated_owner) if stated_owner and stated_owner != "nguoi khac" else ""
+    return re.compile(
+        rf"\b(?:chu so huu|chu tai san|nguoi chung kien|nguoi quan kho{owner})"
+        r"(?: (?:da|van|cung))?$"
+    )
+
+
+def _property_fact_issue(facts: Sequence[str], claims: Sequence[str]) -> str | None:
+    """Compare the actor's awareness and the same item's outcome with explicit facts."""
+    anchor = _original_property(facts)
+    if anchor is None:
+        return None
+    fact_index, property_name, stated_owner = anchor
+    item = rf"{_PROPERTY_CLASSIFIER}{re.escape(property_name)}\b"
+    owner = "nguoi khac" if not stated_owner else rf"(?:nguoi khac|{re.escape(stated_owner)})"
+    ownership = re.compile(
+        r"\b(?:biet(?: ro)?|nhan thuc(?: duoc| ro)?)(?: rang)? "
+        rf"{item}(?: (?:do|no))?(?: minh {_PROPERTY_ACTION})? (?:la cua {owner}|khong phai (?:la )?cua minh)\b"
+    )
+    item_loss = rf"{item}(?: cua {owner})? (?:da )?bi (?:mat|that lac)\b"
+    stated_loss = re.compile(rf"{item_loss}|\b(?:lam|danh) mat {item}(?: cua {owner})?")
+    other_actor = _other_property_actor(stated_owner)
+    returned = _returned_same_item(facts, fact_index, item) and not any(
+        _asserts_scoped(fact, stated_loss) for fact in facts
+    )
+    loss_claim = re.compile(rf"^(?:(?:hau qua(?: thiet hai)?|khach quan|thiet hai|can cu) )?{item_loss}$")
+    wrong_knowledge = False
+    wrong_loss = False
+    careless_fault_asserted = False
+    overconfidence_asserted = False
+    for index, claim in enumerate(claims):
+        if index + 1 < len(claims) and _COUNTER_ARGUMENT.match(claims[index + 1]):
+            continue
+        careless_fault_asserted |= _asserts_property_fault(claim, _CARELESS_RULING, other_actor)
+        overconfidence_asserted |= _asserts_property_fault(claim, _OVERCONFIDENT_RULING, other_actor)
+        aware = ownership.search(claim)
+        if aware:
+            prefix, suffix = claim[:aware.start()].rstrip(), claim[aware.end():].lstrip()
+            if (
+                _asserts_scoped(claim, ownership)
+                and not any(pattern.search(prefix) for pattern in (_PROPERTY_HEDGE, _DIFFERENT_EVENT, other_actor))
+                and not _FOUND_OUT_LATER.search(" ".join((prefix, suffix)))
+                and (
+                    _AT_OR_BEFORE_TAKING.search(claim)
+                    or _CONTINUES_TAKING.search(suffix)
+                    or claim.startswith("ly tri ")
+                    or (index > 0 and re.search(r"\bly tri$", claims[index - 1]))
+                    or (re.search(rf"\bminh {_PROPERTY_ACTION}\b", aware[0])
+                        and re.search(r"\b(?:nhung tin|cho thay)\b", suffix))
+                )
+            ):
+                wrong_knowledge = True
+        if returned and loss_claim.fullmatch(claim) and _asserts_scoped(claim, loss_claim):
+            wrong_loss = True
+
+    guidance = []
+    if wrong_knowledge:
+        guidance.append(
+            "Giữ dữ kiện lý trí tại thời điểm lấy. Đề nêu chủ thể tưởng đó là tài sản của mình. "
+            "Tách thời điểm nhận ra nhầm lẫn. Chỉ xác định lỗi khi có đủ dữ kiện về lý trí và ý chí."
+        )
+    if careless_fault_asserted and not (
+        _has_care_fact(facts, _CARE_DUTY, other_actor)
+        and _has_care_fact(facts, _CARE_CAPACITY, other_actor)
+    ):
+        guidance.append(
+            "Chưa đủ dữ kiện để khẳng định lỗi vô ý do cẩu thả. "
+            "Đối chiếu riêng căn cứ cho thấy chủ thể phải và có thể thấy trước hậu quả "
+            "tại thời điểm lấy. Nếu còn thiếu dữ kiện, trình bày dưới dạng điều kiện. "
+            "Giữ riêng việc nhầm về quyền sở hữu với đánh giá lỗi và mục đích chiếm đoạt."
+        )
+    if overconfidence_asserted and not (
+        _has_care_fact(facts, _RISK_FORESEEN, other_actor)
+        and _has_care_fact(facts, _BELIEF_IN_PREVENTION, other_actor)
+    ):
+        guidance.append(
+            "Chưa đủ căn cứ xác định lỗi vô ý vì quá tự tin. Kiểm tra riêng việc chủ thể đã thấy trước "
+            "hậu quả lúc thực hiện hành vi và tin hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa. "
+            "Nêu phần dữ kiện còn thiếu nếu chỉ có căn cứ để phân tích có điều kiện."
+        )
+    if _complete_property_analysis(claims):
+        if not wrong_knowledge and not _mentions_initial_belief(claims, other_actor):
+            guidance.append("Nêu rõ chủ thể tưởng tài sản là của mình tại thời điểm lấy.")
+        if _mentions_discovery(facts[fact_index:fact_index + 2], other_actor) and not (
+            _mentions_discovery(claims, other_actor)
+            or any(_FOUND_OUT_LATER.search(claim) and _asserts_scoped(claim, ownership)
+                   for claim in claims)
+        ):
+            guidance.append("Ghi rõ mốc nhận ra nhầm sau khi lấy, tách khỏi nhận thức lúc lấy.")
+        if returned and not _mentions_intact_return(claims, item, other_actor):
+            guidance.append("Đề cho biết cùng tài sản đã trả nguyên trạng. Nêu tình tiết này trong lời giải.")
+    if wrong_loss:
+        guidance.append(
+            "Giữ dữ kiện cùng tài sản đã được trả nguyên trạng. "
+            "Bỏ khẳng định tài sản đó bị mất nếu đề không xác lập. Xét riêng thiệt hại khác nếu có dữ kiện."
+        )
+    return " ".join(guidance) or None
+
+
+
+def property_timeline_guidance(question: str) -> str:
+    """Ask for the original sequence and the legal conclusion supported by the question."""
+    facts = _asserted_claims(question)
+    anchor = _original_property(facts)
+    if anchor is None:
+        return ""
+    index, property_name, owner = anchor
+    item = rf"{_PROPERTY_CLASSIFIER}{re.escape(property_name)}\b"
+    guidance = [
+        "Kiểm tra dữ kiện gốc theo hai mốc. Khi lấy, chủ thể tưởng tài sản là của mình.",
+    ]
+    if _mentions_discovery(facts[index:index + 2], _other_property_actor(owner)):
+        guidance.append("Ghi riêng thời điểm nhận ra nhầm lẫn sau khi lấy.")
+    if _returned_same_item(facts, index, item):
+        guidance.append(
+            "Nêu rõ cùng tài sản được trả nguyên trạng. "
+            "Chỉ xác định thiệt hại khác và quan hệ nhân quả khi đề cho căn cứ."
+        )
+    guidance.append(
+        "Chỉ phân loại lỗi khi đề đủ dữ kiện. Với lỗi vô ý vì quá tự tin, phải có dữ kiện "
+        "chủ thể đã thấy trước hậu quả và tin hậu quả sẽ không xảy ra hoặc có thể ngăn ngừa. Với lỗi vô ý do cẩu thả, "
+        "kiểm tra riêng việc chủ thể phải và có thể thấy trước hậu quả. "
+        "Khi thiếu căn cứ, nêu đúng phần chưa thể xác định; có thể giải thích điều kiện áp dụng."
+    )
+    if _THEFT.search(normalize_for_search(question)):
+        guidance.append(
+            "Kết bài bằng câu trả lời trực tiếp về việc có đủ cấu thành tội trộm cắp "
+            "theo Điều 173 từ dữ kiện đề cho hay không. Đối chiếu mục đích chiếm đoạt "
+            "với nhận thức lúc lấy. Nếu nêu mức hình phạt, gắn với đúng khoản và điều kiện áp dụng."
+        )
+    return " ".join(guidance)
+
+
 def liability_issue(
     question: str, answer: str, evidence: Sequence[RetrievedDoc], as_of: date,
 ) -> str | None:
@@ -584,6 +941,7 @@ def liability_issue(
     partial_issues = (
         issue,
         _subjective_fault_issue(topic, facts, claims),
+        _property_fact_issue(facts, claims),
         _unproved_cost_causation_issue(topic, facts, claims, evidence, as_of),
         _ungrounded_transaction_timing_issue(topic, facts, claims),
     )

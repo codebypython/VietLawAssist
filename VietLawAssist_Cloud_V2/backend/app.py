@@ -71,7 +71,7 @@ from VietLawAssist_Cloud_V2.backend.public_propositions import (
     explain as public_explanation,
 )
 from VietLawAssist_Cloud_V2.backend.vppl_analysis import inspect_vppl, single_tort_task, vppl_draft_conflict
-from VietLawAssist_Cloud_V2.backend.vppl_liability import liability_issue
+from VietLawAssist_Cloud_V2.backend.vppl_liability import liability_issue, property_timeline_guidance
 from VietLawAssist_Cloud_V2.backend.traffic_signals import elements_lesson, signal_fallback, signal_guidance
 from VietLawAssist_Cloud_V2.backend.civil_applications import (
     civil_application_articles,
@@ -1498,6 +1498,9 @@ def create_app(
                                     sources=model_bundle.evidence,
                                     required=reference_ids,
                                 )
+                                if review_mode == ArchetypeMode.VPPL_ELEMENTS:
+                                    if timeline := property_timeline_guidance(solving_query):
+                                        correction += " " + timeline
                             elif rewrite:
                                 feedback = guardrail.get("grounding_issue") or "Kiểm tra lại các căn cứ."
                                 correction = (
