@@ -14,6 +14,7 @@ import uuid
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .academic_attribution import academic_attribution_issue
 from .collateral import has_delivery_scenario
 from .qppl_rules import qppl_barem_issue
 from .edition_tutorial import edition_guidance, edition_issue, edition_tutorial
@@ -305,6 +306,40 @@ def _exam_study_sources(sources, required):
     if available:
         reminder += " Khi dùng học liệu khác, dẫn mã trong " + ", ".join(dict.fromkeys(available)) + "."
     return reminder
+
+
+def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, sources, required):
+    """Restart an open answer only when its attribution or study labels failed."""
+    if mode not in {"GENERAL_THEORY", "FREE_CHAT"}:
+        return ""
+    attribution = academic_attribution_issue(draft, sources)
+    labels = study_reference_issue(draft, sources, required)
+    if not (attribution or labels):
+        return ""
+
+    rubric = rubric_issue(
+        mode, draft, question=question,
+        evidence_text="\n".join(doc.content or "" for doc in sources),
+    )
+    feedback = " ".join(dict.fromkeys(filter(None, (issue, attribution, labels, rubric))))
+    references = _exam_study_sources(sources, required)
+    if references:
+        references += (
+            " Chép nguyên từng mã trong ngoặc vuông sau ý được hỗ trợ. "
+            "Không ghép mã, thêm hậu tố hoặc tự đặt tên giáo trình."
+        )
+    else:
+        references = " Không ghi tên hoặc mã học liệu khi chưa có mã hợp lệ."
+    law_scope = (
+        f" Chỉ xem xét các điều luật đã cấp và trực tiếp liên quan trong danh sách sau. {allowed_titles}."
+        if any(doc.doc_type == "article" and doc.article_number and doc.content.strip() for doc in sources)
+        else " Không dẫn điều luật khi chỉ có học liệu."
+    )
+    return (
+        "Viết lại từ cau_hoi và các đoạn trích trong tin đầu. Giải thích từng ý theo đúng yêu cầu, "
+        "ghi rõ giả định trong ví dụ. " + feedback + law_scope + references
+        + " Chỉ trả lời bài giải."
+    )
 
 
 def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles, sources=(), required=()):

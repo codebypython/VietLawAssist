@@ -1489,7 +1489,16 @@ def create_app(
                             restart_exam = trace is not None and review_mode in {
                                 ArchetypeMode.QHPL_STRUCTURE, ArchetypeMode.VPPL_ELEMENTS,
                             }
-                            if restart_exam:
+                            study_restart = ""
+                            if trace and not rewrite and not restart_exam:
+                                study_restart = v3_chat.study_repair_from_evidence(
+                                    mode=review_mode.value, question=solving_query, draft=candidate,
+                                    issue=guardrail.get("grounding_issue"), allowed_titles=allowed_titles,
+                                    sources=model_bundle.evidence, required=reference_ids,
+                                )
+                            if study_restart:
+                                correction = study_restart
+                            elif restart_exam:
                                 correction = v3_chat.exam_repair_from_evidence(
                                     review_mode.value,
                                     issue=guardrail.get("grounding_issue"),
@@ -1510,13 +1519,13 @@ def create_app(
                                 )
                             else:
                                 correction = repair_messages[-1]["content"]
-                            if trace and not rewrite and not restart_exam:
-                                correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
+                                if trace:
+                                    correction += v3_chat.study_repair_reminder(model_bundle.evidence, reference_ids)
                             repair_messages = [
                                 *llm_messages,
                                 {"role": "user", "content": encode_prompt_data({
                                     "cau_hoi": route_query,
-                                    "ban_nhap_can_sua": "" if rewrite or restart_exam else candidate,
+                                    "ban_nhap_can_sua": "" if rewrite or restart_exam or study_restart else candidate,
                                     "yeu_cau_doi_chieu": correction,
                                 })},
                             ]
