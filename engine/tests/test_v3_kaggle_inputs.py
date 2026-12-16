@@ -194,3 +194,49 @@ def test_arm_side_verifies_fresh_quota_on_resume(tmp_path, tokenizer, monkeypatc
     args.probe = True
     with pytest.raises(ValueError, match="probe cannot resume"):
         job._run_scope(args)
+
+
+def test_release_requires_conversation_receipt_and_pins_its_history(tmp_path, tokenizer):
+    recipe = qlora.Recipe("V1", 23, "T4")
+
+    def attach(rows, proofs, spans, *, verified=None, mutate=False):
+        index = next(i for i, row in enumerate(rows) if row["task"] == "FREE_CHAT")
+        row = rows[index]
+        row["messages"] = [
+            {"role": "user", "content": "Dữ kiện ở lượt một."},
+            {"role": "assistant", "content": "Phản hồi ở lượt một."},
+            {"role": "user", "content": row["question"]},
+            {"role": "assistant", "content": row["answer"]},
+        ]
+        if verified is not None:
+            proofs[index]["conversation_verified"] = verified
+        proofs[index]["row_sha256"] = qlora.digest(row)
+        if mutate:
+            row["messages"][0]["content"] += " Đổi dữ kiện."
+
+    for suffix, verified in (("absent", None), ("false", False), ("integer", 1)):
+        directory = training_export(
+            tmp_path / suffix, lambda *args: attach(*args, verified=verified),
+        )
+        with pytest.raises(ValueError, match="conversation"):
+            release.prepare(directory, tokenizer, system=SYSTEM, recipe=recipe)
+
+    drift = training_export(tmp_path / "drift", lambda *args: attach(*args, verified=True, mutate=True))
+    with pytest.raises(ValueError, match="verification"):
+        release.prepare(drift, tokenizer, system=SYSTEM, recipe=recipe)
+
+    reviewed = training_export(tmp_path / "reviewed", lambda *args: attach(*args, verified=True))
+    output = tmp_path / "dialogue.json.gz"
+    pairs, _, proof = release.freeze(
+        reviewed, output, tokenizer, system=SYSTEM, recipe=recipe,
+        tokenizer_pin="1" * 64, split_pin="2" * 64,
+    )
+    frozen = release.read_frozen(output, proof, tokenizer.eos_token_id)
+    assert frozen.pairs == pairs
+    row = next(row for row in frozen.pairs.rows if row.row_id == "train-FREE_CHAT-0")
+    for arm in (row.c3, row.c4):
+        prefix = arm.input_ids[:arm.prompt_tokens]
+        assert prefix.count(tokenizer.eos_token_id) == 4
+        assert arm.labels[:arm.prompt_tokens] == (-100,) * arm.prompt_tokens
+        assert arm.target_ids.count(tokenizer.eos_token_id) == 1
+    assert row.c3.target_ids == row.c4.target_ids

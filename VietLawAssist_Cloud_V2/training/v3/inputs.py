@@ -134,6 +134,21 @@ def _prompt(row: Mapping[str, object], evidence: list[Evidence]) -> str:
     return "\n\n".join(blocks)
 
 
+def _history(row: Mapping[str, object]) -> tuple:
+    """Use the previous turns of a transcript whose final pair matches the row."""
+    if "messages" not in row:
+        return ()
+    messages = row["messages"]
+    if not isinstance(messages, list) or len(messages) < 2 or len(messages) % 2:
+        raise TrainingInputError("messages must contain complete user and assistant pairs")
+    if messages[-2:] != [
+        {"role": "user", "content": row.get("question")},
+        {"role": "assistant", "content": row.get("answer")},
+    ]:
+        raise TrainingInputError("messages must end with the row question and answer")
+    return tuple(messages[:-2])
+
+
 def paired_inputs(
     rows: Iterable[Mapping[str, object]], resolve_span: SpanResolver, tokenizer: ChatTokenizer,
     *, system: str, seed: int, budget: TokenBudget = TokenBudget(),
@@ -159,6 +174,7 @@ def paired_inputs(
         if families.setdefault(family, split) != split or groups.setdefault(source_group, split) != split:
             raise TrainingInputError("family or source group crosses the train and validation split")
 
+        history = _history(row)
         evidence = _get_evidence(row.get("context"), resolve_span)
         support = [item for item in evidence if item.role == "support"]
         distractors = sorted(
@@ -172,7 +188,8 @@ def paired_inputs(
         distractors = distractors[:2]
         try:
             c3 = encode_chat(
-                tokenizer, system=system, user=_prompt(row, support), answer=row.get("answer"), budget=budget,
+                tokenizer, system=system, user=_prompt(row, support), answer=row.get("answer"),
+                budget=budget, history=history,
             )
             for count in range(len(distractors), -1, -1):
                 selected = (
@@ -181,7 +198,8 @@ def paired_inputs(
                 )
                 try:
                     c4 = encode_chat(
-                        tokenizer, system=system, user=_prompt(row, selected), answer=row.get("answer"), budget=budget,
+                        tokenizer, system=system, user=_prompt(row, selected), answer=row.get("answer"),
+                        budget=budget, history=history,
                     )
                     break
                 except TokenBudgetError:

@@ -84,6 +84,8 @@ def prepare(directory, tokenizer, *, system, recipe):
         if (status not in verified or proof.get("row_sha256") != qlora.digest(row)
                 or proof.get("deterministic_pass") is not True or proof.get("judge_pass") is not True):
             raise ValueError(f"verification failed for {row['id']}")
+        if "messages" in row and proof.get("conversation_verified") is not True:
+            raise ValueError(f"conversation verification required for {row['id']}")
         judge = proof.get("judge_model")
         if (not isinstance(judge, str) or not judge.strip()
                 or target in _normalized_model(judge)):

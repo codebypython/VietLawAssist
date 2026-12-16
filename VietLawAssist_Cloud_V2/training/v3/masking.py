@@ -1,7 +1,8 @@
 """Build response-only labels from the pinned Qwen-style chat template."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import Protocol
 
 IGNORE_INDEX = -100
 
@@ -70,10 +71,26 @@ def _ids(value: object) -> tuple[int, ...]:
     return tuple(value)
 
 
+def _history_messages(history: object, reserved: Sequence[str]) -> list[dict[str, str]]:
+    if not isinstance(history, (list, tuple)) or len(history) % 2:
+        raise TrainingInputError("history must contain complete user and assistant pairs")
+    messages = []
+    for index, message in enumerate(history):
+        role = "user" if index % 2 == 0 else "assistant"
+        if not isinstance(message, Mapping) or set(message) != {"role", "content"} or message["role"] != role:
+            raise TrainingInputError("history messages must alternate between user and assistant")
+        content = message["content"]
+        if not isinstance(content, str) or not content.strip() or "\0" in content:
+            raise TrainingInputError("history message content must be nonempty text")
+        messages.append({"role": role, "content": _prompt_text(content, reserved)})
+    return messages
+
+
 def encode_chat(
     tokenizer: ChatTokenizer, *, system: str, user: str, answer: str,
-    budget: TokenBudget = TokenBudget(),
+    budget: TokenBudget = TokenBudget(), history: Sequence[Mapping[str, str]] = (),
 ) -> EncodedChat:
+    """Encode one assistant target with optional preceding user and assistant pairs."""
     if any(not isinstance(text, str) or not text.strip() or "\0" in text for text in (system, user, answer)):
         raise TrainingInputError("system, user and target must be nonempty text")
     eos = tokenizer.eos_token
@@ -85,6 +102,7 @@ def encode_chat(
         raise TrainingInputError("target contains a reserved token")
     prompt = [
         {"role": "system", "content": _prompt_text(system, reserved)},
+        *_history_messages(history, reserved),
         {"role": "user", "content": _prompt_text(user, reserved)},
     ]
     full = [*prompt, {"role": "assistant", "content": answer}]

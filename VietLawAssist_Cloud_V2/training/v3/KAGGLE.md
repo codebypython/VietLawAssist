@@ -12,6 +12,8 @@ Tạo thư mục export chứa bốn tệp UTF-8 JSONL đã chuẩn hóa NFC.
 | spans.jsonl | source_id, span và text. text_sha256 của từng trích dẫn tính trên byte UTF-8 của text. |
 | verification.jsonl | id, row_sha256, deterministic_pass, judge_pass, judge_model, status. status là auto_verified hoặc spot_checked. row_sha256 tính bằng qlora.digest(row) trực tiếp trên đối tượng JSON của dòng train/validation. Hai cờ đều phải là true. |
 
+Mẫu nhiều lượt có thể thêm mảng `messages` gồm các đối tượng `role` và `content`. Mảng xen kẽ vai trò `user` và `assistant`, mở đầu bằng `user`. Hai nội dung cuối phải trùng với `question` và `answer`. Biên nhận của mẫu này cần `conversation_verified: true` sau khi rà toàn bộ hội thoại. Mã băm `row_sha256` bao gồm cả `messages`. Các lượt trước được đưa vào prompt và tính trong giới hạn token. Loss được tính trên lời đáp cuối và một token kết thúc.
+
 Giữ D80, T80 và S32 bên ngoài thư mục này. Đưa vào split SHA-256 đã khóa trước khi sinh câu hỏi. Kiểm tra báo cáo chống rò rỉ và đối chiếu 15–20% mẫu cùng ca xung đột trước khi gửi job. Với V1, mỗi dạng có 20 train và 4 validation. Với V2, mỗi dạng có 56 train và 8 validation. Nếu chạm giới hạn token, sửa lại bài và xác minh lại. Tệp đích giữ đầy đủ câu trả lời và căn cứ chính.
 
 Từ thư mục gốc của mã nguồn, chạy Python 3.11 với transformers 4.51.3 và tokenizers 0.21.1. Truyền thư mục sáu tệp của tokenizer Qwen đã khóa và biên nhận đã đối chiếu.
