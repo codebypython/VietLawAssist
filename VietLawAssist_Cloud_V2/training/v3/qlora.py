@@ -405,14 +405,17 @@ def _resume(engine, source, identity, plan, inputs):
     return saved.step, state["evaluations"], state["updates"]
 
 
-def fit(engine, train, validation, plan, identity, root, authorize, *, resume=None):
+def fit(engine, train, validation, plan, identity, root, authorize, *, resume=None, study=None):
     """Train one sealed input sequence. Every boundary produces a verified immutable checkpoint."""
     require_live(authorize)
     _validate_identity(identity)
     _assert_safe_directory(root)
     if not (train and validation and plan and plan[-1].validate):
         raise ValueError("incomplete plan")
-    if plan != _windows(len(train), identity["seed"]):
+    if study is not None:
+        from .scale_study import validate_fit
+        validate_fit(study, train, validation, plan, identity)
+    elif plan != _windows(len(train), identity["seed"]):
         raise ValueError("unexpected sample schedule or seed")
     for row in (*train, *validation):
         pad_batch([row], pad_token_id=0)
@@ -421,7 +424,7 @@ def fit(engine, train, validation, plan, identity, root, authorize, *, resume=No
     pin = digest([[_row_pin(r) for r in split] for split in (train, validation)] +
                  [[asdict(s) for s in plan], engine.device, str(engine.dtype)])
     cursor, metrics, updates = _resume(engine, resume, identity, plan, pin) if resume else (0, [], [])
-    if metrics and selection([m["mean_nll"] for m in metrics])[1]:
+    if study is None and metrics and selection([m["mean_nll"] for m in metrics])[1]:
         raise ValueError("resume after stopping condition")
     for step in plan[cursor:]:
         if (root / f"update-{step.step:06d}.json").exists():
@@ -440,6 +443,10 @@ def fit(engine, train, validation, plan, identity, root, authorize, *, resume=No
             require_live(authorize)
             _, sha = _save(engine, root, identity, step, pin, metrics, updates)
             metrics[-1]["manifest_sha256"] = sha
+            # Only the separately registered scale study uses a fixed endpoint.
+            # The historical V1/V2 protocol retains its patience and restart checks.
+            if study is not None:
+                stop = False
             if stop:
                 break
     return {"best": metrics[index], "last": metrics[-1], "training": updates,
