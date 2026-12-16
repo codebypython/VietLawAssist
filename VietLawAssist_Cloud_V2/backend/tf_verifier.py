@@ -781,6 +781,28 @@ def sublease_draft_issue(answer: str) -> str | None:
     return None
 
 
+_SUBLEASE_LOAN_ISSUE = (
+    "Phân biệt hợp đồng thuê và hợp đồng mượn. Không dùng quy định về quyền bên cho mượn "
+    "làm căn cứ cho bên cho thuê. Đối chiếu điều kiện cho thuê lại tại Điều 475 BLDS 2015."
+)
+
+
+def sublease_loan_issue(answer: str) -> str | None:
+    """Check positive reliance on the lending rule, within the single sublease scope."""
+    for sentence in _SENTENCE_END.split(_QUOTED.sub(" trich dan ", answer)):
+        text = normalize_for_search(sentence)
+        if not re.search(r"\bdieu 499\b", text):
+            continue
+        if re.search(
+            r"\b(?:khong (?:the |duoc |nen )?(?:ap dung|dung|vien dan|dieu chinh|phai la can cu)"
+            r"|khac voi|phan biet voi|khong lien quan)\b", text,
+        ):
+            continue
+        if re.search(r"\b(?:ben cho thue|ben thue|cho thue lai|muon lai|ap dung cho hop dong thue)\b", text):
+            return _SUBLEASE_LOAN_ISSUE
+    return None
+
+
 def sublease_citation_error(citations: list[dict], evidence: Sequence[RetrievedDoc]) -> bool:
     """Recover after one missing clause of an article already supplied to the model."""
     failed = [citation for citation in citations if not citation["verified"]]

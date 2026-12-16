@@ -85,3 +85,38 @@ def test_never_delivers_rejected_text_or_unverified_clause(server, question, dra
         assert "llm_repaired" not in str(result["provenance"])
     else:
         assert "Ví dụ" not in result["answer"]
+
+
+@pytest.mark.parametrize("mixup", [
+    "Khoản 1 Điều 499 BLDS 2015 cho phép đòi lại tài sản nếu bên mượn cho người khác mượn lại.",
+    "Điều 499 BLDS 2015 là căn cứ để bên cho thuê đòi lại tài sản.",
+    "Áp dụng khoản 2 Điều 499 Bộ luật Dân sự cho bên thuê.",
+])
+def test_sublease_keeps_borrowing_rules_out_of_rental_conclusions(mixup):
+    assert tf_verifier.sublease_loan_issue(CORRECT + "\n" + mixup)
+
+
+@pytest.mark.parametrize("contrast", [
+    "Điều 499 BLDS 2015 không áp dụng cho hợp đồng thuê.",
+    "Không áp dụng Điều 499 BLDS 2015 cho bên thuê.",
+    "Điều 499 BLDS 2015 quy định quyền bên cho mượn, khác với trường hợp thuê.",
+    "Bên mượn không phải là bên thuê.",
+])
+def test_sublease_permits_a_correct_distinction(contrast):
+    assert not tf_verifier.sublease_loan_issue(CORRECT + "\n" + contrast)
+
+
+@pytest.mark.parametrize("valid", [False, True])
+def test_wrong_loan_rule_is_never_served_as_a_sublease_answer(server, valid):
+    client, worker = server
+    bad = CORRECT + "\nKhoản 1 Điều 499 BLDS 2015 cho phép bên cho mượn đòi lại tài sản khi cho mượn lại. Đây là căn cứ cho bên cho thuê."
+    worker.drafts = [bad, CORRECT if valid else bad]
+    reply = client.post("/api/v1/chat", json=body(QUERY, as_of=AS_OF.isoformat(), archetype_mode="TRUE_FALSE")).json()
+    assert "Điều 499" not in reply["answer"] and len(worker.calls) == 2
+    assert "mượn" in worker.calls[-1][-1]["content"]
+    if valid:
+        assert reply["telemetry"]["answer_source"] == "llm_repaired"
+        assert reply["answer"] == CORRECT
+    else:
+        assert reply["telemetry"]["answer_source"] == "evidence_rule"
+        assert reply["provenance"]["verified_parts"]["source_ids"] == ["BLDS2015_D475"]

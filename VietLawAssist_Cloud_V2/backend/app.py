@@ -66,7 +66,7 @@ from VietLawAssist_Cloud_V2.backend.qhpl_gift import GIFT_LAWS, gift_fallback
 from VietLawAssist_Cloud_V2.backend.tf_civil_basics import indexed_sources_match
 from VietLawAssist_Cloud_V2.backend.tf_doctrine import course_proposition
 from VietLawAssist_Cloud_V2.backend.tf_verifier import (
-    sublease_citation_error, sublease_decision, sublease_draft_issue,
+    sublease_citation_error, sublease_decision, sublease_draft_issue, sublease_loan_issue,
 )
 from VietLawAssist_Cloud_V2.backend.labor_propositions import disciplinary_example_issue, labor_answer
 from VietLawAssist_Cloud_V2.backend.public_propositions import (
@@ -1202,6 +1202,8 @@ def create_app(
                         and sublease_decision(solving_query, audit_sources, as_of)):
                     if issue := sublease_draft_issue(text):
                         result["guardrail"].update(grounding_issue=issue, claim_entailment="CONTRADICTED")
+                    elif issue := sublease_loan_issue(text):
+                        result["guardrail"]["grounding_issue"] = issue
                 if expand and trace and review_mode == ArchetypeMode.VPPL_ELEMENTS:
                     if issue := liability_issue(solving_query, text, audit_sources, as_of):
                         # A missing rubric element must not hide a substantive
@@ -1658,7 +1660,10 @@ def create_app(
                     status == "fallback" and trace and strict and review_mode == ArchetypeMode.TRUE_FALSE
                     and self_repair_attempted and repair_rejected and not symbolic and not analysis
                     and guardrail["claim_entailment"] != "CONTRADICTED"
-                    and sublease_citation_error(guardrail["citations"], model_bundle.evidence)
+                    and (
+                        sublease_citation_error(guardrail["citations"], model_bundle.evidence)
+                        or sublease_loan_issue(repaired_candidate)
+                    )
                 ):
                     decision = sublease_decision(solving_query, model_bundle.evidence, as_of)
                     if decision and indexed_sources_match(store, decision.required_sources):
