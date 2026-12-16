@@ -41,20 +41,36 @@ _AGE_OTHER_ELEMENTS = re.compile(
     r"\b(?:nếu|khi)\s+(?:các\s+)?(?:điều kiện|yếu tố|dấu hiệu)\s+khác\b"
 )
 _AGE_ROLES = r"chủ thể|người thực hiện hành vi|bị cáo|bị can|người phạm tội"
+_ACT_EVENT = r"(?:thực hiện hành vi|xảy ra hành vi|phạm tội|thực hiện tội phạm)"
+_ACT_TIME = rf"(?:(?:tại|vào)\s+(?:thời điểm|ngày)|khi)\s+{_ACT_EVENT}(?:\s+đó)?"
 _AGE_HEADING = re.compile(
-    rf"(?m)^[ \t]*(?:[-•][ \t]*)?(?:độ\s+)?tuổi(?:\s+của\s+(?:{_AGE_ROLES}))?[ \t]*"
-    r"[:=–—-][ \t]*(?P<claim>[^\n]+)", re.I,
-)
-_AGE_ROLE_ASSERTION = re.compile(
-    rf"(?<!\w)(?:{_AGE_ROLES})\s*\(\s*(?P<age>\d{{1,2}})\s+tuổi\b", re.I,
-)
-_AGE_ASSERTION = re.compile(
-    r"(?P<age>\d{1,2})\s+tuổi(?:\s+tròn)?(?:\s+(?:0?[0-9]|1[01])\s+tháng)?"
-    r"(?:\s+(?:0?[0-9]|[12][0-9]|3[01])\s+ngày)?\b"
-    r"(?:\s+(?:(?:tại|vào)\s+thời điểm|(?:tại|vào)\s+ngày|khi)\s+"
-    r"(?:thực hiện hành vi|xảy ra hành vi|phạm tội|thực hiện tội phạm)(?:\s+đó)?)?\s*[.!]?\s*\Z",
+    rf"(?m)^[ \t]*(?:[-•][ \t]*)?(?:độ\s+)?tuổi(?:\s+của\s+(?:{_AGE_ROLES}))?"
+    rf"(?:[ \t]+{_ACT_TIME})?[ \t]*(?:[:=–—-][ \t]*|\blà[ \t]+)(?P<claim>[^\n]+)",
     re.I,
 )
+_AGE_DURATION = (
+    r"(?P<age>\d{1,2})\s+tuổi(?:\s+tròn)?(?:\s+(?:0?[0-9]|1[01])\s+tháng)?"
+    r"(?:\s+(?:0?[0-9]|[12][0-9]|3[01])\s+ngày)?\b"
+)
+_AGE_ROLE_ASSERTION = re.compile(
+    rf"(?<!\w)(?:{_AGE_ROLES})\s*\(\s*{_AGE_DURATION}"
+    r"(?:\s*,\s*từ\s+(?:đủ\s+)?\d{1,2}\s+đến\s+dưới\s+\d{1,2}\s+tuổi)?\s*\)",
+    re.I,
+)
+_AGE_LIABILITY_AFTER_ROLE = re.compile(
+    rf"^\s*(?:(?:không|chưa)\s+)?(?:{_AGE_PREDICATE}|"
+    rf"(?:không phải\s+|phải\s+)?chịu\s+{_LIABILITY}|(?:chưa\s+)?đủ\s+\d{{1,2}}\s+tuổi)\b",
+    re.I,
+)
+_AGE_OTHER_TIME = re.compile(
+    r"\b(?:xét xử|phiên tòa|phiên xử|hiện tại|bây giờ|hiện nay|"
+    r"khi\s+bị\s+(?:bắt|khởi tố)|khi\s+ra\s+tòa)\b",
+    re.I,
+)
+_GENERIC_AGE_SUBJECT = re.compile(
+    r"^người\s+(?:chưa|không|từ|dưới|trên)(?:\s+(?:đủ|từ|dưới|trên))*$", re.I,
+)
+_AGE_ASSERTION = re.compile(rf"{_AGE_DURATION}(?:\s+{_ACT_TIME})?\s*[.!]?\s*\Z", re.I)
 _NAMED_AGE_ASSERTION = re.compile(
     r"(?<!\w)(?P<name>[^\W\d_]+(?:[ \t]+[^\W\d_]+){0,3})"
     r"\s*(?:\(\s*|(?:mới\s+|vừa\s+)?(?:đủ\s+)?)\d{1,2}\s+tuổi\b"
@@ -271,6 +287,8 @@ def _check_estate(case: Case, prediction: Prediction, metadata: dict) -> str:
 
 
 def _unexpected_age_subject(phrase: str, expected_name: str) -> bool:
+    if _GENERIC_AGE_SUBJECT.fullmatch(phrase):
+        return False
     if any(label_key(phrase).endswith(role) for role in _GENERIC_AGE_LABELS):
         return False
     words = phrase.split()
@@ -290,7 +308,7 @@ def _unexpected_age_subject(phrase: str, expected_name: str) -> bool:
 
 
 def _single_actor_age(case: Case, answer: str) -> set[Fraction]:
-    """Read a bare age field when the reply has one identifiable age subject."""
+    """Read an age field or a role-bound age in a single-actor analysis."""
     if case.mode != "CRIMINAL_AGE" or case.oracle.action != "answer" or len(case.oracle.numeric) != 1:
         return set()
     fact = case.oracle.numeric[0]
@@ -299,8 +317,6 @@ def _single_actor_age(case: Case, answer: str) -> set[Fraction]:
     expected_name = label_key(fact.label)
     text = unicodedata.normalize("NFC", FORMAT_MARKUP.sub("", answer))
     headings = list(_AGE_HEADING.finditer(text))
-    if not headings:
-        return set()
     for passages in (case.question, text):
         if _AMBIGUOUS_SUBJECT.search(passages):
             return set()
@@ -311,11 +327,17 @@ def _single_actor_age(case: Case, answer: str) -> set[Fraction]:
     if not all(ages):
         return set()
     visible = {Fraction(row["age"]) for row in ages}
-    for sentence in re.findall(r"[^.!?;\n]+", text.casefold()):
-        if not _AGE_HYPOTHETICAL.search(sentence) and not re.search(
-            r"\b(?:khi xét xử|tại phiên tòa|tuổi hiện tại)\b", sentence
-        ):
-            visible.update(Fraction(row["age"]) for row in _AGE_ROLE_ASSERTION.finditer(sentence))
+    # Keep a standalone role assertion tied to the reply's analysis of age
+    # eligibility. Examples and other dates cannot establish age at the act.
+    for paragraph in re.split(r"\n\s*\n", text):
+        if not headings and _AGE_HYPOTHETICAL.search(paragraph.casefold()):
+            continue
+        for sentence in re.findall(r"[^.!?;\n]+", paragraph.casefold()):
+            if _AGE_HYPOTHETICAL.search(sentence) or _AGE_OTHER_TIME.search(sentence):
+                continue
+            for row in _AGE_ROLE_ASSERTION.finditer(sentence):
+                if headings or _AGE_LIABILITY_AFTER_ROLE.match(sentence[row.end():]):
+                    visible.add(Fraction(row["age"]))
     return visible
 
 

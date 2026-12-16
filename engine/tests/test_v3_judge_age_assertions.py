@@ -125,3 +125,29 @@ def test_age_conclusion_needs_assertion(checks, answer):
 ])
 def test_contradictory_conclusions_remain_errors(checks, answer):
     assert "incorrect_age_verdict" in run(checks, answer).failures
+
+@pytest.mark.parametrize("answer", [
+    "Tuổi: 13 tuổi 11 tháng 30 ngày tại thời điểm thực hiện hành vi.\n"
+    "Người chưa đủ 14 tuổi không phải chịu trách nhiệm hình sự.",
+    "Tuổi khi thực hiện hành vi là 13 tuổi 11 tháng 30 ngày.",
+    "Theo Điều 12. Chủ thể (13 tuổi, từ đủ 12 đến dưới 14 tuổi) chưa đáp ứng điều kiện tuổi.",
+])
+def test_age_fields_and_generic_threshold(checks, answer):
+    case = sample({"numeric": [{"label": "Phúc", "value": "13", "unit": "YEARS"}]})
+    assert run(checks, answer, case).arithmetic == "pass"
+
+
+@pytest.mark.parametrize(("answer", "status"), [
+    ("Tuổi khi thực hiện hành vi là 15 tuổi.", "fail"),
+    ("Tuổi khi xảy ra hành vi là 16 tuổi.\nChủ thể (15 tuổi) không đáp ứng điều kiện tuổi.", "fail"),
+    ("Chủ thể (15 tuổi, từ đủ 14 đến dưới 16 tuổi) không đáp ứng điều kiện tuổi.", "fail"),
+    ("Tuổi khi xét xử là 16 tuổi.", "unverifiable"),
+    ("Nếu chủ thể (16 tuổi) thì đáp ứng điều kiện tuổi.", "unverifiable"),
+    ("Chủ thể (16 tuổi trở lên) đáp ứng điều kiện tuổi.", "unverifiable"),
+    ("Về phiên tòa, chủ thể (16 tuổi) đáp ứng điều kiện tuổi.", "unverifiable"),
+    ("Chủ thể (16 tuổi) đáp ứng điều kiện tuổi khi xét xử.", "unverifiable"),
+    ("Ví dụ:\nChủ thể (16 tuổi) đáp ứng điều kiện tuổi.", "unverifiable"),
+    ("Hà 16 tuổi. Chủ thể (16 tuổi) đáp ứng điều kiện tuổi.", "unverifiable"),
+])
+def test_extended_age_extraction_requires_reported_actor_and_time(checks, answer, status):
+    assert run(checks, answer).arithmetic == status
