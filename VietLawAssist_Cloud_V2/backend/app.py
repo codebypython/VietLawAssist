@@ -1381,8 +1381,16 @@ def create_app(
                             context_bundle.evidence, removed_exercises,
                         )
                         llm_messages[0]["content"] += v3_chat.study_guidance(review_mode.value, solving_query, as_of)
+                        if v3_chat.study_only(review_mode.value, context_bundle.evidence):
+                            llm_messages[0]["content"] += (
+                                "\nBài này chỉ có học liệu. Không dẫn số điều, khoản hoặc điểm, kể cả khi "
+                                "học liệu có nhắc đến chúng. Giải thích nguyên tắc bằng lời của mình. "
+                                "Nếu đề cần căn cứ pháp lý cụ thể, nêu rõ phần còn phải đối chiếu. "
+                            )
+                        else:
+                            llm_messages[0]["content"] += "Dẫn đúng điều, khoản và tên luật. "
                         llm_messages[0]["content"] += (
-                            "Dẫn đúng điều, khoản và tên luật. Khi dùng học liệu, ghi nguyên mã nguồn "
+                            "Khi dùng học liệu, ghi nguyên mã nguồn "
                             "đã cấp ngay sau ý được căn cứ đó giải thích. "
                             "Giữ nguyên điều kiện và ngoại lệ, nêu rõ các giả định."
                         )
@@ -1516,7 +1524,7 @@ def create_app(
                                     mode=review_mode.value, question=solving_query, draft=candidate,
                                     issue=guardrail.get("grounding_issue"), allowed_titles=allowed_titles,
                                     sources=model_bundle.evidence, required=reference_ids,
-                                    removed_exercises=removed_exercises,
+                                    removed_exercises=removed_exercises, invalid_reference=invalid_reference,
                                 )
                             if study_restart:
                                 correction = study_restart

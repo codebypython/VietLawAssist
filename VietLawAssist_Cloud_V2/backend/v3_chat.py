@@ -380,15 +380,25 @@ def study_exercise_guidance(packed_sources, removed):
     return ""
 
 
+def study_only(mode, sources):
+    """A cross-reference in a lesson is not a supplied statutory passage."""
+    return (
+        mode in {"GENERAL_THEORY", "FREE_CHAT"}
+        and any(doc.doc_type == "textbook" and doc.content.strip() for doc in sources)
+        and not any(doc.doc_type == "article" and doc.article_number and doc.content.strip() for doc in sources)
+    )
+
+
 def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, sources, required,
-                               removed_exercises=None):
-    """Restart an open answer if it copied an exercise or used an invalid attribution."""
+                               removed_exercises=None, invalid_reference=False):
+    """Restart from the packed material when the draft misuses a study source."""
     if mode not in {"GENERAL_THEORY", "FREE_CHAT"}:
         return ""
     attribution = academic_attribution_issue(draft, sources)
     labels = study_reference_issue(draft, sources, required)
     copied = copied_study_exercise(draft, question, sources, removed_exercises) if removed_exercises else None
-    if not (attribution or labels or copied):
+    unsupported_law = invalid_reference and study_only(mode, sources)
+    if not (attribution or labels or copied or unsupported_law):
         return ""
 
     rubric = rubric_issue(
