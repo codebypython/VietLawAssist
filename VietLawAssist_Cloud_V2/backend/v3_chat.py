@@ -186,30 +186,47 @@ _STUDY_ID = re.compile(
 )
 
 
-def check_study_references(text, sources):
-    """Match exact source IDs against nonempty study passages given to the model."""
-    matches = list(_STUDY_REFERENCE.finditer(text))
-    if not matches:
-        return [], False
+def _review_study_ids(text, sources):
+    """A recognized base label is a retry hint only. Never validate a fused ID."""
     supplied = {
         doc.doc_id.casefold(): doc.doc_id for doc in sources
         if doc.doc_type == "textbook" and doc.content.strip() and _STUDY_ID.fullmatch(doc.doc_id)
     }
     cited = {}
+    hints = {}
     unverified = False
-    for match in matches:
+    for match in _STUDY_REFERENCE.finditer(text):
         reference = match[0].rstrip(".").casefold()
         if reference in supplied:
             cited[supplied[reference]] = None
-        else:
-            unverified = True
-    return list(cited), unverified
+            continue
+        unverified = True
+        # Only quote trusted complete IDs, never the generated suffix. A colon
+        # after a document label differs from a longer genuine section number.
+        for key, label in supplied.items():
+            if (len(hints) < 3 and len(label) <= 96 and not _AUTHORED_STUDY_ID.fullmatch(label)
+                    and reference.startswith(key + ":")):
+                hints[label] = None
+    return list(cited), unverified, list(hints)
+
+
+def check_study_references(text, sources):
+    """Match exact source IDs against nonempty study passages given to the model."""
+    cited, unverified, _ = _review_study_ids(text, sources)
+    return cited, unverified
 
 
 def study_reference_issue(text, sources, required_ids):
     """Require authored citations marked upstream and validate all cited study IDs."""
-    cited, unverified = check_study_references(text, sources)
+    cited, unverified, hints = _review_study_ids(text, sources)
     if unverified:
+        if hints:
+            labels = ", ".join(f"[{label}]" for label in hints)
+            return (
+                f"Bản nháp đã nối thêm thông tin vào mã học liệu. Hãy đối chiếu đoạn có mã gốc {labels}. "
+                "Chỉ chép nguyên mã nếu đoạn đó hỗ trợ nhận định. Bỏ nhận định thiếu căn cứ. "
+                "Không nối số mục, tên chương hay số trang vào mã."
+            )
         return "Chỉ ghi mã học liệu nguyên vẹn từ căn cứ đã cấp."
     required = {reference for reference in required_ids if _AUTHORED_STUDY_ID.fullmatch(reference)}
     if missing := required.difference(cited):
