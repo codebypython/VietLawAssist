@@ -398,14 +398,17 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     labels = study_reference_issue(draft, sources, required)
     copied = copied_study_exercise(draft, question, sources, removed_exercises) if removed_exercises else None
     unsupported_law = invalid_reference and study_only(mode, sources)
-    if not (attribution or labels or copied or unsupported_law):
+    shared = _needs_shared_example(_example_query(question))
+    if not (attribution or labels or copied or unsupported_law or shared):
         return ""
 
     rubric = rubric_issue(
         mode, draft, question=question,
         evidence_text="\n".join(doc.content or "" for doc in sources),
     )
-    feedback = " ".join(dict.fromkeys(filter(None, (issue, attribution, labels, rubric, copied))))
+    feedback = " ".join(dict.fromkeys(filter(None, (
+        issue, attribution, labels, rubric, copied, _SHARED_HINT if shared else None,
+    ))))
     references = _exam_study_sources(sources, required)
     if references:
         references += (
@@ -489,7 +492,7 @@ _REQUEST_EXAMPLE = re.compile(
     r"\b(?:(?:cho|lay|neu|kem|mot|hai|dua ra|bang|co|va) " + _EXAMPLE + r"|minh hoa bang)\b"
 )
 _OMIT_EXAMPLE = re.compile(
-    r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co |dua ra |su dung |dung )?(?:mot |hai )?" + _EXAMPLE + r"\b"
+    r"\b(?:khong|dung|khoi) (?:can |phai )?(?:cho |lay |neu |co |dua ra |su dung |dung )?(?:cung )?(?:mot |hai |1 )?" + _EXAMPLE + r"\b"
 )
 
 
@@ -500,6 +503,51 @@ _SIDE_HINT = (
     "Nêu hai ví dụ riêng, mỗi mặt một tình huống cụ thể. "
     "Ghi Ví dụ 1 và Ví dụ 2, giải thích vì sao từng ví dụ minh họa mặt tương ứng."
 )
+
+
+_SHARED_EXAMPLE = re.compile(
+    r"\b(?:(?:lay|dung|chon|cho|neu|bang|trong|qua) cung (?:mot|1) (?:vi du|tinh huong|truong hop)"
+    r"|cung (?:mot|1) (?:vi du|tinh huong|truong hop|tinh tiet) .{0,90}\bvua\b.{1,100}\bvua\b"
+    r"|(?:mot|1) vi du (?:chung|.{0,70}?(?:cung xuat hien|dong thoi|ca hai))"
+    r"|(?:ca )?hai (?:dau hieu|mat|thuoc tinh|y) (?:trong|qua|bang) (?:mot|1) vi du)\b"
+)
+_SHARED_HINT = (
+    "Dùng cùng một tình huống cho các ý. Giữ tình huống của đề, hoặc nêu rõ giả định nếu đề chưa cho. "
+    "Kể ví dụ một lần. Với từng ý, chỉ ra chi tiết cụ thể trong ví dụ và giải thích vì sao chi tiết đó "
+    "minh họa ý đang xét. Không lặp lại một cách giải thích cho hai ý khác nhau."
+)
+
+
+def _needs_shared_example(query):
+    return (_SHARED_EXAMPLE.search(query) and not _OMIT_EXAMPLE.search(query)
+            and not re.search(r"\b(?:khong|dung|khoi) (?:can )?(?:lay |su dung )?cung (?:mot|1)\b", query)
+            and not _needs_separate_examples(query))
+
+
+def _shared_example_issue(text, norm):
+    # A generic label cannot establish correctness. Reject clear changes
+    # of scene or repeated explanations, not the absence of a numbered list.
+    if re.search(r"\b(?:vi du|tinh huong) (?:khac|thu hai)\b", norm):
+        return _SHARED_HINT
+    marker = re.search(r"\b(?:vi du|vd|chang han|don cu|gia su|gia dinh|hinh dung|minh hoa)\b", norm)
+    if marker:
+        if len(set(norm[marker.end():].split())) < 4:
+            return _SHARED_HINT
+        sentences = set()
+        for sentence in re.split(r"[.!?\n]+", text):
+            phrase = normalize_for_search(sentence)
+            # Repeated fragments after an illustration label are also
+            # duplicates when one copy lacks that label.
+            forms = {phrase}
+            if match := re.match(r"(?:vi du|chang han|don cu) (.+)", phrase):
+                forms.add(match[1])
+            for form in forms:
+                if len(form.split()) >= 9 and form in sentences:
+                    return _SHARED_HINT
+            sentences.update(forms)
+    elif not re.search(r"\b(?:neu tren|trong de|tren day|tinh huong|truong hop|du kien)\b", norm):
+        return _SHARED_HINT
+    return None
 
 
 def _example_query(question):
@@ -565,6 +613,8 @@ def study_guidance(mode, question, as_of):
         query = _example_query(question)
         if _needs_separate_examples(query):
             return "\n" + _SIDE_HINT + " "
+        if _needs_shared_example(query):
+            return "\n" + _SHARED_HINT + " "
         if _asks_for_example(query):
             return (
                 f"\nĐối chiếu quy định áp dụng ngày {as_of.isoformat()}. "
@@ -601,6 +651,8 @@ def _open_answer_issue(mode, text, norm, question, evidence_text):
     query = _example_query(question)
     if _needs_separate_examples(query):
         return None if _has_two_examples(text) else _SIDE_HINT
+    if _needs_shared_example(query):
+        return _shared_example_issue(text, norm)
     if _asks_for_example(query):
         marker = re.search(r"\b(?:" + _EXAMPLE + r"|gia su|gia dinh rang|tinh huong gia dinh)\b", norm)
         if not marker and has_delivery_scenario(question, text):

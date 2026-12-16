@@ -443,6 +443,8 @@ _STUDY_CONTINUATION = re.compile(
     r"bang (?:mot )?vi du(?: cho (?:moi|tung) (?:mat|y|loai|truong hop))?"
     r"|(?:neu|giai thich|chi ra|phan tich) (?:y nghia|vai tro|dac diem) (?:cua )?"
     r"(?:tung|moi|cac) (?:dau hieu|yeu to|mat|tieu chi|dac diem)"
+    r"|(?:dung|su dung|lay|chon|cho|neu|minh hoa bang) (?:cung (?:mot|1) (?:vi du|tinh huong|truong hop)"
+    r"|(?:mot|1) vi du chung)(?: cho (?:ca )?(?:hai|2) (?:mat|y|dau hieu|thuoc tinh))?"
     r"|(?:dung|su dung|lay|chon|minh hoa bang) (?:mot )?vi du (?:ve|lien quan den|trong) .{1,150}"
     r"|(?:dung|su dung|lay) (?:tinh huong|truong hop) (?:neu tren|da cho|trong de) lam vi du"
     r"|(?:dung|lay) .{1,150} de minh hoa|minh hoa bang (?:viec|tinh huong|truong hop) .{1,150}"
