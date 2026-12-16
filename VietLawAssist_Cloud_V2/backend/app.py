@@ -1419,6 +1419,9 @@ def create_app(
                         packed = await _run_blocking(
                             pack_evidence, app.state.tokenizer, model_bundle,
                             required_ids=reference_ids, render=render_messages, reserve_tokens=2048,
+                            context_for_model=lambda docs, citations: v3_chat.study_context_for_model(
+                                review_mode.value, docs, citations,
+                            ),
                             solver_law_ids=(
                                 {c["article_id"] for c in anchor_refs["citations"]
                                  if c.get("verified") and c.get("article_id")}

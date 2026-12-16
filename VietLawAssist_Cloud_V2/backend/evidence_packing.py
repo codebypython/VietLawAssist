@@ -177,6 +177,9 @@ def _contains_context(messages: list[dict[str, str]], context: str) -> bool:
     return False
 
 
+ModelContextFormatter = Callable[[list[RetrievedDoc], dict], str]
+
+
 def _evaluate_pack(
     tokenizer: ChatTokenizer,
     bundle: EvidenceBundle,
@@ -184,6 +187,7 @@ def _evaluate_pack(
     render: Callable[[EvidenceBundle], list[dict[str, str]]],
     *,
     baseline_tokens: int,
+    context_for_model: ModelContextFormatter | None,
 ) -> tuple[EvidenceBundle, list[dict[str, str]], int, int]:
     citations = bundle.telemetry.get("academic_citations") or {}
     academic_citations = {doc.doc_id: citations[doc.doc_id] for doc in docs if doc.doc_id in citations}
@@ -193,7 +197,9 @@ def _evaluate_pack(
         "evidence": docs,
         "telemetry": {**bundle.telemetry, "academic_citations": academic_citations},
     })
-    messages = render(selected)
+    if context_for_model is not None:
+        context = context_for_model(docs, academic_citations)
+    messages = render(selected.model_copy(update={"formatted_context": context}))
     prompt_tokens = count_prompt_tokens(tokenizer, messages)
     if context and not _contains_context(messages, context):
         raise PackingError("render_omits_evidence")
@@ -216,12 +222,14 @@ def pack_evidence(
     evidence_limit: int = MAX_EVIDENCE_TOKENS,
     window_tokens: int = MAX_WINDOW_TOKENS,
     max_sources: int = MAX_SOURCES,
+    context_for_model: ModelContextFormatter | None = None,
 ) -> PackedEvidence:
     """Preserve mandatory passages and fit the actual request to the serving budget.
 
     The caller supplies all applicable required sources and a pure renderer for the
     complete messages, including history, solver guidance and any system suffixes.
-    A retrieved unit stays intact. An optional unit that does not fit is skipped.
+    An optional formatter may give the model a separate view of the selected passages.
+    The returned evidence retains its source text. An optional unit that does not fit is skipped.
     A missing or overflowing required unit blocks generation.
     """
     if not (
@@ -257,7 +265,10 @@ def pack_evidence(
         raise PackingError("base_prompt_budget")
 
     def evaluate(docs: list[RetrievedDoc]):
-        return _evaluate_pack(tokenizer, bundle, docs, render, baseline_tokens=baseline_tokens)
+        return _evaluate_pack(
+            tokenizer, bundle, docs, render, baseline_tokens=baseline_tokens,
+            context_for_model=context_for_model,
+        )
 
     packed = evaluate(chosen) if chosen else None
     if packed is not None:

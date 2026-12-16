@@ -26,7 +26,8 @@ from .request_replay import ReplayError, ReplayResult, request_fingerprint
 from .source_provenance import _verbatim_excerpt, applicability
 from .citation_points import cited_points
 from .tf_verifier import tf_verdict_issue
-from ..rag.query_parser import parse_legal_query
+from ..rag.query_parser import LAW_ALIAS_MAP, parse_legal_query
+from ..rag.unified import format_unified_context
 from ..rag.unified_topics import authored_study_topics, course_topics, governing_articles
 from ..data.text_norm import VIETNAMESE_LEGAL_STOPWORDS, normalize_for_search, normalize_nfc
 
@@ -390,6 +391,74 @@ def study_only(mode, sources):
         and any(doc.doc_type == "textbook" and doc.content.strip() for doc in sources)
         and not any(doc.doc_type == "article" and doc.article_number and doc.content.strip() for doc in sources)
     )
+
+
+# Cite the textbook as an academic source. Only hide simple references to
+# a separate legal document, leaving any wording or quotation intact.
+_STUDY_PROVISION = re.compile(
+    r"\b(?:(?:điểm|diem)\s+[a-zđ]\s+)?(?:(?:khoản|khoan)\s+\d+[a-z]?\s+)?"
+    r"(?:điều|dieu)\s+\d+[a-z]?\b",
+    flags=re.IGNORECASE,
+)
+_STUDY_ANNOTATION = re.compile(r"\(([^()\n]+)\)")
+_STUDY_SOURCE_LINE = re.compile(r"^\s*(?:căn cứ pháp lý|can cu phap ly)\s*:\s*", re.IGNORECASE)
+_STUDY_READ_MORE = re.compile(r"^\s*(?:đọc thêm|xem thêm)\s+", re.IGNORECASE)
+_STUDY_ARTICLES = re.compile(r"(?:(?:điều|dieu)\s+\d+[a-z]?\s*(?:[,;]\s*|$))+", re.IGNORECASE)
+_STUDY_LAW_NAMES = "|".join(map(re.escape, sorted(
+    {name for names in LAW_ALIAS_MAP.values() for name in names}, key=lambda name: (-len(name), name),
+)))
+_STUDY_LAW_TITLE = re.compile(rf"(?:(?:cua|theo) )?(?:{_STUDY_LAW_NAMES})(?: (?:nam )?\d{{4}})?")
+
+
+def _study_text_for_model(content: str) -> str:
+    def project_annotation(match):
+        annotation = match[1]
+        provision = _STUDY_PROVISION.search(annotation)
+        if provision is None:
+            return match[0]
+        source = annotation[provision.end():]
+        if any(char in source for char in ('"', '“', '”', ':')):
+            return match[0]
+        tail = normalize_for_search(source)
+        if tail and _STUDY_LAW_TITLE.fullmatch(tail) is None:
+            return match[0]
+        return f"({annotation[:provision.start()]}quy định được học liệu dẫn chiếu)"
+
+    projected_lines = []
+    for line in content.split('\n'):
+        label = _STUDY_SOURCE_LINE.match(line)
+        if label is not None:
+            # Bibliography lines may give a primary-law cross-reference
+            # followed by the title and page range of the textbook itself.
+            parts = re.split(r"[,;]\s*(?=giáo trình\b)", line[label.end():], maxsplit=1,
+                             flags=re.IGNORECASE)
+            title, _, provisions = parts[0].partition("(")
+            if (_STUDY_LAW_TITLE.fullmatch(normalize_for_search(title))
+                    and provisions.endswith(")")
+                    and _STUDY_ARTICLES.fullmatch(provisions[:-1].strip())):
+                projected_lines.append(f"Học liệu tham khảo: {parts[1]}" if len(parts) == 2 else
+                                       "Học liệu có dẫn chiếu văn bản pháp luật.")
+                continue
+        read_more = _STUDY_READ_MORE.match(line)
+        if read_more is not None:
+            reference = line[read_more.end():]
+            provision = _STUDY_PROVISION.match(reference)
+            if provision and _STUDY_LAW_TITLE.fullmatch(normalize_for_search(reference[provision.end():])):
+                projected_lines.append("Học liệu có mục đọc thêm về văn bản pháp luật.")
+                continue
+        projected_lines.append(_STUDY_ANNOTATION.sub(project_annotation, line))
+    return "\n".join(projected_lines)
+
+
+def study_context_for_model(mode, documents, academic_citations):
+    """Hide incidental statutory pointers from study-only model prompts."""
+    if study_only(mode, documents):
+        documents = [
+            doc.model_copy(update={"content": _study_text_for_model(doc.content)})
+            if doc.doc_type == "textbook" else doc
+            for doc in documents
+        ]
+    return format_unified_context(documents, academic_citations)
 
 
 def _comparison_example_guidance(question: str, query: str) -> str:
