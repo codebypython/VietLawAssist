@@ -1,8 +1,10 @@
 """Regression cases for evidence-based retries in the study flow."""
 from dataclasses import dataclass
+from datetime import date
+
 import pytest
 
-from VietLawAssist_Cloud_V2.backend.v3_chat import study_repair_from_evidence
+from VietLawAssist_Cloud_V2.backend.v3_chat import study_guidance, study_repair_from_evidence
 
 
 @dataclass
@@ -63,3 +65,33 @@ def test_complete_example_does_not_restart():
 @pytest.mark.parametrize("mode", ["CRIMINAL_AGE", "CIVIL_INHERIT", "TRUE_FALSE"])
 def test_retry_is_limited_to_open_study_modes(mode):
     assert instruction(MORALS, "Bỏ ví dụ.", mode=mode) == ""
+
+
+@pytest.mark.parametrize("mode", ["GENERAL_THEORY", "FREE_CHAT"])
+def test_illustration_compares_scopes_and_keeps_legal_consequences_conditional(mode):
+    question = "So sánh pháp luật với đạo đức. Minh họa bằng việc một người đến muộn buổi gặp bạn."
+    guide = study_guidance(mode, question, date(2026, 12, 15))
+    correction = instruction(question, "Pháp luật có tính bắt buộc. Đạo đức dựa vào lương tâm.", mode=mode)
+    for text in (guide, correction):
+        assert "giao thoa" in text
+        assert "chưa đủ dữ kiện" in text
+        assert "nghĩa vụ pháp lý" in text
+
+
+def test_study_only_correction_excludes_numbered_law_in_theory_passage():
+    theory = Source("F-LEARNING:section:1.1", "textbook", "Xem thêm Điều 8 Hiến pháp 2013.")
+    reminder = instruction(STATE, "Nhà nước ban hành quy tắc.", evidence=(theory,))
+    assert "dù số điều xuất hiện trong đoạn học liệu" in reminder
+    assert "việc được giao" in reminder
+    assert "Điều 8" not in reminder
+    with_law = instruction(STATE, "Nhà nước ban hành quy tắc.", evidence=(theory, LAW))
+    assert "dù số điều xuất hiện" not in with_law
+    assert "HP2013 Điều 35" in with_law
+
+
+def test_comparison_guidance_preserves_the_question_and_does_not_prejudge_liability():
+    specific = "So sánh pháp luật và đạo đức, nêu ví dụ theo Điều 351 Bộ luật Dân sự 2015."
+    unrelated = "Minh họa sự khác nhau giữa pháp luật và tập quán bằng ví dụ."
+    for prompt in (specific, unrelated):
+        assert "giao thoa" not in study_guidance("GENERAL_THEORY", prompt, date(2026, 12, 15))
+    assert "giao thoa" not in study_guidance("VPPL_ELEMENTS", MORALS, date(2026, 12, 15))

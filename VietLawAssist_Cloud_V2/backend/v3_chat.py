@@ -392,6 +392,21 @@ def study_only(mode, sources):
     )
 
 
+def _comparison_example_guidance(question: str, query: str) -> str:
+    """Keep classroom illustrations distinct from findings of legal liability."""
+    if not ("phap luat" in query and "dao duc" in query and _asks_for_example(query)):
+        return ""
+    parsed = parse_legal_query(question)
+    if parsed.citations or parsed.mentioned_laws or parsed.out_of_corpus_law_mentioned:
+        return ""
+    return (
+        "So sánh từng tiêu chí đề hỏi. Khi so sánh phạm vi, chỉ ra phần giao thoa và điểm khác nhau. "
+        "Trong ví dụ, tách đánh giá đạo đức khỏi nghĩa vụ pháp lý. Nếu chưa đủ dữ kiện về nghĩa vụ "
+        "và căn cứ áp dụng, nêu điều còn thiếu trước khi kết luận có hay không có vi phạm. "
+        "Phân biệt quan điểm của từng học thuyết với kết luận chung."
+    )
+
+
 def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, sources, required,
                                removed_exercises=None, invalid_reference=False):
     """Restart from the packed material when the draft misuses a study source."""
@@ -420,7 +435,13 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     )
     feedback = " ".join(dict.fromkeys(filter(None, (
         issue, attribution, labels, rubric, example_issue, copied, method_hint, _SHARED_HINT if shared else None,
+        _comparison_example_guidance(question, query),
     ))))
+    if relation_hint and study_only(mode, sources):
+        feedback += (
+            " Không nêu tên văn bản hay viện dẫn số điều, dù số điều xuất hiện trong đoạn học liệu. "
+            "Minh họa bằng cơ quan giả định, nêu việc được giao và giới hạn của thẩm quyền đó."
+        )
     references = _exam_study_sources(sources, required)
     if references:
         references += (
@@ -627,19 +648,26 @@ def study_guidance(mode, question, as_of):
     """The lookup snapshot is not an event supplied in a classroom exercise."""
     if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
         lessons = [hint for guide, _ in _STUDY_CHECKS if (hint := guide(question))]
+        query = _example_query(question)
+        if comparison := _comparison_example_guidance(question, query):
+            lessons.append(comparison)
+            if _needs_separate_examples(query):
+                lessons.append(_SIDE_HINT)
+            elif _needs_shared_example(query):
+                lessons.append(_SHARED_HINT)
+            else:
+                lessons.append("Dành đoạn Ví dụ cho đúng tình huống đề cho. Nếu tự đặt tình huống, ghi rõ giả định.")
         if hint := edition_guidance(question) or relation_guidance(question):
             lessons.append(hint)
         if lessons:
             hint = " ".join(lessons)
             return "\n" + hint + " "
-        query = normalize_for_search(question)
-        if _practice_key(query):
+        if _practice_key(normalize_for_search(question)):
             return (
                 "\nDùng học liệu về các hình thức thực hiện pháp luật. Viết tình huống giả định "
                 "đánh số trước, không tiết lộ tên hình thức. Ghi mục Đáp án riêng ở cuối theo "
                 "cùng số thứ tự. Không viện điều luật cho tình huống giả định. "
             )
-        query = _example_query(question)
         if _needs_separate_examples(query):
             return "\n" + _SIDE_HINT + " "
         if _needs_shared_example(query):
