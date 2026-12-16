@@ -621,6 +621,30 @@ class UnifiedRetriever:
                 # Another note on their topic could displace the full explanation.
                 open_slots = 0
             lookup = getattr(self.academic, "get", None)
+            reviewed_comparison = None
+            if (
+                lookup is not None and mode in _THEORY and open_slots > 0
+                and not (parsed.citations or parsed.mentioned_laws or parsed.historical_laws or issue_articles)
+            ):
+                # Use the same verified passage as the reviewed course route,
+                # while leaving the actual illustrative facts to the writer.
+                from VietLawAssist_Cloud_V2.backend.academic_scope import applied_morals_excerpt
+
+                reviewed_comparison = applied_morals_excerpt(
+                    self.academic, focus or query, context=query if focus else "",
+                )
+            if reviewed_comparison is not None:
+                doc = _academic_doc(reviewed_comparison)
+                selected[doc.doc_id] = doc
+                required.append(doc.doc_id)
+                academic_citations[doc.doc_id] = {
+                    **_academic_metadata(reviewed_comparison),
+                    "reviewed_excerpt_page": reviewed_comparison["spans"][0]["printed"],
+                }
+                # Approximate matches to statutes and adjacent OCR add no
+                # authority to this classroom comparison. Keep the course guide.
+                candidates = dict(course_candidates)
+                open_slots -= 1
             if lookup is not None and open_slots > 0:
                 for key in authored_study_topics(parsed)[:open_slots]:
                     raw = lookup(key)
@@ -630,11 +654,12 @@ class UnifiedRetriever:
                             and raw.get("eligible") and raw.get("content")):
                         authored_candidates[key] = _academic_doc(raw)
                         academic_citations[key] = _academic_metadata(raw)
-            for raw in self.academic.search(query, limit=5):
-                doc = _academic_doc(raw)
-                if _matches_academic(query, doc):
-                    academic_candidates[doc.doc_id] = doc
-                    academic_citations[doc.doc_id] = _academic_metadata(raw)
+            if reviewed_comparison is None:
+                for raw in self.academic.search(query, limit=5):
+                    doc = _academic_doc(raw)
+                    if _matches_academic(query, doc):
+                        academic_candidates[doc.doc_id] = doc
+                        academic_citations[doc.doc_id] = _academic_metadata(raw)
         academic_ms = (perf_counter() - academic_start) * 1000
 
         if authored_candidates:

@@ -110,6 +110,7 @@ _APPLICATION = re.compile(
     r"\b(?:vi du|minh hoa|lien he|tinh huong|truong hop|chung minh|thuc tien"
     r"|van dung|danh gia|phan bien|phan tich viec)\b"
 )
+_MORALS_COMPARISON = re.compile(r"\b(?:so sanh|phan biet|doi chieu)\b")
 _STATE_RELATION = re.compile(
     r"\b(?:hai chieu|chieu tac dong|tac dong qua lai|moi lien he|"
     r"(?:moi )?quan he (?:qua lai )?(?:giua )?(?:nha nuoc (?:va|voi) phap luat"
@@ -335,6 +336,23 @@ _ANSWERS = {
         ("preface",),
     ),
 }
+
+
+def applied_morals_excerpt(index, question: str, *, context: str = ""):
+    """Get the reviewed comparison passage for a classroom illustration."""
+    prompt = f"{context}\n{question}" if context else question
+    if len(prompt) > 12_000 or contains_message_control(prompt) or re.search(r"https?://|www\.", prompt, re.I):
+        return None
+    task = normalize_for_search(question)
+    if not _APPLICATION.search(task) or not _MORALS_COMPARISON.search(task):
+        return None
+    if not re.search(r"\bphap luat\b", task) or not re.search(r"\bdao duc\b", task):
+        return None
+    if _OUTSIDE.search(normalize_for_search(prompt)) or re.search(
+        r"\b(?:viec|truong hop|tinh huong) cua (?:toi|minh)\b", task,
+    ):
+        return None
+    return _reviewed_excerpt(index, "overlap")
 
 
 def _reviewed_excerpt(index, section):
