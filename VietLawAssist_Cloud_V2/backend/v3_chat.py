@@ -18,6 +18,9 @@ from .academic_attribution import academic_attribution_issue
 from .collateral import has_delivery_scenario
 from .qppl_rules import qppl_barem_issue
 from .edition_tutorial import edition_guidance, edition_issue, edition_tutorial
+from .study_deposit import deposit_guidance, deposit_issue
+from .study_fault import fault_guidance, fault_issue
+from .study_norm import norm_guidance, norm_issue
 from .theory_relations import relation_guidance, relation_issue
 from .request_replay import ReplayError, ReplayResult, request_fingerprint
 from .source_provenance import _verbatim_excerpt, applicability
@@ -400,7 +403,8 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     unsupported_law = invalid_reference and study_only(mode, sources)
     shared = _needs_shared_example(_example_query(question))
     method_hint = (edition_guidance(question) or relation_guidance(question)) if unsupported_law else ""
-    if not (attribution or labels or copied or unsupported_law or shared):
+    example_issue = _study_example_issue(question, draft)
+    if not (attribution or labels or copied or unsupported_law or shared or example_issue):
         return ""
 
     rubric = rubric_issue(
@@ -408,7 +412,7 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
         evidence_text="\n".join(doc.content or "" for doc in sources),
     )
     feedback = " ".join(dict.fromkeys(filter(None, (
-        issue, attribution, labels, rubric, copied, method_hint, _SHARED_HINT if shared else None,
+        issue, attribution, labels, rubric, example_issue, copied, method_hint, _SHARED_HINT if shared else None,
     ))))
     references = _exam_study_sources(sources, required)
     if references:
@@ -599,10 +603,25 @@ def _practice_issue(norm):
     return None
 
 
+_STUDY_CHECKS = (
+    (deposit_guidance, deposit_issue),
+    (fault_guidance, fault_issue),
+    (norm_guidance, norm_issue),
+)
+
+
+def _study_example_issue(question: str, text: str) -> str:
+    return " ".join(problem for _, check in _STUDY_CHECKS if (problem := check(question, text)))
+
+
 def study_guidance(mode, question, as_of):
     """The lookup snapshot is not an event supplied in a classroom exercise."""
     if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
+        lessons = [hint for guide, _ in _STUDY_CHECKS if (hint := guide(question))]
         if hint := edition_guidance(question) or relation_guidance(question):
+            lessons.append(hint)
+        if lessons:
+            hint = " ".join(lessons)
             return "\n" + hint + " "
         query = normalize_for_search(question)
         if _practice_key(query):
@@ -696,7 +715,8 @@ def rubric_issue(mode, text, *, question="", evidence_text=""):
         return qppl_barem_issue(text)
     norm = normalize_for_search(text)
     if mode in {"GENERAL_THEORY", "FREE_CHAT"}:
-        return _open_answer_issue(mode, text, norm, question, evidence_text)
+        return (_study_example_issue(question, text)
+                or _open_answer_issue(mode, text, norm, question, evidence_text))
     terms = {
         "QHPL_STRUCTURE": ("chủ thể", "khách thể", "quyền", "nghĩa vụ"),
         "VPPL_ELEMENTS": ("khách quan", "chủ quan", "chủ thể", "khách thể"),
