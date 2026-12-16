@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 import re
 import sqlite3
@@ -17,6 +18,12 @@ from VietLawAssist_Cloud_V2.rag.effective_text import edition_end
 from .judge_schema import Citation, source_key, strict_json
 
 COURSE_CHUNK_ID = re.compile(r"(?:pr|tb|th)_[a-z0-9][a-z0-9_.-]*")
+# Capture the full token, including an invented section or page suffix. Matching
+# only a valid prefix could turn an unknown reference into a verified one.
+STUDY_TOKEN = re.compile(
+    r"(?<![\w:.-])(?:F-LEARNING:section:|textbook_2023:|(?:TH|TB)_CH|PR_)[\w:.-]*",
+    re.IGNORECASE,
+)
 POINT_PATTERN = re.compile(r"(?m)^[ \t]*([a-zđ])\)[ \t]+", re.IGNORECASE)
 ARTICLE_ALIAS = re.compile(
     r"(?i)([a-z0-9-]+)(?:_d|:)([0-9]+[a-z]?)(?:(?:_k|:)([0-9]+))?(?:(?:_p|:)([a-zđ]))?"
@@ -264,8 +271,15 @@ def claimed_citations(answer: str, provided, required: list[str], catalog: Sourc
     for item in provided:
         yield Citation(source_id=item) if isinstance(item, str) else item
 
-    # Inspect canonical IDs only if they look like legal IDs. Academic links
-    # should be captured by the caller as displayed citation metadata.
+    # Predictions archived from the draft and repair stages can omit link
+    # metadata. Always verify the source labels the student can actually see.
+    for match in STUDY_TOKEN.finditer(answer):
+        label = match[0].rstrip(".")
+        if len(label) > 200:
+            # Bound the identifier without accepting a truncated known prefix.
+            label = "invalid-study-id:" + sha256(label.encode("utf-8")).hexdigest()
+        yield Citation(source_id=label)
+
     for match in re.finditer(r"\b[A-Z][A-Z0-9-]*_D[0-9]+[a-z]?(?:_K[0-9]+)?(?:_P[a-zđ])?\b", answer):
         yield Citation(source_id=match[0])
 
