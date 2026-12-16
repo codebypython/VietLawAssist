@@ -10,7 +10,8 @@ def test_repair_receives_exact_scope_instructions_and_untrusted_draft(server):
     client, worker = server
     draft = worker.drafts[0]
 
-    reply = client.post("/api/v1/chat", json=body())
+    # An explicit example request follows the evidence-only restart path below.
+    reply = client.post("/api/v1/chat", json=body("Cầm cố và thế chấp khác nhau thế nào về việc giao tài sản?"))
 
     assert reply.status_code == 200
     assert reply.json()["telemetry"]["answer_source"] == "llm_repaired"
@@ -25,6 +26,18 @@ def test_repair_receives_exact_scope_instructions_and_untrusted_draft(server):
     data = json.loads(repair[-1]["content"])
     assert data["ban_nhap_can_sua"] == draft
     assert "9999" in data["yeu_cau_doi_chieu"]
+
+
+def test_example_request_restarts_without_the_rejected_derivation(server):
+    client, worker = server
+    draft, good = worker.drafts
+    reply = client.post("/api/v1/chat", json=body()).json()
+    assert len(worker.calls) == 2 and worker.calls[1][:-1] == worker.calls[0]
+    retry = json.loads(worker.calls[1][-1]["content"])
+    assert retry["ban_nhap_can_sua"] == ""
+    assert draft not in str(retry) and "9999" not in str(retry)
+    assert "ví dụ" in retry["yeu_cau_doi_chieu"]
+    assert reply["answer"] == good and reply["telemetry"]["answer_source"] == "llm_repaired"
 
 
 def test_writer_preserves_verified_age_penalty_bracket_and_conclusion():

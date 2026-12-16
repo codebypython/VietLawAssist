@@ -1529,7 +1529,16 @@ def create_app(
                                     sources=model_bundle.evidence, required=reference_ids,
                                     removed_exercises=removed_exercises, invalid_reference=invalid_reference,
                                 )
-                            if study_restart:
+                            law_restart = ""
+                            if trace and invalid_reference and not (study_restart or rewrite or restart_exam):
+                                law_restart = v3_chat.partial_law_retry(review_mode.value, guardrail, allowed_titles)
+                            if law_restart:
+                                correction = law_restart + v3_chat.study_repair_reminder(
+                                    model_bundle.evidence, reference_ids,
+                                )
+                                if guardrail.get("grounding_issue"):
+                                    correction += " " + guardrail["grounding_issue"]
+                            elif study_restart:
                                 correction = study_restart
                             elif restart_exam:
                                 correction = v3_chat.exam_repair_from_evidence(
@@ -1558,7 +1567,7 @@ def create_app(
                                 *llm_messages,
                                 {"role": "user", "content": encode_prompt_data({
                                     "cau_hoi": route_query,
-                                    "ban_nhap_can_sua": "" if rewrite or restart_exam or study_restart else candidate,
+                                    "ban_nhap_can_sua": "" if rewrite or restart_exam or study_restart or law_restart else candidate,
                                     "yeu_cau_doi_chieu": correction,
                                 })},
                             ]

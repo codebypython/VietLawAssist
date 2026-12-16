@@ -550,6 +550,31 @@ def study_repair_from_evidence(*, mode, question, draft, issue, allowed_titles, 
     )
 
 
+def partial_law_retry(mode, report, allowed_titles):
+    """Rebuild a mixed statutory answer without copying unverified details."""
+    if mode not in {"FREE_CHAT", "TRUE_FALSE"}:
+        return ""
+    citations = report.get("citations", ())
+    if not any(ref.get("verified") for ref in citations):
+        return ""
+    reasons = {ref.get("reason") for ref in citations if not ref.get("verified")}
+    hints = []
+    if "OUTSIDE_CONTEXT" in reasons:
+        hints.append("Có dẫn chiếu nằm ngoài đoạn nguồn đã cấp. Bỏ nhận định không được nguồn hỗ trợ.")
+    if reasons & {"MISSING_IN_CORPUS", "MISSING_POINT_IN_CORPUS"}:
+        hints.append("Có dẫn chiếu chưa xác minh được. Không tự đặt số khoản hoặc điểm cho đoạn không đánh số.")
+    if not hints:
+        return ""
+    if mode == "TRUE_FALSE":
+        hints.append("Ghi Đúng hoặc Sai ở dòng đầu, giải thích nhất quán với kết luận và nêu phản ví dụ khi phù hợp.")
+    return (
+        "Viết lại từ câu hỏi và căn cứ trong tin đầu. " + " ".join(hints)
+        + " Giữ nguyên dữ kiện, trả lời từng ý và đưa ví dụ nếu đề yêu cầu. "
+        "Chỉ dẫn điều, khoản, điểm trực tiếp hỗ trợ mỗi kết luận. Nếu thiếu căn cứ, nêu rõ giới hạn. "
+        f"Các điều có trong ngữ cảnh gồm {allowed_titles}."
+    )
+
+
 def exam_repair_from_evidence(mode, *, issue, citation_issue, allowed_titles, sources=(), required=()):
     """Direct the single V3 retry from verified inputs, without a rejected draft."""
     focus = _EXAM_REPAIR_FOCUS[mode]
