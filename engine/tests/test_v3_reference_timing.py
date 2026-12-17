@@ -109,3 +109,38 @@ def test_statutory_illustration_depends_on_retrieved_lesson_text():
     assert "BLDS2015_D611" in example.telemetry["top_k_ids"]
     other = retrieve("Thiên tai có thể gây thiệt hại cho tài sản được bảo hiểm.")
     assert "BLDS2015_D611" not in other.telemetry["top_k_ids"]
+
+
+def test_legal_event_definition_skips_unasked_act_glossaries():
+    from engine.tests.test_v3_packing import textbook
+    from engine.tests.test_v3_retrieval import article
+
+    event = textbook("TH_CH04_SEC04_LEGAL_EVENTS", "Cái chết tự nhiên là sự biến pháp lý làm phát sinh quan hệ mở thừa kế.")
+    inheritance = article(611)
+    glossary = article(3, law="PCTN2018", effective="2019-07-01").model_copy(update={
+        "title": "Giải thích từ ngữ",
+        "content": "Điều 3. Giải thích từ ngữ\nTrong Luật này, các từ ngữ dưới đây được hiểu như sau:\n"
+                   "1. Tham nhũng là hành vi của người có chức vụ, quyền hạn.",
+    })
+    another = article(4, law="SHTT2022", effective="2023-01-01").model_copy(update={
+        "title": "Giải thích từ ngữ",
+        "content": "Trong Luật này, các từ ngữ dưới đây được hiểu như sau:\n1. Quyền sở hữu trí tuệ.",
+    })
+    sources = [event, inheritance, glossary, another]
+    questions = (
+        "Trong môn Pháp luật đại cương, sự biến pháp lý là gì?",
+        "Giải thích khái niệm sự kiện pháp lý. Cho một ví dụ.",
+    )
+    for question in questions:
+        for mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT):
+            result = _study_retrieval(question, mode, sources)
+            assert not result.abstain.should_abstain
+            assert {d.doc_id for d in result.evidence} == {event.doc_id, inheritance.doc_id}
+
+    for statute_question in (
+        "Trong Luật Phòng, chống tham nhũng, từ ngữ được giải thích ở Điều 3 như thế nào?",
+        "Sự biến pháp lý là gì? Phân tích thêm Điều 3 Luật Phòng, chống tham nhũng.",
+        "Tham nhũng được hiểu như thế nào?",
+    ):
+        result = _study_retrieval(statute_question, ArchetypeMode.FREE_CHAT, sources)
+        assert glossary.doc_id in {d.doc_id for d in result.evidence}

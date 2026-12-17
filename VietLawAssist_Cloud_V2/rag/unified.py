@@ -43,6 +43,14 @@ _EDITORIAL_WORDS = frozenset(
     "luat phap quy pham trong cua tra loi giai thich cho the nao nghia la dieu khoan".split()
 )
 _INHERITANCE_COMPUTE = re.compile(r"\b(?:chia|tinh|phan chia|xac dinh|huong)\b")
+_LEGAL_EVENT_DEFINITION = re.compile(
+    r"\b(?:giai thich (?:khai niem )?su (?:kien|bien) phap ly"
+    r"|su (?:kien|bien) phap ly (?:la gi|nghia la gi|duoc hieu the nao))"
+    r"(?: (?:va )?(?:cho|neu|lay) (?:mot )?vi du)?$"
+)
+_ACT_GLOSSARY = re.compile(
+    r"^trong (?:bo )?luat nay (?:cac )?tu ngu (?:duoi day|sau day) duoc hieu nhu sau\b"
+)
 
 
 _EVENT = (
@@ -593,6 +601,21 @@ class UnifiedRetriever:
                 if key not in issue_articles and (not parsed.mentioned_laws or doc.law_code in parsed.mentioned_laws):
                     dated_candidates[key] = candidates.pop(key, doc)
         candidates = {**issue_articles, **course_candidates, **supporting_articles, **dated_candidates, **candidates}
+        if (
+            mode in {ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}
+            and "TH_CH04_SEC04_LEGAL_EVENTS" in course_candidates and not focus
+            and not (parsed.citations or parsed.mentioned_laws or parsed.historical_laws
+                     or parsed.out_of_corpus_law_mentioned)
+            and _LEGAL_EVENT_DEFINITION.search(parsed.normalized_ascii)
+        ):
+            # Keep the selected illustration, required sources and exact hits.
+            # A fuzzy glossary hit limits its definitions to its own act.
+            candidates = {
+                key: doc for key, doc in candidates.items()
+                if doc.doc_type != "article" or key in required_rank or key in issue_articles
+                or not any(_ACT_GLOSSARY.match(normalize_for_search(line))
+                           for line in doc.content.splitlines()[:4])
+            }
         required = list(dict.fromkeys([*selected, *required_rank]))
         for doc_id in required_rank:
             if doc_id in candidates:
