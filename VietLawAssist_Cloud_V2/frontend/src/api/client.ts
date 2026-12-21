@@ -24,8 +24,11 @@ import type {
   Telemetry,
   StatuteArticle,
   CaseAction,
+  FollowUpMode,
   StreamErrorPayload,
   SymbolicAnchor,
+  WhatIfRequest,
+  WhatIfResponse,
 } from "./types";
 
 const invalid = () => new Error("Phản hồi không đúng định dạng. Hãy kiểm tra kết nối với VietLaw.");
@@ -138,6 +141,7 @@ export interface StreamChatParams {
   modelType?: string;
   archetypeMode?: string;
   inheritanceCaseAction?: CaseAction;
+  followUpMode?: FollowUpMode;
   signal?: AbortSignal;
   timeoutMs?: number;
   requestId?: string;
@@ -372,12 +376,18 @@ export const apiClient = {
           model_type: params.modelType ?? "cloud-v2",
           archetype_mode: params.archetypeMode ?? "AUTO",
           inheritance_case_action: params.inheritanceCaseAction ?? "auto",
+          follow_up_mode: params.followUpMode ?? "none",
           stream: true,
         }),
       },
       (res) => readChat(res, params),
       params.timeoutMs ?? 180000,
     ),
+  runWhatIf: (payload: WhatIfRequest) =>
+    requestJson<WhatIfResponse>("/api/v1/chat/what-if", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   searchHybrid: ({
     query,
     topK = 6,

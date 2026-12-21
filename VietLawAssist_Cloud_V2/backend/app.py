@@ -95,7 +95,7 @@ from VietLawAssist_Cloud_V2.backend.study_concepts import (
     theory_application_source,
 )
 from VietLawAssist_Cloud_V2.backend.source_provenance import (
-    claim_links, legal_fields, review_warnings,
+    build_quick_summary, claim_links, legal_fields, review_warnings,
 )
 from VietLawAssist_Cloud_V2.backend.study_scope import (
     LOCAL_REPLIES, STRICT_REFUSAL, STRICT_SCOPE_KINDS, StudyScope, LocalReply,
@@ -144,6 +144,17 @@ class ChatRequest(BaseModel):
     model_type: Optional[str] = "cloud-v2"
     archetype_mode: Optional[str] = "AUTO"
     stream: bool = True
+    follow_up_mode: Literal["none", "why_true_false", "what_if"] = "none"
+
+
+class WhatIfRequest(BaseModel):
+    session_id: Optional[str] = None
+    base_query: str
+    modified_query: str
+    mode: Optional[str] = "AUTO"
+    as_of: Optional[date] = None
+    base_summary: Optional[Dict[str, Any]] = None
+    patches: List[PatchOperation] = Field(default_factory=list)
 
 
 class SearchRequest(BaseModel):
@@ -575,6 +586,23 @@ def create_app(
         temperature = resolve_temperature(resolved_mode)
 
         solving_query = follow_up.query
+        why_prior_turn: Optional[Dict[str, Any]] = None
+        if req.follow_up_mode == "why_true_false":
+            if req.session_id and req.session_id.strip():
+                recent = await _run_blocking(s_store.get_recent_turns, session_id, limit=6)
+                for turn in reversed(recent):
+                    if turn.get("role") == "assistant" and (turn.get("content") or "").strip():
+                        why_prior_turn = turn
+                        break
+            prior_excerpt = ""
+            if why_prior_turn:
+                prior_excerpt = re.sub(r"\s+", " ", (why_prior_turn.get("content") or "")).strip()[:500]
+            solving_query = (
+                f"{solving_query}\n"
+                + (f"Kết luận/lời giải trước đó: {prior_excerpt}\n" if prior_excerpt else "")
+                + "Hãy giải thích rõ 3 phần: (1) Mấu chốt pháp lý quyết định kết luận Đúng/Sai; "
+                "(2) Điều kiện làm đảo ngược kết luận nếu thay đổi dữ kiện; (3) Phản ví dụ ngắn."
+            )
         if cfg.inheritance_follow_up and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             solving_query = normalize_explicit_assets(solving_query)
         scope_kind = scope.kind
@@ -1868,9 +1896,9 @@ def create_app(
                 telemetry["expanded_evidence"] = expanded_hits
                 if strict:
                     final_provenance["statutory_hits"] = [*statutory_hits, *expanded_hits]
+            available_docs = [*evidence, *expanded_docs]
+            final_provenance["claim_links"] = claim_links(answer, list(verified_citations), available_docs)
             if as_of is not None:
-                available_docs = [*evidence, *expanded_docs]
-                final_provenance["claim_links"] = claim_links(answer, list(verified_citations), available_docs)
                 if symbolic is not None and symbolic.inheritance_progress is not None and anchor is None:
                     final_provenance["symbolic_proof"] = symbolic.inheritance_progress
                 warnings = review_warnings(
@@ -1895,6 +1923,30 @@ def create_app(
                 telemetry["as_of"] = as_of.isoformat()
                 if "symbolic_proof" in final_provenance:
                     telemetry["symbolic_proof"] = final_provenance["symbolic_proof"]
+            if req.follow_up_mode == "why_true_false" and status != "answer":
+                prior_prov = (why_prior_turn or {}).get("provenance") or {}
+                prior_qs = prior_prov.get("quick_summary") or {}
+                prior_verdict = prior_qs.get("verdict") or "Kết luận ở lượt trước"
+                basis_list = prior_qs.get("legal_basis") or [
+                    h.get("doc_id") for h in (final_provenance.get("statutory_hits") or []) if h.get("doc_id")
+                ][:4]
+                basis_text = ", ".join(basis_list) if basis_list else "các căn cứ pháp lý đã trích xuất trong kho"
+                answer = (
+                    f"### 1. Mấu chốt pháp lý quyết định kết luận\n"
+                    f"- Kết luận hiện tại: **{prior_verdict}**.\n"
+                    f"- Điểm quyết định dựa trực tiếp vào: {basis_text}.\n\n"
+                    f"### 2. Điều kiện đảo ngược kết luận\n"
+                    f"- Nếu thay đổi dữ kiện cốt lõi (như độ tuổi, lỗi, năng lực hành vi, di chúc hợp pháp hoặc người thừa kế thuộc Điều 644 BLDS 2015), điều kiện áp dụng quy phạm sẽ chuyển sang trường hợp khác và kết luận có thể đảo ngược.\n\n"
+                    f"### 3. Phản ví dụ ngắn\n"
+                    f"- Bạn có thể bấm **Thử đổi dữ kiện (What-if)** ngay bên dưới để thay trực tiếp một dữ kiện (tuổi, tài sản, di chúc, lỗi) và đối chiếu bảng Trước → Sau."
+                )
+                status = "answer"
+                error = None
+                answer_source = "why_guided_fallback"
+                final_provenance["claim_links"] = claim_links(answer, list(verified_citations), available_docs)
+            final_provenance["quick_summary"] = build_quick_summary(
+                answer, resolved_mode.value, final_provenance, anchor or final_provenance.get("symbolic_proof"),
+            )
             turn_id = None if exam_part else s_store.append_turn(
                 session_id, "assistant", answer, mode=resolved_mode.value,
                 provenance=final_provenance, telemetry=telemetry,
@@ -2458,6 +2510,216 @@ def create_app(
     async def verify_guardrail(req: GuardrailAuditRequest) -> Dict[str, Any]:
         store: CorpusStore = app.state.corpus_store
         return audit_citations_against_corpus(req.text, store)
+
+    @app.post("/api/v1/chat/what-if", tags=["Chat"])
+    async def chat_what_if(req: WhatIfRequest, response: Response, request: Request) -> Dict[str, Any]:
+        """Re-evaluate a query with modified facts and return a structured Before/After diff."""
+        from pathlib import Path
+        resolved = detect_archetype_mode(req.modified_query or req.base_query, req.mode or "AUTO")
+        before_summary: Dict[str, Any] = dict(req.base_summary or {})
+        after_answer = ""
+        after_provenance: Dict[str, Any] = {}
+        after_anchor: Optional[Dict[str, Any]] = None
+        diff_lines: List[str] = []
+
+        if resolved == ArchetypeMode.CIVIL_INHERIT:
+            try:
+                before_res = run_inheritance_verification(query=req.base_query)
+                after_res = run_inheritance_verification(
+                    query=req.modified_query,
+                    patches=req.patches or None,
+                )
+                before_v2 = before_res.get("v2_result") or before_res.get("result") or {}
+                after_v2 = after_res.get("v2_result") or after_res.get("result") or {}
+                before_alloc_list = before_v2.get("allocations") or []
+                after_alloc_list = after_v2.get("allocations") or []
+                before_verdict = str(
+                    before_v2.get("verdict")
+                    or "; ".join(
+                        f"{a.get('heir_name') or a.get('name')}: {int(a.get('amount_vnd', 0)):,} đ ({a.get('exact_fraction', '')})"
+                        for a in before_alloc_list
+                        if a.get("heir_name") or a.get("name")
+                    )
+                )
+                after_verdict = str(
+                    after_v2.get("verdict")
+                    or "; ".join(
+                        f"{a.get('heir_name') or a.get('name')}: {int(a.get('amount_vnd', 0)):,} đ ({a.get('exact_fraction', '')})"
+                        for a in after_alloc_list
+                        if a.get("heir_name") or a.get("name")
+                    )
+                )
+                before_steps = list(before_v2.get("steps") or before_v2.get("arithmetic_steps") or [])
+                after_steps = list(after_v2.get("steps") or after_v2.get("arithmetic_steps") or [])
+                if not before_summary:
+                    before_summary = {
+                        "verdict": before_verdict,
+                        "conclusion_type": "symbolic",
+                        "key_points": before_steps[:4],
+                        "legal_basis": list(before_v2.get("citations") or [])[:6],
+                    }
+                after_summary = {
+                    "verdict": after_verdict,
+                    "conclusion_type": "symbolic",
+                    "key_points": after_steps[:4],
+                    "legal_basis": list(after_v2.get("citations") or [])[:6],
+                }
+                before_alloc = {
+                    (a.get("heir_name") or a.get("name")): a.get("amount_vnd")
+                    for a in before_alloc_list
+                    if (a.get("heir_name") or a.get("name"))
+                }
+                after_alloc = {
+                    (a.get("heir_name") or a.get("name")): a.get("amount_vnd")
+                    for a in after_alloc_list
+                    if (a.get("heir_name") or a.get("name"))
+                }
+                for person in sorted(set(before_alloc) | set(after_alloc)):
+                    b_amt = before_alloc.get(person)
+                    a_amt = after_alloc.get(person)
+                    if b_amt != a_amt:
+                        diff_lines.append(
+                            f"{person}: {b_amt:,} đ → {a_amt:,} đ"
+                            if isinstance(b_amt, int) and isinstance(a_amt, int)
+                            else f"{person}: {b_amt} → {a_amt}"
+                        )
+                after_answer = after_res.get("solution_text") or "\n".join(after_steps or [after_verdict])
+                after_anchor = after_v2
+                before_cits = set(before_summary.get("legal_basis") or [])
+                after_cits = set(after_summary.get("legal_basis") or [])
+                changed_cits = sorted(before_cits ^ after_cits)
+                return {
+                    "mode": resolved.value,
+                    "before_summary": before_summary,
+                    "after_summary": after_summary,
+                    "changed": bool(diff_lines) or (before_summary.get("verdict") != after_summary.get("verdict")),
+                    "diff_lines": diff_lines or (
+                        [f"Kết luận: {before_summary.get('verdict')} → {after_summary.get('verdict')}"]
+                        if before_summary.get("verdict") != after_summary.get("verdict")
+                        else ["Kết luận và mức chia thừa kế không thay đổi."]
+                    ),
+                    "changed_citations": changed_cits,
+                    "after_answer": after_answer,
+                    "after_provenance": {"quick_summary": after_summary},
+                    "after_symbolic_anchor": after_anchor,
+                }
+            except Exception:
+                pass
+
+        if resolved == ArchetypeMode.CRIMINAL_AGE:
+            try:
+                db_path = getattr(app.state.corpus_store, "db_path", None) or Path(cfg.db_path)
+                before_age = run_criminal_age_verification(query=req.base_query, db_path=db_path)
+                after_age = run_criminal_age_verification(query=req.modified_query, db_path=db_path)
+                before_verdict = str(before_age.get("conclusion") or "")
+                after_verdict = str(after_age.get("conclusion") or "")
+                if not before_summary:
+                    before_summary = {
+                        "verdict": before_verdict,
+                        "conclusion_type": "symbolic",
+                        "key_points": [
+                            x for x in (
+                                f"Độ tuổi: {before_age.get('age_str')}",
+                                f"Phân loại tội: {before_age.get('severity')}",
+                                f"Đáp ứng điều kiện tuổi: {'Có' if before_age.get('is_liable') else 'Không'}",
+                            ) if not x.endswith("None")
+                        ],
+                        "legal_basis": list(before_age.get("applicable_articles") or [])[:6],
+                    }
+                after_summary = {
+                    "verdict": after_verdict,
+                    "conclusion_type": "symbolic",
+                    "key_points": [
+                        x for x in (
+                            f"Độ tuổi: {after_age.get('age_str')}",
+                            f"Phân loại tội: {after_age.get('severity')}",
+                            f"Đáp ứng điều kiện tuổi: {'Có' if after_age.get('is_liable') else 'Không'}",
+                        ) if not x.endswith("None")
+                    ],
+                    "legal_basis": list(after_age.get("applicable_articles") or [])[:6],
+                }
+                if before_age.get("age_str") != after_age.get("age_str"):
+                    diff_lines.append(f"Độ tuổi: {before_age.get('age_str')} → {after_age.get('age_str')}")
+                if before_age.get("is_liable") != after_age.get("is_liable"):
+                    diff_lines.append(
+                        f"Trách nhiệm hình sự: {'Đáp ứng điều kiện tuổi' if before_age.get('is_liable') else 'Không đủ tuổi'} → "
+                        f"{'Đáp ứng điều kiện tuổi' if after_age.get('is_liable') else 'Không đủ tuổi'}"
+                    )
+                if before_verdict != after_verdict and not diff_lines:
+                    diff_lines.append(f"Kết luận: {before_verdict} → {after_verdict}")
+                before_cits = set(before_summary.get("legal_basis") or [])
+                after_cits = set(after_summary.get("legal_basis") or [])
+                changed_cits = sorted(before_cits ^ after_cits)
+                return {
+                    "mode": resolved.value,
+                    "before_summary": before_summary,
+                    "after_summary": after_summary,
+                    "changed": bool(diff_lines) or (before_verdict != after_verdict),
+                    "diff_lines": diff_lines or ["Kết luận tuổi chịu TNHS không thay đổi."],
+                    "changed_citations": changed_cits,
+                    "after_answer": after_age.get("solution_text") or after_verdict,
+                    "after_provenance": {"quick_summary": after_summary},
+                    "after_symbolic_anchor": after_age.get("v2_result"),
+                }
+            except Exception:
+                pass
+
+        if not before_summary:
+            base_chat = ChatRequest(
+                query=req.base_query,
+                session_id=f"whatif-base-{uuid.uuid4().hex[:10]}",
+                as_of=req.as_of,
+                archetype_mode=req.mode or "AUTO",
+                stream=False,
+            )
+            base_payload, _ = await _answer(base_chat, response, request, trace=None)
+            before_summary = (base_payload.get("provenance") or {}).get("quick_summary") or {
+                "verdict": (base_payload.get("answer") or "").splitlines()[0] if base_payload.get("answer") else "",
+                "conclusion_type": "analysis",
+                "key_points": [],
+                "legal_basis": [],
+            }
+
+        mod_chat = ChatRequest(
+            query=req.modified_query,
+            session_id=f"whatif-mod-{uuid.uuid4().hex[:10]}",
+            as_of=req.as_of,
+            archetype_mode=req.mode or "AUTO",
+            stream=False,
+        )
+        mod_payload, _ = await _answer(mod_chat, response, request, trace=None)
+        after_provenance = mod_payload.get("provenance") or {}
+        after_summary = after_provenance.get("quick_summary") or {
+            "verdict": (mod_payload.get("answer") or "").splitlines()[0] if mod_payload.get("answer") else "",
+            "conclusion_type": "analysis",
+            "key_points": [],
+            "legal_basis": [],
+        }
+        after_answer = mod_payload.get("answer") or ""
+        after_anchor = mod_payload.get("symbolic_anchor")
+        before_verdict = str(before_summary.get("verdict") or "").strip()
+        after_verdict = str(after_summary.get("verdict") or "").strip()
+        changed = before_verdict != after_verdict
+        if changed:
+            diff_lines.append(f"Kết luận: {before_verdict} → {after_verdict}")
+        else:
+            diff_lines.append("Kết luận chính giữ nguyên; kiểm tra chi tiết lập luận bên dưới.")
+        before_cits = set(before_summary.get("legal_basis") or [])
+        after_cits = set(after_summary.get("legal_basis") or [])
+        changed_cits = sorted(before_cits ^ after_cits)
+        if changed_cits:
+            diff_lines.append(f"Căn cứ thay đổi: {', '.join(changed_cits)}")
+        return {
+            "mode": mod_payload.get("mode") or resolved.value,
+            "before_summary": before_summary,
+            "after_summary": after_summary,
+            "changed": changed or bool(changed_cits),
+            "diff_lines": diff_lines,
+            "changed_citations": changed_cits,
+            "after_answer": after_answer,
+            "after_provenance": after_provenance,
+            "after_symbolic_anchor": after_anchor,
+        }
 
     # -----------------------------------------------------------------------
     # Feedback Flywheel Route (1)

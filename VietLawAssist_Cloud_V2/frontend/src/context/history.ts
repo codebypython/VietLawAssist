@@ -238,11 +238,21 @@ export function publicTurn(t: Turn): Turn {
       answer_source: string(p.answer_source),
       as_of: string(p.as_of ?? m?.as_of),
       ...legalUpdate(p),
+      quick_summary:
+        p.quick_summary && typeof p.quick_summary === "object"
+          ? {
+              verdict: string(p.quick_summary.verdict) || "",
+              conclusion_type: string(p.quick_summary.conclusion_type),
+              key_points: list(p.quick_summary.key_points),
+              legal_basis: list(p.quick_summary.legal_basis),
+            }
+          : undefined,
       claim_links: Array.isArray(p.claim_links)
         ? p.claim_links
             .filter((l) => l && string(l.source_id) && string(l.quote) && string(l.claim))
-            .map(({ source_id, quote, claim, clause_number, point }) => ({
+            .map(({ source_id, source_type, quote, claim, clause_number, point }) => ({
               source_id,
+              ...(source_type === "article" || source_type === "textbook" ? { source_type } : {}),
               quote,
               claim,
               clause_number: parseClauseNumber(clause_number),

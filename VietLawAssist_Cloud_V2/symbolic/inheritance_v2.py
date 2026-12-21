@@ -585,7 +585,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     )
     forced_heirs = [h for h in state.heirs if _is_art_644_forced_heir(h)]
 
-    if has_effective_will:
+    if has_effective_will and forced_heirs:
         citations.append("Điều 644 BLDS 2015")
     if not has_effective_will:
         steps.append("Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.")

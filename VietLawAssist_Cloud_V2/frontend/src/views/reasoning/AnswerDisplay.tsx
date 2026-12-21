@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Check, LoaderCircle, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { BookOpen, Check, GitCompareArrows, HelpCircle, LoaderCircle, RefreshCw, Scale, ThumbsDown, ThumbsUp, Zap } from "lucide-react";
 import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
@@ -15,6 +15,7 @@ import { focusEditor, modes } from "./constants";
 import { readAhead, locationLabel } from "@/context/article-lookup";
 import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
 import { ExamOverview } from "./ExamOverview";
+import WhatIfPanel from "./WhatIfPanel";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -315,6 +316,9 @@ function Clarify({ mode }: { mode: string }) {
 // Draft changes update the workspace context. Keep that subscription in the
 // controls that need it, so a keystroke doesn't rebuild each table and source.
 export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest }: AnswerProps) {
+  const { active, submitFollowUp, cannotSend } = useWorkspaceSessions();
+  const [viewMode, setViewMode] = useState<"full" | "quick">("full");
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
   const evidence = useMemo(() => annotate(t), [t]);
   const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
     () => assess(t, evidence),
@@ -459,7 +463,109 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             open={open}
           />
         )}
-        {showDetails && structured && (
+        {t.state === "done" && t.answer && !scopeOnly && (
+          <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải">
+            <button
+              type="button"
+              className={"view-mode-pill " + (viewMode === "quick" ? "active" : "")}
+              onClick={() => setViewMode("quick")}
+            >
+              <Zap size={14} /> Kết luận nhanh
+            </button>
+            <button
+              type="button"
+              className={"view-mode-pill " + (viewMode === "full" ? "active" : "")}
+              onClick={() => setViewMode("full")}
+            >
+              <BookOpen size={14} /> Lời giải đầy đủ theo barem
+            </button>
+          </div>
+        )}
+        {t.state === "done" && t.provenance?.quick_summary && !scopeOnly && (viewMode === "quick" || Boolean(t.provenance.quick_summary.verdict)) && (
+          <section className={"quick-summary-card " + (viewMode === "quick" ? "focused" : "")} aria-label="Kết luận nhanh">
+            <div className="quick-summary-head">
+              <strong>Kết luận nhanh</strong>
+              {viewMode === "quick" && (
+                <button type="button" className="quiet small" onClick={() => setViewMode("full")}>
+                  Mở lời giải đầy đủ theo barem
+                </button>
+              )}
+            </div>
+            {t.provenance.quick_summary.verdict && (
+              <p className="quick-summary-verdict">{t.provenance.quick_summary.verdict}</p>
+            )}
+            {viewMode === "quick" && t.provenance.quick_summary.key_points.length > 0 && (
+              <ul className="quick-summary-points">
+                {t.provenance.quick_summary.key_points.map((pt, idx) => (
+                  <li key={idx}>{pt}</li>
+                ))}
+              </ul>
+            )}
+            {t.provenance.quick_summary.legal_basis.length > 0 && (
+              <div className="quick-summary-basis">
+                <span>Căn cứ:</span>
+                {t.provenance.quick_summary.legal_basis.map((cid) => {
+                  const tbHit = [...(t.provenance?.textbook_hits ?? []), ...evidence.sources].find((h) => h.doc_id === cid);
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      className="citation-chip"
+                      onClick={() =>
+                        open(
+                          tbHit && tbHit.doc_type !== "article"
+                            ? { studyNote: tbHit, asOf }
+                            : { articleId: cid, asOf },
+                        )
+                      }
+                    >
+                      {cid}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+        {t.state === "done" && t.provenance?.claim_links && t.provenance.claim_links.length > 0 && !scopeOnly && (
+          <AnswerSection title="Luận điểm & Căn cứ (bấm để xem điều luật/giáo trình)" badge={t.provenance.claim_links.length}>
+            <ul className="claim-links-list">
+              {t.provenance.claim_links.slice(0, 12).map((cl, idx) => {
+                const tbHit = cl.source_type === "textbook"
+                  ? [...(t.provenance?.textbook_hits ?? []), ...evidence.sources].find((h) => h.doc_id === cl.source_id)
+                  : undefined;
+                return (
+                  <li key={idx}>
+                    <button
+                      type="button"
+                      className="claim-link-btn"
+                      onClick={() =>
+                        open(
+                          cl.source_type === "textbook" && tbHit
+                            ? { studyNote: tbHit, quote: cl.quote, asOf }
+                            : {
+                                articleId: cl.source_id,
+                                clauses: cl.clause_number != null ? [cl.clause_number] : undefined,
+                                point: cl.point,
+                                quote: cl.quote,
+                                asOf,
+                              },
+                        )
+                      }
+                    >
+                      <span className={"claim-badge " + (cl.source_type === "textbook" ? "tb" : "law")}>
+                        <Scale size={12} />
+                        {cl.source_type === "textbook" ? "Giáo trình" : "Điều luật"} · {cl.source_id}
+                      </span>
+                      <span className="claim-text">{cl.claim}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </AnswerSection>
+        )}
+        {showDetails && structured && viewMode === "full" && (
           <>
             <AnswerSection title="Chương trình hiểu đề">
               <Understanding data={interpretation} mode={mode} displayField={displayField} />
@@ -470,11 +576,11 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             </AnswerSection>
           </>
         )}
-        {showDetails && structured ? (
+        {viewMode === "full" && (showDetails && structured ? (
           <AnswerSection title={references ? "Phản hồi" : origin?.startsWith("Mô hình") ? "Lời giải của AI" : "Lời giải"} expanded>
             {answerBody}
           </AnswerSection>
-        ) : answerBody}
+        ) : answerBody)}
         {showDetails && (
           <>
             {!references && (law || math || statement || reasons.length > 0) && (
@@ -507,6 +613,41 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       </div>
       {t.state !== "waiting" && t.answer && (
         <>
+          <div className="turn-interactive-bar" data-no-export>
+            <button
+              type="button"
+              className="soft small"
+              disabled={cannotSend}
+              onClick={() =>
+                void submitFollowUp(
+                  `Tại sao kết luận của bài "${t.query.slice(0, 120)}" lại đúng hoặc sai?`,
+                  mode || "AUTO",
+                  "why_true_false",
+                )
+              }
+            >
+              <HelpCircle size={14} /> Tại sao kết luận này đúng/sai?
+            </button>
+            <button
+              type="button"
+              className={"soft small " + (whatIfOpen ? "active" : "")}
+              onClick={() => setWhatIfOpen((v) => !v)}
+            >
+              <GitCompareArrows size={14} /> Thử đổi dữ kiện (What-if)
+            </button>
+          </div>
+          {whatIfOpen && (
+            <WhatIfPanel
+              sessionId={active.serverId}
+              baseQuery={t.query}
+              mode={mode}
+              asOf={asOf}
+              baseSummary={t.provenance?.quick_summary}
+              facts={interpretation?.facts}
+              open={open}
+              onClose={() => setWhatIfOpen(false)}
+            />
+          )}
           <AnswerActions
             originalQuestion={exam || t.query.length > 100 || /[\r\n]/.test(t.query) ? t.query : undefined}
             rootId={rootId}

@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Pin,
   Scale,
+  Search,
   SquarePen,
   Trash2,
   Activity,
@@ -18,7 +19,7 @@ import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Session } from "@/context/history";
 import { describeError } from "@/api/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
-import { focusEditor } from "@/views/reasoning/constants";
+import { focusEditor, modes } from "@/views/reasoning/constants";
 
 export const routes = [
   { path: "/", name: "Giải đề", icon: SquarePen },
@@ -152,8 +153,25 @@ export default function AppSidebar({
 }) {
   const { active, sessions, select, create, profile, portal } = useWorkspaceSessions();
   const [edit, manage] = useState<Session | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [modeFilter, setModeFilter] = useState("ALL");
+  const normalizedSearch = searchTerm.trim().toLowerCase();
   const list = sessions
     .filter((s) => s.custom || s.pinned || s.draft || s.turns.length)
+    .filter((s) => {
+      if (modeFilter !== "ALL") {
+        const hasMode = s.mode === modeFilter || s.turns.some((t) => (t.provenance?.mode || t.mode) === modeFilter);
+        if (!hasMode) return false;
+      }
+      if (!normalizedSearch) return true;
+      if (s.title.toLowerCase().includes(normalizedSearch)) return true;
+      if (s.draft.toLowerCase().includes(normalizedSearch)) return true;
+      return s.turns.some(
+        (t) =>
+          t.query.toLowerCase().includes(normalizedSearch) ||
+          (t.answer && t.answer.toLowerCase().includes(normalizedSearch)),
+      );
+    })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
   return (
     <aside className="side">
@@ -200,8 +218,36 @@ export default function AppSidebar({
         <History size={15} />
         {portal ? "Bài trong tab" : "Lịch sử trên máy"}
       </div>
+      <div className="history-filter">
+        <div className="history-search-box">
+          <Search size={13} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Tìm bài đã lưu"
+            placeholder="Tìm bài đã lưu..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <select
+          aria-label="Lọc theo dạng bài"
+          value={modeFilter}
+          onChange={(e) => setModeFilter(e.target.value)}
+        >
+          <option value="ALL">Tất cả dạng bài</option>
+          {Object.entries(modes)
+            .filter(([k]) => k !== "AUTO")
+            .map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+        </select>
+      </div>
       <div className="history">
-        {!list.length && <p>Bài học của bạn sẽ hiện ở đây.</p>}
+        {!list.length && (
+          <p>{normalizedSearch || modeFilter !== "ALL" ? "Không tìm thấy bài phù hợp." : "Bài học của bạn sẽ hiện ở đây."}</p>
+        )}
         {list.map((s) => (
           <div key={s.id} className={"session " + (active === s && path === "/" ? "active" : "")}>
             <button

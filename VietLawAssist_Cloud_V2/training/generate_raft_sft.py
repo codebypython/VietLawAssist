@@ -1338,6 +1338,15 @@ def generate_raft_sft_datasets(
                 leaked_a, _ = is_holdout_leak(answer, holdout_items, jaccard_threshold=0.35, min_substring_chars=28)
                 if leaked_q or leaked_a:
                     continue
+                if any(
+                    c.law_code and c.article_number is not None
+                    and not any(
+                        d.doc_type == "article" and d.law_code == c.law_code and d.article_number == c.article_number
+                        for d in pool.by_id.values()
+                    )
+                    for c in parse_legal_query(answer).citations
+                ):
+                    continue
 
                 seen_questions.add(norm_q)
                 seen_answers.add(norm_a)
@@ -1365,6 +1374,26 @@ def generate_raft_sft_datasets(
                     evidence_bundle=bundle,
                     symbolic_anchor=anchor,
                 )
+                prompt_len = sum(len(m.get("content", "")) for m in messages)
+                if prompt_len > 5450 and bundle_override is None:
+                    excess = prompt_len - 5450
+                    bundle, oracle_ids, dist_ids = pool.make_raft_bundle(
+                        query=query,
+                        mode=mode_enum,
+                        oracle_docs=oracle_docs,
+                        rng=rng,
+                        hard_distractor_ids=hard_dist,
+                        inject_distractors=False,
+                        max_context_chars=max(700, 1900 - excess - 150),
+                    )
+                    if abstain_reason == "PASS_QUOTED_TEXT":
+                        bundle.abstain.reason = AbstainReason.PASS_QUOTED_TEXT
+                    messages = build_messages(
+                        query=query,
+                        mode=mode_enum,
+                        evidence_bundle=bundle,
+                        symbolic_anchor=anchor,
+                    )
                 messages.append({"role": "assistant", "content": answer})
 
                 rec_id = f"SFT_{mode_name}_{len(mode_records) + 1:04d}"

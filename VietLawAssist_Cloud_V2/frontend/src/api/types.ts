@@ -178,14 +178,46 @@ export interface ExamProvenance {
   parts: ExamPart[];
 }
 
+export type FollowUpMode = "none" | "why_true_false" | "what_if";
+
+export interface QuickSummary {
+  verdict: string;
+  conclusion_type?: string;
+  key_points: string[];
+  legal_basis: string[];
+}
+
+export interface WhatIfRequest {
+  session_id?: string | null;
+  base_query: string;
+  modified_query: string;
+  mode?: string;
+  as_of?: string;
+  base_summary?: QuickSummary;
+}
+
+export interface WhatIfResponse {
+  mode: string;
+  before_summary: QuickSummary;
+  after_summary: QuickSummary;
+  changed: boolean;
+  diff_lines: string[];
+  changed_citations: string[];
+  after_answer: string;
+  after_provenance: Provenance;
+  after_symbolic_anchor?: SymbolicAnchor | null;
+}
+
 export interface Provenance extends ModelUse, ChatMetadata {
   exam?: ExamProvenance;
   textbook298?: import("../context/textbook").BookTrace;
   warnings?: string[];
   session_id?: string;
   mode?: string;
+  quick_summary?: QuickSummary;
   claim_links?: {
     source_id: string;
+    source_type?: "article" | "textbook";
     quote: string;
     claim: string;
     clause_number?: ClauseNumber;

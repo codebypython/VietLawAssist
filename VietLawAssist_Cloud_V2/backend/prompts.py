@@ -147,13 +147,21 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
     )
     if re.search(age_fact, norm) and (re.search(offense_fact, norm) or age_assessment):
         return ArchetypeMode.CRIMINAL_AGE
+    if re.search(r"\b(?:he thong van ban quy pham phap luat|nguon phap luat|hinh thuc phap luat|bo may nha nuoc)\b", norm):
+        return ArchetypeMode.GENERAL_THEORY
+    if (
+        re.search(r"\btheo dieu \d+\b", norm)
+        and re.search(r"\b(?:luat|bo luat|nghi dinh|thong tu)\b", norm)
+        and not re.search(r"\b(?:so sanh|phan biet|khai niem|dac diem|ban chat|vai tro|giong va khac nhau)\b", norm)
+    ):
+        return ArchetypeMode.FREE_CHAT
     if re.search(r"\bgiai thich\b", norm) and re.search(
         r"\b(?:ly luan|nha nuoc|phap luat|phap ly|bo luat|blds|blhs|hien phap|hop dong|dieu \d+)\b",
         norm,
     ):
         return ArchetypeMode.GENERAL_THEORY
     if re.search(
-        r"\b(so sanh|phan biet|khai niem|dac diem|nguyen tac|ban chat|vai tro|dac trung|thuoc tinh|moi quan he giua)\b",
+        r"\b(so sanh|phan biet|giong va khac nhau|khai niem|dac diem|nguyen tac|ban chat|vai tro|dac trung|thuoc tinh|moi quan he giua)\b",
         norm,
     ):
         return ArchetypeMode.GENERAL_THEORY

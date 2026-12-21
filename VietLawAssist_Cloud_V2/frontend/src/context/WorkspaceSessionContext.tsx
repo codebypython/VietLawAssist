@@ -395,9 +395,12 @@ function useNotebook() {
       t === last && t.state === "failed" && !t.expired &&
       !pendingSession && connection === "online" && !conflict);
   }
-  async function submit(retry?: Turn) {
+  async function submit(
+    retry?: Turn,
+    override?: { query: string; mode?: string; followUpMode?: import("../api/types").FollowUpMode },
+  ) {
     const { id, serverId, mode, action, draft } = active;
-    const query = (retry?.query ?? draft).trim();
+    const query = (override?.query ?? retry?.query ?? draft).trim();
     const coordinate = portal && features.reader_sync === true;
     const repeated = last?.state === "failed" && query === last.query &&
       (retry === last || (mode === last.mode && action === last.action)) ? last : undefined;
@@ -417,7 +420,7 @@ function useNotebook() {
       query,
       requestId: repeated?.requestId ?? createRequestId(),
       state: "waiting",
-      mode: retry?.mode ?? mode,
+      mode: override?.mode ?? retry?.mode ?? mode,
       action: retry?.action ?? action,
       notice: coordinate && studyWrites.writing ? "Đang lưu giáo trình trước khi gửi" : "Đang gửi đề",
       startedAt: Date.now(),
@@ -428,7 +431,7 @@ function useNotebook() {
         s.turns[s.turns.length - 1]?.id === last.id
         ? [...s.turns.slice(0, -1), turn]
         : [...s.turns, turn],
-      draft: retry && s.draft !== query ? s.draft : "",
+      draft: override ? s.draft : retry && s.draft !== query ? s.draft : "",
       action: "auto",
       title: s.turns.length || s.custom ? s.title : titleFrom(query),
     }));
@@ -459,6 +462,7 @@ function useNotebook() {
             messages: priorHistory(active),
             archetypeMode: turn.mode,
             inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
+            followUpMode: override?.followUpMode ?? "none",
             signal,
             onSession: (serverId) => patch({ serverId }, id),
             onStage: (notice) => changeTurn(id, turn.id, { notice }),
@@ -583,6 +587,8 @@ function useNotebook() {
     remove,
     patch,
     submit,
+    submitFollowUp: (query: string, mode?: string, followUpMode: import("../api/types").FollowUpMode = "why_true_false") =>
+      submit(undefined, { query, mode, followUpMode }),
     rate,
     download,
     cannotSend,

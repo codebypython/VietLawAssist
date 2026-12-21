@@ -272,6 +272,16 @@ def generate_dpo_datasets(
                 leaked_a, _ = is_holdout_leak(chosen, holdout_items, jaccard_threshold=0.35, min_substring_chars=28)
                 if leaked_q or leaked_a:
                     continue
+                from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+                if any(
+                    c.law_code and c.article_number is not None
+                    and not any(
+                        d.doc_type == "article" and d.law_code == c.law_code and d.article_number == c.article_number
+                        for d in pool.by_id.values()
+                    )
+                    for c in parse_legal_query(chosen).citations
+                ):
+                    continue
                 seen_questions.add(norm_q)
 
                 bundle, oracle_ids, dist_ids = pool.make_raft_bundle(
@@ -288,6 +298,24 @@ def generate_dpo_datasets(
                     evidence_bundle=bundle,
                     symbolic_anchor=anchor,
                 )
+                prompt_len = sum(len(m.get("content", "")) for m in prompt_msgs)
+                if prompt_len > 5450:
+                    excess = prompt_len - 5450
+                    bundle, oracle_ids, dist_ids = pool.make_raft_bundle(
+                        query=query,
+                        mode=mode_enum,
+                        oracle_docs=oracle_docs,
+                        rng=rng,
+                        hard_distractor_ids=hard_dist,
+                        inject_distractors=False,
+                        max_context_chars=max(700, 1900 - excess - 150),
+                    )
+                    prompt_msgs = build_messages(
+                        query=query,
+                        mode=mode_enum,
+                        evidence_bundle=bundle,
+                        symbolic_anchor=anchor,
+                    )
 
                 err_cat = cats[len(mode_records) % len(cats)]
                 rejected = _corrupt_to_rejected(mode=mode_name, category=err_cat, chosen=chosen)

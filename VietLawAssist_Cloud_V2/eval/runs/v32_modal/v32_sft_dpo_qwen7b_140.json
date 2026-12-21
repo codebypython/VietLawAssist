@@ -1,0 +1,1578 @@
+{
+  "tag": "v32_sft_dpo_qwen7b",
+  "adapter_path": "/vol/checkpoints/dpo_v32",
+  "total_cases": 140,
+  "elapsed_sec": 9046.0,
+  "metrics": {
+    "mode_match_rate": 1.0,
+    "true_false_accuracy": null,
+    "pass_8_of_10_rate": 0.8214,
+    "key_evidence_rate": 0.8359,
+    "doc_only_fallback_rate": 0.0156,
+    "fabricated_statutes": 101,
+    "inheritance_math_errors": 0,
+    "conclusion_altering_speculation": 0
+  },
+  "counts": {
+    "mode_matches": 140,
+    "tf_correct": 0,
+    "tf_total": 0,
+    "pass_8_of_10": 115,
+    "key_evidence_hits": 107,
+    "key_evidence_total": 128,
+    "doc_only_count": 2,
+    "non_abstain_total": 128
+  },
+  "rows": [
+    {
+      "id": "BLIND_INH_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 650"
+      ],
+      "tf_ok": null,
+      "visible_len": 1994
+    },
+    {
+      "id": "BLIND_INH_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1805
+    },
+    {
+      "id": "BLIND_INH_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2679
+    },
+    {
+      "id": "BLIND_INH_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1548
+    },
+    {
+      "id": "BLIND_INH_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2155
+    },
+    {
+      "id": "BLIND_AGE_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2614
+    },
+    {
+      "id": "BLIND_AGE_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 417"
+      ],
+      "tf_ok": null,
+      "visible_len": 2013
+    },
+    {
+      "id": "BLIND_AGE_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2121
+    },
+    {
+      "id": "BLIND_AGE_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1850
+    },
+    {
+      "id": "BLIND_AGE_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1863
+    },
+    {
+      "id": "BLIND_VPPL_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2459
+    },
+    {
+      "id": "BLIND_VPPL_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 172"
+      ],
+      "tf_ok": null,
+      "visible_len": 2745
+    },
+    {
+      "id": "BLIND_VPPL_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1630
+    },
+    {
+      "id": "BLIND_VPPL_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 4.0,
+      "unverified_citations": [
+        "HNGD2014 Điều 167"
+      ],
+      "tf_ok": null,
+      "visible_len": 3422
+    },
+    {
+      "id": "BLIND_VPPL_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 410"
+      ],
+      "tf_ok": null,
+      "visible_len": 1735
+    },
+    {
+      "id": "BLIND_QHPL_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1356
+    },
+    {
+      "id": "BLIND_QHPL_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 78",
+        "BLDS2015 Điều 17"
+      ],
+      "tf_ok": null,
+      "visible_len": 1197
+    },
+    {
+      "id": "BLIND_QHPL_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 46",
+        "BLDS2015 Điều 47",
+        "BLDS2015 Điều 48",
+        "BLDS2015 Điều 49"
+      ],
+      "tf_ok": null,
+      "visible_len": 1455
+    },
+    {
+      "id": "BLIND_QHPL_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 8.5,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 197
+    },
+    {
+      "id": "BLIND_QHPL_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 14"
+      ],
+      "tf_ok": null,
+      "visible_len": 1102
+    },
+    {
+      "id": "BLIND_QPPL_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 246"
+      ],
+      "tf_ok": null,
+      "visible_len": 2823
+    },
+    {
+      "id": "BLIND_QPPL_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1087
+    },
+    {
+      "id": "BLIND_QPPL_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS1999 Điều 203"
+      ],
+      "tf_ok": null,
+      "visible_len": 1037
+    },
+    {
+      "id": "BLIND_QPPL_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 871
+    },
+    {
+      "id": "BLIND_QPPL_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Khoản 88 Điều 173"
+      ],
+      "tf_ok": null,
+      "visible_len": 601
+    },
+    {
+      "id": "BLIND_TF_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1088
+    },
+    {
+      "id": "BLIND_TF_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 510
+    },
+    {
+      "id": "BLIND_TF_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 749
+    },
+    {
+      "id": "BLIND_TF_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 33",
+        "BLHS2015 Điều 43"
+      ],
+      "tf_ok": null,
+      "visible_len": 686
+    },
+    {
+      "id": "BLIND_TF_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 74"
+      ],
+      "tf_ok": null,
+      "visible_len": 551
+    },
+    {
+      "id": "BLIND_THEORY_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 785
+    },
+    {
+      "id": "BLIND_THEORY_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1350
+    },
+    {
+      "id": "BLIND_THEORY_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1193
+    },
+    {
+      "id": "BLIND_THEORY_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1809
+    },
+    {
+      "id": "BLIND_THEORY_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "VBQPPL2015 Điều 4"
+      ],
+      "tf_ok": null,
+      "visible_len": 1990
+    },
+    {
+      "id": "BLIND_FREE_01",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 867
+    },
+    {
+      "id": "BLIND_FREE_02",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 252
+    },
+    {
+      "id": "BLIND_FREE_03",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1423
+    },
+    {
+      "id": "BLIND_FREE_04",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 229"
+      ],
+      "tf_ok": null,
+      "visible_len": 2853
+    },
+    {
+      "id": "BLIND_FREE_05",
+      "source_set": "blind_eval_40.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 100"
+      ],
+      "tf_ok": null,
+      "visible_len": 534
+    },
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 5.5,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 59
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 924
+    },
+    {
+      "id": "HOLD_V2_QPPL_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1109
+    },
+    {
+      "id": "HOLD_V2_QPPL_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 639
+    },
+    {
+      "id": "HOLD_V2_QPPL_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 35"
+      ],
+      "tf_ok": null,
+      "visible_len": 1132
+    },
+    {
+      "id": "HOLD_V2_QPPL_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2881
+    },
+    {
+      "id": "HOLD_V2_QPPL_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 590
+    },
+    {
+      "id": "HOLD_V2_QPPL_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 730
+    },
+    {
+      "id": "HOLD_V2_QPPL_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 889
+    },
+    {
+      "id": "HOLD_V2_QPPL_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 246",
+        "Điều 47",
+        "Điều 247",
+        "Điều 250",
+        "Điều 251"
+      ],
+      "tf_ok": null,
+      "visible_len": 2531
+    },
+    {
+      "id": "HOLD_V2_QPPL_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1355
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QPPL_STRUCTURE",
+      "resolved_mode": "QPPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "LDD2024 Điều 45"
+      ],
+      "tf_ok": null,
+      "visible_len": 561
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 182"
+      ],
+      "tf_ok": null,
+      "visible_len": 1162
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 17",
+        "BLDS2015 Điều 78",
+        "BLLD2019 Điều 14",
+        "BLLD2019 Điều 45",
+        "BLLD2019 Điều 46",
+        "BLLD2019 Điều 31",
+        "BLDS2015 Điều 18"
+      ],
+      "tf_ok": null,
+      "visible_len": 1610
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 9"
+      ],
+      "tf_ok": null,
+      "visible_len": 1511
+    },
+    {
+      "id": "HOLD_V2_QHPL_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1352
+    },
+    {
+      "id": "HOLD_V2_QHPL_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 11"
+      ],
+      "tf_ok": null,
+      "visible_len": 875
+    },
+    {
+      "id": "HOLD_V2_QHPL_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 287
+    },
+    {
+      "id": "HOLD_V2_QHPL_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1206
+    },
+    {
+      "id": "HOLD_V2_QHPL_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 939
+    },
+    {
+      "id": "HOLD_V2_QHPL_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 76",
+        "BLHS2015 Điều 6"
+      ],
+      "tf_ok": null,
+      "visible_len": 1051
+    },
+    {
+      "id": "HOLD_V2_QHPL_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1354
+    },
+    {
+      "id": "HOLD_V2_QHPL_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 106"
+      ],
+      "tf_ok": null,
+      "visible_len": 1001
+    },
+    {
+      "id": "HOLD_V2_QHPL_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "QHPL_STRUCTURE",
+      "resolved_mode": "QHPL_STRUCTURE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1373
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2459
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 246"
+      ],
+      "tf_ok": null,
+      "visible_len": 1817
+    },
+    {
+      "id": "HOLD_V2_VPPL_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [
+        "XLVPHC2012 Điều 168",
+        "XLVPHC2012 Điều 170",
+        "XLVPHC2012 Điều 171",
+        "XLVPHC2012 Điều 172",
+        "XLVPHC2012 Điều 173",
+        "XLVPHC2012 Điều 174",
+        "XLVPHC2012 Điều 175",
+        "XLVPHC2012 Điều 290",
+        "XLVPHC2012 Điều 237"
+      ],
+      "tf_ok": null,
+      "visible_len": 1914
+    },
+    {
+      "id": "HOLD_V2_VPPL_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1737
+    },
+    {
+      "id": "HOLD_V2_VPPL_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1848
+    },
+    {
+      "id": "HOLD_V2_VPPL_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1996
+    },
+    {
+      "id": "HOLD_V2_VPPL_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 151
+    },
+    {
+      "id": "HOLD_V2_VPPL_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1819
+    },
+    {
+      "id": "HOLD_V2_VPPL_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 5.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1850
+    },
+    {
+      "id": "HOLD_V2_VPPL_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [
+        "XLVPHC2012 Điều 33"
+      ],
+      "tf_ok": null,
+      "visible_len": 3820
+    },
+    {
+      "id": "HOLD_V2_VPPL_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 7.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1788
+    },
+    {
+      "id": "HOLD_V2_VPPL_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [
+        "XLVPHC2012 Điều 259",
+        "XLVPHC2012 Điều 258"
+      ],
+      "tf_ok": null,
+      "visible_len": 3014
+    },
+    {
+      "id": "HOLD_V2_VPPL_013",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 5.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1396
+    },
+    {
+      "id": "HOLD_V2_VPPL_014",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 6.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 172"
+      ],
+      "tf_ok": null,
+      "visible_len": 2745
+    },
+    {
+      "id": "HOLD_V2_VPPL_015",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 158"
+      ],
+      "tf_ok": null,
+      "visible_len": 1949
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "VPPL_ELEMENTS",
+      "resolved_mode": "VPPL_ELEMENTS",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1457
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2146
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2083
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1617
+    },
+    {
+      "id": "HOLD_V2_INHERIT_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2024
+    },
+    {
+      "id": "HOLD_V2_INHERIT_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1527
+    },
+    {
+      "id": "HOLD_V2_INHERIT_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1441
+    },
+    {
+      "id": "HOLD_V2_INHERIT_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2291
+    },
+    {
+      "id": "HOLD_V2_INHERIT_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2835
+    },
+    {
+      "id": "HOLD_V2_INHERIT_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 644"
+      ],
+      "tf_ok": null,
+      "visible_len": 2320
+    },
+    {
+      "id": "HOLD_V2_INHERIT_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2345
+    },
+    {
+      "id": "HOLD_V2_INHERIT_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 642",
+        "BLDS2015 Điều 212"
+      ],
+      "tf_ok": null,
+      "visible_len": 2131
+    },
+    {
+      "id": "HOLD_V2_INHERIT_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2419
+    },
+    {
+      "id": "HOLD_V2_INHERIT_013",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1027
+    },
+    {
+      "id": "HOLD_V2_INHERIT_014",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 637",
+        "BLDS2015 Điều 638",
+        "BLDS2015 Điều 656",
+        "BLDS2015 Điều 657",
+        "BLDS2015 Điều 662",
+        "BLDS2015 Điều 663",
+        "BLDS2015 Điều 664",
+        "BLDS2015 Điều 665",
+        "BLDS2015 Điều 666",
+        "BLDS2015 Điều 667",
+        "BLDS2015 Điều 668",
+        "BLDS2015 Điều 669",
+        "BLDS2015 Điều 670"
+      ],
+      "tf_ok": null,
+      "visible_len": 1689
+    },
+    {
+      "id": "HOLD_V2_INHERIT_015",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2419
+    },
+    {
+      "id": "HOLD_V2_INHERIT_016",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CIVIL_INHERIT",
+      "resolved_mode": "CIVIL_INHERIT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1824
+    },
+    {
+      "id": "HOLD_V2_AGE_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2413
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 5.5,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 63
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 145"
+      ],
+      "tf_ok": null,
+      "visible_len": 1751
+    },
+    {
+      "id": "HOLD_V2_AGE_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 671
+    },
+    {
+      "id": "HOLD_V2_AGE_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 417"
+      ],
+      "tf_ok": null,
+      "visible_len": 2534
+    },
+    {
+      "id": "HOLD_V2_AGE_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1017
+    },
+    {
+      "id": "HOLD_V2_AGE_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 899
+    },
+    {
+      "id": "HOLD_V2_AGE_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1013
+    },
+    {
+      "id": "HOLD_V2_AGE_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 900
+    },
+    {
+      "id": "HOLD_V2_AGE_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 9",
+        "Khoản 2 Điều 12",
+        "Điều 286"
+      ],
+      "tf_ok": null,
+      "visible_len": 2428
+    },
+    {
+      "id": "HOLD_V2_AGE_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 852
+    },
+    {
+      "id": "HOLD_V2_AGE_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "CRIMINAL_AGE",
+      "resolved_mode": "CRIMINAL_AGE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 900
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 3 (số hiệu ghi: 34/2016/UBTVQH14)"
+      ],
+      "tf_ok": null,
+      "visible_len": 774
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 580
+    },
+    {
+      "id": "HOLD_V2_TF_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 228"
+      ],
+      "tf_ok": null,
+      "visible_len": 662
+    },
+    {
+      "id": "HOLD_V2_TF_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2684
+    },
+    {
+      "id": "HOLD_V2_TF_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 681
+    },
+    {
+      "id": "HOLD_V2_TF_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "VBQPPL2015 Điều 4"
+      ],
+      "tf_ok": null,
+      "visible_len": 823
+    },
+    {
+      "id": "HOLD_V2_TF_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 426
+    },
+    {
+      "id": "HOLD_V2_TF_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1148
+    },
+    {
+      "id": "HOLD_V2_TF_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "Điều 119"
+      ],
+      "tf_ok": null,
+      "visible_len": 623
+    },
+    {
+      "id": "HOLD_V2_TF_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 7",
+        "Điều 8"
+      ],
+      "tf_ok": null,
+      "visible_len": 724
+    },
+    {
+      "id": "HOLD_V2_TF_011",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 966
+    },
+    {
+      "id": "HOLD_V2_TF_012",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 832
+    },
+    {
+      "id": "HOLD_V2_TF_013",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "BLHS2015 Điều 119"
+      ],
+      "tf_ok": null,
+      "visible_len": 592
+    },
+    {
+      "id": "HOLD_V2_TF_014",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2814
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 76"
+      ],
+      "tf_ok": null,
+      "visible_len": 375
+    },
+    {
+      "id": "HOLD_V2_TF_016",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "TRUE_FALSE",
+      "resolved_mode": "TRUE_FALSE",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 45",
+        "Điều 46"
+      ],
+      "tf_ok": null,
+      "visible_len": 532
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1065
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1686
+    },
+    {
+      "id": "HOLD_V2_THEORY_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1170
+    },
+    {
+      "id": "HOLD_V2_THEORY_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 1863
+    },
+    {
+      "id": "HOLD_V2_THEORY_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2662
+    },
+    {
+      "id": "HOLD_V2_THEORY_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 845
+    },
+    {
+      "id": "HOLD_V2_THEORY_007",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "BLDS2015 Điều 161",
+        "Điều 11"
+      ],
+      "tf_ok": null,
+      "visible_len": 1261
+    },
+    {
+      "id": "HOLD_V2_THEORY_008",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2060
+    },
+    {
+      "id": "HOLD_V2_THEORY_009",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 7.0,
+      "unverified_citations": [
+        "Điều 102",
+        "Điều 114",
+        "Điều 119",
+        "BLHS2015 Điều 5",
+        "VBQPPL2015 Điều 154",
+        "VBQPPL2025 Điều 154"
+      ],
+      "tf_ok": null,
+      "visible_len": 2822
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "GENERAL_THEORY",
+      "resolved_mode": "GENERAL_THEORY",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 487",
+        "Điều 369",
+        "Điều 488",
+        "Điều 370"
+      ],
+      "tf_ok": null,
+      "visible_len": 1991
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 821
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 395
+    },
+    {
+      "id": "HOLD_V2_FREE_003",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 10.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 373
+    },
+    {
+      "id": "HOLD_V2_FREE_004",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 8.0,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 2014
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 9.0,
+      "unverified_citations": [
+        "Điều 8",
+        "Điều 17 (số hiệu ghi: 39/2022/QH15)"
+      ],
+      "tf_ok": null,
+      "visible_len": 936
+    },
+    {
+      "id": "HOLD_V2_FREE_006",
+      "source_set": "holdout_v2.json",
+      "expected_mode": "FREE_CHAT",
+      "resolved_mode": "FREE_CHAT",
+      "rubric_score": 8.5,
+      "unverified_citations": [],
+      "tf_ok": null,
+      "visible_len": 216
+    }
+  ]
+}

@@ -599,3 +599,279 @@ a:hover .fm-arrow-nudge {
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--color-frost-muted));
 }
+
+/* === Stage 2 UX Enhancements (Quick Summary, Claim Links, What-If, History Filter) === */
+.view-mode-bar {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.18));
+}
+.view-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+.view-mode-pill.active {
+  background: var(--panel, var(--surface, rgba(127, 127, 127, 0.16)));
+  color: inherit;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.quick-summary-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(15, 76, 129, 0.22));
+  background: var(--bg-subtle, rgba(15, 76, 129, 0.04));
+}
+.quick-summary-card.focused {
+  border-width: 1.5px;
+  border-color: var(--accent, #0f4c81);
+}
+.quick-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.quick-summary-verdict {
+  margin: 0 0 8px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.quick-summary-points {
+  margin: 0 0 8px 18px;
+  padding: 0;
+  line-height: 1.5;
+}
+.quick-summary-basis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+.citation-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  border: 1px solid var(--border-subtle, rgba(15, 76, 129, 0.35));
+  background: var(--panel, var(--surface, rgba(127, 127, 127, 0.12)));
+  color: inherit;
+  cursor: pointer;
+}
+.claim-links-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.claim-link-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.2));
+  background: var(--bg-card, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+.claim-link-btn:hover {
+  border-color: var(--accent, #0f4c81);
+}
+.claim-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent, #0f4c81);
+}
+.claim-badge.tb {
+  color: #0b6b53;
+}
+.claim-text {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.turn-interactive-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.whatif-panel {
+  margin: 10px 0 14px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(15, 76, 129, 0.25));
+  background: var(--bg-subtle, rgba(15, 76, 129, 0.03));
+}
+.whatif-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.whatif-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.whatif-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+}
+.whatif-fact-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel, var(--surface, rgba(127, 127, 127, 0.12)));
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
+  color: inherit;
+}
+.whatif-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+.whatif-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.3));
+  font: inherit;
+  resize: vertical;
+}
+.whatif-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.whatif-error {
+  color: #b42318;
+  font-size: 0.86rem;
+  margin-top: 8px;
+}
+.whatif-diff {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.2));
+}
+.whatif-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.whatif-badge.changed {
+  background: rgba(15, 76, 129, 0.12);
+  color: var(--accent, #0f4c81);
+}
+.whatif-badge.same {
+  background: rgba(127, 127, 127, 0.14);
+}
+.whatif-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+.whatif-col {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
+  background: var(--panel, var(--surface, rgba(127, 127, 127, 0.08)));
+  color: inherit;
+}
+.whatif-col.after {
+  border-color: var(--accent, #0f4c81);
+}
+.whatif-col small {
+  display: block;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.whatif-col p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.whatif-diff-lines {
+  margin: 8px 0 0 18px;
+  padding: 0;
+  font-size: 0.88rem;
+}
+.whatif-cits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.84rem;
+}
+.whatif-full-toggle {
+  margin-top: 8px;
+}
+.whatif-after-body {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--panel, var(--surface, rgba(127, 127, 127, 0.08)));
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.24));
+  color: inherit;
+}
+.history-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.history-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.25));
+  background: var(--bg-card, rgba(255, 255, 255, 0.7));
+}
+.history-search-box input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.82rem;
+  color: inherit;
+}
+.history-filter select {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.25));
+  background: var(--bg-card, rgba(255, 255, 255, 0.7));
+  font-size: 0.8rem;
+  color: inherit;
+}
