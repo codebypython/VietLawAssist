@@ -49,7 +49,21 @@ class CloudV2Settings(BaseModel):
         default_factory=lambda: os.getenv("VIETLAW_INHERITANCE_FOLLOW_UP", "0") == "1"
     )
     # Standalone solver and earlier clients keep their configured path. Campus opts in.
-    model_first: bool = False
+    model_first: bool = Field(
+        default_factory=lambda: os.getenv("VIETLAW_MODEL_FIRST", "0") == "1"
+    )
+    legacy_evidence_rules: bool = Field(
+        default_factory=lambda: os.getenv(
+            "VIETLAW_LEGACY_EVIDENCE_RULES",
+            "0" if os.getenv("VIETLAW_MODEL_FIRST", "0") == "1" else "1",
+        ) == "1"
+    )
+    hybrid_symbolic_parser: bool = Field(
+        default_factory=lambda: os.getenv(
+            "VIETLAW_HYBRID_SYMBOLIC_PARSER",
+            "1" if os.getenv("VIETLAW_MODEL_FIRST", "0") == "1" else "0",
+        ) == "1"
+    )
     v3_enabled: bool = Field(default_factory=lambda: os.getenv("VIETLAW_V3_ENABLED") == "1")
     v3_tokenizer_path: Path = Field(default_factory=lambda: Path(
         os.getenv("VIETLAW_V3_TOKENIZER_PATH", str(_DEFAULT_RUNTIME_DIR / "tokenizer"))))

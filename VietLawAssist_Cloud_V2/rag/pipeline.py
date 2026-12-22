@@ -283,7 +283,7 @@ class RAGPipelineV2:
         reranker: Optional[CrossEncoderReranker] = None,
         abstain_gate: Optional[AbstainGate] = None,
         rrf_k: int = 60,
-        rerank_pool_size: int = 16,
+        rerank_pool_size: int = 28,
         top_k: Optional[int] = None,
         max_context_chars: int = 6500,
     ) -> None:
@@ -295,7 +295,7 @@ class RAGPipelineV2:
         self.rrf_k = rrf_k
         self.rerank_pool_size = rerank_pool_size
         self._adaptive_limit = top_k is None
-        self.top_k = 5 if top_k is None else top_k
+        self.top_k = 6 if top_k is None else top_k
         self.max_context_chars = max_context_chars
 
     @staticmethod
@@ -421,10 +421,36 @@ class RAGPipelineV2:
                         chosen.append(d)
                         chosen_ids.add(d.doc_id)
                         tb_count += 1
+        elif mode == ArchetypeMode.TRUE_FALSE and len(chosen) < top_k:
+            art_target = min(2, max(1, top_k - 1))
+            art_count = sum(1 for d in chosen if d.doc_type == "article")
+            for d in others:
+                if len(chosen) >= top_k or art_count >= art_target:
+                    break
+                if d.doc_type == "article" and d.doc_id not in chosen_ids:
+                    chosen.append(d)
+                    chosen_ids.add(d.doc_id)
+                    art_count += 1
         elif len(chosen) < top_k and mode in _TEXTBOOK_HEAVY_MODES:
             tb_in_chosen = sum(1 for d in chosen if d.doc_type == "textbook")
             if tb_in_chosen == 0:
-                best_tb = next((d for d in others if d.doc_type == "textbook" and d.doc_id not in chosen_ids), None)
+                canonical_tb = None
+                if mode == ArchetypeMode.GENERAL_THEORY:
+                    canonical_tb = next(
+                        (
+                            d
+                            for d in others
+                            if d.doc_type == "textbook"
+                            and d.doc_id.startswith("TH_CH")
+                            and d.doc_id not in chosen_ids
+                            and (d.rerank_score >= 0.25 or self.reranker is None)
+                        ),
+                        None,
+                    )
+                best_tb = canonical_tb or next(
+                    (d for d in others if d.doc_type == "textbook" and d.doc_id not in chosen_ids),
+                    None,
+                )
                 if best_tb is not None and (best_tb.rerank_score >= 0.20 or self.reranker is None):
                     chosen.append(best_tb)
                     chosen_ids.add(best_tb.doc_id)
@@ -557,6 +583,15 @@ class RAGPipelineV2:
                     by_art_id[d.doc_id] = d
                 else:
                     by_art_id[d.doc_id].fts_score = max(by_art_id[d.doc_id].fts_score, d.fts_score)
+
+            exp_textbook = self.store.search_fts_textbook(expanded_terms, top_k=10)
+            by_tb_id = {d.doc_id: d for d in fts_textbook}
+            for d in exp_textbook:
+                if d.doc_id not in by_tb_id:
+                    fts_textbook.append(d)
+                    by_tb_id[d.doc_id] = d
+                else:
+                    by_tb_id[d.doc_id].fts_score = max(by_tb_id[d.doc_id].fts_score, d.fts_score)
         fts_combined = sorted(fts_articles + fts_textbook, key=lambda d: d.fts_score, reverse=True)
 
         # Boost BLHS2015 D123 (Homicide) & D10 into FTS candidate pool when VPPL_ELEMENTS describes violent death
@@ -607,7 +642,7 @@ class RAGPipelineV2:
             q_vec = self.encoder.encode_query(dense_query)
             dense_results = self.dense_index.search(
                 q_vec,
-                top_k=25,
+                top_k=30,
                 include_inactive=parsed.include_inactive_laws,
             )
         dense_ms = (time.perf_counter() - t_stage3) * 1000.0
@@ -616,12 +651,23 @@ class RAGPipelineV2:
         t_stage4 = time.perf_counter()
         candidates: Dict[str, RetrievedDoc] = dict(exact_docs)
 
-        for rank, doc in enumerate(fts_combined, start=1):
-            if doc.doc_id not in candidates:
-                candidates[doc.doc_id] = doc
-            else:
-                candidates[doc.doc_id].fts_score = max(candidates[doc.doc_id].fts_score, doc.fts_score)
-            candidates[doc.doc_id].rrf_score += 1.0 / (self.rrf_k + rank)
+        fts_art_ranked = sorted(
+            [d for d in fts_combined if d.doc_type == "article"],
+            key=lambda d: d.fts_score,
+            reverse=True,
+        )
+        fts_tb_ranked = sorted(
+            [d for d in fts_combined if d.doc_type == "textbook"],
+            key=lambda d: d.fts_score,
+            reverse=True,
+        )
+        for ranked_list in (fts_art_ranked, fts_tb_ranked):
+            for rank, doc in enumerate(ranked_list, start=1):
+                if doc.doc_id not in candidates:
+                    candidates[doc.doc_id] = doc
+                else:
+                    candidates[doc.doc_id].fts_score = max(candidates[doc.doc_id].fts_score, doc.fts_score)
+                candidates[doc.doc_id].rrf_score += 1.0 / (self.rrf_k + rank)
 
         for rank, (doc_id, doc_type, dense_score) in enumerate(dense_results, start=1):
             if (

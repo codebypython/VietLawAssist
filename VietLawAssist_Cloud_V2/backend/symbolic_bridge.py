@@ -4210,3 +4210,85 @@ def audit_citations_against_corpus(
             "mode": "non_destructive_v2",
         },
     }
+
+
+def run_hybrid_symbolic_analysis(
+    mode: ArchetypeMode,
+    query: str,
+    *,
+    db_path: Path,
+    llm_client: Any = None,
+    allow_llm_extractor: bool = True,
+) -> Dict[str, Any]:
+    """Hybrid Layer A: Regex solver -> LLM JSON extractor fallback -> ConditionalGuidance."""
+    from VietLawAssist_Cloud_V2.backend.hybrid_slot_extractor import (
+        build_conditional_guidance,
+        extract_criminal_age_slots_via_llm,
+        extract_inheritance_slots_via_llm,
+    )
+
+    if mode == ArchetypeMode.CIVIL_INHERIT:
+        try:
+            res = run_inheritance_verification(query=query)
+            v2 = res.get("v2_result") or {}
+            if v2.get("conservation_verified"):
+                return {"status": "VERIFIED", "v2_result": v2, "missing_fields": [], "conditional_guidance": None}
+        except IncompleteLegalFacts as exc:
+            missing = list(exc.fields)
+        except Exception:
+            missing = []
+
+        if allow_llm_extractor and llm_client is not None:
+            extracted = extract_inheritance_slots_via_llm(query, llm_client)
+            if extracted and extracted.get("state") is not None:
+                try:
+                    solved = solve_inheritance(extracted["state"])
+                    v2_dict = solved.model_dump(mode="json")
+                    v2_dict["status"] = "VERIFIED"
+                    return {"status": "VERIFIED", "v2_result": v2_dict, "missing_fields": [], "conditional_guidance": None}
+                except Exception:
+                    pass
+            elif extracted and extracted.get("missing_facts"):
+                missing = list(extracted["missing_facts"])
+
+        guidance = build_conditional_guidance("CIVIL_INHERIT", query, missing_fields=missing)
+        return {
+            "status": "CONDITIONAL",
+            "v2_result": None,
+            "missing_fields": guidance["missing_fields"],
+            "conditional_guidance": guidance,
+        }
+
+    if mode == ArchetypeMode.CRIMINAL_AGE:
+        try:
+            res = run_criminal_age_verification(query=query, db_path=db_path)
+            v2 = res.get("v2_result") or {}
+            if v2.get("liable_for_criminal_responsibility") is not None:
+                return {"status": "VERIFIED", "v2_result": v2, "missing_fields": [], "conditional_guidance": None}
+        except IncompleteLegalFacts as exc:
+            missing = list(exc.fields)
+        except Exception:
+            missing = []
+
+        if allow_llm_extractor and llm_client is not None:
+            extracted = extract_criminal_age_slots_via_llm(query, llm_client)
+            if extracted and extracted.get("input") is not None:
+                try:
+                    solved = solve_criminal_age(extracted["input"], db_path=db_path)
+                    v2_dict = solved.model_dump(mode="json")
+                    v2_dict["status"] = "VERIFIED"
+                    return {"status": "VERIFIED", "v2_result": v2_dict, "missing_fields": [], "conditional_guidance": None}
+                except Exception:
+                    pass
+            elif extracted and extracted.get("missing_facts"):
+                missing = list(extracted["missing_facts"])
+
+        guidance = build_conditional_guidance("CRIMINAL_AGE", query, missing_fields=missing)
+        return {
+            "status": "CONDITIONAL",
+            "v2_result": None,
+            "missing_fields": guidance["missing_fields"],
+            "conditional_guidance": guidance,
+        }
+
+    return {"status": "NOT_APPLICABLE", "v2_result": None, "missing_fields": [], "conditional_guidance": None}

@@ -118,7 +118,7 @@ class BgeM3Encoder:
             else torch.float32
         )
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, use_fast=True)
-        self._model = AutoModel.from_pretrained(self.model_name, dtype=target_dtype).to(self._device)
+        self._model = AutoModel.from_pretrained(self.model_name, torch_dtype=target_dtype).to(self._device)
         self._model.eval()
 
     def encode_passages(self, texts: Sequence[str]) -> np.ndarray:

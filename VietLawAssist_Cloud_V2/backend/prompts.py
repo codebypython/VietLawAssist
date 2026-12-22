@@ -224,8 +224,9 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.TRUE_FALSE: (
         "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
         "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
+        "- Soi kỹ bẫy lượng từ tuyệt đối (`mọi`, `tất cả`, `luôn luôn`, `duy nhất`, `chỉ có`, `đương nhiên`): chỉ cần tồn tại 1 trường hợp ngoại lệ hợp pháp là nhận định **SAI.**.\n"
         "- Đọc đúng quan hệ điều kiện trong mệnh đề. “P chỉ khi Q” hoặc “chỉ P nếu Q” nói Q là điều kiện cần. Nếu căn cứ xác nhận Q là điều kiện cần, mệnh đề vẫn đúng khi còn điều kiện khác. “Chỉ cần Q” khẳng định Q đã đủ.\n"
-        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
+        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp (CHỈ trích điều luật có trong ngữ cảnh) -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
         "- Nếu đề hỏi dấu hiệu lý luận, dựa trên định nghĩa trong giáo trình và dùng ví dụ giả định. Chỉ dẫn điều luật khi nội dung của điều đó có trong căn cứ và trực tiếp minh họa lập luận."
     ),
     ArchetypeMode.GENERAL_THEORY: (
@@ -295,6 +296,7 @@ def build_messages(
     separate_untrusted_data: bool = False,
     case_guidance: str = "",
     v3_rubric: bool = False,
+    conditional_guidance: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, str]]:
     """Construct ChatML messages injecting Barem rubric, RAG evidence, and Symbolic Anchor."""
     rubric = _MODE_RUBRICS.get(mode, _MODE_RUBRICS[ArchetypeMode.FREE_CHAT])
@@ -325,6 +327,18 @@ def build_messages(
                 "[SYMBOLIC_ANCHOR — VERIFIED: TUÂN THỦ 100% SỐ LIỆU BẢO TOÀN & KẾT LUẬN, CẤM TÍNH LẠI]"
             )
         anchor_section = f"\n\n{anchor_header}\n{anchor_json}"
+
+    conditional_section = ""
+    if isinstance(conditional_guidance, dict) and conditional_guidance.get("branches"):
+        branches_txt = "\n".join(f"  - {b}" for b in conditional_guidance["branches"])
+        missing_txt = "; ".join(conditional_guidance.get("missing_fields") or [])
+        conditional_section = (
+            "\n\n[PHÂN TÍCH RẼ NHÁNH CÓ ĐIỀU KIỆN — KHÔNG TỪ CHỐI CỤT LỦN, KHÔNG TỰ SUY DIỄN]\n"
+            "Đề bài hiện còn thiếu dữ kiện quyết định để chốt một kết quả duy nhất. Bắt buộc trình bày đủ 2 phần:\n"
+            f"1. **Khung pháp lý & Phân tích rẽ nhánh theo các trường hợp có thể xảy ra:**\n{branches_txt}\n"
+            f"2. **Dữ kiện cụ thể cần người dùng bổ sung để chốt kết luận/con số cuối cùng:** {missing_txt}\n"
+            "Tuyệt đối KHÔNG tự bịa thêm vợ/chồng/con/cha mẹ hay khung hình phạt nếu đề không nêu."
+        )
 
     if evidence_bundle.abstain.should_abstain:
         rag_section = (
@@ -389,7 +403,7 @@ def build_messages(
         "QUY TẮC VỆ SINH ĐẦU RA: (1) Tuyệt đối KHÔNG in ra các nhãn nội bộ như `SYMBOLIC_ANCHOR`, `PARTIAL_EXTRACTION`, `PASS_EXACT`, `PASS_QUOTED_TEXT`, `ABSTAIN`; "
         "(2) KHÔNG lặp lại toàn bộ bài làm hoặc đoạn văn nhiều lần; "
         "(3) KHÔNG chép từ nghi vấn (`có phải`, `hay không`) vào câu kết luận khẳng định.\n\n"
-        f"{rubric}{scope_note}{anchor_section}{rag_section}"
+        f"{rubric}{scope_note}{anchor_section}{conditional_section}{rag_section}"
     )
 
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]

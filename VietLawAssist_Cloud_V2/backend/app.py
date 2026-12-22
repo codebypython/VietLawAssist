@@ -586,23 +586,30 @@ def create_app(
         temperature = resolve_temperature(resolved_mode)
 
         solving_query = follow_up.query
+        why_prior_user: Optional[Dict[str, Any]] = None
         why_prior_turn: Optional[Dict[str, Any]] = None
         if req.follow_up_mode == "why_true_false":
             if req.session_id and req.session_id.strip():
                 recent = await _run_blocking(s_store.get_recent_turns, session_id, limit=6)
                 for turn in reversed(recent):
-                    if turn.get("role") == "assistant" and (turn.get("content") or "").strip():
+                    role_t = turn.get("role")
+                    content_t = (turn.get("content") or "").strip()
+                    if not content_t:
+                        continue
+                    if role_t == "assistant" and why_prior_turn is None:
                         why_prior_turn = turn
-                        break
-            prior_excerpt = ""
-            if why_prior_turn:
-                prior_excerpt = re.sub(r"\s+", " ", (why_prior_turn.get("content") or "")).strip()[:500]
+                    elif role_t == "user" and why_prior_user is None:
+                        why_prior_user = turn
+            prior_user_excerpt = re.sub(r"\s+", " ", (why_prior_user or {}).get("content") or "").strip()[:400]
+            prior_excerpt = re.sub(r"\s+", " ", (why_prior_turn or {}).get("content") or "").strip()[:500]
             solving_query = (
                 f"{solving_query}\n"
+                + (f"Nhận định/câu hỏi gốc: {prior_user_excerpt}\n" if prior_user_excerpt else "")
                 + (f"Kết luận/lời giải trước đó: {prior_excerpt}\n" if prior_excerpt else "")
                 + "Hãy giải thích rõ 3 phần: (1) Mấu chốt pháp lý quyết định kết luận Đúng/Sai; "
                 "(2) Điều kiện làm đảo ngược kết luận nếu thay đổi dữ kiện; (3) Phản ví dụ ngắn."
             )
+            resolved_mode = ArchetypeMode.FREE_CHAT
         if cfg.inheritance_follow_up and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             solving_query = normalize_explicit_assets(solving_query)
         scope_kind = scope.kind
@@ -739,11 +746,33 @@ def create_app(
                                      missing_fields=question.missing_fields)
         if qppl is not None and qppl.early and not explicit_missing and local_reply is None:
             symbolic = SymbolicReply("clarification", qppl.answer, missing_fields=(qppl.reason,))
+        conditional_guidance: Optional[Dict[str, Any]] = None
         if symbolic is None and not explicit_missing and local_reply is None:
             symbolic = await _run_blocking(
                 resolve_symbolic_reply, resolved_mode, solving_query, db_path=store.db_path,
                 evidence=bundle.evidence, as_of=as_of if trace else None,
             )
+        if (
+            cfg.model_first and cfg.hybrid_symbolic_parser
+            and resolved_mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}
+            and not explicit_missing and local_reply is None
+            and (symbolic is None or symbolic.source == "clarification")
+        ):
+            from .symbolic_bridge import run_hybrid_symbolic_analysis
+            hybrid_res = await _run_blocking(
+                run_hybrid_symbolic_analysis,
+                resolved_mode,
+                solving_query,
+                db_path=store.db_path,
+                llm_client=None,
+                allow_llm_extractor=False,
+            )
+            if hybrid_res.get("status") == "VERIFIED" and hybrid_res.get("v2_result"):
+                v2_anchor = hybrid_res["v2_result"]
+                symbolic = SymbolicReply("symbolic", v2_anchor.get("verdict") or "", anchor=v2_anchor)
+            elif hybrid_res.get("status") == "CONDITIONAL":
+                conditional_guidance = hybrid_res.get("conditional_guidance")
+                symbolic = None
         if cfg.inheritance_follow_up and symbolic is not None and resolved_mode == ArchetypeMode.CIVIL_INHERIT:
             symbolic = clarify_representation_timing(symbolic, solving_query)
         # A follow-up can only reuse a server-owned case. Recompute amounts and ages
@@ -763,7 +792,8 @@ def create_app(
                     review_mode = seed_mode
         rule_audit = None
         course_id = None
-        if (requested_mode == "AUTO" and qppl is not None and qppl.classroom is not None and qppl_scope_matches
+        soft_verifier_notes: List[str] = []
+        if (cfg.legacy_evidence_rules and requested_mode == "AUTO" and qppl is not None and qppl.classroom is not None and qppl_scope_matches
                 and local_reply is None and not follow_up.rejection):
             # Prioritise the text supplied by the learner. A numbered mock
             # provision does not require resolving that number in the corpus.
@@ -774,7 +804,7 @@ def create_app(
                 symbolic = SymbolicReply("evidence_rule", qppl.answer)
                 rule_audit = {**checked, "audit_target": "final_answer"}
                 explicit_missing = False
-        if (resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
+        if (cfg.legacy_evidence_rules and resolved_mode == ArchetypeMode.TRUE_FALSE and symbolic is None
                 and not local_reply and not explicit_missing and not trusted_context
                 and scope_kind in {"default", "natural_evidence"}
                 and (proposition := course_proposition(solving_query))
@@ -787,7 +817,7 @@ def create_app(
                 course_id = proposition.doc_id
                 symbolic = SymbolicReply("evidence_rule", derivation)
                 rule_audit = {**checked, "audit_target": "final_answer"}
-        if (symbolic is None and local_reply is None and not explicit_missing and not trusted_context
+        if (cfg.legacy_evidence_rules and symbolic is None and local_reply is None and not explicit_missing and not trusted_context
                 and scope_kind in {"default", "natural_evidence"}
                 and resolved_mode in {ArchetypeMode.TRUE_FALSE, ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT}):
             classify_issue = public_proposition if resolved_mode == ArchetypeMode.TRUE_FALSE else public_explanation
@@ -818,6 +848,7 @@ def create_app(
         # A verified clause with a complete penalty schedule can be delivered
         # directly for a request confined to the clause's structure.
         if (
+            cfg.legacy_evidence_rules and
             # Explicit QPPL keeps its existing draft, audit and repair contract.
             requested_mode == "AUTO" and qppl is not None
             and qppl.outcome == "answer" and qppl_scope_matches
@@ -853,7 +884,7 @@ def create_app(
         concept_note = None
         concept_docs = []
         delivery_asset = None
-        if (symbolic is None and local_reply is None and not explicit_missing
+        if (cfg.legacy_evidence_rules and symbolic is None and local_reply is None and not explicit_missing
                 and bundle.abstain.reason not in {AbstainReason.ABSTAIN_MISSING_ARTICLE, AbstainReason.ABSTAIN_OFF_TOPIC}
                 and resolved_mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT)
                 and scope_kind in {"default", "natural_evidence"} and not trusted_context):
@@ -966,8 +997,11 @@ def create_app(
                         else:
                             tort_fallback = verified
                 else:
-                    symbolic = SymbolicReply("evidence_rule", analysis.answer)
-                    rule_audit = {**audit, "audit_target": "final_answer"}
+                    if cfg.legacy_evidence_rules:
+                        symbolic = SymbolicReply("evidence_rule", analysis.answer)
+                        rule_audit = {**audit, "audit_target": "final_answer"}
+                    else:
+                        tort_fallback = {**audit, "audit_target": "final_answer"}
         signal_review = trace is not None and review_mode == ArchetypeMode.VPPL_ELEMENTS
         gift_review = trace is not None and strict and review_mode == ArchetypeMode.QHPL_STRUCTURE
         defer_provenance = signal_review or qppl is not None or bool(analysis and analysis.reason == "civil_property_damage")
@@ -1084,7 +1118,7 @@ def create_app(
         # Decide eligibility only after scope, follow-up ownership, missing-source and
         # symbolic checks. A partial computation is not a complete proposed answer.
         compose = bool(
-            cfg.model_first and strict and symbolic is not None and not local_reply
+            cfg.model_first and (strict or cfg.hybrid_symbolic_parser) and symbolic is not None and not local_reply
             and source in {"symbolic", "evidence_rule"} and not abstained and not explicit_missing
             and not symbolic.missing_fields and not symbolic.inheritance_progress
             and (not anchor or anchor.get("status") not in {"CONDITIONAL", "PARTIAL_EXTRACTION"})
@@ -1380,7 +1414,7 @@ def create_app(
                     answer_source = "llm"
                 def render_messages(context_bundle):
                     llm_messages = build_messages(
-                        query=route_query if strict else req.query,
+                        query=route_query if strict else (solving_query if req.follow_up_mode == "why_true_false" else req.query),
                         mode=review_mode,
                         evidence_bundle=context_bundle,
                         symbolic_anchor=writer_anchor(anchor) if compose else None,
@@ -1395,6 +1429,7 @@ def create_app(
                             if signal_review else "",
                         ))),
                         v3_rubric=trace is not None,
+                        conditional_guidance=conditional_guidance,
                     )
                     if compose:
                         llm_messages[0]["content"] += writer_guidance(review_mode.value)
@@ -1518,6 +1553,22 @@ def create_app(
                     invalid_reference = guardrail["verified_count"] < guardrail["total_citations"]
                     missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
                     contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
+                    if cfg.model_first and not guardrail.get("grounding_issue"):
+                        from VietLawAssist_Cloud_V2.backend.guided_repair import inspect_answer_defects
+                        m1_check = inspect_answer_defects(
+                            candidate,
+                            mode=review_mode.value,
+                            store=store,
+                            symbolic_anchor=anchor,
+                            abstained=abstained,
+                        )
+                        if m1_check["barem_issues"]:
+                            guardrail["grounding_issue"] = " ".join(m1_check["barem_issues"])
+                    elif review_mode == ArchetypeMode.VPPL_ELEMENTS and not guardrail.get("grounding_issue"):
+                        from VietLawAssist_Cloud_V2.backend.guided_repair import inspect_answer_defects
+                        vppl_check = inspect_answer_defects(candidate, mode=review_mode.value, store=store)
+                        if vppl_check["barem_issues"]:
+                            guardrail["grounding_issue"] = " ".join(vppl_check["barem_issues"])
 
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
                         record_rejection("draft", guardrail)
@@ -1647,6 +1698,7 @@ def create_app(
                                 fallback_reason = "empty"
                     else:
                         answer = candidate
+                answer = re.sub(r"\[([^\]]+)\]\(SYMBOLIC_ANCHOR\)", r"\1", answer)
 
                 if cfg.model_first and status != "answer" and not fallback_reason:
                     fallback_reason = failure_reason(error, status)

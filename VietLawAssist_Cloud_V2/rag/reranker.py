@@ -60,7 +60,7 @@ class BgeRerankerV2M3:
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, use_fast=True)
         self._model = AutoModelForSequenceClassification.from_pretrained(
             self.model_name,
-            dtype=target_dtype,
+            torch_dtype=target_dtype,
         ).to(self._device)
         self._model.eval()
 

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Non-destructive gold verdict sidecar for answerable TRUE_FALSE items in blind_eval_40.json and holdout_v2.json.",
+  "verdicts": {
+    "BLIND_TF_01": "SAI",
+    "BLIND_TF_02": "SAI",
+    "BLIND_TF_03": "DUNG",
+    "BLIND_TF_04": "DUNG",
+    "HOLD_V2_TF_001": "SAI",
+    "HOLD_V2_TF_002": "SAI",
+    "HOLD_V2_TF_003": "SAI",
+    "HOLD_V2_TF_004": "SAI",
+    "HOLD_V2_TF_005": "SAI",
+    "HOLD_V2_TF_006": "SAI",
+    "HOLD_V2_TF_007": "DUNG",
+    "HOLD_V2_TF_008": "SAI",
+    "HOLD_V2_TF_009": "SAI",
+    "HOLD_V2_TF_010": "DUNG",
+    "HOLD_V2_TF_011": "DUNG",
+    "HOLD_V2_TF_012": "SAI",
+    "HOLD_V2_TF_013": "DUNG",
+    "HOLD_V2_TF_014": "SAI"
+  }
+}
