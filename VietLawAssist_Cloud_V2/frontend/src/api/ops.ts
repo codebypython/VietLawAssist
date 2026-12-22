@@ -23,6 +23,7 @@ export interface AuthMeResponse {
   signup_bonus_credits: number;
   auto_warmup_on_focus: boolean;
   maintenance_mode: boolean;
+  gpu?: GpuStatus;
 }
 
 export interface OpsConfig {
@@ -43,6 +44,7 @@ export interface GpuStatus {
   state: "sleeping" | "warming" | "ready";
   demo_active: boolean;
   demo_remaining_sec: number;
+  warming_elapsed_sec?: number;
   last_ready_ts: number;
 }
 

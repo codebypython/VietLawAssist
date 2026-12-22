@@ -5,6 +5,7 @@ import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
 import { describeError } from "@/api/client";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import { useOpsAuth } from "@/context/OpsAuthContext";
 import type { Turn } from "@/context/history";
 import { PracticeDownload } from "@/components/PracticeDownload";
 import { AnswerActions } from "@/components/AnswerActions";
@@ -161,6 +162,8 @@ function QuestionSources({
 }
 function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
   const { notice, stage } = turn;
+  const { opsState } = useOpsAuth();
+  const gpuReady = opsState?.gpu?.state === "ready";
   const [start] = useState(() => turn.startedAt ?? Date.now());
   const [seconds, tick] = useState(() => Math.max(0, Math.floor((Date.now() - start) / 1000)));
   useEffect(() => {
@@ -201,7 +204,9 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
               ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
               : seconds >= 30
                 ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
-                : "Đang khởi động GPU AI lần đầu (~15–25 giây)..."}
+                : gpuReady
+                  ? "GPU đã sẵn sàng — mô hình đang suy luận và đối chiếu căn cứ (~5–15 giây)..."
+                  : "Đang khởi động GPU AI từ trạng thái nghỉ (~30–50 giây cho lượt đầu tiên)..."}
           </p>
         )}
         <QuestionSources turn={turn} open={open} />

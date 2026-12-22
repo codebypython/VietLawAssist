@@ -144,6 +144,14 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     return () => clearInterval(t);
   }, [countdown]);
 
+  useEffect(() => {
+    if (!authed || data?.gpu.state !== "warming") return;
+    const poll = setInterval(() => {
+      void loadAll(searchQ);
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [authed, data?.gpu.state, loadAll, searchQ]);
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !password.trim() || failedAdminPass === password) return;
@@ -189,7 +197,13 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     try {
       const res = await opsApi.adminSetDemoMode(enabled, demoMins);
       setCountdown(res.gpu.demo_remaining_sec);
-      setNotice(enabled ? `Đã bật Chế độ Demo (${demoMins} phút, min_containers=1).` : "Đã tắt Chế độ Demo (min_containers=0).");
+      setNotice(
+        !enabled
+          ? "Đã tắt Chế độ Demo (min_containers=0)."
+          : res.gpu.state === "ready"
+            ? `Đã bật Chế độ Demo (${demoMins} phút, GPU đã sẵn sàng).`
+            : `Đã bật Chế độ Demo (${demoMins} phút). Đang khởi động GPU L4 (~35–50 giây), trạng thái sẽ tự chuyển sang Sẵn sàng khi hoàn tất.`,
+      );
       await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đổi chế độ Demo.");
@@ -202,8 +216,12 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setNotice("");
     try {
-      await opsApi.adminWarmup();
-      setNotice("Đã gửi lệnh đánh thức GPU Worker.");
+      const res = await opsApi.adminWarmup();
+      setNotice(
+        res.gpu.state === "ready"
+          ? "GPU Worker hiện đã ở trạng thái Sẵn sàng (Warm)."
+          : "Đã gửi lệnh đánh thức GPU Worker (~35–50 giây nếu đang ngủ). Trạng thái sẽ tự cập nhật khi sẵn sàng.",
+      );
       await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đánh thức GPU.");
@@ -330,11 +348,14 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     );
   }
 
+  const warmingSec = data?.gpu.warming_elapsed_sec ?? 0;
   const gpuLabel =
     data?.gpu.state === "ready"
       ? "Sẵn sàng (Warm)"
       : data?.gpu.state === "warming"
-        ? "Đang nạp GPU…"
+        ? warmingSec > 0
+          ? `Đang nạp GPU… (${warmingSec}s)`
+          : "Đang nạp GPU…"
         : "Đang ngủ (Scale-to-zero)";
 
   return (
