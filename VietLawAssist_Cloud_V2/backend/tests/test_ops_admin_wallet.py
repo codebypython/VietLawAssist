@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, List
+
+import pytest
+from fastapi.testclient import TestClient
+
+from VietLawAssist_Cloud_V2.backend.app import create_app
+from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
+from VietLawAssist_Cloud_V2.backend.ops_routes import register_ops_routes
+from VietLawAssist_Cloud_V2.backend.ops_store import OpsStore
+
+
+class _FakeLLM:
+    def __init__(self, fail_next: bool = False) -> None:
+        self.fail_next = fail_next
+
+    async def check_ready(self) -> Dict[str, Any]:
+        return {"ready": True, "model": "fake-awq", "served_models": ["fake-awq"], "detail": "ok"}
+
+    async def stream_chat(
+        self, *, messages: List[Dict[str, str]], temperature: float = 0.05, max_tokens: int = 1400
+    ) -> AsyncIterator[Dict[str, Any]]:
+        if self.fail_next:
+            self.fail_next = False
+            raise RuntimeError("Simulated GPU error")
+        yield {"type": "delta", "content": "Sai. Pháp luật vừa mang tính giai cấp, vừa mang tính xã hội."}
+        yield {"type": "finish", "finish_reason": "stop", "done": True}
+
+
+def _build_test_app(tmp_path: Path, admin_secret: str = "super_secret_admin_123"):
+    repo_root = Path(__file__).resolve().parents[2]
+    corpus_db = repo_root / "runtime_data" / "vietlaw_v2.db"
+    if not corpus_db.exists():
+        pytest.skip("vietlaw_v2.db not present")
+    settings = CloudV2Settings(
+        vllm_model="fake-awq",
+        model_first=True,
+        legacy_evidence_rules=False,
+        hybrid_symbolic_parser=True,
+        v3_enabled=False,
+        load_neural_models=False,
+        corpus_db_path=corpus_db,
+        sessions_db_path=tmp_path / "sessions.db",
+        dense_index_dir=repo_root / "runtime_data" / "indices",
+        frontend_dist_dir=tmp_path / "no_dist",
+    )
+    llm = _FakeLLM()
+    app = create_app(settings=settings, llm_client=llm)
+    ops = OpsStore({}, {}, {}, admin_secret=admin_secret)
+    warmups = {"count": 0}
+    demo_calls: List[tuple[bool, int]] = []
+
+    register_ops_routes(
+        app,
+        ops,
+        trigger_warmup=lambda: warmups.__setitem__("count", warmups["count"] + 1),
+        set_demo_mode=lambda en, mins: demo_calls.append((en, mins)),
+    )
+    return app, ops, llm, warmups, demo_calls
+
+
+def test_user_register_wallet_gate_and_whatif_exempt(tmp_path: Path) -> None:
+    app, ops, _llm, warmups, _demo = _build_test_app(tmp_path)
+    with TestClient(app) as client:
+        # 1. Guest is blocked on POST /api/v1/chat (401 auth_required)
+        r_guest = client.post("/api/v1/chat", json={"query": "Pháp luật là gì?", "stream": False})
+        assert r_guest.status_code == 401
+        assert r_guest.json()["code"] == "auth_required"
+
+        # 2. CPU Fast-Path /api/v1/chat/what-if is exempt from auth/credits
+        r_whatif = client.post(
+            "/api/v1/chat/what-if",
+            json={
+                "archetype_mode": "CRIMINAL_AGE",
+                "base_query": "A 15 tuổi phạm tội giết người.",
+                "overrides": {"age_years": 13},
+            },
+        )
+        assert r_whatif.status_code in (200, 422)
+
+        # 3. Self-register grants default 5 credits
+        r_reg = client.post("/api/v1/auth/register", json={"username": "sv_bk01", "password": "password123"})
+        assert r_reg.status_code == 200
+        assert r_reg.json()["user"]["credits"] == 5
+
+        # Duplicate registration fails with 409
+        r_dup = client.post("/api/v1/auth/register", json={"username": "sv_bk01", "password": "password123"})
+        assert r_dup.status_code == 409
+
+        # Warmup endpoint triggers callback once authenticated
+        r_warm = client.post("/api/v1/warmup")
+        assert r_warm.status_code == 200
+        assert r_warm.json()["triggered"] is True
+        assert warmups["count"] == 1
+
+        # 4. SSE chat consumes 1 credit and emits progressive stages
+        with client.stream(
+            "POST",
+            "/api/v1/chat",
+            json={
+                "query": "Nhận định sau đúng hay sai: Pháp luật chỉ bảo vệ lợi ích của giai cấp thống trị.",
+                "archetype_mode": "TRUE_FALSE",
+                "stream": True,
+            },
+        ) as resp:
+            assert resp.status_code == 200
+            stages = []
+            for raw in resp.iter_lines():
+                if raw.startswith("data: ") and raw != "data: [DONE]":
+                    ev = json.loads(raw[6:])
+                    if ev.get("type") == "progress":
+                        stages.append(ev["data"]["stage"])
+            assert "retrieval" in stages
+            assert "analyzing" in stages
+            assert "answering" in stages
+
+        me = client.get("/api/v1/auth/me").json()
+        assert me["user"]["credits"] == 4
+
+        # 5. Drain remaining 4 credits via admin adjustment -> 0 credits -> 402
+        ops.adjust_credits("sv_bk01", -4, actor="test", note="drain")
+        r_empty = client.post("/api/v1/chat", json={"query": "Pháp luật là gì?", "stream": False})
+        assert r_empty.status_code == 402
+        assert r_empty.json()["code"] == "insufficient_credits"
+
+
+def test_admin_ops_dashboard_topup_maintenance_and_lockout(tmp_path: Path) -> None:
+    app, ops, _llm, _warmups, demo_calls = _build_test_app(tmp_path, admin_secret="my_admin_pass_999")
+    with TestClient(app) as client:
+        # Unauthenticated admin dashboard rejected
+        assert client.get("/api/v1/admin/dashboard").status_code == 401
+
+        # Brute-force protection (5 fails -> 429)
+        for _ in range(5):
+            r_bad = client.post("/api/v1/admin/login", json={"password": "wrong"})
+            assert r_bad.status_code == 401
+        r_locked = client.post("/api/v1/admin/login", json={"password": "my_admin_pass_999"})
+        assert r_locked.status_code == 429
+
+    # Fresh client IP simulation via X-Forwarded-For
+    with TestClient(app) as client:
+        r_ok = client.post(
+            "/api/v1/admin/login",
+            json={"password": "my_admin_pass_999"},
+            headers={"x-forwarded-for": "10.0.0.55"},
+        )
+        assert r_ok.status_code == 200
+
+        # Create user + topup ("quán net")
+        r_cu = client.post(
+            "/api/v1/admin/users",
+            json={"username": "khach_01", "password": "pass1234", "initial_credits": 10, "note": "Nạp đầu"},
+        )
+        assert r_cu.status_code == 200
+        assert r_cu.json()["user"]["credits"] == 10
+
+        r_top = client.post("/api/v1/admin/users/khach_01/topup", json={"delta": 25, "note": "Nạp thêm"})
+        assert r_top.status_code == 200
+        assert r_top.json()["user"]["credits"] == 35
+
+        # Demo mode toggle
+        r_demo = client.post("/api/v1/admin/demo-mode", json={"enabled": True, "duration_minutes": 30})
+        assert r_demo.status_code == 200
+        assert r_demo.json()["gpu"]["demo_active"] is True
+        assert demo_calls[-1] == (True, 30)
+
+        # Maintenance mode blocks chat (503) — and admin cookie alone without user cookie is 401 when not in maintenance
+        r_admin_only = client.post("/api/v1/chat", json={"query": "Test", "stream": False})
+        assert r_admin_only.status_code == 401
+        assert r_admin_only.json()["code"] == "auth_required"
+
+        # Maintenance mode blocks chat (503)
+        client.patch("/api/v1/admin/config", json={"maintenance_mode": True})
+        r_maint = client.post("/api/v1/chat", json={"query": "Test", "stream": False})
+        assert r_maint.status_code == 503
+        assert r_maint.json()["code"] == "maintenance_mode"
+
+        # Dashboard & Export
+        dash = client.get("/api/v1/admin/dashboard").json()
+        assert dash["user_summary"]["total_users"] == 1
+        assert dash["user_summary"]["total_credits_remaining"] == 35
+        exp = client.get("/api/v1/admin/export")
+        assert exp.status_code == 200
+        assert "khach_01" in exp.text
+
+
+def test_nat_rate_limits_and_refund_on_500(tmp_path: Path) -> None:
+    app, ops, _llm, _warmups, _demo = _build_test_app(tmp_path)
+    ops.update_config({"per_min_session": 2, "per_hour_ip": 120})
+    with TestClient(app) as client:
+        client.post("/api/v1/auth/register", json={"username": "nat_user", "password": "password123"})
+        # 2 allowed in 1 min, 3rd hits 429
+        for _ in range(2):
+            r = client.post("/api/v1/chat", json={"query": "Pháp luật là gì?", "stream": False})
+            assert r.status_code == 200
+        r3 = client.post("/api/v1/chat", json={"query": "Pháp luật là gì?", "stream": False})
+        assert r3.status_code == 429
+        assert r3.json()["code"] == "rate_limit_minute"

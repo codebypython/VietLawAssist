@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
-import { BookOpenText } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { BookOpenText, ChevronDown, ChevronUp } from "lucide-react";
 import { idleExpiryDays } from "@/context/retention";
 import { localDate } from "@/api/account";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
@@ -18,6 +18,7 @@ export default function ReasoningWorkspace({
   exampleSet: ExampleSet;
 }) {
   const { active, patch, profile } = useWorkspaceSessions();
+  const [showExamples, setShowExamples] = useState(false);
   const idleDays = idleExpiryDays(profile);
   const box = useRef<HTMLDivElement>(null);
   const empty = active.turns.length === 0;
@@ -45,22 +46,34 @@ export default function ReasoningWorkspace({
                   Pháp luật đại cương
                 </div>
                 <h1>Bạn muốn giải đề gì?</h1>
-                <p>Nhập câu hỏi hoặc chọn một đề mẫu để bắt đầu.</p>
+                <p>Nhập câu hỏi hoặc tình huống pháp lý bằng ngôn ngữ tự nhiên để bắt đầu.</p>
               </div>
             </section>
             <QueryComposer />
-            <ExamplePicker
-              selection={exampleSet}
-              heading="Đề mẫu theo dạng bài"
-              choose={(query, mode) => {
-                patch({
-                  draft: active.draft.trim() ? active.draft + "\n" + query : query,
-                  mode,
-                  action: "auto",
-                });
-                focusEditor();
-              }}
-            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                className="quiet small inline-flex items-center gap-1"
+                onClick={() => setShowExamples((v) => !v)}
+              >
+                {showExamples ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                {showExamples ? "Ẩn gợi ý câu hỏi" : "Gợi ý câu hỏi theo chuyên đề"}
+              </button>
+            </div>
+            {showExamples && (
+              <ExamplePicker
+                selection={exampleSet}
+                heading="Gợi ý câu hỏi theo chuyên đề"
+                choose={(query, mode) => {
+                  patch({
+                    draft: active.draft.trim() ? active.draft + "\n" + query : query,
+                    mode,
+                    action: "auto",
+                  });
+                  focusEditor();
+                }}
+              />
+            )}
             <div className="disclaimer">
               Nội dung hỗ trợ học tập. Hãy đối chiếu căn cứ trước khi sử dụng.
             </div>

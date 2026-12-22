@@ -43,6 +43,10 @@ const replayErrors = new Map([
   ["request_in_progress", {status: 429, message: "Máy chủ đang xử lý hoặc lưu lượt trước. Vui lòng chờ rồi thử lại."}],
   ["request_storage_unconfirmed", {status: 503, message: "Máy chủ chưa xác nhận lưu lượt. Hãy kiểm tra lại lịch sử."}],
   ["chat_interrupted", {status: 500, message: "Máy chủ chưa hoàn tất lượt này. Hãy kiểm tra lịch sử."}],
+  ["auth_required", {status: 401, message: "Vui lòng đăng nhập hoặc đăng ký tài khoản để gửi câu hỏi AI."}],
+  ["insufficient_credits", {status: 402, message: "Ví lượt hỏi đã hết (0 lượt). Vui lòng liên hệ Admin để nạp thêm lượt."}],
+  ["account_locked", {status: 403, message: "Tài khoản của bạn đã bị khóa bởi quản trị viên."}],
+  ["maintenance_mode", {status: 503, message: "Hệ thống AI đang tạm bảo trì. Vui lòng thử lại sau."}],
 ]);
 export function describeError(error: unknown): string {
   const e = error as ApiError;
@@ -51,8 +55,11 @@ export function describeError(error: unknown): string {
   const delay = Number(e?.retryAfter);
   switch (e?.status) {
     case 401:
+      return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Bạn chưa đăng nhập. Hãy đăng nhập để tiếp tục.";
+    case 402:
+      return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Ví lượt hỏi đã hết. Vui lòng liên hệ Admin để nạp thêm.";
     case 403:
-      return "Bạn chưa có quyền truy cập. Hãy kiểm tra phiên đăng nhập.";
+      return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Bạn chưa có quyền truy cập. Hãy kiểm tra phiên đăng nhập.";
     case 404:
     case 410:
       return "Không tìm thấy dữ liệu hoặc phiên đã hết hạn.";
@@ -98,17 +105,19 @@ async function request<T>(
     if (!res.ok) {
       const err: ApiError = new Error("HTTP " + res.status);
       err.status = res.status;
-      if (res.status === 401 && typeof window !== "undefined") {
-        window.dispatchEvent(new Event("vietlaw:expired"));
-      }
       err.retryAfter = res.headers.get("Retry-After");
       if (url === "/health/ready" && res.status === 503)
         err.payload = await res.json().catch(() => null);
-      if (url === "/api/v1/chat" && [409, 410, 429, 503].includes(res.status)
+      if (url === "/api/v1/chat" && [401, 402, 403, 409, 410, 429, 503].includes(res.status)
           && res.headers.get("Content-Type")?.startsWith("application/json")) {
         const error: unknown = await res.json().catch(() => null);
-        if (object(error) && typeof error.code === "string"
-            && replayErrors.get(error.code)?.status === res.status) err.code = error.code;
+        if (object(error)) {
+          if (typeof error.code === "string") err.code = error.code;
+          if (typeof error.detail === "string") err.message = error.detail;
+        }
+      }
+      if (res.status === 401 && err.code !== "auth_required" && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("vietlaw:expired"));
       }
       throw err;
     }

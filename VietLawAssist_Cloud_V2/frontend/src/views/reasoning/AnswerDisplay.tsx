@@ -162,7 +162,7 @@ function QuestionSources({
   );
 }
 function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
-  const { notice } = turn;
+  const { notice, stage } = turn;
   const [start] = useState(() => turn.startedAt ?? Date.now());
   const [seconds, tick] = useState(() => Math.max(0, Math.floor((Date.now() - start) / 1000)));
   useEffect(() => {
@@ -173,19 +173,37 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
     );
     return () => clearInterval(timer);
   }, []);
+  const steps = [
+    { key: "retrieval", label: "1. Truy xuất kho dữ liệu" },
+    { key: "analyzing", label: "2. Mô hình phân tích" },
+    { key: "answering", label: "3. Xuất lời giải" },
+  ];
+  const currentIdx =
+    stage === "answering" || stage === "verifying" ? 2 : stage === "analyzing" ? 1 : 0;
   return (
     <div className="waiting">
       <LoaderCircle className="animate-spin" />
       <div>
         <span role="status">{notice}{notice && !/[.!?…]$/.test(notice) ? "…" : ""}</span>{" "}
         <span className="sub">{seconds} giây</span>
-        {seconds >= 8 && !notice?.startsWith("Mất kết nối") && (
-          <p className="sub">
+        <div className="mt-1.5 flex flex-wrap gap-2 text-xs">
+          {steps.map((s, idx) => (
+            <span
+              key={s.key}
+              className={idx === currentIdx ? "font-semibold opacity-100" : idx < currentIdx ? "opacity-75" : "opacity-45"}
+            >
+              {idx < currentIdx ? "✓ " : idx === currentIdx ? "● " : "○ "}
+              {s.label}
+            </span>
+          ))}
+        </div>
+        {seconds >= 4 && currentIdx < 2 && !notice?.startsWith("Mất kết nối") && (
+          <p className="sub mt-1">
             {seconds >= 90
               ? "Đã quá 90 giây. Máy chủ có thể vẫn xử lý, đừng gửi lại cùng đề."
               : seconds >= 30
                 ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
-                : "Bạn có thể tra cứu trong lúc chờ."}
+                : "Đang khởi động GPU AI lần đầu (~15–25 giây)..."}
           </p>
         )}
         <QuestionSources turn={turn} open={open} />
@@ -492,7 +510,11 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
               )}
             </div>
             {t.provenance.quick_summary.verdict && (
-              <p className="quick-summary-verdict">{t.provenance.quick_summary.verdict}</p>
+              <p className="quick-summary-verdict">
+                {t.provenance.quick_summary.verdict.includes("TỪ CHỐI TRẢ LỜI")
+                  ? "Chưa đủ căn cứ pháp lý hoặc nằm ngoài phạm vi môn Pháp luật Đại cương."
+                  : t.provenance.quick_summary.verdict}
+              </p>
             )}
             {viewMode === "quick" && t.provenance.quick_summary.key_points.length > 0 && (
               <ul className="quick-summary-points">
@@ -613,40 +635,44 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       </div>
       {t.state !== "waiting" && t.answer && (
         <>
-          <div className="turn-interactive-bar" data-no-export>
-            <button
-              type="button"
-              className="soft small"
-              disabled={cannotSend}
-              onClick={() =>
-                void submitFollowUp(
-                  `Tại sao kết luận của bài "${t.query.slice(0, 120)}" lại đúng hoặc sai?`,
-                  mode || "AUTO",
-                  "why_true_false",
-                )
-              }
-            >
-              <HelpCircle size={14} /> Tại sao kết luận này đúng/sai?
-            </button>
-            <button
-              type="button"
-              className={"soft small " + (whatIfOpen ? "active" : "")}
-              onClick={() => setWhatIfOpen((v) => !v)}
-            >
-              <GitCompareArrows size={14} /> Thử đổi dữ kiện (What-if)
-            </button>
-          </div>
-          {whatIfOpen && (
-            <WhatIfPanel
-              sessionId={active.serverId}
-              baseQuery={t.query}
-              mode={mode}
-              asOf={asOf}
-              baseSummary={t.provenance?.quick_summary}
-              facts={interpretation?.facts}
-              open={open}
-              onClose={() => setWhatIfOpen(false)}
-            />
+          {outcome !== "abstain" && outcome !== "error" && (
+            <>
+              <div className="turn-interactive-bar" data-no-export>
+                <button
+                  type="button"
+                  className="soft small"
+                  disabled={cannotSend}
+                  onClick={() =>
+                    void submitFollowUp(
+                      `Tại sao kết luận của bài "${t.query.slice(0, 120)}" lại đúng hoặc sai?`,
+                      mode || "AUTO",
+                      "why_true_false",
+                    )
+                  }
+                >
+                  <HelpCircle size={14} /> Tại sao kết luận này đúng/sai?
+                </button>
+                <button
+                  type="button"
+                  className={"soft small " + (whatIfOpen ? "active" : "")}
+                  onClick={() => setWhatIfOpen((v) => !v)}
+                >
+                  <GitCompareArrows size={14} /> Thử đổi dữ kiện (What-if)
+                </button>
+              </div>
+              {whatIfOpen && (
+                <WhatIfPanel
+                  sessionId={active.serverId}
+                  baseQuery={t.query}
+                  mode={mode}
+                  asOf={asOf}
+                  baseSummary={t.provenance?.quick_summary}
+                  facts={interpretation?.facts}
+                  open={open}
+                  onClose={() => setWhatIfOpen(false)}
+                />
+              )}
+            </>
           )}
           <AnswerActions
             originalQuestion={exam || t.query.length > 100 || /[\r\n]/.test(t.query) ? t.query : undefined}

@@ -466,7 +466,7 @@ function useNotebook() {
             signal,
             onSession: (serverId) => patch({ serverId }, id),
             onStage: (notice) => changeTurn(id, turn.id, { notice }),
-            onProgress: ({ message }) => changeTurn(id, turn.id, { notice: message }),
+            onProgress: ({ stage, message }) => changeTurn(id, turn.id, { stage, notice: message }),
           }),
         previous && (previous.recordId || hasProof(previous.serverId!))
           ? (signal) => readSavedReply(
@@ -493,10 +493,16 @@ function useNotebook() {
           });
       }
       changeTurn(id, turn.id, done);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("vietlaw:ops-refresh"));
+      }
       if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
     } catch (e) {
       const error = e as ApiError;
-      const expired = [401, 404, 410].includes(error?.status ?? 0)
+      if (error?.status === 401 && error?.code === "auth_required" && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("vietlaw:auth-required"));
+      }
+      const expired = ([401, 404, 410].includes(error?.status ?? 0) && error?.code !== "auth_required")
         || error?.code === "request_id_conflict" || error?.code === "request_interrupted";
       if (submitted && !ctrl.signal.aborted && (!(e as ApiError)?.status || gatewayError(e))) {
         changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
