@@ -13,8 +13,9 @@ import "./answer-document.css";
 
 type Action = "text" | "html" | "print" | "word";
 
-export function AnswerActions({ rootId, title, originalQuestion }: {
+export function AnswerActions({ rootId, copyRootId, title, originalQuestion }: {
   rootId: string;
+  copyRootId?: string;
   title: string;
   originalQuestion?: string;
 }) {
@@ -26,17 +27,21 @@ export function AnswerActions({ rootId, title, originalQuestion }: {
     setNotice("");
     setWorking(action);
     try {
-      const snapshot = answerSnapshot(rootId);
-      if (action === "text") {
-        await navigator.clipboard.writeText(answerPlainText(snapshot));
-        setNotice("Đã sao chép văn bản.");
-      } else if (action === "html") {
-        await navigator.clipboard.write([new ClipboardItem({
-          "text/plain": new Blob([answerPlainText(snapshot)], { type: "text/plain" }),
-          "text/html": new Blob([answerClipboardHtml(snapshot)], { type: "text/html" }),
-        })]);
-        setNotice("Đã sao chép có định dạng.");
+      if (action === "text" || action === "html") {
+        const targetId = copyRootId && document.getElementById(copyRootId) ? copyRootId : rootId;
+        const snapshot = answerSnapshot(targetId);
+        if (action === "text") {
+          await navigator.clipboard.writeText(answerPlainText(snapshot));
+          setNotice("Đã sao chép văn bản.");
+        } else {
+          await navigator.clipboard.write([new ClipboardItem({
+            "text/plain": new Blob([answerPlainText(snapshot)], { type: "text/plain" }),
+            "text/html": new Blob([answerClipboardHtml(snapshot)], { type: "text/html" }),
+          })]);
+          setNotice("Đã sao chép có định dạng.");
+        }
       } else {
+        const snapshot = answerSnapshot(rootId);
         const prepared = prepareAnswerExport(snapshot, title, originalQuestion);
         if (action === "print") {
           await printAnswer(prepared.snapshot, prepared.title);

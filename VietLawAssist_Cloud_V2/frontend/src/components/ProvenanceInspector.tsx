@@ -1,6 +1,7 @@
 import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
 import { fallbackLabel, timeLabel } from "@/views/reasoning/v3-labels";
 import { isStatement, verifiedRule } from "@/context/evidence";
+import { AnswerSection } from "@/views/reasoning/AnswerSections";
 import { modes } from "@/views/reasoning/constants";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
@@ -114,42 +115,44 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
   return (
     <>
       {a && (
-        <section className="proof">
-          <h3 className={a.status === "VERIFIED" && !uncertain ? "good" : "caution"}>
-            {uncertain
-              ? "Cần kiểm tra lại kết quả"
-              : (status[a.status ?? ""] ?? "Kết quả kiểm tra")}
-          </h3>
-          <p className="prose-text">{a.verdict}</p>
-          {a.assumptions?.map((v, i) => (
-            <p key={i}>• {v}</p>
-          ))}
-          {a.mode === "CRIMINAL_AGE" && <p>Đối chiếu điều kiện tuổi theo dữ kiện của đề.</p>}
-          {!!a.arithmetic_steps?.length && (
-            <details>
-              <summary>Các bước tính do máy chủ cung cấp</summary>
-              {a.arithmetic_steps.map((line, i) => (
-                <p className="prose-text" key={i}>
-                  {line}
-                </p>
-              ))}
-            </details>
-          )}
-          {a.scenarios?.length ? (
-            a.scenarios.map((s, i) => (
-              <div key={i}>
-                <strong>{s.condition}</strong>
-                <Table rows={s.structured_table} />
-              </div>
-            ))
-          ) : (
-            <Table rows={a.structured_table} />
-          )}
-          {a.state_escheat_622_vnd != null && (
-            <p>Phần thuộc Nhà nước · {a.state_escheat_622_vnd.toLocaleString("vi-VN")} đồng</p>
-          )}
-          {!!a.citations?.length && <p className="sub">{a.citations.join(" · ")}</p>}
-        </section>
+        <AnswerSection title="Bảng kiểm chứng số liệu & dữ kiện" noExport>
+          <section className="proof">
+            <h3 className={a.status === "VERIFIED" && !uncertain ? "good" : "caution"}>
+              {uncertain
+                ? "Cần kiểm tra lại kết quả"
+                : (status[a.status ?? ""] ?? "Kết quả kiểm tra")}
+            </h3>
+            <p className="prose-text">{a.verdict}</p>
+            {a.assumptions?.map((v, i) => (
+              <p key={i}>• {v}</p>
+            ))}
+            {a.mode === "CRIMINAL_AGE" && <p>Đối chiếu điều kiện tuổi theo dữ kiện của đề.</p>}
+            {!!a.arithmetic_steps?.length && (
+              <details>
+                <summary>Các bước tính do máy chủ cung cấp</summary>
+                {a.arithmetic_steps.map((line, i) => (
+                  <p className="prose-text" key={i}>
+                    {line}
+                  </p>
+                ))}
+              </details>
+            )}
+            {a.scenarios?.length ? (
+              a.scenarios.map((s, i) => (
+                <div key={i}>
+                  <strong>{s.condition}</strong>
+                  <Table rows={s.structured_table} />
+                </div>
+              ))
+            ) : (
+              <Table rows={a.structured_table} />
+            )}
+            {a.state_escheat_622_vnd != null && (
+              <p>Phần thuộc Nhà nước · {a.state_escheat_622_vnd.toLocaleString("vi-VN")} đồng</p>
+            )}
+            {!!a.citations?.length && <p className="sub">{a.citations.join(" · ")}</p>}
+          </section>
+        </AnswerSection>
       )}
       {m && (
         <details className={p?.interpretation || m.interpretation || p?.evidence_coverage || m.evidence_coverage
