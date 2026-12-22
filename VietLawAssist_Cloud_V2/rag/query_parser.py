@@ -48,6 +48,14 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
         "hon nhan gia dinh",
         "hngd",
     ),
+    "LHT2014": (
+        "luat ho tich nam 2014",
+        "luat ho tich 2014",
+        "luat ho tich",
+        "60 2014 qh13",
+        "lht 2014",
+        "lht2014",
+    ),
     "XLVPHC2012": (
         "luat xu ly vi pham hanh chinh",
         "xu ly vi pham hanh chinh",
@@ -236,6 +244,28 @@ class CitationRef(BaseModel):
         article = f"Điều {self.article_number}"
         reference = article if self.clause_number is None else f"Khoản {self.clause_number} {article}"
         return f"{law} {reference}" if law else reference
+
+
+_MC_LINE_RE = re.compile(r"^(?:[A-D]|[a-d])[.)]\s+")
+_EXPLICIT_Q_PREFIX_RE = re.compile(r"^(?:câu(?:\s+hỏi)?\s+\d+|bài(?:\s+tập)?\s+\d+|\d+[.)]|[a-d][.)])\s+", re.IGNORECASE)
+
+
+def split_independent_questions(query: str) -> List[str]:
+    """Split multi-question prompts into independent sub-questions (capped at 6)."""
+    raw = (query or "").strip()
+    if not raw:
+        return []
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return [raw]
+    # Ignore multiple-choice option blocks (A., B., C., D.)
+    if sum(1 for ln in lines if _MC_LINE_RE.match(ln)) >= 2:
+        return [raw]
+    qmark_lines = [ln for ln in lines if ln.endswith("?") and len(ln) >= 12]
+    prefixed_lines = [ln for ln in lines if _EXPLICIT_Q_PREFIX_RE.match(ln) and len(ln) >= 12]
+    if len(qmark_lines) >= 2 or len(prefixed_lines) >= 2:
+        return [ln for ln in lines if len(ln) >= 8][:6]
+    return [raw]
 
 
 def _dotted_reference(match: re.Match[str]) -> CitationRef:

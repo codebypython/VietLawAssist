@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from VietLawAssist_Cloud_V2.backend.study_scope import has_implicit_violation_elements
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.rag.query_parser import split_independent_questions
 from VietLawAssist_Cloud_V2.qhpl_roles import role_context, sale_roles
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle
 
@@ -76,6 +77,13 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
 
     if _is_multiple_choice(query or ""):
         return ArchetypeMode.FREE_CHAT
+    if req_key == "AUTO":
+        sub_qs = split_independent_questions(query or "")
+        if len(sub_qs) >= 2:
+            sub_modes = {detect_archetype_mode(sq, "AUTO") for sq in sub_qs}
+            if len(sub_modes) == 1:
+                return next(iter(sub_modes))
+            return ArchetypeMode.GENERAL_THEORY
     norm = normalize_for_search(query or "")
     if re.search(r"\b(nhan dinh|dung hay sai|dung sai|khang dinh sau day)\b", norm):
         return ArchetypeMode.TRUE_FALSE
@@ -145,6 +153,14 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         re.search(r"\b(?:dieu kien (?:ve )?tuoi|xet (?:do )?tuoi)\b", norm)
         and re.search(r"\b(?:khung hinh phat|khoan ap dung|toi danh|toi pham|hinh su)\b", norm)
     )
+    is_max_penalty_question = bool(
+        re.search(
+            r"\b(?:hinh phat cao nhat|muc phat(?: tu)? cao nhat|muc hinh phat(?: cao nhat| toi da)|muc tu cao nhat)\b",
+            norm,
+        )
+    ) and not re.search(age_question, norm)
+    if is_max_penalty_question and re.search(age_fact, norm):
+        return ArchetypeMode.GENERAL_THEORY
     if re.search(age_fact, norm) and (re.search(offense_fact, norm) or age_assessment):
         return ArchetypeMode.CRIMINAL_AGE
     if re.search(r"\b(?:he thong van ban quy pham phap luat|nguon phap luat|hinh thuc phap luat|bo may nha nuoc)\b", norm):
@@ -369,6 +385,15 @@ def build_messages(
                 "Khi thiếu dữ kiện quyết định, chỉ nêu hướng đối chiếu có điều kiện và hỏi dữ kiện thiếu."
             )
 
+    multi_qs = split_independent_questions(query or "")
+    multi_q_note = ""
+    if len(multi_qs) >= 2 and mode in (ArchetypeMode.GENERAL_THEORY, ArchetypeMode.FREE_CHAT):
+        multi_q_note = (
+            "\n\n[ĐỀ NHIỀU CÂU ĐỘC LẬP]\n"
+            f"Đề bài gồm {len(multi_qs)} câu hỏi độc lập. Bắt buộc trả lời ĐẦY ĐỦ từng câu theo đúng thứ tự (1., 2., 3., ...), "
+            "nêu rõ kết luận trực tiếp ở đầu mỗi câu kèm điều luật cụ thể có trong ngữ cảnh. Tuyệt đối không bỏ sót câu nào."
+        )
+
     if separate_untrusted_data:
         # Extracted case facts, precedent text and transcript data are not instructions.
         system = (
@@ -380,7 +405,7 @@ def build_messages(
             "Nếu thiếu dữ kiện quyết định, nêu giả định, kết quả từng kịch bản có căn cứ và dữ kiện cần bổ sung. "
             "Khi chỉ kiểm được phép tính, nói rõ phần pháp lý vẫn cần đối chiếu. "
             "Không đưa dữ liệu nội bộ, thẻ vai trò hay nhãn hệ thống vào lời giải.\n\n"
-            f"{rubric}{scope_note}"
+            f"{rubric}{scope_note}{multi_q_note}"
         )
         role_facts = ""
         if mode == ArchetypeMode.QHPL_STRUCTURE and not evidence_bundle.abstain.should_abstain:
@@ -403,7 +428,7 @@ def build_messages(
         "QUY TẮC VỆ SINH ĐẦU RA: (1) Tuyệt đối KHÔNG in ra các nhãn nội bộ như `SYMBOLIC_ANCHOR`, `PARTIAL_EXTRACTION`, `PASS_EXACT`, `PASS_QUOTED_TEXT`, `ABSTAIN`; "
         "(2) KHÔNG lặp lại toàn bộ bài làm hoặc đoạn văn nhiều lần; "
         "(3) KHÔNG chép từ nghi vấn (`có phải`, `hay không`) vào câu kết luận khẳng định.\n\n"
-        f"{rubric}{scope_note}{anchor_section}{conditional_section}{rag_section}"
+        f"{rubric}{scope_note}{multi_q_note}{anchor_section}{conditional_section}{rag_section}"
     )
 
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]

@@ -37,7 +37,7 @@ from VietLawAssist_Cloud_V2.rag.legal_topics import (
 )
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
-from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query
+from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query, split_independent_questions
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
 
 # Mode-aware minimum source balance in top-k final context when available
@@ -77,6 +77,20 @@ def _inheritance_partition_articles(query: str) -> list[int]:
     if re.search(r"\b(?:thua ke )?the vi\b", query):
         articles.append(652)
     return articles
+
+
+def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
+    """Domain-general statutory recall for core General Law topics."""
+    targets: List[str] = []
+    if "ket hon" in norm_ascii and any(kw in norm_ascii for kw in ("dang ky", "o dau", "tai dau", "co quan")):
+        targets.extend(("LHT2014_D17", "HNGD2014_D9"))
+    if any(kw in norm_ascii for kw in ("hinh phat cao nhat", "muc phat", "muc tu", "muc hinh phat")) and any(
+        kw in norm_ascii for kw in ("tuoi", "duoi 18", "chua thanh nien")
+    ):
+        targets.extend(("BLHS2015_D101", "BLHS2015_D91"))
+    if "nang luc hanh vi dan su" in norm_ascii:
+        targets.extend(("BLDS2015_D21", "BLDS2015_D19", "BLDS2015_D20"))
+    return tuple(dict.fromkeys(targets))
 
 
 def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
@@ -650,6 +664,40 @@ class RAGPipelineV2:
         # Stage 4: Mode-Aware RRF Fusion (k=60) + Reranking (bge-reranker-v2-m3)
         t_stage4 = time.perf_counter()
         candidates: Dict[str, RetrievedDoc] = dict(exact_docs)
+        rubric_ids: set[str] = set()
+
+        # Single-question targeted statutory recall
+        for doc_id in _topic_targeted_articles(parsed.normalized_ascii):
+            doc = self.store.get_doc_by_id(doc_id, doc_type="article")
+            if doc is not None and doc.is_active:
+                candidates.setdefault(doc_id, doc)
+                rubric_ids.add(doc_id)
+
+        # Multi-question per-sub-question retrieval (preserves 1-turn = 1-GPU-call)
+        sub_qs = split_independent_questions(query)
+        if len(sub_qs) >= 2:
+            for sq in sub_qs:
+                sub_parsed = parse_legal_query(sq, mode=mode)
+                sub_hits: List[RetrievedDoc] = []
+                for doc_id in _topic_targeted_articles(sub_parsed.normalized_ascii):
+                    doc = self.store.get_doc_by_id(doc_id, doc_type="article")
+                    if doc is not None and doc.is_active:
+                        sub_hits.append(doc)
+                if len(sub_hits) < 2:
+                    fts_sub = self.store.search_fts_articles(
+                        sub_parsed.normalized_nfc,
+                        top_k=5,
+                        include_inactive=sub_parsed.include_inactive_laws,
+                    )
+                    seen_sub = {d.doc_id for d in sub_hits}
+                    sub_hits.extend(d for d in fts_sub if d.doc_id not in seen_sub)
+                for rank_sub, doc in enumerate(sub_hits[:2], start=1):
+                    if doc.doc_id not in candidates:
+                        candidates[doc.doc_id] = doc
+                    candidates[doc.doc_id].rrf_score += 1.0 / (self.rrf_k + rank_sub)
+                    rubric_ids.add(doc.doc_id)
+            if top_k is None:
+                k = max(k, min(10, 2 * len(sub_qs) + 2))
 
         fts_art_ranked = sorted(
             [d for d in fts_combined if d.doc_type == "article"],
@@ -686,7 +734,6 @@ class RAGPipelineV2:
             candidates[doc_id].dense_score = dense_score
             candidates[doc_id].rrf_score += 1.0 / (self.rrf_k + rank)
 
-        rubric_ids: set[str] = set()
         civil_requirements = civil_test_source_requirements(parsed)
         course_docs = _course_topic_documents(parsed, civil_requirements)
         negligent_damage = third_party_negligence(parsed)

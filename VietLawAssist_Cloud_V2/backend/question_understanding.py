@@ -354,7 +354,13 @@ def _mode(text: str) -> ArchetypeMode:
         or re.search(r"\b(?:phai|khong duoc|duoc phep)\b", original)
     ):
         return ArchetypeMode.QPPL_STRUCTURE
-    if _CRIMINAL_AGE_TASK.search(norm) and _CRIMINAL_TOPIC.search(original):
+    is_max_penalty = bool(
+        re.search(
+            r"\b(?:hinh phat cao nhat|muc phat(?: tu)? cao nhat|muc hinh phat(?: cao nhat| toi da)|muc tu cao nhat)\b",
+            norm,
+        )
+    ) and not re.search(r"\b(?:chiu trach nhiem hinh su|chiu tnhs)\b", original)
+    if _CRIMINAL_AGE_TASK.search(norm) and _CRIMINAL_TOPIC.search(original) and not is_max_penalty:
         return ArchetypeMode.CRIMINAL_AGE
     if (_VPPL_DEMAND.search(norm) or _VIOLATION_TASK.search(norm)) and not re.search(
         r"\b(?:lap may|dong co (?:xe|may)|may giat|goi may tinh)\b", norm
