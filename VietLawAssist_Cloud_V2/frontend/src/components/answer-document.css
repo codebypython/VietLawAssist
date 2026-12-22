@@ -141,4 +141,16 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+
+  .answer-print-sheet .solution-card {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    margin-bottom: 10pt;
+  }
+
+  .answer-print-sheet .solution-card-body {
+    padding: 0 !important;
+  }
 }

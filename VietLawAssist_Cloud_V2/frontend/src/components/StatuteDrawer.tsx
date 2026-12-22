@@ -15,6 +15,7 @@ import "@/views/book-reader.css";
 import { parseClauseNumber, lookupRows } from "@/context/article-lookup";
 import { useResource } from "@/views/useResource";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
+import LegalMarkdownRenderer from "./LegalMarkdownRenderer";
 
 const OriginalBook = lazy(() => import("@/views/OriginalBook"));
 export default function StatuteDrawer(props: {
@@ -154,8 +155,9 @@ export default function StatuteDrawer(props: {
 
 function StudyNoteDrawer({ request, close }: { request: StatuteRequest; close: () => void }) {
   const note = request.studyNote;
-  const section = note && studySection(note);
-  if (!section || !note) return null;
+  if (!note) return null;
+  const section = studySection(note);
+  const bibliography = [note.author, note.edition, note.license].filter(Boolean).join(" · ");
 
   function returnToReference() {
     close();
@@ -170,9 +172,21 @@ function StudyNoteDrawer({ request, close }: { request: StatuteRequest; close: (
   return (
     <Dialog open onOpenChange={(value) => !value && close()}>
       <DialogContent className="statute book-side">
-        <DialogTitle>Học liệu F-LEARNING</DialogTitle>
-        <DialogDescription>Mục {section} · {note.title || "Pháp luật đại cương"}</DialogDescription>
-        <p className="prose-text" style={{ whiteSpace: "pre-line" }}>{note.content}</p>
+        <DialogTitle>{section ? "Học liệu F-LEARNING" : "Tài liệu giáo trình"}</DialogTitle>
+        <DialogDescription>
+          {section
+            ? `Mục ${section} · ${note.title || "Pháp luật đại cương"}`
+            : [note.chapter, note.title || "Pháp luật đại cương"].filter(Boolean).join(" · ")}
+        </DialogDescription>
+        {request.quote && (
+          <blockquote className="quote">
+            <p>{request.quote}</p>
+          </blockquote>
+        )}
+        <div className="drawer-markdown">
+          <LegalMarkdownRenderer content={note.content || "Chưa có trích đoạn."} />
+        </div>
+        {bibliography && <p className="sub">{bibliography}</p>}
         <p className="sub">Học liệu dùng để giải thích lý luận.</p>
         {request.returnHref && (
           <button className="soft" onClick={returnToReference}>Về trích dẫn</button>

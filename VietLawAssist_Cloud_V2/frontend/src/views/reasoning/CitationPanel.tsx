@@ -1,5 +1,4 @@
 import { byline, cleanSection, locator } from "@/context/textbook";
-import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
 import {
@@ -49,11 +48,13 @@ export function CitationPanel({
   open,
   clauses = [],
   evidence,
+  hideHeading = false,
 }: {
   p?: Provenance;
   open: OpenSource;
   clauses?: Citation[];
   evidence: Evidence;
+  hideHeading?: boolean;
 }) {
   const { sources, links } = evidence;
   const mentionsBySource = new Map<number, Reference[]>();
@@ -66,7 +67,7 @@ export function CitationPanel({
   if (!sources.length && !verified.length) return null;
   return (
     <section className="sources">
-      <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
+      {!hideHeading && <h3 tabIndex={-1}>Nguồn và căn cứ</h3>}
       {sources.map((h, i) => {
         const id = sourceId(h);
         const study = studySection(h);
@@ -197,24 +198,19 @@ export function CitationPanel({
                 <ChevronRight />
               </button>
             ) : (
-              <details>
-                <summary>{content}</summary>
-                <p className="prose-text">{h.content || "Chưa có trích đoạn."}</p>
-                <p className="sub">
-                  {[h.author, h.edition, h.license].filter(Boolean).join(" · ")}
-                </p>
-              </details>
+              <button
+                type="button"
+                className="source-row"
+                data-export-citation={i + 1 + ". " + name + " · " + note}
+                data-export-href={href}
+                onClick={() => open({ studyNote: h })}
+              >
+                {content}
+                <ChevronRight />
+              </button>
             )}
-            {p?.claim_links
-              ?.filter((l) => l.source_id === id)
-              .map((l, j) => (
-                <blockquote className="quote" key={j}>
-                  <LegalMarkdownRenderer content={l.claim} />
-                  <p>{l.quote}</p>
-                </blockquote>
-              ))}
             {article && (h.source_doc || h.document_number || h.effective_date) && (
-              <p className="sub">
+              <p className="sub" data-no-export>
                 {[
                   h.document_number || h.source_doc,
                   h.effective_date && "Hiệu lực từ " + h.effective_date,
@@ -231,7 +227,7 @@ export function CitationPanel({
               </p>
             )}
             {href && (
-              <a href={href} className="inline-source" rel="noopener noreferrer" target="_blank">
+              <a href={href} className="inline-source" rel="noopener noreferrer" target="_blank" data-no-export>
                 {article ? "Mở văn bản chính thức" : "Xem trang " + h.page}
               </a>
             )}

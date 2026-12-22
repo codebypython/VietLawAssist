@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, GitCompareArrows, HelpCircle, LoaderCircle, RefreshCw, Scale, ThumbsDown, ThumbsUp, Zap } from "lucide-react";
+import { BookOpen, Check, Copy, GitCompareArrows, HelpCircle, LoaderCircle, RefreshCw, Scale, ThumbsDown, ThumbsUp, Zap } from "lucide-react";
 import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
@@ -8,9 +8,11 @@ import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { Turn } from "@/context/history";
 import { PracticeDownload } from "@/components/PracticeDownload";
 import { AnswerActions } from "@/components/AnswerActions";
+import { answerClipboardHtml, answerPlainText, answerSnapshot } from "@/components/answer-document";
 import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
 import { annotate, assess } from "@/context/evidence";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
+import { friendlySourceLabel, isTextbookSourceId } from "./citation-label";
 import { focusEditor, modes } from "./constants";
 import { readAhead, locationLabel } from "@/context/article-lookup";
 import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
@@ -316,10 +318,20 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const { active, submitFollowUp, cannotSend } = useWorkspaceSessions();
   const [viewMode, setViewMode] = useState<"full" | "quick">("full");
   const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const [copiedCard, setCopiedCard] = useState(false);
   const evidence = useMemo(() => annotate(t), [t]);
-  const { math, statement, law, articleOnly } = useMemo(
+  const { math, statement, law } = useMemo(
     () => assess(t, evidence),
     [t, evidence],
+  );
+  const allHits = useMemo(
+    () => [
+      ...(t.provenance?.statutory_hits ?? []),
+      ...(t.provenance?.expanded_evidence ?? []),
+      ...(t.provenance?.textbook_hits ?? []),
+      ...evidence.sources,
+    ],
+    [t.provenance, evidence.sources],
   );
   const asOf = t.provenance?.as_of ?? t.telemetry?.as_of;
   const interpretation = t.provenance?.interpretation ?? t.telemetry?.interpretation;
@@ -331,6 +343,27 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
     return true;
   }, [evidence, open, asOf]);
   const rootId = "answer-" + t.id;
+  const copyRootId = "answer-body-" + t.id;
+  const copyOnlySolution = useCallback(async () => {
+    try {
+      const snapshot = answerSnapshot(copyRootId);
+      const plain = answerPlainText(snapshot);
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": new Blob([plain], { type: "text/plain" }),
+            "text/html": new Blob([answerClipboardHtml(snapshot)], { type: "text/html" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(plain);
+      }
+      setCopiedCard(true);
+      window.setTimeout(() => setCopiedCard(false), 2000);
+    } catch {
+      /* Clipboard permission denied; user can use Ctrl+C. */
+    }
+  }, [copyRootId]);
   const outcome = t.telemetry?.outcome ?? "";
   const exam = t.provenance?.exam;
   const origin = answerOrigin(t);
@@ -353,8 +386,12 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const structured = Boolean(interpretation || coverage);
   const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly;
   const legalUpdateNotice = t.state === "done" ? t.provenance?.legal_update_notice : undefined;
+  const hasQuickSummary = Boolean(t.provenance?.quick_summary) && !scopeOnly;
+  const showQuickCard = t.state === "done" && viewMode === "quick" && hasQuickSummary;
+  const hasSources =
+    evidence.sources.length > 0 || (t.provenance?.verified_parts?.source_ids?.length ?? 0) > 0;
   const answerBody = t.answer ? (
-    <div className="answer-body">
+    <div id={copyRootId} className="answer-body">
       <LegalMarkdownRenderer
         content={evidence.markdown}
         preview={evidence.preview}
@@ -363,7 +400,13 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
     </div>
   ) : null;
   const citations = (
-    <CitationPanel evidence={evidence} clauses={t.telemetry?.guardrail?.citations} p={t.provenance} open={open} />
+    <CitationPanel
+      hideHeading
+      evidence={evidence}
+      clauses={t.telemetry?.guardrail?.citations}
+      p={t.provenance}
+      open={open}
+    />
   );
   return (
     <article className="turn">
@@ -377,9 +420,31 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
-        {!references && origin && <p className="answer-origin sub" data-no-export>{origin}</p>}
+        {t.state === "done" && t.answer && !scopeOnly ? (
+          <div className="answer-toolbar" data-no-export>
+            <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải">
+              <button
+                type="button"
+                className={"view-mode-pill " + (viewMode === "quick" ? "active" : "")}
+                onClick={() => setViewMode("quick")}
+              >
+                <Zap size={14} /> Kết luận nhanh
+              </button>
+              <button
+                type="button"
+                className={"view-mode-pill " + (viewMode === "full" ? "active" : "")}
+                onClick={() => setViewMode("full")}
+              >
+                <BookOpen size={14} /> Lời giải đầy đủ theo barem
+              </button>
+            </div>
+            {!references && origin && <span className="answer-origin sub">{origin}</span>}
+          </div>
+        ) : (
+          !references && origin && <p className="answer-origin sub" data-no-export>{origin}</p>
+        )}
         {showDetails && legalUpdateNotice && (
-          <p className="sub">
+          <p className="sub" data-no-export>
             {legalUpdateNotice}
             {!exam && asOf && (
               <> Ngày áp dụng căn cứ <time dateTime={asOf}>{asOf.split("-").reverse().join("/")}</time>.</>
@@ -406,38 +471,17 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             exam={exam}
             query={t.query}
             rootId={rootId}
-            hits={[...(t.provenance?.statutory_hits ?? []), ...(t.provenance?.expanded_evidence ?? []),
-              ...(t.provenance?.textbook_hits ?? []), ...evidence.sources]}
+            hits={allHits}
             open={open}
           />
         )}
-        {t.state === "done" && t.answer && !scopeOnly && (
-          <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải" data-no-export>
-            <button
-              type="button"
-              className={"view-mode-pill " + (viewMode === "quick" ? "active" : "")}
-              onClick={() => setViewMode("quick")}
-            >
-              <Zap size={14} /> Kết luận nhanh
-            </button>
-            <button
-              type="button"
-              className={"view-mode-pill " + (viewMode === "full" ? "active" : "")}
-              onClick={() => setViewMode("full")}
-            >
-              <BookOpen size={14} /> Lời giải đầy đủ theo barem
-            </button>
-          </div>
-        )}
-        {t.state === "done" && t.provenance?.quick_summary && !scopeOnly && (viewMode === "quick" || Boolean(t.provenance.quick_summary.verdict)) && (
-          <section className={"quick-summary-card " + (viewMode === "quick" ? "focused" : "")} aria-label="Kết luận nhanh" data-no-export>
+        {showQuickCard && t.provenance?.quick_summary && (
+          <section className="solution-card quick-summary-card focused" aria-label="Kết luận nhanh" data-no-export>
             <div className="quick-summary-head">
               <strong>Kết luận nhanh</strong>
-              {viewMode === "quick" && (
-                <button type="button" className="quiet small" onClick={() => setViewMode("full")}>
-                  Mở lời giải đầy đủ theo barem
-                </button>
-              )}
+              <button type="button" className="quiet small" onClick={() => setViewMode("full")}>
+                Mở lời giải đầy đủ theo barem
+              </button>
             </div>
             {t.provenance.quick_summary.verdict && (
               <p className="quick-summary-verdict">
@@ -446,7 +490,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                   : t.provenance.quick_summary.verdict}
               </p>
             )}
-            {viewMode === "quick" && t.provenance.quick_summary.key_points.length > 0 && (
+            {t.provenance.quick_summary.key_points.length > 0 && (
               <ul className="quick-summary-points">
                 {t.provenance.quick_summary.key_points.map((pt, idx) => (
                   <li key={idx}>{pt}</li>
@@ -457,7 +501,8 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
               <div className="quick-summary-basis">
                 <span>Căn cứ:</span>
                 {t.provenance.quick_summary.legal_basis.map((cid) => {
-                  const tbHit = [...(t.provenance?.textbook_hits ?? []), ...evidence.sources].find((h) => h.doc_id === cid);
+                  const tbHit = allHits.find((h) => (h.doc_id === cid || h.article_id === cid) && h.doc_type !== "article" && h.article_number == null);
+                  const isTb = isTextbookSourceId(cid, allHits);
                   return (
                     <button
                       key={cid}
@@ -465,13 +510,15 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                       className="citation-chip"
                       onClick={() =>
                         open(
-                          tbHit && tbHit.doc_type !== "article"
+                          tbHit
                             ? { studyNote: tbHit, asOf }
-                            : { articleId: cid, asOf },
+                            : isTb
+                              ? { studyNote: { doc_id: cid, doc_type: "textbook", title: friendlySourceLabel(cid, allHits), content: "Tài liệu giáo trình được dùng để đối chiếu luận điểm." }, asOf }
+                              : { articleId: cid, asOf },
                         )
                       }
                     >
-                      {cid}
+                      {friendlySourceLabel(cid, allHits)}
                     </button>
                   );
                 })}
@@ -479,87 +526,112 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             )}
           </section>
         )}
-        {t.state === "done" && t.provenance?.claim_links && t.provenance.claim_links.length > 0 && !scopeOnly && (
-          <AnswerSection title="Luận điểm & Căn cứ (bấm để xem điều luật/giáo trình)" badge={t.provenance.claim_links.length} noExport>
-            <ul className="claim-links-list">
-              {t.provenance.claim_links.slice(0, 12).map((cl, idx) => {
-                const tbHit = cl.source_type === "textbook"
-                  ? [...(t.provenance?.textbook_hits ?? []), ...evidence.sources].find((h) => h.doc_id === cl.source_id)
-                  : undefined;
-                return (
-                  <li key={idx}>
-                    <button
-                      type="button"
-                      className="claim-link-btn"
-                      onClick={() =>
-                        open(
-                          cl.source_type === "textbook" && tbHit
-                            ? { studyNote: tbHit, quote: cl.quote, asOf }
-                            : {
-                                articleId: cl.source_id,
-                                clauses: cl.clause_number != null ? [cl.clause_number] : undefined,
-                                point: cl.point,
-                                quote: cl.quote,
-                                asOf,
-                              },
-                        )
-                      }
-                    >
-                      <span className={"claim-badge " + (cl.source_type === "textbook" ? "tb" : "law")}>
-                        <Scale size={12} />
-                        {cl.source_type === "textbook" ? "Giáo trình" : "Điều luật"} · {cl.source_id}
-                      </span>
-                      <span className="claim-text">{cl.claim}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </AnswerSection>
-        )}
-        {showDetails && structured && viewMode === "full" && (
-          <>
-            <AnswerSection title="Chương trình hiểu đề">
-              <Understanding data={interpretation} mode={mode} displayField={displayField} />
-            </AnswerSection>
-            <AnswerSection title="Căn cứ sử dụng" badge={evidence.sources.length || undefined}>
-              <EvidenceSummary coverage={coverage} asOf={legalUpdateNotice ? undefined : asOf} />
-              {citations}
-            </AnswerSection>
-          </>
-        )}
-        {viewMode === "full" && (showDetails && structured ? (
-          <AnswerSection title={references ? "Phản hồi" : origin?.startsWith("Mô hình") ? "Lời giải của AI" : "Lời giải"} expanded>
-            {answerBody}
-          </AnswerSection>
-        ) : answerBody)}
-        {showDetails && (
-          <>
-            {!references && (law || math || statement) && (
-              <div className="scope-line">
-                {law && (
-                  <span>
-                    {articleOnly
-                      ? "Nguồn đã đối chiếu ở cấp điều luật."
-                      : "Nguồn đã đối chiếu ở cấp trích dẫn"}
+        {!showQuickCard && answerBody && (
+          !scopeOnly && t.state === "done" ? (
+            <section className="solution-card" aria-label="Lời giải hoàn chỉnh">
+              <header className="solution-card-head" data-no-export>
+                <div className="solution-card-heading">
+                  <span className="solution-card-title">
+                    {references ? "Tài liệu đối chiếu" : "Lời giải hoàn chỉnh"}
                   </span>
-                )}
-                {statement && <span>Đã kiểm tra nhận định theo quy tắc</span>}
-                {math && (
-                  <span>
-                    {mode === "CRIMINAL_AGE"
-                      ? "Đã kiểm tra điều kiện tuổi"
-                      : "Phép tính đã kiểm chứng"}
+                  <span className="solution-mode-pill">
+                    {exam ? "Đề nhiều câu" : modes[mode] || "Pháp luật đại cương"}
                   </span>
+                  {!references && (math || law || statement) && (
+                    <span className="solution-verified-pill">
+                      {math
+                        ? mode === "CRIMINAL_AGE"
+                          ? "Đã kiểm tra tuổi"
+                          : "Phép tính đã kiểm chứng"
+                        : statement
+                          ? "Đã kiểm tra nhận định"
+                          : "Đã đối chiếu nguồn"}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="solution-copy-btn"
+                  onClick={() => void copyOnlySolution()}
+                >
+                  {copiedCard ? <><Check size={14} /> Đã sao chép</> : <><Copy size={14} /> Sao chép lời giải</>}
+                </button>
+              </header>
+              <div className="solution-card-body">{answerBody}</div>
+            </section>
+          ) : (
+            answerBody
+          )
+        )}
+        {showDetails && !showQuickCard && (
+          <div className="answer-support-group">
+            {hasSources && (
+              <AnswerSection title="Nguồn và căn cứ" badge={evidence.sources.length || undefined}>
+                {structured && coverage && (
+                  <div data-no-export>
+                    <EvidenceSummary coverage={coverage} asOf={legalUpdateNotice ? undefined : asOf} />
+                  </div>
                 )}
-                {!structured && !legalUpdateNotice && asOf && (
-                  <span>Ngày đối chiếu {asOf.slice(0, 10)}</span>
-                )}
-              </div>
+                {citations}
+              </AnswerSection>
+            )}
+            {t.provenance?.claim_links && t.provenance.claim_links.length > 0 && (
+              <AnswerSection title="Luận điểm & Căn cứ (bấm để xem điều luật/giáo trình)" badge={t.provenance.claim_links.length} noExport>
+                <ul className="claim-links-list">
+                  {t.provenance.claim_links.slice(0, 12).map((cl, idx) => {
+                    const tbHit = allHits.find(
+                      (h) => (h.doc_id === cl.source_id || h.article_id === cl.source_id) && h.doc_type !== "article" && h.article_number == null,
+                    );
+                    const isTb = cl.source_type === "textbook" || isTextbookSourceId(cl.source_id, allHits);
+                    return (
+                      <li key={idx}>
+                        <button
+                          type="button"
+                          className="claim-link-btn"
+                          onClick={() =>
+                            open(
+                              tbHit
+                                ? { studyNote: tbHit, quote: cl.quote, asOf }
+                                : isTb
+                                  ? {
+                                      studyNote: {
+                                        doc_id: cl.source_id,
+                                        doc_type: "textbook",
+                                        title: friendlySourceLabel(cl.source_id, allHits),
+                                        content: cl.quote || cl.claim,
+                                      },
+                                      quote: cl.quote,
+                                      asOf,
+                                    }
+                                  : {
+                                      articleId: cl.source_id,
+                                      clauses: cl.clause_number != null ? [cl.clause_number] : undefined,
+                                      point: cl.point,
+                                      quote: cl.quote,
+                                      asOf,
+                                    },
+                            )
+                          }
+                        >
+                          <span className={"claim-badge " + (isTb ? "tb" : "law")}>
+                            <Scale size={12} />
+                            {isTb ? "Giáo trình" : "Điều luật"} · {friendlySourceLabel(cl.source_id, allHits)}
+                          </span>
+                          <span className="claim-text">{cl.claim}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </AnswerSection>
             )}
             <ProvenanceInspector turn={t} />
-            {!structured && citations}
-          </>
+            {structured && interpretation && (
+              <AnswerSection title="Chương trình hiểu đề" noExport>
+                <Understanding data={interpretation} mode={mode} displayField={displayField} />
+              </AnswerSection>
+            )}
+          </div>
         )}
       </div>
       {t.state !== "waiting" && t.answer && (
@@ -606,6 +678,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           <AnswerActions
             originalQuestion={exam || t.query.length > 100 || /[\r\n]/.test(t.query) ? t.query : undefined}
             rootId={rootId}
+            copyRootId={copyRootId}
             title={
               references
                 ? [origin, t.query.slice(0, 100)].filter(Boolean).join(" · ")
