@@ -28,6 +28,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "allow_self_register": True,
     "signup_bonus_credits": 5,
     "demo_mode_until": 0.0,
+    "demo_started_ts": 0.0,
     "demo_scaledown_window": 300,
     "default_scaledown_window": 360,
 }
@@ -139,7 +140,7 @@ class OpsStore:
                 if iv < lo or iv > hi:
                     raise OpsError(422, "invalid_config", f"Giá trị {k} phải nằm trong khoảng {lo}..{hi}.")
                 cfg[k] = iv
-            elif k == "demo_mode_until":
+            elif k in ("demo_mode_until", "demo_started_ts"):
                 cfg[k] = max(0.0, float(v))
             elif isinstance(DEFAULT_CONFIG[k], bool):
                 cfg[k] = bool(v)
@@ -479,13 +480,16 @@ class OpsStore:
         cfg = self.get_config()
         now = time.time()
         demo_until = float(cfg.get("demo_mode_until") or 0.0)
+        demo_started = float(cfg.get("demo_started_ts") or 0.0)
         demo_active = demo_until > now
         window = int(cfg.get("demo_scaledown_window", 300)) if demo_active else int(cfg.get("default_scaledown_window", 360))
         last_ready = float(self._get(self._stats, "gpu_last_ready_ts", 0.0) or 0.0)
         last_warm = float(self._get(self._stats, "gpu_last_warmup_ts", 0.0) or 0.0)
-        if demo_active or (last_ready > 0 and (now - last_ready) <= window):
+        warm_window_ok = last_ready > 0 and (now - last_ready) <= window
+        demo_booted_ok = demo_active and last_ready > 0 and (last_ready >= demo_started or warm_window_ok)
+        if warm_window_ok or demo_booted_ok:
             state = "ready"
-        elif last_warm > 0 and (now - last_warm) <= 90.0:
+        elif last_warm > 0 and (now - last_warm) <= 180.0:
             state = "warming"
         else:
             state = "sleeping"
@@ -493,6 +497,7 @@ class OpsStore:
             "state": state,
             "demo_active": demo_active,
             "demo_remaining_sec": max(0, int(demo_until - now)) if demo_active else 0,
+            "warming_elapsed_sec": max(0, int(now - last_warm)) if state == "warming" else 0,
             "last_ready_ts": last_ready,
         }
 

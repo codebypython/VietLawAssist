@@ -157,7 +157,6 @@ if _MODAL_AVAILABLE:
                     if r.status_code == 200:
                         try:
                             stats_dict["gpu_last_ready_ts"] = time.time()
-                            vol.commit()
                         except Exception:
                             pass
                         return
@@ -244,11 +243,18 @@ if _MODAL_AVAILABLE:
         ) -> AsyncIterator[Dict[str, Any]]:
             from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
 
+            marked_ready = False
             try:
                 async for chunk in self.worker.stream_chat.remote_gen.aio(
                     messages, temperature=temperature, max_tokens=max_tokens
                 ):
                     if isinstance(chunk, str) and chunk:
+                        if not marked_ready:
+                            marked_ready = True
+                            try:
+                                stats_dict["gpu_last_ready_ts"] = time.time()
+                            except Exception:
+                                pass
                         yield {"type": "delta", "content": chunk}
             except Exception as exc:
                 raise CloudLLMError("LLM_UNREACHABLE", f"Modal GPU worker error: {exc}", retryable=True) from exc

@@ -16,6 +16,7 @@ from VietLawAssist_Cloud_V2.backend.ops_store import OpsStore
 class _FakeLLM:
     def __init__(self, fail_next: bool = False) -> None:
         self.fail_next = fail_next
+        self.seen_max_tokens: List[int] = []
 
     async def check_ready(self) -> Dict[str, Any]:
         return {"ready": True, "model": "fake-awq", "served_models": ["fake-awq"], "detail": "ok"}
@@ -23,6 +24,7 @@ class _FakeLLM:
     async def stream_chat(
         self, *, messages: List[Dict[str, str]], temperature: float = 0.05, max_tokens: int = 1400
     ) -> AsyncIterator[Dict[str, Any]]:
+        self.seen_max_tokens.append(max_tokens)
         if self.fail_next:
             self.fail_next = False
             raise RuntimeError("Simulated GPU error")
@@ -161,11 +163,19 @@ def test_admin_ops_dashboard_topup_maintenance_and_lockout(tmp_path: Path) -> No
         assert r_top.status_code == 200
         assert r_top.json()["user"]["credits"] == 35
 
-        # Demo mode toggle
+        # Demo mode toggle while GPU is sleeping must report 'warming' until real GPU ready ping
         r_demo = client.post("/api/v1/admin/demo-mode", json={"enabled": True, "duration_minutes": 30})
         assert r_demo.status_code == 200
         assert r_demo.json()["gpu"]["demo_active"] is True
+        assert r_demo.json()["gpu"]["state"] == "warming"
         assert demo_calls[-1] == (True, 30)
+
+        # Once GPU worker actually completes ping/startup, state becomes 'ready'
+        ops.mark_gpu_ready()
+        dash_ready = client.get("/api/v1/admin/dashboard").json()
+        assert dash_ready["gpu"]["state"] == "ready"
+        me_ready = client.get("/api/v1/auth/me").json()
+        assert me_ready["gpu"]["state"] == "ready"
 
         # Maintenance mode blocks chat (503) — and admin cookie alone without user cookie is 401 when not in maintenance
         r_admin_only = client.post("/api/v1/chat", json={"query": "Test", "stream": False})
@@ -199,3 +209,32 @@ def test_nat_rate_limits_and_refund_on_500(tmp_path: Path) -> None:
         r3 = client.post("/api/v1/chat", json={"query": "Pháp luật là gì?", "stream": False})
         assert r3.status_code == 429
         assert r3.json()["code"] == "rate_limit_minute"
+
+
+def test_single_true_false_uses_800_max_tokens_while_other_modes_use_1400(tmp_path: Path) -> None:
+    app, ops, llm, _warmups, _demo = _build_test_app(tmp_path)
+    with TestClient(app) as client:
+        client.post("/api/v1/auth/register", json={"username": "tok_user", "password": "password123"})
+        ops.adjust_credits("tok_user", 10, actor="test", note="topup")
+
+        r_tf = client.post(
+            "/api/v1/chat",
+            json={
+                "query": "Nhận định sau đúng hay sai: Nhà nước là bộ máy cưỡng chế đặc biệt.",
+                "archetype_mode": "TRUE_FALSE",
+                "stream": False,
+            },
+        )
+        assert r_tf.status_code == 200
+        assert llm.seen_max_tokens[-1] == 800
+
+        r_inh = client.post(
+            "/api/v1/chat",
+            json={
+                "query": "Ông A mất để lại 900 triệu đồng di sản riêng, có vợ B và con C.",
+                "archetype_mode": "CIVIL_INHERIT",
+                "stream": False,
+            },
+        )
+        assert r_inh.status_code == 200
+        assert llm.seen_max_tokens[-1] == 1400

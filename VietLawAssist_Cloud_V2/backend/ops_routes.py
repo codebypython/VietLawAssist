@@ -136,8 +136,6 @@ class OpsGateMiddleware(BaseHTTPMiddleware):
             self.ops.record_error(resp.status_code, request.url.path, ip, username, f"HTTP {resp.status_code}")
         else:
             self.ops.record_query(username or "admin", ip)
-            if resp.status_code == 200:
-                self.ops.mark_gpu_ready()
         return resp
 
 
@@ -190,6 +188,7 @@ def register_ops_routes(
             "signup_bonus_credits": int(cfg.get("signup_bonus_credits", 5)),
             "auto_warmup_on_focus": bool(cfg.get("auto_warmup_on_focus", True)),
             "maintenance_mode": bool(cfg.get("maintenance_mode", False)),
+            "gpu": ops_store.get_gpu_status(),
         }
 
     @fastapi_app.post("/api/v1/auth/register", tags=["OpsAuth"])
@@ -264,10 +263,15 @@ def register_ops_routes(
     @fastapi_app.post("/api/v1/admin/demo-mode", tags=["AdminOps"])
     async def admin_demo_mode(body: DemoModeBody, request: Request) -> Dict[str, Any]:
         _require_admin(request)
-        until = time.time() + (body.duration_minutes * 60) if body.enabled else 0.0
-        cfg = ops_store.update_config({"demo_mode_until": until})
+        now = time.time()
+        until = now + (body.duration_minutes * 60) if body.enabled else 0.0
+        started = now if body.enabled else 0.0
+        cfg = ops_store.update_config({"demo_mode_until": until, "demo_started_ts": started})
         if set_demo_mode is not None:
             set_demo_mode(body.enabled, body.duration_minutes)
+        if body.enabled:
+            last_warmup_ts["val"] = 0.0
+            _fire_warmup()
         return {"ok": True, "config": cfg, "gpu": ops_store.get_gpu_status()}
 
     @fastapi_app.post("/api/v1/admin/warmup", tags=["AdminOps"])

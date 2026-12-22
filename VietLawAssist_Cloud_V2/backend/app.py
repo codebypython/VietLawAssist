@@ -1343,7 +1343,23 @@ def create_app(
                     timeout = max(0.0, trace.deadline - time.perf_counter()) if trace else None
                     async with asyncio.timeout(timeout):
                         stream_chat = getattr(llm, "stream_v3_chat", llm.stream_chat) if trace else llm.stream_chat
-                        stream = stream_chat(messages=messages_in, temperature=temperature)
+                        if trace:
+                            stream = stream_chat(messages=messages_in, temperature=temperature)
+                        else:
+                            single_tf = (
+                                review_mode == ArchetypeMode.TRUE_FALSE
+                                and not exam_part
+                                and len(solving_query.strip()) <= 450
+                                and solving_query.count("?") <= 1
+                                and "\n1." not in solving_query
+                                and "\n2." not in solving_query
+                            )
+                            gen_max_tokens = 800 if single_tf else 1400
+                            stream = stream_chat(
+                                messages=messages_in,
+                                temperature=temperature,
+                                max_tokens=gen_max_tokens,
+                            )
                         async for item in stream:
                             kind = item["type"]
                             if trace and kind == "error":
