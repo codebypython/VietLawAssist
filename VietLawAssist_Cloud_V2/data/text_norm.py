@@ -6,6 +6,19 @@ import re
 import unicodedata
 from typing import Literal
 
+CLAUSE_NUMBER_PATTERN = r"[0-9]{1,4}[a-zđ]?"
+CLAUSE_LINE_MARKER = re.compile(
+    rf"(?:^|\n)[ \t]*(?:khoản[ \t]+)?({CLAUSE_NUMBER_PATTERN})\.[ \t]+", re.IGNORECASE,
+)
+ClauseNumber = int | str
+
+
+def parse_clause_number(value: str) -> ClauseNumber:
+    return int(value) if value.isdecimal() else value.casefold()
+
+
+CLAUSE_LINE_RE = re.compile(r"(?:^|\n)\s*(\d{1,2})\.\s+")
+
 _OLD_NEW_TONE_MAP: tuple[tuple[str, str], ...] = (
     ("hoà", "hòa"),
     ("hoá", "hóa"),

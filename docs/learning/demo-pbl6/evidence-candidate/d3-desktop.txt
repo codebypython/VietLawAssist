@@ -1,0 +1,76 @@
+VietLawAssist
+ĐHBK Đà Nẵng • Cloud V2
+Phiên hỏi đáp mới
+Hỏi đáp & Giải đề
+Alt+1
+Tra cứu Pháp điển
+Giáo trình & Barem
+Phòng Kiểm chứng
+Giám sát Hệ thống
+Phiên gần đây (1/15)
+Phân tích cơ cấu quy phạm pháp luật của Đi...
+3B Local
+7B Cloud
+Cloud V2 Online
+30/30
+Phân tích cơ cấu quy phạm pháp luật của Đi...
+Tìm nhanh
+Ctrl K
+3B
+Chế độ Hội đồng
+X-Ray
+Phân tích cơ cấu quy phạm pháp luật của Điều 45 Luật Đất đai 2024 về điều kiện thực hiện quyền chuyển nhượng quyền sử dụng đất.
+18:02:50
+Sao chép đề
+Sửa & nạp lại
+Đã hoàn tất 5 chặng • 0.1s
+Xem suy luận
+Nguồn đối chiếu (4 điều luật • 1 giáo trình)
+LDD2024 • Điều 236
+LDD2024 • Điều 12
+BLHS2015 • Điều 304
+XLVPHC2012 • Điều 6
+Ch.9: Khái niệm, Dấu hiệu tham nhũng, 12 Hành vi tham nhũng và Các biện pháp phòng ngừa
+
+[TỪ CHỐI TRẢ LỜI — NGOÀI PHẠM VI CĂN CỨ XÁC THỰC]
+
+•
+Lý do (ABSTAIN_MISSING_ARTICLE): Chưa đủ căn cứ cho các trích dẫn được yêu cầu (LDD2024 Điều 45). Vui lòng kiểm tra lại văn bản, điều và khoản cần đối chiếu.
+•
+Căn cứ chưa xác thực được cho câu hỏi: LDD2024 Điều 45.
+•
+Phạm vi căn cứ: Hệ thống cần có đủ điều, khoản hoặc nội dung giáo trình liên quan trong kho dữ liệu.
+QPPL_STRUCTURE
+Sao chép
+Xuất .md
+Chạy lại
+Đang xem X-Ray
+AUTO
+Cơ cấu QPPL
+Cơ cấu QHPL
+Cấu thành VPPL
+Thừa kế 5 bước
+Tuổi TNHS
+Đúng / Sai
+Lý luận chung
+Hỏi đáp tự do
+Chế độ định tuyến dạng đề
+AUTO (Tự động định tuyến)
+QPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật
+QHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật
+VPPL_ELEMENTS — Cấu thành Vi phạm pháp luật
+CIVIL_INHERIT — Chia thừa kế (5 bước)
+CRIMINAL_AGE — Độ tuổi chịu TNHS
+TRUE_FALSE — Nhận định Đúng / Sai
+GENERAL_THEORY — Lý luận chung
+FREE_CHAT — Hỏi đáp tự do (T=0.4)
+Chuẩn hóa OCR
+Nhấn
+/
+nhập nhanh
+Enter
+gửi
+•
+Shift+Enter
+xuống dòng
+0 ký tự • 250 điều luật • quality-3b

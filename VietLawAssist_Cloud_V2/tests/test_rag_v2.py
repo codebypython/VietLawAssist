@@ -10,7 +10,7 @@ import pytest
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainReason
-from VietLawAssist_Cloud_V2.rag.dense_index import CorpusSyncError, DenseIndex
+from VietLawAssist_Cloud_V2.rag.dense_index import CorpusSyncError, DenseIndex, resolve_torch_device
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
 from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
 from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -153,3 +153,69 @@ def test_abstain_gate_guards(built_dbs: dict[str, Path], mock_encoder, mock_rera
         assert b_ood.abstain.reason in (AbstainReason.ABSTAIN_LOW_CONFIDENCE, AbstainReason.ABSTAIN_EMPTY_RESULTS)
     finally:
         store.close()
+
+
+def test_resolve_torch_device_priority_and_vram_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    import torch
+
+    monkeypatch.delenv("VIETLAW_EMBED_DEVICE", raising=False)
+    monkeypatch.delenv("VIETLAW_MIN_FREE_VRAM_MB", raising=False)
+
+    # 1. Explicit requested_device="cpu"
+    assert resolve_torch_device("cpu", "VIETLAW_EMBED_DEVICE") == ("cpu", False)
+
+    # 2. Env var VIETLAW_EMBED_DEVICE="cuda:0"
+    monkeypatch.setenv("VIETLAW_EMBED_DEVICE", "cuda:0")
+    assert resolve_torch_device(None, "VIETLAW_EMBED_DEVICE") == ("cuda:0", True)
+    monkeypatch.delenv("VIETLAW_EMBED_DEVICE", raising=False)
+
+    # 3. Auto mode with CUDA available and sufficient free VRAM (3500 MiB >= 1500 MiB)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (3500 * 1024 * 1024, 4096 * 1024 * 1024))
+    assert resolve_torch_device(None, "VIETLAW_EMBED_DEVICE", min_free_vram_mb=1500) == ("cuda", True)
+
+    # 4. Auto mode with CUDA available and insufficient free VRAM (800 MiB < 1500 MiB)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (800 * 1024 * 1024, 4096 * 1024 * 1024))
+    assert resolve_torch_device(None, "VIETLAW_EMBED_DEVICE", min_free_vram_mb=1500) == ("cpu", False)
+
+    # 5. Auto mode with CUDA unavailable
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert resolve_torch_device(None, "VIETLAW_EMBED_DEVICE", min_free_vram_mb=1500) == ("cpu", False)
+
+
+def test_dual_track_quota_and_legal_concept_expansion(tmp_path: Path):
+    from VietLawAssist_Cloud_V2.data.build_databases import build_vietlaw_db
+    from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+    db_path = tmp_path / "vietlaw_v2.db"
+    build_vietlaw_db(db_path)
+
+    parsed_vppl = parse_legal_query(
+        "Anh B (25 tuổi, bình thường) lén lút lấy trộm điện thoại trị giá 10 triệu đồng của bạn.",
+        mode=ArchetypeMode.VPPL_ELEMENTS,
+    )
+    expanded = expand_legal_concepts(parsed_vppl)
+    assert "trộm cắp" in expanded or "Điều 173" in expanded
+
+    with CorpusStore(db_path) as store:
+        rag = RAGPipelineV2(store)
+        bundle_vppl = rag.retrieve(
+            "Anh B (25 tuổi, bình thường) lén lút lấy trộm điện thoại trị giá 10 triệu đồng của bạn.",
+            mode=ArchetypeMode.VPPL_ELEMENTS,
+            top_k=5,
+        )
+        assert not bundle_vppl.abstain.should_abstain
+        doc_types = {d.doc_type for d in bundle_vppl.evidence}
+        assert "article" in doc_types
+        assert "textbook" in doc_types
+
+        bundle_qhpl = rag.retrieve(
+            "Phân tích cơ cấu quan hệ pháp luật khi chị Lan (24 tuổi, đủ năng lực hành vi) ký hợp đồng mua bán xe.",
+            mode=ArchetypeMode.QHPL_STRUCTURE,
+            top_k=5,
+        )
+        assert not bundle_qhpl.abstain.should_abstain
+        qhpl_types = {d.doc_type for d in bundle_qhpl.evidence}
+        assert "article" in qhpl_types
+        assert "textbook" in qhpl_types

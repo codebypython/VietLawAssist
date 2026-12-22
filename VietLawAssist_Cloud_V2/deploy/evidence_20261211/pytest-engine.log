@@ -1,0 +1,138 @@
+........................................................................ [ 20%]
+........................................................................ [ 40%]
+........................................................................ [ 60%]
+...F.................................................................... [ 80%]
+.......................................................................  [100%]
+================================== FAILURES ===================================
+_________ test_headless_browser_cdp_desktop_tablet_mobile_and_drawers _________
+
+tmp_path = WindowsPath('C:/Users/kien1/AppData/Local/Temp/pytest-of-kien1/pytest-432/test_headless_browser_cdp_desk0')
+
+    @pytest.mark.asyncio
+    async def test_headless_browser_cdp_desktop_tablet_mobile_and_drawers(tmp_path):
+        """
+        Kiểm thử trình duyệt Headless thực tế qua Chrome DevTools Protocol (0 gói cài đặt ngoài):
+        - Desktop (1440x900): kiểm tra màu nền Nordic Frost (#121214), 0 <svg>, 0 lỗi console,
+          guard nút 3B không gọi thừa /model/switch, chạy Đề mẫu #5 QPPL đạt 3/3 Barem,
+          0 pill [VERIFIED] trùng lặp, mở nguyên văn Giáo trình từ X-Ray Tab 02 & /corpus,
+          và hộp thoại xác nhận 7B trên /telemetry.
+        - Tablet (820x1180) & Mobile (390x844): kiểm tra ngăn kéo trượt (position: fixed) cho
+          cả Phiên/Đề mẫu (<1024px) và Bảng X-Ray (<768px) đóng/mở chuẩn xác, không tràn ngang.
+        """
+        import asyncio
+        import os
+        import socket
+        import subprocess
+        import sys
+        import time
+        import httpx
+        import websockets
+    
+        browser_bin = _find_headless_chromium_binary()
+        if browser_bin is None:
+            pytest.skip("No local Chrome/Edge binary available for CDP verification.")
+    
+        def _free_port() -> int:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind(("127.0.0.1", 0))
+                return int(s.getsockname()[1])
+    
+        app_port = _free_port()
+        mock_gguf_port = _free_port()
+        user_data_dir = tmp_path / "cdp_profile"
+        user_data_dir.mkdir(parents=True, exist_ok=True)
+    
+        env = os.environ.copy()
+        env["VIETLAW_AUTO_SPAWN_DAEMON"] = "0"
+        env["VIETLAW_GGUF_URL"] = f"http://127.0.0.1:{mock_gguf_port}"
+        env["VIETLAW_ALLOWED_ORIGINS"] = f"http://127.0.0.1:{app_port}"
+    
+        uvicorn_proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "engine.app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(app_port),
+                "--log-level",
+                "warning",
+            ],
+            cwd=str(FRONTEND_ROOT.parent.parent),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        browser_proc = None
+    
+        try:
+            # Chờ Uvicorn sẵn sàng
+            app_ready = False
+            async with httpx.AsyncClient(timeout=1.5, trust_env=False) as hc:
+                for _ in range(40):
+                    try:
+                        r = await hc.get(f"http://127.0.0.1:{app_port}/health")
+                        if r.status_code == 200:
+                            app_ready = True
+                            break
+                    except Exception:
+                        pass
+    
+                    await asyncio.sleep(0.25)
+            assert app_ready, "Uvicorn test server failed to start."
+    
+            browser_proc = subprocess.Popen(
+                [
+                    str(browser_bin),
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--remote-debugging-port=0",
+                    f"--user-data-dir={user_data_dir}",
+                    "--window-size=1440,900",
+                    "about:blank",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    
+            ws_url = None
+            devtools_endpoint = user_data_dir / "DevToolsActivePort"
+            async with httpx.AsyncClient(timeout=1.5, trust_env=False) as hc:
+                for _ in range(40):
+                    assert browser_proc.poll() is None, f"Headless Chromium exited with {browser_proc.returncode}."
+                    try:
+                        # Read the port owned by this profile after Chromium binds it.
+>                       cdp_port = int(devtools_endpoint.read_text(encoding="utf-8").splitlines()[0])
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+engine\tests\test_enterprise_webapp_services.py:908: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\kien1\AppData\Local\Programs\Python\Python311\Lib\pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/kien1/AppData/Local/Temp/pytest-of-kien1/pytest-432/test_headless_browser_cdp_desk0/cdp_profile/DevToolsActivePort')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\Users\\kien1\\AppData\\Local\\Temp\\pytest-of-kien1\\pytest-432\\test_headless_browser_cdp_desk0\\cdp_profile\\DevToolsActivePort'
+
+C:\Users\kien1\AppData\Local\Programs\Python\Python311\Lib\pathlib.py:1044: PermissionError
+=========================== short test summary info ===========================
+FAILED engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+1 failed, 358 passed in 251.14s (0:04:11)
+exit_code=1

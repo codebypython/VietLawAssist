@@ -1,0 +1,73 @@
+name: vietlaw-cloud-v2-demo
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: VietLawAssist_Cloud_V2/deploy/Dockerfile
+    user: "10001:10001"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      VLLM_BASE_URL: ${VIETLAW_DEMO_MODEL_URL:?Set the approved model URL without credentials}
+      VLLM_MODEL: ${VIETLAW_DEMO_MODEL:?Set the exact served model ID}
+      VIETLAW_LOAD_NEURAL_MODELS: "0"
+    volumes:
+      - type: bind
+        source: ${VIETLAW_DEMO_CORPUS_FILE:?Set the absolute path to the frozen corpus DB}
+        target: /data/corpus/vietlaw_v2.db
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VIETLAW_DEMO_MODEL_KEY_FILE:?Set the absolute path to the model key file}
+        target: /run/secrets/model_key
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /data/sessions:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0700,size=64m
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        VLLM_API_KEY="$$(cat /run/secrets/model_key)"
+        test -n "$$VLLM_API_KEY" || { echo 'Missing model credential' >&2; exit 1; }
+        export VLLM_API_KEY
+        exec uvicorn VietLawAssist_Cloud_V2.backend.app:app --host 0.0.0.0 --port 8012 --workers 1 --no-access-log
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "${VIETLAW_DEMO_BIND_IP:-127.0.0.1}:80:80"
+      - "${VIETLAW_DEMO_BIND_IP:-127.0.0.1}:443:443"
+    environment:
+      VIETLAW_DEMO_HOST: ${VIETLAW_DEMO_HOST:?Set the demo DNS name or localhost for local TLS}
+      VIETLAW_DEMO_API: api:8012
+      VIETLAW_DEMO_AUTH_FILE: /run/secrets/demo_users
+    volumes:
+      - type: bind
+        source: ./Caddyfile.demo
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VIETLAW_DEMO_AUTH_FILE:?Set the absolute path to the demo user and bcrypt hash file}
+        target: /run/secrets/demo_users
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

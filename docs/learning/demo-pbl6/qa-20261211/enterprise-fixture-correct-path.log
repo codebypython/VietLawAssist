@@ -1,0 +1,5 @@
+source D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\engine\data\db\law_corpus.db
+destination C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e\candidate\engine\data\db\law_corpus.db
+integrity_check ok
+fixture_sha256 fd676d53be3b83305c0f6fd82e81c0ea893f955b283aee7caf71653d90813eb7
+exit=0

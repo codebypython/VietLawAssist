@@ -20,6 +20,7 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 from VietLawAssist_Cloud_V2.data.text_norm import (
+    CLAUSE_LINE_RE,
     fix_vietnamese_diphthong_tones,
     normalize_for_search,
     normalize_nfc,
@@ -36,7 +37,6 @@ DEFAULT_SUPPLEMENTAL_PATH = Path(__file__).resolve().parent / "supplemental_arti
 DEFAULT_OUT_DIR = V2_ROOT / "runtime_data"
 
 _CHAPTER_NUM_RE = re.compile(r"Chương\s+(\d+)", flags=re.IGNORECASE)
-_CLAUSE_LINE_RE = re.compile(r"(?:^|\n)\s*(\d{1,2})\.\s+")
 _POINT_LINE_RE = re.compile(r"(?:^|\n)\s*([a-zđ])\)\s+", flags=re.IGNORECASE)
 
 _CANONICAL_BLDS_D661_TITLE = "Điều 661. Hạn chế phân chia di sản"
@@ -240,6 +240,8 @@ def _collect_articles_from_canonical(statutes_path: Path) -> List[Dict[str, Any]
                     "is_active": is_active,
                     "effective_date": effective_date,
                     "source_doc": source_doc,
+                    "verification_status": _clean_text(art.get("verification_status") or "curated_unverified"),
+                    "verification_source": _clean_text(art.get("verification_source") or ""),
                 }
 
     return sorted(by_key.values(), key=lambda x: (x["law_code"], x["article_number"]))
@@ -283,6 +285,8 @@ def _collect_articles(
                     "is_active": is_active,
                     "effective_date": effective_date,
                     "source_doc": source_doc,
+                    "verification_status": "curated_unverified",
+                    "verification_source": "",
                 }
     finally:
         src_con.close()
@@ -315,6 +319,8 @@ def _collect_articles(
                 "is_active": is_active,
                 "effective_date": effective_date,
                 "source_doc": source_doc,
+                "verification_status": "curated_unverified",
+                "verification_source": "",
             }
 
     return sorted(by_key.values(), key=lambda x: (x["law_code"], x["article_number"]))
@@ -350,7 +356,7 @@ def _split_article_rows(article: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
-    clause_matches = list(_CLAUSE_LINE_RE.finditer(clean_text))
+    clause_matches = list(CLAUSE_LINE_RE.finditer(clean_text))
     if not clause_matches:
         _append_row(f"{law_code}_D{art_num}_K0", 0, f"[{law_code} - {title}] {clean_text}")
         return rows
@@ -599,10 +605,12 @@ def build_vietlaw_db(
             """
             INSERT INTO articles (
                 id, law_code, law_name, article_number, title, content,
-                content_norm, chapter, is_active, effective_date, source_doc
+                content_norm, chapter, is_active, effective_date, source_doc,
+                verification_status, verification_source
             ) VALUES (
                 :id, :law_code, :law_name, :article_number, :title, :content,
-                :content_norm, :chapter, :is_active, :effective_date, :source_doc
+                :content_norm, :chapter, :is_active, :effective_date, :source_doc,
+                :verification_status, :verification_source
             )
             """,
             articles,

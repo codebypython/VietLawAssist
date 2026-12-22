@@ -1,433 +1,444 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ArrowRight, BookOpenCheck, Check, Copy, Search, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { needsDateReview, articleUrl, sourceChanged, studySection } from "@/context/evidence";
+import type { ClauseNumber, StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
-import type { StatuteArticle, StatuteRequest } from "@/api/types";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { CardSkeleton } from "@/components/ui/skeleton";
-import { StatePanel } from "@/components/ui/state-panel";
+import { useBook } from "@/context/LocalBook";
+import {
+  byline,
+  locator,
+  reviewLabel,
+  sameBook,
+  pdfDigest,
+  cleanSection,
+  isBook,
+} from "@/context/textbook";
+import "@/views/book-reader.css";
+import { parseClauseNumber, lookupRows } from "@/context/article-lookup";
+import { useResource } from "@/views/useResource";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 
-export interface StatuteDrawerProps {
-  request: StatuteRequest | null;
-  onClose: () => void;
-  onAskAboutStatute?: (prompt: string) => void;
-}
-
-interface ParsedClause {
-  kind: "clause" | "point" | "paragraph";
-  marker?: string;
-  text: string;
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function countKeywordMatches(text: string, keyword: string): number {
-  const q = keyword.trim();
-  if (!q || !text) return 0;
-  const rx = new RegExp(escapeRegExp(q), "gi");
-  return (text.match(rx) || []).length;
-}
-
-function highlightMatches(text: string, keyword: string, keyPrefix: string): React.ReactNode {
-  const q = keyword.trim();
-  if (!q || !text) return text;
-  const rx = new RegExp(`(${escapeRegExp(q)})`, "gi");
-  const parts = text.split(rx);
-  if (parts.length <= 1) return text;
-  return parts.map((part, idx) =>
-    idx % 2 === 1 ? (
-      <mark
-        key={`${keyPrefix}-m-${idx}`}
-        className="bg-frost-accent/20 text-frost-primary rounded px-0.5 font-medium"
-      >
-        {part}
-      </mark>
-    ) : (
-      <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>
-    )
-  );
-}
-
-function parseStatuteClauses(rawText: string): ParsedClause[] {
-  const lines = (rawText || "")
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  return lines.map((line) => {
-    const clauseMatch = line.match(/^((?:Khoản\s+\d+\s*[.:]?|\d+\.))\s+(.+)$/i);
-    if (clauseMatch) {
-      return {
-        kind: "clause",
-        marker: clauseMatch[1].replace(/[.:]+$/, ""),
-        text: clauseMatch[2],
-      };
-    }
-    const pointMatch = line.match(/^((?:Điểm\s+[a-zđ]\)|[a-zđ]\)))\s+(.+)$/i);
-    if (pointMatch) {
-      return {
-        kind: "point",
-        marker: pointMatch[1],
-        text: pointMatch[2],
-      };
-    }
-    return {
-      kind: "paragraph",
-      text: line,
-    };
-  });
-}
-
-export default function StatuteDrawer({
-  request,
-  onClose,
-  onAskAboutStatute,
-}: StatuteDrawerProps) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [article, setArticle] = useState<StatuteArticle | null>(null);
-  const [allMatches, setAllMatches] = useState<StatuteArticle[]>([]);
-  const [copied, setCopied] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  const [inDrawerQuery, setInDrawerQuery] = useState("");
-
-  const loadStatute = useCallback(async () => {
-    if (!request) return;
-    setLoading(true);
-    setError(null);
-    try {
-      if (request.articleId) {
-        const data = await apiClient.getArticleById(request.articleId);
-        setArticle(data);
-        setAllMatches([data]);
-      } else if (request.articleNumber) {
-        const res = await apiClient.lookupStatute({
-          articleNumber: request.articleNumber,
-          lawCode: request.lawCode || "",
-          context: request.context || "",
-        });
-        const primary = (res.article || (res.article_id ? res : null)) as StatuteArticle | null;
-        const alts = (res.alternatives || []) as StatuteArticle[];
-        setArticle(primary);
-        setAllMatches(primary ? [primary, ...alts] : alts);
-      }
-    } catch (err: any) {
-      setError(err?.message || "Không tìm thấy điều luật trong CSDL SQLite.");
-      setArticle(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [request]);
-
+const OriginalBook = lazy(() => import("@/views/OriginalBook"));
+export default function StatuteDrawer(props: {
+  openLesson?: () => void;
+  request: StatuteRequest;
+  close: () => void;
+  ask: (s: string) => void;
+}) {
+  const { request, close } = props;
+  const u = request.book;
+  const { catalog, remember } = useBook();
+  const [missingMap, setMissingMap] = useState(false);
+  const linked = !!u && !request.fixture && u.source_sha256 === pdfDigest;
+  const available = !!u && !!catalog && sameBook(u, catalog) && !!catalog.dimensions;
+  const [original, read] = useState(false);
+  const [pdf, change] = useState(u?.spans[0].pdf ?? 1);
   useEffect(() => {
-    setCopied(false);
-    setCopiedId(false);
-    setInDrawerQuery("");
-    if (!request) {
-      setArticle(null);
-      setAllMatches([]);
-      setError(null);
-      return;
-    }
-    loadStatute();
-  }, [request, loadStatute]);
-
-  const isTextbook =
-    Boolean(article?.is_textbook_corpus) ||
-    article?.doc_type === "textbook" ||
-    Number(article?.article_number || 0) <= 0;
-  const alternatives = allMatches.filter(
-    (m) => m && article && m.article_id !== article.article_id
-  );
-  const rawBody = article?.content || article?.full_text || "";
-
-  const parsedClauses = useMemo(() => {
-    if (!rawBody || isTextbook) return [];
-    return parseStatuteClauses(rawBody);
-  }, [rawBody, isTextbook]);
-
-  const matchCount = useMemo(
-    () => countKeywordMatches(rawBody, inDrawerQuery),
-    [rawBody, inDrawerQuery]
-  );
-
-  const handleSelectAlternative = async (altId: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const fullArt = (await apiClient.getArticleById(altId)) as StatuteArticle;
-      setArticle(fullArt);
-      setAllMatches((prev) =>
-        prev.map((item) => (item.article_id === altId ? fullArt : item))
+    if (!linked || available || !u) return;
+    setMissingMap(false);
+    let keep = true;
+    apiClient
+      .getCurriculumChapters()
+      .then((data) => {
+        if (!keep) return;
+        if (
+          data.textbook298 &&
+          isBook(data.textbook298) &&
+          sameBook(u, data.textbook298) &&
+          data.textbook298.dimensions
+        )
+          remember(data.textbook298);
+        else setMissingMap(true);
+      })
+      .catch(() => {
+        if (keep) setMissingMap(true);
+      });
+    return () => {
+      keep = false;
+    };
+  }, [linked, available, u, remember]);
+  useEffect(() => {
+    if (!u || !request.returnHref || !matchMedia("(min-width:960px)").matches) return;
+    const id = requestAnimationFrame(() => {
+      const claim = document.querySelector<HTMLElement>(
+        '.answer-body a[href="' + request.returnHref + '"]',
       );
-    } catch (err: any) {
-      setError(err?.message || "Không thể nạp điều luật thay thế.");
-    } finally {
-      setLoading(false);
-    }
-  };
+      claim?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [u, request.returnHref, original]);
+  if (request.studyNote) return <StudyNoteDrawer request={request} close={close} />;
+  if (!u) return <LawDrawer {...props} />;
+  return (
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className={"statute book-side" + (original ? " with-pdf" : "")}>
+        <DialogTitle>
+          {request.fixture ? "Học liệu mô phỏng" : "Giáo trình Pháp luật đại cương 2023"}
+        </DialogTitle>
+        <DialogDescription>
+          Chương {u.chapter_number} · {u.chapter_title}
+        </DialogDescription>
+        <h3>{cleanSection(u)}</h3>
+        <p>{locator(u)}</p>
+        {!request.fixture && <p className="sub">{byline}</p>}
+        {linked && available && u.section && props.openLesson && (
+          <button className="quiet" onClick={props.openLesson}>
+            Mở mục {u.section} trong học liệu
+          </button>
+        )}
+        {linked && (
+          <button className="soft" onClick={() => read(!original)}>
+            {original ? "Ẩn PDF" : "Mở PDF cạnh lời giải"}
+          </button>
+        )}
+        {original && missingMap && (
+          <p role="status" className="sub">
+            Chưa có bản đồ trang phù hợp. Bạn vẫn có thể mở PDF để đối chiếu.
+          </p>
+        )}
+        {original && (
+          <Suspense fallback={<p role="status">Đang mở trình đọc…</p>}>
+            {u.spans.length > 1 && (
+              <nav aria-label="Trang trích dẫn">
+                {[...new Set(u.spans.map((s) => s.pdf))].map((page) => (
+                  <button
+                    className="quiet"
+                    key={page}
+                    aria-current={pdf === page}
+                    onClick={() => {
+                      change(page);
+                    }}
+                  >
+                    PDF {page}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <OriginalBook
+              page={pdf}
+              change={change}
+              spans={u.spans}
+              dimensions={catalog && sameBook(u, catalog) ? catalog.dimensions : undefined}
+            />
+          </Suspense>
+        )}
+        <p className="sub">{reviewLabel(u)}</p>
+        <aside className="callout">
+          Trang chưa xác minh. Nguồn dùng cho lý thuyết. Khi áp dụng luật, hãy kiểm tra văn bản còn
+          hiệu lực.
+        </aside>
+        <h3>Phần khớp trong lời giải</h3>
+        <blockquote className="quote">
+          <mark>{request.context}</mark>
+        </blockquote>
+        <p className="sub">
+          Đã tìm thấy đoạn tương ứng trong ngữ cảnh cấp cho mô hình. Đối chiếu thêm ở bản sách cá
+          nhân.
+        </p>
+        <details style={{ overflowWrap: "anywhere" }}>
+          <summary>Thông tin nguồn</summary>
+          <p className="sub">{u.doc_id}</p>
+          <p className="sub">SHA-256 đoạn · {u.sha256}</p>
+          <p className="sub">SHA-256 bản gốc · {u.source_sha256}</p>
+          <p className="sub">SHA-256 dữ liệu · {u.corpus_sha256}</p>
+        </details>
+        <button
+          className="soft"
+          onClick={() => {
+            close();
+            requestAnimationFrame(() => {
+              const target = document.querySelector<HTMLElement>(
+                '.answer-body a[href="' + request.returnHref + '"]',
+              );
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "center" });
+            });
+          }}
+        >
+          Về nhận định
+        </button>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-  const handleCopyFullText = async () => {
-    if (!rawBody) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(rawBody);
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (_e) {
-      // ignore
-    }
-  };
+function StudyNoteDrawer({ request, close }: { request: StatuteRequest; close: () => void }) {
+  const note = request.studyNote;
+  const section = note && studySection(note);
+  if (!section || !note) return null;
 
-  const handleCopyCitationId = async () => {
-    if (!article?.article_id) return;
-    const label =
-      !isTextbook && Number(article.article_number || 0) > 0
-        ? `${article.law_code} · Điều ${article.article_number} (${article.article_id})`
-        : `${article.law_code || "TEXTBOOK"} · ${article.article_id}`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(label);
-      }
-      setCopiedId(true);
-      setTimeout(() => setCopiedId(false), 2000);
-    } catch (_e) {
-      // ignore
-    }
-  };
+  function returnToReference() {
+    close();
+    requestAnimationFrame(() => {
+      const reference = [...document.querySelectorAll<HTMLAnchorElement>(".answer-body a")]
+        .find((anchor) => anchor.getAttribute("href") === request.returnHref);
+      reference?.focus({ preventScroll: true });
+      reference?.scrollIntoView({ block: "center" });
+    });
+  }
 
   return (
-    <DialogPrimitive.Root open={Boolean(request)} onOpenChange={(open) => !open && onClose()}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-frost-canvas/80 backdrop-blur-[1px]" />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          className="fm-drawer-right fixed right-0 top-0 z-50 w-full max-w-2xl h-full bg-frost-surface border-l border-frost-border rounded-l-2xl shadow-frost-md flex flex-col focus:outline-none overflow-hidden"
-        >
-          <div className="px-6 py-4 border-b border-frost-border flex items-center justify-between gap-3 bg-frost-rail">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 text-[11px] font-medium text-frost-muted">
-                <span className="fm-eyebrow-rule" aria-hidden="true" />
-                <span>
-                  {isTextbook
-                    ? "Đối chiếu nguyên văn học liệu giáo trình"
-                    : "Đối chiếu nguyên văn cơ sở pháp lý"}
-                </span>
-              </div>
-              <DialogPrimitive.Title className="text-base font-semibold text-frost-primary mt-1 break-words">
-                {article
-                  ? `${article.title} — ${article.law_name || article.law_code}`
-                  : request?.label ||
-                    `Tra cứu ${
-                      request?.articleNumber && Number(request.articleNumber) > 0
-                        ? `Điều ${request.articleNumber}`
-                        : request?.articleId || ""
-                    }`}
-              </DialogPrimitive.Title>
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className="statute book-side">
+        <DialogTitle>Học liệu F-LEARNING</DialogTitle>
+        <DialogDescription>Mục {section} · {note.title || "Pháp luật đại cương"}</DialogDescription>
+        <p className="prose-text" style={{ whiteSpace: "pre-line" }}>{note.content}</p>
+        <p className="sub">Học liệu dùng để giải thích lý luận.</p>
+        {request.returnHref && (
+          <button className="soft" onClick={returnToReference}>Về trích dẫn</button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LawDrawer({
+  request,
+  close,
+  ask,
+}: {
+  request: StatuteRequest;
+  close: () => void;
+  ask: (s: string) => void;
+}) {
+  const [keyword, set] = useState("");
+  const saved = request.snapshot;
+  const archived =
+    saved && saved.content?.trim() && (saved.article_id || saved.doc_id) === request.articleId
+      ? saved
+      : undefined;
+  const hasLetteredClause = request.clauses?.some((n) => typeof n === "string");
+  const usesSavedEdition = Boolean(archived && hasLetteredClause);
+  const {
+    data: current,
+    status,
+    error,
+    refresh,
+  } = useResource(
+    async () => {
+      if (usesSavedEdition) return null;
+      if (hasLetteredClause) {
+        const clause = request.clauses?.[0];
+        if (request.clauses?.length !== 1 || !request.articleNumber || !request.lawCode)
+          throw Error("Chưa đủ thông tin để tra đúng khoản luật.");
+        const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode, clause,
+          point: request.point, asOf: request.asOf };
+        const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
+        if (rows.length !== 1 || (request.asOf && rows[0]!.as_of !== request.asOf))
+          throw Error("Khoản luật trả về không khớp ngày áp dụng hoặc số khoản.");
+        return rows[0]!;
+      }
+      if (request.preview && request.articleNumber && request.lawCode) {
+        const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode, asOf: request.asOf };
+        const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
+        if (rows.length !== 1 || (request.asOf && rows[0]!.as_of !== request.asOf))
+          throw Error("Hãy kiểm tra lại số điều và ngày áp dụng trong Tra cứu luật.");
+        return rows[0]!;
+      }
+      if (!request.articleId) throw Error("Không có mã nguồn cho điều luật này.");
+      const item = await apiClient.getArticleById(request.articleId, request.asOf);
+      if (
+        item.article_id !== request.articleId ||
+        (request.lawCode && item.law_code !== request.lawCode) ||
+        (request.articleNumber && item.article_number !== request.articleNumber)
+      )
+        throw Error("Mã văn bản trả về không khớp.");
+      return item;
+    },
+    JSON.stringify([request.articleId, request.articleNumber, request.lawCode,
+      request.clauses, request.point, request.asOf, usesSavedEdition]),
+  );
+  const a = archived ?? current;
+  const activeWarning = request.conflictingVersions || (!!a && needsDateReview(a, request.asOf));
+  const changed = !!(archived && current && sourceChanged(archived, current));
+  const verified =
+    !request.conflictingVersions &&
+    a?.verification_status === "verified_official" &&
+    !!a.verification_source?.trim();
+  const active = a?.is_active;
+  const raw = a?.content || current?.full_text || "";
+  const normalize = (s: string) => s.replace(/\r\n?/g, "\n").trim();
+  const quote = request.quote && normalize(request.quote);
+  const mismatch = !!(a && quote && !normalize(raw).includes(quote));
+  const href = a && articleUrl(a);
+  const section = useRef<HTMLParagraphElement>(null);
+  const segments = raw.split(/\n(?=\s*(?:\d+[a-zđ]?[.)]|[a-zđ]\))\s)/i);
+  let clause: ClauseNumber | undefined;
+  const targets = segments.map((part) => {
+    const no = /^\s*(\d+[a-zđ]?)[.)]\s/i.exec(part);
+    if (no) clause = parseClauseNumber(no[1]);
+    const point = /^\s*([a-zđ])\)\s/i.exec(part)?.[1];
+    return !!clause &&
+      request.clauses?.includes(clause) &&
+      (!request.point || point?.toLowerCase() === request.point.toLowerCase())
+      ? clause
+      : undefined;
+  });
+  const missing = !!raw && request.clauses?.some((n) => !targets.includes(n));
+  useEffect(() => {
+    if (a && !keyword.trim())
+      section.current?.querySelector("mark")?.scrollIntoView({ block: "nearest" });
+  }, [a, keyword, changed, request]);
+  const pieces = keyword.trim()
+    ? raw.split(new RegExp("(" + keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"))
+    : [raw];
+  return (
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="statute">
+        <DialogTitle>
+          {a
+            ? [a.article_number && "Điều " + a.article_number, a.law_name || a.law_code]
+                .filter(Boolean)
+                .join(" · ") || "Nội dung điều luật"
+            : "Nội dung điều luật"}
+        </DialogTitle>
+        <DialogDescription className="mt-1">{a?.title || "Văn bản từ kho luật"}</DialogDescription>
+        {archived && (
+          <p className="sub">
+            Bản lưu cùng lời giải
+            {request.asOf ? " · Ngày áp dụng " + request.asOf.slice(0, 10).split("-").reverse().join("/") : ""}
+          </p>
+        )}
+        {!archived && current && (
+          <p className="sub">
+            Văn bản đang có trong kho
+            {current.as_of && " · Ngày áp dụng " + current.as_of.slice(0, 10).split("-").reverse().join("/")}
+            {current.legal_update_notice && <span className="block">{current.legal_update_notice}</span>}
+            {request.preview ? " · Tra cứu theo đề, chưa phải căn cứ của lời giải." : ""}
+          </p>
+        )}
+        {archived ? (
+          error ? (
+            <div role="status" className="callout">
+              Chưa đối chiếu được điều luật theo ngày áp dụng. Bạn vẫn có thể đọc bản lưu.{" "}
+              <button type="button" className="quiet" onClick={refresh}>
+                Thử lại
+              </button>
             </div>
-            <DialogPrimitive.Close asChild>
-              <Button size="icon" variant="ghost" aria-label="Đóng ngăn đối chiếu điều luật">
-                <X className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-6 space-y-5">
-            {loading && <CardSkeleton lines={5} />}
-
-            {!loading && error && (
-              <StatePanel
-                variant="error"
-                title="Không tìm thấy trong kho pháp điển cục bộ"
-                description={`${error} — Bộ kiểm toán Citation Guardrail sẽ gắn cờ để người dùng kiểm chứng độc lập.`}
-                actionLabel="Thử tra cứu lại"
-                onAction={loadStatute}
+          ) : !current ? (
+            <p className="sub" role="status">
+              {usesSavedEdition ? "Hiển thị đúng bản lưu theo ngày đối chiếu." :
+                "Đang đối chiếu bản lưu với kho hiện tại…"}
+            </p>
+          ) : null
+        ) : (
+          status
+        )}
+        {request.conflictingVersions && (
+          <p role="alert" className="callout review-note">
+            Bài lưu có nhiều phiên bản của điều luật này. Hãy kiểm tra văn bản chính thức trước khi
+            sử dụng.
+          </p>
+        )}
+        {changed && (
+          <aside role="alert" className="callout review-note">
+            <strong>Câu trả lời có thể chưa chính xác</strong>
+            <p>Văn bản trong kho đã thay đổi. Phần bên dưới giữ nguyên bản lưu khi làm bài.</p>
+            <details>
+              <summary>So sánh với bản trong kho cho cùng ngày áp dụng</summary>
+              <p className="sub">
+                {[current?.law_name, current?.source_doc, current?.effective_date]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="prose-text">{current?.content || current?.full_text}</p>
+            </details>
+          </aside>
+        )}
+        {quote && (
+          <blockquote className="quote">
+            <strong>Trích đoạn đã lưu</strong>
+            <p className="prose-text">{quote}</p>
+            {mismatch && (
+              <p className="caution" role="alert">
+                Trích đoạn không khớp với nội dung điều luật đang hiển thị. Hãy kiểm tra lại văn bản
+                gốc.
+              </p>
+            )}
+          </blockquote>
+        )}
+        {a && (
+          <>
+            <div className="stack">
+              {request.context && <p className="sub">Vị trí trong bài · {request.context}</p>}
+              {!a.law_name && a.law_code && <p>{a.law_code}</p>}
+              {request.point && <strong>Điểm được trích dẫn · {request.point}</strong>}
+              {!!request.clauses?.length && (
+                <strong>Khoản được trích dẫn · {request.clauses.join(", ")}</strong>
+              )}
+              <p className={verified ? "good" : "caution"}>
+                {archived && "Bản lưu · "}
+                {verified
+                  ? "Đã đối chiếu văn bản chính thức"
+                  : "Chưa xác minh với văn bản chính thức"}
+              </p>
+              <p className={activeWarning ? "caution" : "sub"}>
+                {archived && "Bản lưu · "}
+                {activeWarning
+                  ? "Cần kiểm tra hiệu lực tại ngày làm bài"
+                  : active === 1 || active === true
+                    ? "Còn hiệu lực theo kho luật"
+                    : "Chưa có trạng thái hiệu lực"}
+                {a.effective_date ? " · Ngày hiệu lực " + a.effective_date : ""}
+              </p>
+              {a.deprecation_warning && <p className="caution">{String(a.deprecation_warning)}</p>}
+              {(a.document_number || a.source_doc) && (
+                <p className="sub">{String(a.document_number || a.source_doc)}</p>
+              )}
+              {href ? (
+                <a className="inline-source" target="_blank" rel="noopener noreferrer" href={href}>
+                  Mở văn bản chính thức ↗
+                </a>
+              ) : (
+                a.verification_source && <p className="sub">{a.verification_source}</p>
+              )}
+              {missing && (
+                <p className="caution" role="status">
+                  Chưa định vị được khoản hoặc điểm yêu cầu. Hãy đối chiếu toàn văn bên dưới.
+                </p>
+              )}
+              <input
+                aria-label="Tìm trong điều luật"
+                placeholder="Đánh dấu từ trong điều luật"
+                className="field"
+                value={keyword}
+                onChange={(e) => set(e.target.value)}
               />
-            )}
-
-            {!loading && article && (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="accent">{article.law_code || "PLDC"}</Badge>
-                  {(isTextbook || Number(article.article_number || 0) > 0) && (
-                    <Badge>
-                      {isTextbook
-                        ? article.section || article.section_code || "Giáo trình PLĐC"
-                        : `Điều ${article.article_number}`}
-                    </Badge>
-                  )}
-                  {article.article_id && (
-                    <button
-                      type="button"
-                      onClick={handleCopyCitationId}
-                      aria-label={`Sao chép mã ${article.article_id}`}
-                      title="Bấm để sao chép định danh trích dẫn"
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-mono border border-frost-border bg-frost-elevated text-frost-secondary hover:border-frost-accent/50 hover:text-frost-primary transition-colors cursor-pointer"
-                    >
-                      {copiedId ? (
-                        <Check className="h-3 w-3 stroke-[1.75] text-frost-success" aria-hidden="true" />
-                      ) : (
-                        <Copy className="h-3 w-3 stroke-[1.5] text-frost-muted" aria-hidden="true" />
-                      )}
-                      <span>
-                        {copiedId
-                          ? `Đã chép ${article.article_id}`
-                          : `${article.law_code} · ${article.article_id}`}
-                      </span>
-                    </button>
-                  )}
-                  <Badge variant="muted">
-                    {article.word_count || rawBody.split(/\s+/).filter(Boolean).length} từ
-                  </Badge>
-                </div>
-
-                {/* In-drawer keyword filter & highlight */}
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search
-                      className="h-3.5 w-3.5 stroke-[1.5] text-frost-muted absolute left-3 top-1/2 -translate-y-1/2"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="text"
-                      value={inDrawerQuery}
-                      onChange={(e) => setInDrawerQuery(e.target.value)}
-                      aria-label="Tìm từ khóa trong điều luật"
-                      placeholder="Tìm và tô sáng từ khóa trong văn bản này..."
-                      className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-frost-canvas border border-frost-border focus:border-frost-accent focus:outline-none text-xs text-frost-primary placeholder:text-frost-muted"
-                    />
-                    {inDrawerQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setInDrawerQuery("")}
-                        aria-label="Xóa từ khóa tìm trong điều luật"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-frost-muted hover:text-frost-primary cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  {inDrawerQuery.trim() && (
-                    <Badge variant={matchCount > 0 ? "accent" : "muted"}>
-                      {matchCount} kết quả
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="frost-card p-5 space-y-3">
-                  <div className="flex items-center justify-between border-b border-frost-border pb-2.5 gap-2">
-                    <Badge variant="success">
-                      <BookOpenCheck className="h-3 w-3 stroke-[1.5]" aria-hidden="true" />
-                      <span>Nguyên văn trong CSDL SQLite RO</span>
-                    </Badge>
-                    <Button size="sm" variant="ghost" onClick={handleCopyFullText}>
-                      {copied ? (
-                        <Check className="h-3.5 w-3.5 stroke-[1.5] text-frost-success" aria-hidden="true" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                      )}
-                      <span>{copied ? "Đã sao chép" : "Sao chép"}</span>
-                    </Button>
-                  </div>
-
-                  {!isTextbook && parsedClauses.length > 1 ? (
-                    <div className="space-y-2.5 font-serif text-[15px] leading-7 text-frost-primary">
-                      {parsedClauses.map((item, idx) => {
-                        if (item.kind === "clause") {
-                          return (
-                            <div
-                              key={idx}
-                              className="fm-glow-card rounded-lg border border-frost-border/60 bg-frost-rail/50 px-3.5 py-2.5 flex items-start gap-2.5"
-                            >
-                              <span className="font-mono text-[11px] font-semibold text-frost-accent bg-frost-surface border border-frost-border rounded px-1.5 py-0.5 shrink-0 mt-0.5 tabular-nums">
-                                {item.marker}
-                              </span>
-                              <div className="flex-1 min-w-0 break-words">
-                                {highlightMatches(item.text, inDrawerQuery, `cl-${idx}`)}
-                              </div>
-                            </div>
-                          );
-                        }
-                        if (item.kind === "point") {
-                          return (
-                            <div
-                              key={idx}
-                              className="pl-5 flex items-start gap-2 text-frost-primary"
-                            >
-                              <span className="font-mono text-xs font-medium text-frost-muted shrink-0 mt-0.5">
-                                {item.marker}
-                              </span>
-                              <div className="flex-1 min-w-0 break-words">
-                                {highlightMatches(item.text, inDrawerQuery, `pt-${idx}`)}
-                              </div>
-                            </div>
-                          );
-                        }
-                        return (
-                          <p key={idx} className="break-words">
-                            {highlightMatches(item.text, inDrawerQuery, `p-${idx}`)}
-                          </p>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="font-serif text-[15px] leading-7 text-frost-primary whitespace-pre-wrap break-words">
-                      {highlightMatches(rawBody, inDrawerQuery, "raw")}
-                    </div>
-                  )}
-                </div>
-
-                {alternatives.length > 0 && (
-                  <div className="frost-panel p-4 space-y-2">
-                    <div className="text-xs font-medium text-frost-muted">
-                      {Number(article.article_number || 0) > 0
-                        ? `Các văn bản khác cũng có Điều ${article.article_number}`
-                        : "Các học liệu liên quan khác"}
-                    </div>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {alternatives.map((alt) => (
-                        <Button
-                          key={alt.article_id}
-                          size="sm"
-                          onClick={() => handleSelectAlternative(alt.article_id)}
-                          className="text-left"
-                        >
-                          [{alt.law_code}] {alt.title}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="px-6 py-3.5 border-t border-frost-border bg-frost-rail flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[11px] text-frost-muted">vietlaw_v2.db (SQLite RO)</span>
-            {article && onAskAboutStatute && (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  onAskAboutStatute(
-                    isTextbook
-                      ? `Phân tích chuyên đề lý luận "${article.title}" (${article.chapter || article.law_name || "Giáo trình PLĐC"}) và cho ví dụ tình huống thực tiễn theo chuẩn Barem ĐHBK Đà Nẵng.`
-                      : `Phân tích nội dung pháp lý, cơ cấu quy phạm và cho ví dụ thực tiễn áp dụng ${article.title} (${article.law_name || article.law_code}).`
-                  );
-                  onClose();
-                }}
+              {keyword.trim() && (
+                <span role="status" className="sub">
+                  {(pieces.length - 1) / 2} vị trí
+                </span>
+              )}
+              <p className="prose-text" ref={section}>
+                {!keyword.trim()
+                  ? segments.map((part, i) => {
+                      const match = !!targets[i];
+                      return (
+                        <span key={i}>
+                          {i ? "\n" : ""}
+                          {match ? <mark>{part}</mark> : part}
+                        </span>
+                      );
+                    })
+                  : pieces.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+              </p>
+              <button
+                className="primary"
+                onClick={() =>
+                  ask(
+                    "Giải thích Điều " +
+                      a.article_number +
+                      " " +
+                      a.law_name +
+                      " và cho ví dụ áp dụng.",
+                  )
+                }
               >
-                <span>{isTextbook ? "Phân tích chuyên đề này" : "Phân tích điều luật này"}</span>
-                <ArrowRight className="h-3.5 w-3.5 stroke-[1.5] fm-arrow-nudge" aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+                Hỏi về điều này
+              </button>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

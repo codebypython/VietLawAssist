@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS articles (
     chapter TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
     effective_date TEXT,
-    source_doc TEXT
+    source_doc TEXT,
+    verification_status TEXT NOT NULL DEFAULT 'curated_unverified',
+    verification_source TEXT
 );
 
 CREATE INDEX IF NOT EXISTS IDX_articles_law_num

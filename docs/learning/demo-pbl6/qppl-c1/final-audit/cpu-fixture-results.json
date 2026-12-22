@@ -1,0 +1,451 @@
+{
+  "method": "ASGI with deterministic CPU transport fixture",
+  "corpus_sha256": "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562",
+  "summary": {
+    "cases": 11,
+    "components_denominator_each": 6,
+    "assumption_correct": 6,
+    "disposition_correct": 6,
+    "sanction_correct": 6,
+    "grounding_correct": 6,
+    "grounding_denominator": 6,
+    "clarification": 5,
+    "unnecessary_clarification": 0,
+    "evidence_only": 0,
+    "rule_fallback": 4
+  },
+  "rows": [
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLHS2015 Khoản 1 Điều 132",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Khoản 1 Điều 132",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLHS2015",
+            "article_id": "BLHS2015_D132",
+            "source_verification_status": "curated_unverified",
+            "article_number": 132,
+            "clause_number": 1
+          }
+        ]
+      },
+      "id": "qp-c01",
+      "fixture_reply": "bad_clause",
+      "answer_source": "evidence_rule",
+      "outcome": "answer",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        },
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        }
+      ],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "answer",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLHS2015 Khoản 1 Điều 138",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Khoản 1 Điều 138",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLHS2015",
+            "article_id": "BLHS2015_D138",
+            "source_verification_status": "verified_official",
+            "article_number": 138,
+            "clause_number": 1
+          }
+        ]
+      },
+      "id": "qp-c02",
+      "fixture_reply": "no_reference",
+      "answer_source": "evidence_rule",
+      "outcome": "answer",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        },
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        }
+      ],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "answer",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLDS2015 Khoản 3 Điều 21",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Khoản 3 Điều 21",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLDS2015",
+            "article_id": "BLDS2015_D21",
+            "source_verification_status": "curated_unverified",
+            "article_number": 21,
+            "clause_number": 3
+          }
+        ]
+      },
+      "id": "qp-c03",
+      "fixture_reply": "no_reference",
+      "answer_source": "evidence_rule",
+      "outcome": "answer",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        },
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        }
+      ],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "answer",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLDS2015 Khoản 2 Điều 21",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Khoản 2 Điều 21",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLDS2015",
+            "article_id": "BLDS2015_D21",
+            "source_verification_status": "curated_unverified",
+            "article_number": 21,
+            "clause_number": 2
+          }
+        ]
+      },
+      "id": "qp-c04",
+      "fixture_reply": "bad_clause",
+      "answer_source": "evidence_rule",
+      "outcome": "answer",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        },
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        }
+      ],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "answer",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLHS2015 Khoản 1 Điều 132",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "Khoản 1 Điều 132",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLHS2015",
+            "article_id": "BLHS2015_D132",
+            "source_verification_status": "curated_unverified",
+            "article_number": 132,
+            "clause_number": 1
+          }
+        ]
+      },
+      "id": "qp-c05",
+      "fixture_reply": "none",
+      "answer_source": "clarification",
+      "outcome": "clarification",
+      "upstream_calls": 0,
+      "llm_audits": [],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "clarification",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "NO_CITATIONS",
+        "total_citations": 0,
+        "verified_count": 0,
+        "citations": []
+      },
+      "id": "qp-c06",
+      "fixture_reply": "none",
+      "answer_source": "clarification",
+      "outcome": "clarification",
+      "upstream_calls": 0,
+      "llm_audits": [],
+      "components": null,
+      "grounding": null,
+      "expected_outcome": "clarification",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "UNSUPPORTED_REFERENCE",
+        "total_citations": 1,
+        "verified_count": 0,
+        "citations": [
+          {
+            "label": "BLHS2015 Khoản 99 Điều 132",
+            "status": "UNSUPPORTED_REFERENCE",
+            "reason": "MISSING_IN_CORPUS",
+            "verified": false,
+            "is_verified": false,
+            "raw_text": "Khoản 99 Điều 132",
+            "details": "Không xác định được một căn cứ đang hoạt động trong phạm vi nguồn.",
+            "law_code": "BLHS2015",
+            "article_id": null,
+            "source_verification_status": null,
+            "article_number": 132,
+            "clause_number": 99
+          }
+        ]
+      },
+      "id": "qp-c07",
+      "fixture_reply": "none",
+      "answer_source": "retrieval_abstain",
+      "outcome": "abstain",
+      "upstream_calls": 0,
+      "llm_audits": [],
+      "components": null,
+      "grounding": null,
+      "expected_outcome": "abstain",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "NO_CITATIONS",
+        "total_citations": 0,
+        "verified_count": 0,
+        "citations": []
+      },
+      "id": "qp-c08",
+      "fixture_reply": "none",
+      "answer_source": "clarification",
+      "outcome": "clarification",
+      "upstream_calls": 0,
+      "llm_audits": [],
+      "components": null,
+      "grounding": null,
+      "expected_outcome": "clarification",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "NO_CITATIONS",
+        "total_citations": 0,
+        "verified_count": 0,
+        "citations": []
+      },
+      "id": "qp-c09",
+      "fixture_reply": "bad_clause",
+      "answer_source": "clarification",
+      "outcome": "clarification",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        },
+        {
+          "status": "UNSUPPORTED_REFERENCE",
+          "total": 1,
+          "verified": 0
+        }
+      ],
+      "components": null,
+      "grounding": null,
+      "expected_outcome": "clarification",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "NO_CITATIONS",
+        "total_citations": 0,
+        "verified_count": 0,
+        "citations": []
+      },
+      "id": "qp-c10",
+      "fixture_reply": "no_reference",
+      "answer_source": "clarification",
+      "outcome": "clarification",
+      "upstream_calls": 2,
+      "llm_audits": [
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        },
+        {
+          "status": "NO_CITATIONS",
+          "total": 0,
+          "verified": 0
+        }
+      ],
+      "components": null,
+      "grounding": null,
+      "expected_outcome": "clarification",
+      "missing_section_reported": true
+    },
+    {
+      "final_audit": {
+        "audit_target": "final_answer",
+        "citation_scope": "corpus_references",
+        "claim_entailment": "NOT_CHECKED",
+        "status": "REFERENCE_EXISTS",
+        "total_citations": 1,
+        "verified_count": 1,
+        "citations": [
+          {
+            "label": "BLDS2015 Khoản 3 Điều 21",
+            "status": "REFERENCE_EXISTS",
+            "reason": null,
+            "verified": true,
+            "is_verified": true,
+            "raw_text": "khoản 3 Điều 21",
+            "details": "Đối chiếu mã điều, khoản và phạm vi nguồn.",
+            "law_code": "BLDS2015",
+            "article_id": "BLDS2015_D21",
+            "source_verification_status": "curated_unverified",
+            "article_number": 21,
+            "clause_number": 3
+          }
+        ]
+      },
+      "id": "qp-c11",
+      "fixture_reply": "valid",
+      "answer_source": "llm",
+      "outcome": "answer",
+      "upstream_calls": 1,
+      "llm_audits": [
+        {
+          "status": "REFERENCE_EXISTS",
+          "total": 1,
+          "verified": 1
+        }
+      ],
+      "components": [
+        true,
+        true,
+        true
+      ],
+      "grounding": true,
+      "expected_outcome": "answer",
+      "missing_section_reported": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "config": "LIVE_CHAT_AUTO",
+  "scope": "full-1",
+  "server_online": true,
+  "is_mock": false,
+  "model": "quality-3b",
+  "holdout_sha256": "f99de7c6db5903baf3f64a69b94ae432ede8769d6e20e49c5534464bc7238801",
+  "holdout_frozen_match": true,
+  "corpus_sha256": "ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8",
+  "corpus_hashes": [
+    "ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8"
+  ],
+  "total_items": 1,
+  "raw_llm_rate": 0.0,
+  "llm_expected_count": 0,
+  "quality_scorable_count": 1,
+  "operational_pass_count": 1,
+  "mode_match_count": 1,
+  "abstain_tp": 0,
+  "abstain_fp": 0,
+  "abstain_fn": 0,
+  "outcome_counts": {
+    "answer": 1
+  },
+  "outcomes_by_mode": {
+    "QPPL_STRUCTURE": {
+      "answer": 1
+    }
+  },
+  "first_visible_p50_ms": 26.63,
+  "first_visible_p95_ms": 26.63,
+  "total_ms_p95": 27.87,
+  "finished_at_utc": "2026-12-09T12:45:58.897871+00:00"
+}

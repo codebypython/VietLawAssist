@@ -1,0 +1,54 @@
+{
+  "chatBody": "VietLawAssist\nĐHBK Đà Nẵng • Cloud V2\nPhiên hỏi đáp mới\nHỏi đáp & Giải đề\nAlt+1\nTra cứu Pháp điển\nGiáo trình & Barem\nPhòng Kiểm chứng\nGiám sát Hệ thống\nPhiên gần đây (1/15)\nPhân tích cơ cấu quy phạm pháp luật của Đi...\n3B Local\n7B Cloud\nCloud V2 Online\n30/30\nPhân tích cơ cấu quy phạm pháp luật của Đi...\nTìm nhanh\nCtrl K\n7B CLOUD\nChế độ Hội đồng\nX-Ray\nPhân tích cơ cấu quy phạm pháp luật của Điều 45 Luật Đất đai 2024 về điều kiện thực hiện quyền chuyển nhượng quyền sử dụng đất.\n14:58:14\nSao chép đề\nSửa & nạp lại\nĐã hoàn tất 5 chặng • 0.0s\nXem suy luận\nNguồn đối chiếu (4 điều luật • 1 giáo trình)\nLDD2024 • Điều 236\nLDD2024 • Điều 12\nBLHS2015 • Điều 304\nXLVPHC2012 • Điều 6\nCh.9: Khái niệm, Dấu hiệu tham nhũng, 12 Hành vi tham nhũng và Các biện pháp phòng ngừa\n\n[TỪ CHỐI TRẢ LỜI — NGOÀI PHẠM VI CĂN CỨ XÁC THỰC]\n\n•\nLý do (ABSTAIN_OUT_OF_CORPUS_LAW): Cơ sở dữ liệu pháp luật hiện tại chưa bao gồm Luật Đất đai 2024. Hệ thống từ chối suy đoán để tránh sai lệch căn cứ pháp lý.\n•\nTrích dẫn không có trong CSDL xác thực: Luật Đất đai 2024 Điều 45.\n•\nNguyên tắc trung thực học thuật: Hệ thống chỉ trả lời dựa trên 10 văn bản pháp luật cốt lõi và Giáo trình Pháp luật Đại cương trong cơ sở dữ liệu đã kiểm chứng, tuyệt đối không tự suy đoán hoặc bịa đặt nội dung điều luật ngoài kho dữ liệu.\nQPPL_STRUCTURE\nSao chép\nXuất .md\nChạy lại\nĐang xem X-Ray\nAUTO\nCơ cấu QPPL\nCơ cấu QHPL\nCấu thành VPPL\nThừa kế 5 bước\nTuổi TNHS\nĐúng / Sai\nLý luận chung\nHỏi đáp tự do\nChế độ định tuyến dạng đề\nAUTO (Tự động định tuyến)\nQPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật\nQHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật\nVPPL_ELEMENTS — Cấu thành Vi phạm pháp luật\nCIVIL_INHERIT — Chia thừa kế (5 bước)\nCRIMINAL_AGE — Độ tuổi chịu TNHS\nTRUE_FALSE — Nhận định Đúng / Sai\nGENERAL_THEORY — Lý luận chung\nFREE_CHAT — Hỏi đáp tự do (T=0.4)\nChuẩn hóa OCR\nNhấn\n/\nnhập nhanh\nEnter\ngửi\n•\nShift+Enter\nxuống dòng\n0 ký tự • 250 điều luật • audit-7b",
+  "lookupControls": [
+    [
+      "INPUT",
+      "Ví dụ: đâm vỡ kính ô tô, người nghiện chất kích thích mất năng lực hành vi...",
+      "Câu truy vấn ngữ nghĩa hoặc từ khóa điều luật"
+    ],
+    [
+      "SELECT",
+      null,
+      "Chế độ vector dense"
+    ],
+    [
+      "SELECT",
+      null,
+      "Số lượng kết quả Top-K"
+    ]
+  ],
+  "lookupBody": "VietLawAssist\nĐHBK Đà Nẵng • Cloud V2\nPhiên hỏi đáp mới\nHỏi đáp & Giải đề\nTra cứu Pháp điển\nAlt+2\nGiáo trình & Barem\nPhòng Kiểm chứng\nGiám sát Hệ thống\nPhiên gần đây (1/15)\nPhân tích cơ cấu quy phạm pháp luật của Đi...\n3B Local\n7B Cloud\nCloud V2 Online\n30/30\nTra cứu Pháp điển & Hybrid RAG V2\nTìm nhanh\nCtrl K\n7B CLOUD\nPHÁP ĐIỂN & HYBRID RAG V2\nPháp điển & Tìm kiếm Ngữ nghĩa\n\nKết hợp SQLite FTS5 + BAAI/bge-m3 + bge-reranker-v2-m3 (RRF k=60) trên 263 điều luật / 17 đạo luật.\n\nTìm ngữ nghĩa RAG V2\nDuyệt 263 điều luật\nTruy xuất\nđâm vào đầu làm nạn nhân tử vong\nđập vỡ kính xe ô tô của hàng xóm\nngười nghiện ma túy mất năng lực hành vi dân sự\ntuổi chịu trách nhiệm hình sự tội cướp giật tài sản\nBAAI/bge-m3 + Reranker V2\nFTS5 Fast Fallback\nTop 3\nTop 5\nTop 6\nTop 10\nTop 15\nTìm thấy 6 kết quả (SQLite FTS5 (unicode61 remove_diacritics 0) + FTS5-Only (Neural Off))\n40.68 ms\n#1\nBLDS2015\nĐiều 644\nBLDS2015 · Điều 644\nĐiều 644. Người thừa kế không phụ thuộc vào nội dung của di chúc\nNguyên văn\nHỏi AI\n\n1. Những người sau đây vẫn được hưởng phần di sản bằng hai phần ba suất của một người thừa kế theo pháp luật nếu di sản được chia theo pháp luật, trong trường hợp họ không được người lập di chúc cho hưởng di sản hoặc chỉ cho hưởng phần di sản ít hơn hai phần ba suất đó: a) Con chưa thành niên, cha, mẹ, vợ, chồng; b) Con thành niên mà không có khả năng lao động. 2. Quy định tại khoản 1 Điều này không áp dụng đối với người từ chối nhận di sản theo quy định tại Điều 620 hoặc người không có quyền hưởng di sản theo quy định tại khoản 1 Điều 621 của Bộ luật này.\n\nMở rộng đoạn trích\nRRF: 0.01639\nFTS/BM25: 39.120\nDense: 0.0000\n#2\nnull · TB_CH06_6.4_6.5\nTài sản, Quyền sở hữu và Thừa kế theo BLDS 2015\nXem giáo trình\nHỏi AI\n\nTài sản Điều 105, 3 quyền sở hữu (Điều 158), Thừa kế theo di chúc, người thừa kế không phụ thuộc nội dung di chúc (Điều 644), 3 hàng thừa kế (Điều 651) và thừa kế thế vị (Điều 652)",
+  "searchBody": "VietLawAssist\nĐHBK Đà Nẵng • Cloud V2\nPhiên hỏi đáp mới\nHỏi đáp & Giải đề\nTra cứu Pháp điển\nAlt+2\nGiáo trình & Barem\nPhòng Kiểm chứng\nGiám sát Hệ thống\nPhiên gần đây (1/15)\nPhân tích cơ cấu quy phạm pháp luật của Đi...\n3B Local\n7B Cloud\nCloud V2 Online\n30/30\nTra cứu Pháp điển & Hybrid RAG V2\nTìm nhanh\nCtrl K\n7B CLOUD\nPHÁP ĐIỂN & HYBRID RAG V2\nPháp điển & Tìm kiếm Ngữ nghĩa\n\nKết hợp SQLite FTS5 + BAAI/bge-m3 + bge-reranker-v2-m3 (RRF k=60) trên 263 điều luật / 17 đạo luật.\n\nTìm ngữ nghĩa RAG V2\nDuyệt 263 điều luật\nTruy xuất\nđâm vào đầu làm nạn nhân tử vong\nđập vỡ kính xe ô tô của hàng xóm\nngười nghiện ma túy mất năng lực hành vi dân sự\ntuổi chịu trách nhiệm hình sự tội cướp giật tài sản\nBAAI/bge-m3 + Reranker V2\nFTS5 Fast Fallback\nTop 3\nTop 5\nTop 6\nTop 10\nTop 15\nTìm thấy 5 kết quả (SQLite FTS5 (unicode61 remove_diacritics 0) + FTS5-Only (Neural Off))\n13.82 ms\n#1\nBLDS2015\nĐiều 644\nBLDS2015 · Điều 644\nĐiều 644. Người thừa kế không phụ thuộc vào nội dung của di chúc\nNguyên văn\nHỏi AI\n\n1. Những người sau đây vẫn được hưởng phần di sản bằng hai phần ba suất của một người thừa kế theo pháp luật nếu di sản được chia theo pháp luật, trong trường hợp họ không được người lập di chúc cho hưởng di sản hoặc chỉ cho hưởng phần di sản ít hơn hai phần ba suất đó: a) Con chưa thành niên, cha, mẹ, vợ, chồng; b) Con thành niên mà không có khả năng lao động. 2. Quy định tại khoản 1 Điều này không áp dụng đối với người từ chối nhận di sản theo quy định tại Điều 620 hoặc người không có quyền hưởng di sản theo quy định tại khoản 1 Điều 621 của Bộ luật này.\n\nMở rộng đoạn trích\nRRF: 0.01563\nFTS/BM25: 9.515\nDense: 0.0000\n#2\nnull · TB_CH06_6.4_6.5\nTài sản, Quyền sở hữu và Thừa kế theo BLDS 2015\nXem giáo trình\nHỏi AI\n\nTài sản Điều 105, 3 quyền sở hữu (Điều 158), Thừa kế theo di chúc, người thừa kế không phụ thuộc nội dung di chúc (Điều 644), 3 hàng thừa kế (Điều 651) và thừa kế thế vị (Điều 652). I. TÀI SẢN VÀ QUYỀN SỞ HỮU (BLDS 2015): - Tài sản (Điều 105): Gồm vật, tiền, giấy tờ có giá và quyền tài sản. Gồm bất động sản và động sản (Điều 107). - Quyền sở hữu (Điều 158): Gồm 3 quyền năng: 1. Quyền chiếm hữu (Điều 179): Chiếm hữu có căn cứ pháp luật (Điều 165) và chiếm hữu không có căn cứ (ngay tình hoặc không ngay tình). 2. Quyền sử dụng (Điều 189): Khai thác công dụng, hưởng hoa lợi, lợi tức. 3. Quyền định đoạt (Điều 192): Định đoạt số phận thực tế (tiêu dùng, hủy bỏ) và định đoạt số phận pháp lý (bán, tặng cho, để thừa kế). II. CHẾ ĐỊNH THỪA KẾ (CHƯƠNG XXII - XXIII BLDS 2015): 1. Di sản thừa kế (Điều 612): Tài sản riêng của người chết + phần trong khối tài sản chung. 2. Người thừa kế không phụ thuộc vào nội dung di chúc (Điều 644): - Đối tượng: Cha mẹ, vợ chồng, con chưa thành niên, con đã thành niên mất khả năng lao động. - Suất hưởng: Được hưởng ít nhất bằng 2/3 của một suất thừa kế theo pháp luật (nếu di sản chia theo pháp luật). 3. Hàng thừa kế theo pháp luật (Điều 651): - Hàng 1: Vợ, chồng, cha đẻ, mẹ đẻ, cha nuôi, mẹ nuôi, con đẻ, con nuôi. - Hàng 2: Ông bà nội ngoại, anh chị em ruột, cháu ruột (mà người chết là ông bà). - Hàng 3: Cụ nội ngoại, bác chú cậu cô dì ruột, cháu ruột, chắt ruột. 4. Thừa kế thế vị (Điều 652): Con của người để lại di sản chết trước/cùng thời điểm thì cháu thế vị; cháu chết thì chắt thế vị. Căn cứ pháp lý: Bộ luật Dân sự 2015 (Điều 105, 158, 179, 189, 192, 612, 644, 651, 652)\n\nMở rộng đoạn trích\nRRF: 0.01639\nFTS/BM25: 12.333\nDense: 0.0000\n#3\nnull · PR_GT_PLDC_CIVIL_INHERITANCE\nThuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015)\nXem giáo trình\nHỏi AI\n\nThuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015) QUY TRÌNH 5 BƯỚC GIẢI BÀI TOÁN THỪA KẾ: BƯỚC 1: XÁC ĐỊNH THỜI ĐIỂM, ĐỊA ĐIỂM MỞ THỪA KẾ VÀ TỔNG DI SẢN - Thời điểm mở thừa kế: Thời điểm người có tài sản chết. - Di sản thừa kế ",
+  "verificationBody": "Tuấn (24 tuổi)\nALIVE\nPREDECEASED\nDISINHERITED\nUNWORTHY_621\nDISCLAIMED_620\nCháu Hà (13 tuổi)\nALIVE\nPREDECEASED\nDISINHERITED\nUNWORTHY_621\nDISCLAIMED_620\nThực thi Solver V2 (Fraction)\nChưa có kết quả kiểm chứng thừa kế\n\nNhấn nút chạy để bóc tách thực thể và thực thi giải thuật chia thừa kế bằng Python AST Sandbox V2.\n\nChạy mẫu thừa kế",
+  "api": [
+    {
+      "path": "/api/v1/corpus/codes",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/model/status",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/chat",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/model/status",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/corpus/codes",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/search",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/search",
+      "status": 200
+    }
+  ],
+  "errors": []
+}

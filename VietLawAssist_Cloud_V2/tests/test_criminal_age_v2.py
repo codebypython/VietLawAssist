@@ -54,7 +54,7 @@ def test_art_9_missing_both_raises() -> None:
         (14.0, 123, 20, True, True),     # 14 + catalog + extremely serious + intentional -> True
         (15.5, 173, 7, True, False),     # 15 + catalog (173) + SERIOUS only -> False
         (15.99, 174, 20, True, False),   # 15 + out-of-catalog (174 Fraud) + extremely serious -> False
-        (15.5, 123, 10, False, False),   # 15 + unintentional -> False
+        (15.5, 123, 10, False, True),    # age gate for a stipulated offence; fault adjudication is separate
         (16.0, 174, 3, True, True),      # 16+ -> liable for all crimes
     ],
 )

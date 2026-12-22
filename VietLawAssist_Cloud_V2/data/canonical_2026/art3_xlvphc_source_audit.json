@@ -1,0 +1,35 @@
+{
+  "base_commit": "64eb560ba8ca0fffc1998df5f2bdae2868f55b41",
+  "law_code": "XLVPHC2012",
+  "article": 3,
+  "clause": 1,
+  "base_law": {
+    "number": "15/2012/QH13",
+    "source_url": "https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/27621",
+    "official_response_sha256": "9953e448cec07c3333cdc6c81450c177985f30eb82610ffcb8317aec4878ddf5",
+    "comparison_receipt_sha256": "131244377c51cf253ed856239a603625ecf0eae8975d7a8822800c61547ec0c6",
+    "document_effective_from": "2013-07-01"
+  },
+  "amendment_to_point_d": {
+    "number": "67/2020/QH14",
+    "locator": "Khoản 2 Điều 1. Điều 3 quy định ngày hiệu lực.",
+    "source_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2021/02/67.signed.pdf",
+    "signed_pdf_sha256": "f8d06eeab469fd8a11f162cb8ed139db859029e44c02bf1d760fd38132b0c715",
+    "proof_receipt_sha256": "c855af65f0dae5bb56379b262c5350ff909fb5f2c75fc74dd7bbb63ce8598b27",
+    "effective_from": "2022-01-01"
+  },
+  "points_in_order": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "đ",
+    "e"
+  ],
+  "baseline_full_text_sha256": "67e4dcf4744d2507274ee6f9e1eade0eeacef41603f71a561274bad83afeddf3",
+  "corrected_full_text_sha256": "9ff8787097f04c05a10e89c01225deca072cad49a8822e4d34548c20edb2a5ea",
+  "baseline_statutes_sha256_lf": "3553b1080754d763aa31367feebf164c3616d625ed133d0a1452b7bec1269b21",
+  "corrected_statutes_sha256_lf": "67a1799f9b58a1c47e96b1e2a0dfa17a5affbcad1a371cd3b7060f47a1078d09",
+  "scope": "Chép khoản 1 Điều 3 từ chính văn gốc và thay điểm d theo Luật 67/2020. Khoản 2 nằm ngoài phạm vi seed hiện có.",
+  "status_scope": "Giữ curated_unverified và ngày ở cấp văn bản. Chưa khóa hết chuỗi sửa đổi hoặc chuyển tiếp ở cấp điều đến 12/12/2026."
+}

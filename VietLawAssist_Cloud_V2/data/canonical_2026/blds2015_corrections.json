@@ -1,0 +1,151 @@
+{
+  "source_url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942",
+  "official_number": "91/2015/QH13",
+  "effective_from": "2017-01-01",
+  "source_sha256": "bfe7cd00ac5dff68a2d8dede284f7289cffaaf31bc1f20336005a54fdf54364a",
+  "scope": "Toàn văn điện tử bản gốc và ngày hiệu lực ban đầu. Chưa kiểm sửa đổi hoặc hiệu lực theo thời điểm khác.",
+  "snapshot_sha256": "a1b9008dddffd3ef4de1b999612813ceb0ea20cd4f189b34f01dae141cf6b084",
+  "previous_statutes_sha256": "049691399ca18ea8a1c174a05c4673cca383e3bc5bb20ebac1cc0b9d3ca20233",
+  "articles": {
+    "1": {
+      "heading_id": "e14f7dce-df56-11f0-a8a3-1f2463043488",
+      "title_and_text_sha256": "23332e4dae78d0a961769d5212bf0dbc9d2e38563bb7ccd34a91d921a17c4d43"
+    },
+    "3": {
+      "heading_id": "e14f7df6-df56-11f0-bf1f-cfe8930e16fb",
+      "title_and_text_sha256": "30b0efd42b58e5e1170f7e4fe86ea8cac2bf37ef2dcdb15e24e08306b331c61c"
+    },
+    "5": {
+      "heading_id": "e14f7e64-df56-11f0-880d-ffa2d7b68a13",
+      "title_and_text_sha256": "c7cf44a026044b57ce8ee9149d8e843c7fc6671d5abfef88c4278a1febefaf70"
+    },
+    "22": {
+      "heading_id": "e14f80bc-df56-11f0-8f17-9dca4b5156fb",
+      "title_and_text_sha256": "1f04e8b741866eaa39985b49e0ce515d5e97b7c3a9703347da117e0c533f2045"
+    },
+    "23": {
+      "heading_id": "e14f80da-df56-11f0-8867-270d23f85e29",
+      "title_and_text_sha256": "8c810800bd0fd29ba4b87d997f54251cea88baf8b020217f3ec0128a23dcf819"
+    },
+    "24": {
+      "heading_id": "e14f80f8-df56-11f0-b643-d58839a97c9d",
+      "title_and_text_sha256": "e4043bf371858317526487b9b3d4ef99deec9707963622ac83e3c2b7032c046f"
+    },
+    "34": {
+      "heading_id": "e14f83a0-df56-11f0-98b7-b330d01029f8",
+      "title_and_text_sha256": "f087a0d441dfc470ce5db7929c8a31e333a31a47271bbc0cb3a4e6d662811cb3"
+    },
+    "87": {
+      "heading_id": "e14f8d00-df56-11f0-9d19-d758aa62cc87",
+      "title_and_text_sha256": "b807d741dcc71b7cdba632a5018797b18b44e918f64945ec83e62c5cea5be77c"
+    },
+    "125": {
+      "heading_id": "e14f9232-df56-11f0-8f3e-41cda6aefa87",
+      "title_and_text_sha256": "dbd73fbaca2b06c33a8d2e025faedc9bd13e6ded91d065ba26cb8e4ef27c74b9"
+    },
+    "126": {
+      "heading_id": "e14f926e-df56-11f0-8a60-7de55280f976",
+      "title_and_text_sha256": "d3c6811812ece62e8f7c1058d447bfe6b17308243fb7043a4b2b462166523a6e"
+    },
+    "127": {
+      "heading_id": "e14f928c-df56-11f0-b7db-f345aa291a54",
+      "title_and_text_sha256": "fd21c00410ae5bca0ae3738d4b64154875b08550670f0308a0cb13e4bf5141af"
+    },
+    "128": {
+      "heading_id": "e14f9296-df56-11f0-b949-71f9351e5ca8",
+      "title_and_text_sha256": "f527d379a492a372108f5ae23faaa26db5140456bc519820b7a5423758f21167"
+    },
+    "129": {
+      "heading_id": "e14f92a0-df56-11f0-a712-a784fa3cb1b5",
+      "title_and_text_sha256": "d0c33f5477a6f5b63bb6bc6186fb348fc91d9dfc8b39cd46344a9418c8dfe40f"
+    },
+    "131": {
+      "heading_id": "e14f92c8-df56-11f0-881a-4d4f0dd75853",
+      "title_and_text_sha256": "b8670dfef527e8579f4f10cc4be3c70107662c9c3005b15d0a9f20fcf4dd6e2a"
+    },
+    "133": {
+      "heading_id": "e14f935e-df56-11f0-87a0-a711a6954c97",
+      "title_and_text_sha256": "e21573f175e52a4971c665eacfe4a4677eb55d8b91c7abda11bdc466ceadc063"
+    },
+    "186": {
+      "heading_id": "e14f9c64-df56-11f0-abc2-7b10123fd48c",
+      "title_and_text_sha256": "2f81c5089515e04171d0a6223a742537a2a965af61a9fa393df71acfd31ebf12"
+    },
+    "584": {
+      "heading_id": "e152457c-df56-11f0-a144-0d807af5706f",
+      "title_and_text_sha256": "c63cae3ff1db026bea1aaded39563fae38765494b2db5224bcf9ef22e53ee4b7"
+    },
+    "586": {
+      "heading_id": "e15245e0-df56-11f0-a94d-a5b64b94e843",
+      "title_and_text_sha256": "d445f3b354f2da72ed187aab0c38f546591b5d436b68e383b3049886d45f46b8"
+    },
+    "589": {
+      "heading_id": "e1524626-df56-11f0-97d5-c9218588029d",
+      "title_and_text_sha256": "220a9aab5ebf27dd52a250753ceae4654a6d2ad80aecfe76d8154ef9dc59671b"
+    },
+    "590": {
+      "heading_id": "e1524658-df56-11f0-9ba0-27863eeb9351",
+      "title_and_text_sha256": "87cd915f31eb75964a679b204b171ac43e02202fd0ce2f407b4733e5470c1d72"
+    },
+    "615": {
+      "heading_id": "e1524946-df56-11f0-94ec-9b49ec68472f",
+      "title_and_text_sha256": "9e55aeda21a2504abda0d2d69c5b4bcbee70cb205986efc43f4340b467eacef7"
+    },
+    "617": {
+      "heading_id": "e15249a0-df56-11f0-a4f2-ed18102e166a",
+      "title_and_text_sha256": "0ff18723a0e7204d7dfacaa66c8a09bacdf6dd04bfee41cf93bd6551ae77dd52"
+    },
+    "620": {
+      "heading_id": "e1524a86-df56-11f0-bcbc-b992ffb64697",
+      "title_and_text_sha256": "f0399fea8296f43a392e9d28cf5fc6296cd404fc0e58869c7943031822776ef2"
+    },
+    "621": {
+      "heading_id": "e1524aae-df56-11f0-b794-c9e19843e592",
+      "title_and_text_sha256": "7a78d89f9d832b66139b061e774e0b9a7f2391786e031bbb37b0ba9aeedc3e96"
+    },
+    "622": {
+      "heading_id": "e1524af4-df56-11f0-af9f-e147ebbb9c4e",
+      "title_and_text_sha256": "3861f54b857712c58779f7060893c38b280b43f182726c6f6c3ed198af3630d3"
+    },
+    "623": {
+      "heading_id": "e1524afe-df56-11f0-b8ac-f93491c075fa",
+      "title_and_text_sha256": "25a7942a220681af7254a94a84d9ee0af5c8264a13be58b0ae1253ce4894d271"
+    },
+    "625": {
+      "heading_id": "e1524b4e-df56-11f0-99fb-bdcab3d61ca1",
+      "title_and_text_sha256": "04da5797b1c323264e1a3ef731cb8f75336eda7b574ef1e507d87fef65cfc6d4"
+    },
+    "635": {
+      "heading_id": "e1524cde-df56-11f0-821b-37409d742f72",
+      "title_and_text_sha256": "b75f242e7395df5d8762205bd66bef442381dd8e14f8dda7d0df4b7f69febbd0"
+    },
+    "640": {
+      "heading_id": "e1524d92-df56-11f0-9470-71c98aaf1987",
+      "title_and_text_sha256": "7d0790f6238c34f9f8ca9740255cbfa7ce2c57e153d2d206c63a677080a2cad0"
+    },
+    "643": {
+      "heading_id": "e1524e28-df56-11f0-8f35-e7f796bcfbad",
+      "title_and_text_sha256": "a4bdb352ecbf1d02b57fefb67c0f9037f470ea2ce21c4fa99b86925b12abcc5f"
+    },
+    "644": {
+      "heading_id": "e1524e78-df56-11f0-b6b5-4dab7cacc114",
+      "title_and_text_sha256": "eba04c8564cf4e6f680193a31e518b2b2d9f6c84b6ada7ce8485300e3e742a84"
+    },
+    "645": {
+      "heading_id": "e1524eaa-df56-11f0-986b-7de71a819daa",
+      "title_and_text_sha256": "9b1426bcf91b5e0c88ead0931b90b16901cdc4b76e778b91ecad46110fa0035e"
+    },
+    "650": {
+      "heading_id": "e1524f4a-df56-11f0-86a8-c1280fac1018",
+      "title_and_text_sha256": "88abfc7fb9727472448ca3a1ee0c0e6d956ffef7bb4e57c90e99ecab2b26cc7c"
+    },
+    "659": {
+      "heading_id": "e152510c-df56-11f0-af09-adaa054ca84f",
+      "title_and_text_sha256": "d307aea51f6f68d37aa9602d3c69d118d1479ba1bc8c09a7929eeda90ffa1657"
+    },
+    "661": {
+      "heading_id": "e1525152-df56-11f0-adb0-ebc35f11803b",
+      "title_and_text_sha256": "7e2dc8f6a64d971fa14e1aa2a0ad76609abadb1e1babada81c197362521df28e"
+    }
+  }
+}

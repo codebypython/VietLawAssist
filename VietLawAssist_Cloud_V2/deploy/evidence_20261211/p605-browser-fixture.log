@@ -1,0 +1,67 @@
+input_file_sha256=6da5ca0d1c654703f9dae8bd40f33285776fe7707d01d810aafe08294cb0e89d
+project=vietlaw-ops-f9d6385406 persistent=False
+compose_config_exit=0
+ Network vietlaw-ops-f9d6385406_default Creating 
+ Network vietlaw-ops-f9d6385406_default Created 
+ Volume vietlaw-ops-f9d6385406_caddy_config Creating 
+ Volume vietlaw-ops-f9d6385406_caddy_config Created 
+ Volume vietlaw-ops-f9d6385406_caddy_data Creating 
+ Volume vietlaw-ops-f9d6385406_caddy_data Created 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Creating 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Created 
+ Container vietlaw-ops-f9d6385406-api-1 Creating 
+ Container vietlaw-ops-f9d6385406-api-1 Created 
+ Container vietlaw-ops-f9d6385406-proxy-1 Creating 
+ Container vietlaw-ops-f9d6385406-proxy-1 Created 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Starting 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Started 
+ Container vietlaw-ops-f9d6385406-api-1 Starting 
+ Container vietlaw-ops-f9d6385406-api-1 Started 
+ Container vietlaw-ops-f9d6385406-api-1 Waiting 
+ Container vietlaw-ops-f9d6385406-api-1 Healthy 
+ Container vietlaw-ops-f9d6385406-proxy-1 Starting 
+ Container vietlaw-ops-f9d6385406-proxy-1 Started 
+ Container vietlaw-ops-f9d6385406-proxy-1 Waiting 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Waiting 
+ Container vietlaw-ops-f9d6385406-api-1 Waiting 
+ Container vietlaw-ops-f9d6385406-proxy-1 Healthy 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Healthy 
+ Container vietlaw-ops-f9d6385406-api-1 Healthy 
+compose_up_exit=0
+{"level":"info","ts":1796937811.1847506,"msg":"using config from file","file":"/etc/caddy/Caddyfile"}
+{"level":"info","ts":1796937811.1891167,"msg":"adapted config to JSON","adapter":"caddyfile"}
+{"level":"info","ts":1796937811.189547,"logger":"http.auto_https","msg":"enabling automatic HTTP->HTTPS redirects","server_name":"srv0"}
+{"level":"info","ts":1796937811.1897151,"logger":"tls.cache.maintenance","msg":"started background certificate maintenance","cache":"0xc000523c80"}
+Valid configuration
+{"level":"info","ts":1796937811.190317,"logger":"http","msg":"servers shutting down with eternal grace period"}
+{"level":"info","ts":1796937811.190405,"logger":"tls.cache.maintenance","msg":"stopped background certificate maintenance","cache":"0xc000523c80"}
+caddy_validate_exit=0
+ vietlaw-ops-f9d6385406-proxy-1 Copying vietlaw-ops-f9d6385406-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-f9d6385406\root.crt
+ vietlaw-ops-f9d6385406-proxy-1 Copied vietlaw-ops-f9d6385406-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-f9d6385406\root.crt
+NAME                                     IMAGE                                 COMMAND                  SERVICE         CREATED         STATUS                   PORTS
+vietlaw-ops-f9d6385406-api-1             vietlaw-cloud-v2-demo:p605-20261211   "/bin/sh -ec 'VLLM_A…"   api             8 seconds ago   Up 7 seconds (healthy)   8012/tcp
+vietlaw-ops-f9d6385406-model-fixture-1   vietlaw-cloud-v2-demo:p605-20261211   "python /fixtures/sm…"   model-fixture   8 seconds ago   Up 7 seconds             8012/tcp
+vietlaw-ops-f9d6385406-proxy-1           caddy:2.10.2-alpine                   "caddy run --config …"   proxy           7 seconds ago   Up 1 second              127.0.0.1:28543->28543/tcp, 127.0.0.1:28180->80/tcp
+redirect=308 location=https://localhost:28543/
+readiness=200 corpus_sha256=1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd model=vietlaw-ops-fixture
+{"pass":true,"mode":"fixture","browser":"Edg/158.0.4370.61","chatRequests":1,"desktop":{"width":1440,"height":900,"title":"VietLawAssist — Trợ lý Pháp lý & Giải đề ĐHBK Đà Nẵng","reloadHistory":true},"mobile":{"width":390,"height":844,"scrollWidth":390,"touchPoints":1,"reloadHistory":true},"source":{"articleId":"BLDS2015_D644","status":200,"drawer":true}}
+db_turns_after_reload=2
+ Container vietlaw-ops-f9d6385406-proxy-1 Stopping 
+ Container vietlaw-ops-f9d6385406-proxy-1 Stopped 
+ Container vietlaw-ops-f9d6385406-proxy-1 Removing 
+ Container vietlaw-ops-f9d6385406-proxy-1 Removed 
+ Container vietlaw-ops-f9d6385406-api-1 Stopping 
+ Container vietlaw-ops-f9d6385406-api-1 Stopped 
+ Container vietlaw-ops-f9d6385406-api-1 Removing 
+ Container vietlaw-ops-f9d6385406-api-1 Removed 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Stopping 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Stopped 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Removing 
+ Container vietlaw-ops-f9d6385406-model-fixture-1 Removed 
+ Volume vietlaw-ops-f9d6385406_caddy_data Removing 
+ Volume vietlaw-ops-f9d6385406_caddy_config Removing 
+ Network vietlaw-ops-f9d6385406_default Removing 
+ Volume vietlaw-ops-f9d6385406_caddy_config Removed 
+ Volume vietlaw-ops-f9d6385406_caddy_data Removed 
+ Network vietlaw-ops-f9d6385406_default Removed 
+exit_code=0

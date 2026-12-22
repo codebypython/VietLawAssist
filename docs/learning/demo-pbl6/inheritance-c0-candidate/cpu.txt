@@ -1,0 +1,10 @@
+VietLawAssist_Cloud_V2.backend.app.__file__=C:\Users\kien1\.codex\worktrees\vietlaw-inheritance-20261211\PBL6_VietLawAssist_Unified\VietLawAssist_Cloud_V2\backend\app.py
+VietLawAssist_Cloud_V2.backend.symbolic_bridge.__file__=C:\Users\kien1\.codex\worktrees\vietlaw-inheritance-20261211\PBL6_VietLawAssist_Unified\VietLawAssist_Cloud_V2\backend\symbolic_bridge.py
+VietLawAssist_Cloud_V2.backend.inheritance_death_order.__file__=C:\Users\kien1\.codex\worktrees\vietlaw-inheritance-20261211\PBL6_VietLawAssist_Unified\VietLawAssist_Cloud_V2\backend\inheritance_death_order.py
+C0 corpus f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562 articles 264
+........................................................................ [ 31%]
+........................................................................ [ 62%]
+........................................................................ [ 93%]
+..............                                                           [100%]
+230 passed in 29.75s
+exit=0

@@ -1,0 +1,131 @@
+VietLawAssist
+ĐHBK Đà Nẵng • Cloud V2
+Phiên hỏi đáp mới
+Hỏi đáp & Giải đề
+Alt+1
+Tra cứu Pháp điển
+Giáo trình & Barem
+Phòng Kiểm chứng
+Giám sát Hệ thống
+Phiên gần đây (1/15)
+Ông A và bà B có tài sản chung là 1,2 tỷ đ...
+3B Local
+7B Cloud
+Cloud V2 Online
+30/30
+Ông A và bà B có tài sản chung là 1,2 tỷ đ...
+Tìm nhanh
+Ctrl K
+3B
+Chế độ Hội đồng
+X-Ray
+Ông A và bà B có tài sản chung là 1,2 tỷ đồng. Ông A chết không để lại di chúc. Hàng thừa kế thứ nhất còn vợ là bà B, 2 con thành niên (C1, C2) và mẹ đẻ của ông A là bà M. Hãy chia di sản thừa kế.
+17:59:42
+Sao chép đề
+Sửa & nạp lại
+Đã hoàn tất 5 chặng • 0.2s
+Xem suy luận
+Symbolic Anchor (Đã khóa trước suy luận LLM)
+CIVIL_INHERIT
+Di sản ròng: 600,000,000 đồng
+heir_id	heir_name	relation	exact_fraction	amount_vnd	forced_heir_644_topup_vnd	legal_basis
+spouse	B	SPOUSE	1/4	150.000.000	0	Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)
+mother_2	M	MOTHER	1/4	150.000.000	0	Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)
+child_1	C1	CHILD	1/4	150.000.000	0	Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)
+child_2	C2	CHILD	1/4	150.000.000	0	Điều 651(1)(a) BLDS 2015 (Hàng thừa kế thứ nhất)
+Điều 612 BLDS 2015
+Điều 615 BLDS 2015
+Điều 658 BLDS 2015
+Điều 651 BLDS 2015
+Điều 650 BLDS 2015
+Điều 660 BLDS 2015
+Nguồn đối chiếu (8 điều luật • 2 giáo trình)
+BLDS2015 • Điều 651
+BLDS2015 • Điều 644
+BLDS2015 • Điều 655
+BLDS2015 • Điều 612
+BLDS2015 • Điều 615
+BLDS2015 • Điều 658
+BLDS2015 • Điều 650
+BLDS2015 • Điều 660
+Ch.6: Tài sản, Quyền sở hữu và Thừa kế theo BLDS 2015
+Ch.4: Thuật toán 5 bước giải bài tập Phân chia di sản thừa kế (Bộ luật Dân sự 2015)
+
+Bước 1. Di sản ròng: Phần từ tài sản chung [1/2 * (1,200,000,000 - 0) = 600,000,000 đ] + Tài sản riêng 0 đ - Nợ riêng 0 đ - Chi phí mai táng 0 đ => Di sản ròng E = 600,000,000 đ.
+
+Bước 2. Suất thừa kế theo luật: Hàng thừa kế thứ nhất gồm N = 4 suất (thế vị Điều 652: Không). Một suất theo luật bằng 150000000 đ trước khi làm tròn.
+
+Bước 3. Kỷ phần bắt buộc: Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.
+
+Bước 4. Phân chia theo di chúc: Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).
+
+Bước 5. Tổng kết: Tổng phân bổ = 600,000,000 đ / 600,000,000 đ (Bảo toàn di sản: ĐẠT).
+
+•
+B: 150,000,000 đồng (1/4 di sản).
+•
+M: 150,000,000 đồng (1/4 di sản).
+•
+C1: 150,000,000 đồng (1/4 di sản).
+•
+C2: 150,000,000 đồng (1/4 di sản).
+
+Căn cứ: Điều 612 BLDS 2015; Điều 615 BLDS 2015; Điều 658 BLDS 2015; Điều 651 BLDS 2015; Điều 650 BLDS 2015; Điều 660 BLDS 2015.
+
+CIVIL_INHERIT
+Symbolic Anchor
+Sao chép
+Xuất .md
+Chạy lại
+Đang xem X-Ray
+AUTO
+Cơ cấu QPPL
+Cơ cấu QHPL
+Cấu thành VPPL
+Thừa kế 5 bước
+Tuổi TNHS
+Đúng / Sai
+Lý luận chung
+Hỏi đáp tự do
+Chế độ định tuyến dạng đề
+AUTO (Tự động định tuyến)
+QPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật
+QHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật
+VPPL_ELEMENTS — Cấu thành Vi phạm pháp luật
+CIVIL_INHERIT — Chia thừa kế (5 bước)
+CRIMINAL_AGE — Độ tuổi chịu TNHS
+TRUE_FALSE — Nhận định Đúng / Sai
+GENERAL_THEORY — Lý luận chung
+FREE_CHAT — Hỏi đáp tự do (T=0.4)
+Chuẩn hóa OCR
+Nhấn
+/
+nhập nhanh
+Enter
+gửi
+•
+Shift+Enter
+xuống dòng
+0 ký tự • 250 điều luật • quality-3b
+Đối chiếu nguyên văn cơ sở pháp lý
+Điều 651. Người thừa kế theo pháp luật — Bộ luật Dân sự năm 2015
+BLDS2015
+Điều 651
+BLDS2015 · BLDS2015_D651
+197 từ
+Nguyên văn trong CSDL SQLite RO
+Sao chép
+1
+Những người thừa kế theo pháp luật được quy định theo thứ tự sau đây:
+a)
+Hàng thừa kế thứ nhất gồm: vợ, chồng, cha đẻ, mẹ đẻ, cha nuôi, mẹ nuôi, con đẻ, con nuôi của người chết;
+b)
+Hàng thừa kế thứ hai gồm: ông nội, bà nội, ông ngoại, bà ngoại, anh ruột, chị ruột, em ruột của người chết; cháu ruột của người chết mà người chết là ông nội, bà nội, ông ngoại, bà ngoại;
+c)
+Hàng thừa kế thứ ba gồm: cụ nội, cụ ngoại của người chết; bác ruột, chú ruột, cậu ruột, cô ruột, dì ruột của người chết; cháu ruột của người chết mà người chết là bác ruột, chú ruột, cậu ruột, cô ruột, dì ruột; chắt ruột của người chết mà người chết là cụ nội, cụ ngoại.
+2
+Những người thừa kế cùng hàng được hưởng phần di sản bằng nhau.
+3
+Những người ở hàng thừa kế sau chỉ được hưởng thừa kế, nếu không còn ai ở hàng thừa kế trước do đã chết, không có quyền hưởng di sản, bị truất quyền hưởng di sản hoặc từ chối nhận di sản.
+vietlaw_v2.db (SQLite RO)
+Phân tích điều luật này

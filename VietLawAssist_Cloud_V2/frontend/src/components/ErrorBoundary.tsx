@@ -21,10 +21,6 @@ export class ErrorBoundary extends React.Component<
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    console.error("[VIETLAW_UI_BOUNDARY]", error, errorInfo);
-  }
-
   handleReset = (): void => {
     this.setState({ hasError: false, error: null });
   };
@@ -45,13 +41,8 @@ export class ErrorBoundary extends React.Component<
               <span className="fm-eyebrow">Cách ly lỗi trình duyệt</span>
             </div>
             <p className="text-sm text-frost-secondary leading-relaxed">
-              Phân hệ hiển thị vừa bắt được một ngoại lệ phía trình duyệt. Dữ liệu phiên làm việc và dịch vụ suy luận phía máy chủ vẫn hoạt động bình thường.
+              Hãy thử mở lại khung này. Nếu lỗi lặp lại, hãy xuất bài trước khi tải lại.
             </p>
-            {this.state.error && (
-              <pre className="p-3 rounded-xl bg-frost-canvas border border-frost-border font-mono text-xs text-frost-muted overflow-x-auto break-words">
-                {String(this.state.error?.message || this.state.error)}
-              </pre>
-            )}
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
               <Button onClick={this.handleReset}>
                 <RotateCcw className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />

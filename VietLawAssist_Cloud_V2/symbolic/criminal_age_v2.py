@@ -155,18 +155,20 @@ def resolve_crime_severity(
 def match_art_12_clause_2(
     offense_name: str,
     offense_article_blhs: Optional[int],
-    is_intentional: bool,
+    is_intentional: Optional[bool] = None,
 ) -> Tuple[bool, Optional[int]]:
-    """Check whether offense falls within the 28-crime catalog of Art. 12(2) BLHS 2015."""
-    if not is_intentional:
-        return False, offense_article_blhs
+    """Resolve catalog membership by offence, not by an independent fault gate.
+
+    The optional fault argument is accepted for existing callers. Its value does
+    not change the statutory catalog or establish the elements of an offence.
+    """
 
     if offense_article_blhs is not None:
         return (offense_article_blhs in ART_12_CLAUSE_2_CATALOG), offense_article_blhs
 
     norm = f" {normalize_for_search(offense_name)} "
     # Anti-collision guard: unintentional homicide / fraud are outside Art. 12(2)
-    if "vo y" in norm or "lua dao" in norm or "lam dung tin nhiem" in norm:
+    if any(name in norm for name in ("vo y lam chet nguoi", "vo y gay thuong tich", "lua dao", "lam dung tin nhiem")):
         return False, None
 
     for alias, art_num in _SORTED_ALIAS_INDEX:
@@ -197,6 +199,16 @@ class DbPenaltyResolution(BaseModel):
     max_penalty_years: Optional[int] = None
     source_clause_path: Optional[str] = None
     resolved_from_db: bool = False
+    offense_title: Optional[str] = None
+    offense_instrument: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class StatutoryPenaltyBracket:
+    resolution: DbPenaltyResolution
+    maximum_label: str
+    severity: CrimeSeverity
+    custody_range: Optional[str] = None
 
 
 def _exact_age_years(dob: date, on_date: date) -> float:
@@ -215,7 +227,7 @@ def _exact_age_years(dob: date, on_date: date) -> float:
 
 
 def resolve_age_art_417_bltths(
-    offense_date: date,
+    offense_date: Optional[date],
     *,
     birth_year: Optional[int] = None,
     birth_month: Optional[int] = None,
@@ -237,8 +249,8 @@ def resolve_age_art_417_bltths(
             legal_basis="Điều 417 Khoản 2 Điểm đ Bộ luật Tố tụng hình sự 2015",
         )
 
-    if birth_year is None:
-        raise ValueError("Provide birth_year or forensic_age_range")
+    if birth_year is None or offense_date is None:
+        raise ValueError("Cần năm sinh và ngày thực hiện hành vi, hoặc kết quả giám định tuổi.")
 
     if birth_month is not None and birth_day is not None:
         dob = date(birth_year, birth_month, birth_day)
@@ -332,6 +344,85 @@ def _clause_matches_vnd_amount(clause_text: str, amount_vnd: int) -> bool:
         lo = _parse_vn_number(m_above.group(1))
         return amount_vnd >= lo
     return False
+
+
+_PRISON_TERM_RE = re.compile(
+    r"\bphạt tù\s+(?:(?:từ\s+)?(?P<low>\d{1,2})\s+(?P<low_unit>năm|tháng)(?:\s+tù)?\s+)?"
+    r"(?:(?:đến|tới)\s+)?(?P<number>\d{1,2})\s+(?P<unit>năm|tháng)\b"
+)
+
+
+def completed_penalty_brackets(
+    article_number: int,
+    *,
+    db_path: Optional[Path] = None,
+) -> Dict[int, StatutoryPenaltyBracket]:
+    """Find completed-offence penalty clauses without a default or a whole-article fallback."""
+    target_db = Path(db_path) if db_path is not None else _DEFAULT_CORPUS_DB
+    if not target_db.is_file():
+        return {}
+    conn = sqlite3.connect(f"file:{target_db.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            """
+            SELECT clause_number, clause_id, content
+            FROM article_clauses
+            WHERE law_code = 'BLHS2015' AND article_number = ?
+                AND clause_id = 'BLHS2015_D' || article_number || '_K' || clause_number
+            ORDER BY clause_number
+            """,
+            (article_number,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {
+        int(number): bracket for number, source, text in rows
+        if (bracket := statutory_penalty_bracket(article_number, int(number), str(source), str(text)))
+    }
+
+
+def statutory_penalty_bracket(
+    article_number: int, number: int, source: str, text: str,
+) -> Optional[StatutoryPenaltyBracket]:
+    """Read a completed-offence bracket from one previously located statutory clause."""
+    # The lead sentence specifies the applicable penalty. Lettered points
+    # can refer to other penalties or crimes and are not the clause ceiling.
+    lead = str(text).splitlines()[0].lower() if text else ""
+    if "chuẩn bị" in lead or re.search(r"\bcòn (?:có thể )?bị\b", lead):
+        return None
+    custody_range = None
+    if "tử hình" in lead:
+        years, label, severity = None, "tử hình", CrimeSeverity.EXTREMELY_SERIOUS
+    elif "tù chung thân" in lead:
+        years, label, severity = None, "tù chung thân", CrimeSeverity.EXTREMELY_SERIOUS
+    elif prison_term := _PRISON_TERM_RE.search(lead):
+        number_text = int(prison_term["number"])
+        unit = prison_term["unit"]
+        years = number_text if unit == "năm" else None
+        label = f"{number_text} {unit} tù"
+        if prison_term["low"]:
+            custody_range = (
+                f"từ {int(prison_term['low'])} {prison_term['low_unit']} đến {number_text} {unit}"
+            )
+        severity = resolve_crime_severity(None, years) if years is not None else CrimeSeverity.LESS_SERIOUS
+    elif "phạt tù" not in lead and ("cải tạo không giam giữ" in lead or "phạt tiền" in lead):
+        years, severity = None, CrimeSeverity.LESS_SERIOUS
+        label = "cải tạo không giam giữ" if "cải tạo không giam giữ" in lead else "phạt tiền"
+    else:
+        return None
+    return StatutoryPenaltyBracket(
+        DbPenaltyResolution(
+            article_number=article_number,
+            clause_number=int(number),
+            max_penalty_years=years,
+            source_clause_path=str(source),
+            resolved_from_db=True,
+        ),
+        label,
+        severity,
+        custody_range,
+    )
 
 
 def resolve_penalty_from_corpus(
@@ -468,6 +559,27 @@ def resolve_penalty_from_corpus(
     return DbPenaltyResolution(article_number=art_num, max_penalty_years=inp.max_penalty_years)
 
 
+def meets_minor_art12_conditions(severity: CrimeSeverity, in_catalog: bool) -> bool:
+    """Age 14–15 gate, for an already identified offence under Article 12(2)."""
+    return in_catalog and severity in (CrimeSeverity.VERY_SERIOUS, CrimeSeverity.EXTREMELY_SERIOUS)
+
+
+def _hypothetical_offense(
+    inp: CriminalAgeInput, article: Optional[int], penalty: Optional[DbPenaltyResolution],
+) -> str:
+    """Keep the hypothetical classification tied to the legally identified provision."""
+    if article is None:
+        return f"tội danh giả định “{inp.offense_name}”"
+    clause = inp.offense_clause_blhs
+    location = f"khoản {clause} Điều {article}" if clause is not None else f"Điều {article}"
+    catalog_entry = ART_12_CLAUSE_2_CATALOG.get(article)
+    title = penalty.offense_title if penalty else None
+    if not title and catalog_entry is not None:
+        title = catalog_entry.official_name
+    named = f" “{title}”" if title else ""
+    return f"tội danh giả định{named} theo {location}"
+
+
 def solve_criminal_age(
     inp: CriminalAgeInput,
     *,
@@ -484,7 +596,7 @@ def solve_criminal_age(
     elif inp.forensic_age_min is not None:
         max_a = inp.forensic_age_max if inp.forensic_age_max is not None else inp.forensic_age_min
         res_417 = resolve_age_art_417_bltths(
-            inp.offense_date or date.today(),
+            inp.offense_date,
             forensic_age_range=(inp.forensic_age_min, max_a),
         )
         age = res_417.age_years
@@ -492,7 +604,7 @@ def solve_criminal_age(
         art_417_rule = res_417.rule_applied
     elif inp.birth_year is not None:
         res_417 = resolve_age_art_417_bltths(
-            inp.offense_date or date.today(),
+            inp.offense_date,
             birth_year=inp.birth_year,
             birth_month=inp.birth_month,
             birth_day=inp.birth_day,
@@ -529,14 +641,15 @@ def solve_criminal_age(
         inp.is_intentional,
     )
 
+    final_art = matched_article or resolved_article
     articles: List[str] = ["Điều 9 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)"]
 
     if age < 14.0:
         liable = False
         articles.append("Điều 12 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
         summary = (
-            f"{inp.subject_name} ({age} tuổi) chưa đủ 14 tuổi tại thời điểm thực hiện hành vi "
-            f"'{inp.offense_name}' nên KHÔNG phải chịu trách nhiệm hình sự (Điều 12 BLHS 2015)."
+            f"{inp.subject_name} ({age} tuổi) chưa đủ 14 tuổi tại thời điểm được nêu. "
+            "Chưa đạt ngưỡng tuổi theo Điều 12 BLHS 2015."
         )
     elif age < 16.0:
         articles.append("Điều 12 Khoản 2 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
@@ -544,37 +657,41 @@ def solve_criminal_age(
             CrimeSeverity.VERY_SERIOUS,
             CrimeSeverity.EXTREMELY_SERIOUS,
         )
-        liable = inp.is_intentional and in_catalog and qualifying_severity
+        liable = meets_minor_art12_conditions(severity, in_catalog)
+        provision = _hypothetical_offense(inp, final_art, resolved_db_penalty)
         if liable:
             summary = (
-                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) phạm tội cố ý '{inp.offense_name}' "
-                f"thuộc danh mục 28 tội danh tại Khoản 2 Điều 12 BLHS 2015 với mức độ {severity.value} "
-                "=> PHẢI chịu trách nhiệm hình sự."
+                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) đáp ứng điều kiện tuổi "
+                f"nếu áp dụng {provision}, thuộc danh mục khoản 2 Điều 12 BLHS "
+                "và đạt mức độ luật định. Kết quả kiểm tuổi chưa kết luận tội danh, yếu tố lỗi "
+                "hay trách nhiệm hình sự toàn diện."
             )
         else:
             reasons: List[str] = []
-            if not inp.is_intentional:
-                reasons.append("lỗi vô ý (Khoản 2 Điều 12 chỉ áp dụng với tội phạm cố ý)")
             if not in_catalog:
-                reasons.append("tội danh KHÔNG nằm trong danh mục 28 điều luật tại Khoản 2 Điều 12 BLHS 2015")
+                offense = f"Điều {final_art}" if final_art is not None else "tội danh trong giả định"
+                reasons.append(f"{offense} không nằm trong danh mục tại khoản 2 Điều 12 BLHS 2015")
             if not qualifying_severity:
-                reasons.append(f"mức độ tội phạm là {severity.value} (chưa đạt mức Rất nghiêm trọng hoặc Đặc biệt nghiêm trọng theo Điều 9)")
+                reasons.append("mức độ chưa đạt rất nghiêm trọng hoặc đặc biệt nghiêm trọng theo Điều 9")
             summary = (
-                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) thực hiện hành vi '{inp.offense_name}' "
-                f"=> KHÔNG phải chịu trách nhiệm hình sự vì: {'; '.join(reasons)}."
+                f"{inp.subject_name} ({age} tuổi, từ đủ 14 đến dưới 16 tuổi) không đáp ứng "
+                f"điều kiện tuổi đối với {provision} vì {' và '.join(reasons)}."
             )
     else:
         liable = True
         articles.append("Điều 12 Khoản 1 Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
         minor_note = " (lưu ý chính sách người dưới 18 tuổi phạm tội nếu chưa đủ 18)" if age < 18.0 else ""
         summary = (
-            f"{inp.subject_name} ({age} tuổi, từ đủ 16 tuổi trở lên) PHẢI chịu trách nhiệm hình sự "
-            f"về mọi tội phạm theo Khoản 1 Điều 12 BLHS 2015, trừ những tội phạm mà Bộ luật có quy định khác{minor_note}."
+            f"{inp.subject_name} ({age} tuổi) đạt mốc tuổi chung từ đủ 16 tuổi theo khoản 1 Điều 12 BLHS 2015, "
+            f"trừ những tội phạm mà Bộ luật có quy định khác{minor_note}. "
+            "Cần xét riêng ngoại lệ, tội danh, lỗi và các dấu hiệu cấu thành."
         )
 
-    final_art = matched_article or resolved_article
     if final_art is not None:
-        articles.append(f"Điều {final_art} Bộ luật Hình sự 2015 (sửa đổi, bổ sung 2017)")
+        citation = f"Điều {final_art} Bộ luật Hình sự 2015"
+        if resolved_db_penalty and resolved_db_penalty.offense_instrument:
+            citation += f" (phiên bản theo {resolved_db_penalty.offense_instrument})"
+        articles.append(citation)
     if resolved_417:
         articles.append("Điều 417 Bộ luật Tố tụng hình sự 2015")
 

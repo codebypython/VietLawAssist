@@ -1,0 +1,135 @@
+python -m pytest -q -ra --tb=short -p no:cacheprovider --basetemp C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e/pytest-engine-lf engine/tests/test_cloud_v2_curated_statutes.py engine/tests/test_cloud_v2_delivery_quality.py engine/tests/test_cloud_v2_inheritance_coverage.py engine/tests/test_cloud_v2_legal_reliability.py engine/tests/test_cloud_v2_p605_legal_grounding.py engine/tests/test_cloud_v2_rag_narrative_context.py engine/tests/test_citation_guardrail.py
+.F...................................................................... [ 60%]
+................................FFF..FF..FFFF..                          [100%]
+================================== FAILURES ===================================
+_______________ test_runtime_data_db_and_dense_index_are_synced _______________
+engine\tests\test_cloud_v2_curated_statutes.py:82: in test_runtime_data_db_and_dense_index_are_synced
+    idx = DenseIndex.load(idx_dir, store.corpus_sha256)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+VietLawAssist_Cloud_V2\rag\dense_index.py:229: in load
+    raise FileNotFoundError(f"Dense index files missing in {index_dir}")
+E   FileNotFoundError: Dense index files missing in VietLawAssist_Cloud_V2\runtime_data\indices
+____________________ test_guardrail_verify_valid_citations ____________________
+engine\tests\test_citation_guardrail.py:15: in test_guardrail_verify_valid_citations
+    result = citation_guardrail.verify(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+_________________ test_guardrail_detect_hallucinated_citation _________________
+engine\tests\test_citation_guardrail.py:24: in test_guardrail_detect_hallucinated_citation
+    result = citation_guardrail.verify(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+________________ test_guardrail_detect_multiple_hallucinations ________________
+engine\tests\test_citation_guardrail.py:32: in test_guardrail_detect_multiple_hallucinations
+    result = citation_guardrail.verify(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+_____________________ test_guardrail_auto_detect_category _____________________
+engine\tests\test_citation_guardrail.py:58: in test_guardrail_auto_detect_category
+    result = citation_guardrail.verify(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+___________________ test_guardrail_mixed_valid_and_invalid ____________________
+engine\tests\test_citation_guardrail.py:66: in test_guardrail_mixed_valid_and_invalid
+    result = citation_guardrail.verify(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+__________________ test_guardrail_auto_correct_and_assemble ___________________
+engine\tests\test_citation_guardrail.py:97: in test_guardrail_auto_correct_and_assemble
+    corrected_text, guardrail_res, meta = citation_guardrail.auto_correct_and_assemble(raw_answer, archetype="SITUATION_VPPL")
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:632: in auto_correct_and_assemble
+    guardrail_res = self.verify(modified_text)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+_______________ test_guardrail_collision_article_16_blds_vs_hp ________________
+engine\tests\test_citation_guardrail.py:109: in test_guardrail_collision_article_16_blds_vs_hp
+    res_blds = citation_guardrail.verify(text_blds)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+_____________ test_guardrail_rejects_cross_statute_hallucination ______________
+engine\tests\test_citation_guardrail.py:128: in test_guardrail_rejects_cross_statute_hallucination
+    res = citation_guardrail.verify(text_fake_hp)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+_____________ test_guardrail_verify_nd144_administrative_sanction _____________
+engine\tests\test_citation_guardrail.py:138: in test_guardrail_verify_nd144_administrative_sanction
+    res = citation_guardrail.verify(text_nd144)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine\app\core\guardrail.py:302: in verify
+    with get_db_connection(self.db_path) as conn:
+contextlib.py:137: in __enter__
+    ???
+engine\app\core\database.py:33: in get_db_connection
+    conn = sqlite3.connect(path, timeout=10.0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: unable to open database file
+=========================== short test summary info ===========================
+FAILED engine/tests/test_cloud_v2_curated_statutes.py::test_runtime_data_db_and_dense_index_are_synced
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_verify_valid_citations
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_detect_hallucinated_citation
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_detect_multiple_hallucinations
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_auto_detect_category
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_mixed_valid_and_invalid
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_auto_correct_and_assemble
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_collision_article_16_blds_vs_hp
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_rejects_cross_statute_hallucination
+FAILED engine/tests/test_citation_guardrail.py::test_guardrail_verify_nd144_administrative_sanction
+10 failed, 109 passed in 31.89s
+exit=1

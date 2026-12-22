@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import List, Optional, Protocol, Sequence
 
+from VietLawAssist_Cloud_V2.rag.dense_index import resolve_torch_device
+
 
 class CrossEncoderReranker(Protocol):
     """Protocol for cross-encoder rerankers returning calibrated [0, 1] scores."""
@@ -23,15 +25,20 @@ class BgeRerankerV2M3:
         *,
         device: Optional[str] = None,
         max_length: int = 1024,
-        batch_size: int = 8,
+        batch_size: int = 4,
+        use_fp16: Optional[bool] = None,
+        min_free_vram_mb: int = 1500,
     ) -> None:
         self.model_name = model_name
         self._requested_device = device
         self.max_length = max_length
         self.batch_size = batch_size
+        self._requested_fp16 = use_fp16
+        self._min_free_vram_mb = min_free_vram_mb
         self._tokenizer = None
         self._model = None
         self._device = None
+        self._use_fp16 = False
 
     def _ensure_loaded(self) -> None:
         if self._model is not None:
@@ -39,9 +46,22 @@ class BgeRerankerV2M3:
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-        self._device = self._requested_device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self._device, auto_fp16 = resolve_torch_device(
+            self._requested_device,
+            "VIETLAW_RERANK_DEVICE",
+            min_free_vram_mb=self._min_free_vram_mb,
+        )
+        self._use_fp16 = auto_fp16 if self._requested_fp16 is None else bool(self._requested_fp16)
+        target_dtype = (
+            torch.float16
+            if (self._use_fp16 and self._device.lower().startswith("cuda"))
+            else torch.float32
+        )
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, use_fast=True)
-        self._model = AutoModelForSequenceClassification.from_pretrained(self.model_name).to(self._device)
+        self._model = AutoModelForSequenceClassification.from_pretrained(
+            self.model_name,
+            torch_dtype=target_dtype,
+        ).to(self._device)
         self._model.eval()
 
     def score_pairs(self, query: str, passages: Sequence[str]) -> List[float]:

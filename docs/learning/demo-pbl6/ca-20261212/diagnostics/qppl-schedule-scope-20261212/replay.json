@@ -1,0 +1,174 @@
+{
+  "method": "CPU ASGI MockTransport, final readback after session reopen",
+  "parent_commit": "96b353c9bd007c82330135b417ede218742d1723",
+  "rules_sha256": "e7da2bea0357c16800504998785be9c89fa5b7e1cd7eb91b60982b846a514b24",
+  "old_review_receipt_sha256": "1e261dbcbf192252ddb76ad10caf4e326f74e207775db53190ecd45dec1e77a9",
+  "corpus_sha256": "f6f419e4a4245d468ac60d22badfa05d8c4a73c4232c951a2bdfb6d01cf4f562",
+  "rerun_fixtures": [
+    {
+      "fixture": "plain_control_money",
+      "article": 289,
+      "posts": 2,
+      "final": "repair",
+      "answer_source": "llm_repaired",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [
+        "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng khỏi phần mô tả hình phạt."
+      ],
+      "final_sha256": "11bbff81071758a6d63ea6f8d6e5fb58eeb151bc792752f802de2d350c5fee89",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    },
+    {
+      "fixture": "inline_em_dash",
+      "article": 289,
+      "posts": 2,
+      "final": "repair",
+      "answer_source": "llm_repaired",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [
+        "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng khỏi phần mô tả hình phạt."
+      ],
+      "final_sha256": "11bbff81071758a6d63ea6f8d6e5fb58eeb151bc792752f802de2d350c5fee89",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    },
+    {
+      "fixture": "ordered_penalties",
+      "article": 289,
+      "posts": 2,
+      "final": "repair",
+      "answer_source": "llm_repaired",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [
+        "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng khỏi phần mô tả hình phạt."
+      ],
+      "final_sha256": "11bbff81071758a6d63ea6f8d6e5fb58eeb151bc792752f802de2d350c5fee89",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    },
+    {
+      "fixture": "compact_amount_unit",
+      "article": 289,
+      "posts": 1,
+      "final": "draft",
+      "answer_source": "llm",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [],
+      "final_sha256": "40cf76641558259895220e29dc0cd94209f506fdada914c873ee2f997989c423",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    },
+    {
+      "fixture": "range_en_dash",
+      "article": 132,
+      "posts": 2,
+      "final": "repair",
+      "answer_source": "llm_repaired",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [
+        "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng khỏi phần mô tả hình phạt."
+      ],
+      "final_sha256": "cfb33e953f9c49aa263dceb1115f2804d4c3cd263b531259100e5a6f54500f99",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    },
+    {
+      "fixture": "substantive_rule_with_penalty",
+      "article": 132,
+      "posts": 1,
+      "final": "draft",
+      "answer_source": "llm",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [],
+      "final_sha256": "cfb33e953f9c49aa263dceb1115f2804d4c3cd263b531259100e5a6f54500f99",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 1
+    },
+    {
+      "fixture": "normative_role_and_same_penalty",
+      "article": 132,
+      "posts": 1,
+      "final": "draft",
+      "answer_source": "llm",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [],
+      "final_sha256": "d31c65ee6e6f3b588ccc25f32eb87fdca9957218bc1c35055f6c5c8c074b4132",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 1
+    },
+    {
+      "fixture": "shared_schedule_distinct_extra",
+      "article": 132,
+      "posts": 1,
+      "final": "draft",
+      "answer_source": "llm",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [],
+      "final_sha256": "9fe9166fab57cc55e15a7f45e6f394f0aa509a6210fd37bd577244221946dac3",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 1
+    },
+    {
+      "fixture": "sanction_quoted_as_not_applicable",
+      "article": 132,
+      "posts": 1,
+      "final": "draft",
+      "answer_source": "llm",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [],
+      "final_sha256": "38fd05270b05b2ce97c5eeab5eda9e7b0450c23a567efbacd655a363270c2c19",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 1
+    },
+    {
+      "fixture": "passive_penalty_phrase",
+      "article": 132,
+      "posts": 2,
+      "final": "repair",
+      "answer_source": "llm_repaired",
+      "guard": "REFERENCE_EXISTS",
+      "entailment": "NOT_CHECKED",
+      "draft_issues": [
+        "Phần Quy định hiện chỉ lặp lại hình phạt trong phần Chế tài. Hãy tách quy tắc xử sự (kể cả quy tắc ngầm định) và các điều kiện áp dụng khỏi phần mô tả hình phạt."
+      ],
+      "final_sha256": "cfb33e953f9c49aa263dceb1115f2804d4c3cd263b531259100e5a6f54500f99",
+      "readback_equal": true,
+      "expected_for_duplicate_only_guard": 2
+    }
+  ],
+  "captured_case": {
+    "id": "BLIND_QPPL_02",
+    "draft_sha256": "dd2dab59f8403ce338709bcd8e8153aa6b4f23732b4c2510c89ef9e8b97c483e",
+    "questions_sha256": "406fa3011063c4e88289320dfea9f89292c3598a211e791bbd76eeb1a1f09f59",
+    "historical_posts": 1,
+    "fixture_reply_method": "one prewritten replacement",
+    "replay": [
+      {
+        "transport": "json",
+        "posts": 2,
+        "outcome": "llm_repaired",
+        "readback_equal": true,
+        "final_sha256": "647234d5f275441330bb01a01fb198d6c23fb37c596aa39c06ff0a099c5a4e75",
+        "draft_guard": "REFERENCE_EXISTS"
+      },
+      {
+        "transport": "sse",
+        "posts": 2,
+        "outcome": "llm_repaired",
+        "readback_equal": true,
+        "final_sha256": "647234d5f275441330bb01a01fb198d6c23fb37c596aa39c06ff0a099c5a4e75",
+        "draft_guard": "REFERENCE_EXISTS"
+      }
+    ]
+  }
+}

@@ -11,14 +11,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 from statistics import median
 import sys
 import time
 from typing import Any, AsyncIterator, Dict, List, Optional, Sequence
+from urllib.parse import urlsplit, urlunsplit
 
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
 from VietLawAssist_Cloud_V2.backend.prompts import build_messages, resolve_temperature
@@ -80,6 +84,7 @@ class MockAblationLLMClient:
         )
         yield {"type": "delta", "content": text}
         yield {"type": "usage", "prompt_tokens": 120, "completion_tokens": 35}
+        yield {"type": "finish", "finish_reason": "stop", "done": True}
 
 
 def select_holdout_items(
@@ -219,7 +224,12 @@ async def _evaluate_one_item(
                 "think": "",
                 "answer": format_abstain_response(bundle.abstain, bundle.missing_citations),
                 "raw_llm_used": False,
+                "outcome": "abstain",
+                "quality_scorable": bool(item.get("expect_abstain")),
+                "finish_reason": None,
+                "done": True,
                 "ttft_ms": 0.0,
+                "first_visible_ms": None,
                 "total_ms": round((time.perf_counter() - t_ret) * 1000.0, 2),
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
@@ -236,12 +246,14 @@ async def _evaluate_one_item(
     t0 = time.perf_counter()
     ttft_ms: Optional[float] = None
     fsm = ThinkStreamFSM()
-    think_parts: List[str] = []
     answer_parts: List[str] = []
     prompt_tokens = 0
     completion_tokens = 0
-    raw_llm_used = False
     error_detail: Optional[str] = None
+    first_visible_ms: Optional[float] = None
+    finish_reason: Optional[str] = None
+    upstream_done = False
+    used_fallback = False
 
     try:
         async for chunk in llm_client.stream_chat(
@@ -253,21 +265,48 @@ async def _evaluate_one_item(
                 prompt_tokens = int(chunk.get("prompt_tokens") or 0)
                 completion_tokens = int(chunk.get("completion_tokens") or 0)
                 continue
+            if chunk["type"] == "finish":
+                finish_reason = chunk.get("finish_reason")
+                upstream_done = chunk.get("done") is True
+                continue
             delta = chunk.get("content", "")
             if not delta:
                 continue
-            raw_llm_used = True
             if ttft_ms is None:
                 ttft_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             for ch, seg in fsm.feed(delta):
-                (think_parts if ch == "think" else answer_parts).append(seg)
+                if ch == "think":
+                    continue
+                answer_parts.append(seg)
+                if seg.strip() and first_visible_ms is None:
+                    first_visible_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         for ch, seg in fsm.flush():
-            (think_parts if ch == "think" else answer_parts).append(seg)
+            if ch == "think":
+                continue
+            answer_parts.append(seg)
+            if seg.strip() and first_visible_ms is None:
+                first_visible_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     except CloudLLMError as exc:
-        error_detail = f"{exc.code}: {exc.message}"
-        raw_llm_used = False
+        error_detail = exc.code
         if anchor is not None:
+            used_fallback = True
             answer_parts.append(f"**Kết luận tất định (Symbolic Anchor):** {anchor['verdict']}")
+
+    answer = "".join(answer_parts)
+    if used_fallback:
+        outcome = "fallback"
+    elif error_detail:
+        outcome = "error"
+    elif finish_reason == "length":
+        outcome = "truncated"
+    elif not upstream_done:
+        outcome = "missing_done"
+    elif not answer.strip():
+        outcome = "empty"
+    elif finish_reason != "stop":
+        outcome = "unverified"
+    else:
+        outcome = "answer"
 
     total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
@@ -284,15 +323,77 @@ async def _evaluate_one_item(
         "retrieved_ids": retrieved_ids,
         "symbolic_anchor": anchor,
         "temperature": temperature,
-        "think": "".join(think_parts),
-        "answer": "".join(answer_parts),
-        "raw_llm_used": raw_llm_used,
+        "think": "",
+        "answer": answer,
+        "raw_llm_used": outcome == "answer",
+        "outcome": outcome,
+        "quality_scorable": outcome == "answer",
+        "finish_reason": finish_reason,
+        "done": upstream_done,
         "ttft_ms": ttft_ms if ttft_ms is not None else total_ms,
+        "first_visible_ms": first_visible_ms,
         "total_ms": total_ms,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "error": error_detail,
     }
+
+
+def _source_fingerprint() -> str:
+    """Bind resumes to the working tree implementation, including local edits."""
+    digest = hashlib.sha256()
+    paths = {Path(__file__).resolve()}
+    for package in ("backend", "rag", "symbolic", "data", "contracts"):
+        paths.update((_CLOUD_V2_ROOT / package).glob("*.py"))
+    for path in sorted(paths):
+        digest.update(path.relative_to(_CLOUD_V2_ROOT).as_posix().encode("utf-8"))
+        digest.update(bytes.fromhex(compute_file_sha256(path)))
+    return digest.hexdigest()
+
+
+def _metadata_endpoint(endpoint: str) -> str:
+    parsed = urlsplit(endpoint)
+    return urlunsplit((parsed.scheme, parsed.netloc.rsplit("@", 1)[-1], parsed.path, "", ""))
+
+
+def _resume_rows(
+    output_dir: Path,
+    run_spec: Dict[str, Any],
+    items: Sequence[Dict[str, Any]],
+    *,
+    resume: bool,
+) -> Dict[str, Dict[str, Any]]:
+    spec_path = output_dir / "run_spec.json"
+    outputs_path = output_dir / "outputs.jsonl"
+    if any((output_dir / filename).exists() for filename in ("run_spec.json", "run_meta.json", "outputs.jsonl")):
+        if not resume:
+            raise FileExistsError(f"Run directory already contains results: {output_dir}")
+        if not spec_path.is_file() or json.loads(spec_path.read_text(encoding="utf-8")) != run_spec:
+            raise ValueError("Cannot resume: evaluation fingerprint changed or run manifest is missing.")
+    else:
+        with spec_path.open("x", encoding="utf-8", newline="\n") as handle:
+            json.dump(run_spec, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+
+    rows: Dict[str, Dict[str, Any]] = {}
+    expected = {item["id"]: item for item in items}
+    if outputs_path.is_file():
+        for line in outputs_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            case_id = rec["id"]
+            if (
+                case_id in rows
+                or case_id not in expected
+                or rec.get("question") != expected[case_id]["question"]
+                or rec.get("mode") != expected[case_id]["mode"]
+                or rec.get("config") != run_spec["config"]
+                or rec.get("run_fingerprint") != run_spec["fingerprint"]
+            ):
+                raise ValueError(f"Cannot resume: duplicate or incompatible result for {case_id}.")
+            rows[case_id] = rec
+    return rows
 
 
 async def run_ablation_suite(
@@ -314,6 +415,7 @@ async def run_ablation_suite(
     timeout: float = 120.0,
     adapter_tag: Optional[str] = None,
     adapter_sha256: Optional[str] = None,
+    model_sha256: Optional[str] = None,
     llm_client: Optional[Any] = None,
     corpus_store: Optional[CorpusStore] = None,
     rag_pipeline: Optional[RAGPipelineV2] = None,
@@ -321,17 +423,29 @@ async def run_ablation_suite(
     """Run ablation configuration over holdout_v2 and write outputs.jsonl + run_meta.json."""
     if config not in ABLATION_CONFIGS:
         raise ValueError(f"Unsupported config '{config}'. Expected one of {ABLATION_CONFIGS}")
+    for name, value in (("model_sha256", model_sha256), ("adapter_sha256", adapter_sha256)):
+        if value is not None and re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError(f"{name} must be a lowercase SHA-256 digest.")
+    if resume and not dry_run and not model_sha256:
+        raise ValueError("Resuming a live run requires --model-sha256 from the served model artifact.")
 
     holdout_data = json.loads(holdout_path.read_text(encoding="utf-8"))
     items = select_holdout_items(holdout_data["items"], mini_gate=mini_gate)
+    if not items or len({item["id"] for item in items}) != len(items):
+        raise ValueError("Ablation requires a non-empty holdout with unique case IDs.")
     holdout_sha = compute_file_sha256(holdout_path)
     freeze_info = verify_freeze(holdout_path, sha_path)
+    if not freeze_info["matched"]:
+        raise ValueError("Holdout digest mismatch. Use the SHA file for this exact version.")
 
     owns_store = corpus_store is None
     store = corpus_store or CorpusStore(db_path)
 
     try:
+        index_sha256 = {}
         if rag_pipeline is not None:
+            if resume:
+                raise ValueError("Cannot resume an injected retrieval pipeline without an artifact fingerprint.")
             rag = rag_pipeline
         elif config in ("C2", "C3b", "C4"):
             dense_idx = None
@@ -339,6 +453,10 @@ async def run_ablation_suite(
             reranker = None
             if load_neural_models and (dense_index_dir / "embeddings_bge_m3.npy").exists():
                 dense_idx = DenseIndex.load(dense_index_dir, store.corpus_sha256)
+                index_sha256 = {
+                    name: compute_file_sha256(dense_index_dir / name)
+                    for name in (DenseIndex.EMBEDDINGS_FILE, DenseIndex.META_FILE)
+                }
                 encoder = BgeM3Encoder()
                 reranker = BgeRerankerV2M3()
             rag = RAGPipelineV2(store, dense_index=dense_idx, encoder=encoder, reranker=reranker)
@@ -352,24 +470,46 @@ async def run_ablation_suite(
         else:
             client = CloudLLMClient(endpoint, model, api_key=api_key, timeout=timeout)
 
-        ready_info = await client.check_ready()
-        server_online = bool(ready_info.get("ready", False))
         is_mock = isinstance(client, MockAblationLLMClient) or dry_run
+        active_endpoint = getattr(client, "base_url", endpoint)
+        scope = f"mini-gate-{len(items)}" if mini_gate else f"full-{len(items)}"
+        run_spec = {
+            "version": 1,
+            "config": config,
+            "scope": scope,
+            "model": getattr(client, "model", model),
+            "model_sha256": model_sha256,
+            "endpoint": _metadata_endpoint(active_endpoint),
+            "endpoint_sha256": hashlib.sha256(active_endpoint.encode("utf-8")).hexdigest(),
+            "holdout_sha256": holdout_sha,
+            "holdout_frozen_match": bool(freeze_info.get("matched", False)),
+            "corpus_sha256": store.corpus_sha256,
+            "corpus_db_sha256": compute_file_sha256(store.db_path),
+            "dense_index_sha256": index_sha256,
+            "load_neural_models": load_neural_models,
+            "injected_rag": rag_pipeline is not None,
+            "is_mock": is_mock,
+            "adapter_tag": adapter_tag,
+            "adapter_sha256": adapter_sha256,
+            "max_tokens": max_tokens,
+            "timeout": timeout,
+            "source_sha256": _source_fingerprint(),
+        }
+        run_spec["fingerprint"] = hashlib.sha256(
+            json.dumps(run_spec, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
 
         output_dir.mkdir(parents=True, exist_ok=True)
         outputs_path = output_dir / "outputs.jsonl"
         meta_path = output_dir / "run_meta.json"
 
-        existing_rows: Dict[str, Dict[str, Any]] = {}
-        if resume and outputs_path.exists():
-            for line in outputs_path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    rec = json.loads(line)
-                    existing_rows[rec["id"]] = rec
+        existing_rows = _resume_rows(output_dir, run_spec, items, resume=resume)
 
+        ready_info = await client.check_ready()
+        server_online = bool(ready_info.get("ready", False))
         started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         all_rows: List[Dict[str, Any]] = []
-        mode_flag = "a" if (resume and outputs_path.exists()) else "w"
+        mode_flag = "a" if (resume and outputs_path.exists()) else "x"
         with outputs_path.open(mode_flag, encoding="utf-8", newline="\n") as fh:
             for item in items:
                 if item["id"] in existing_rows:
@@ -383,6 +523,7 @@ async def run_ablation_suite(
                     llm_client=client,
                     max_tokens=max_tokens,
                 )
+                rec["run_fingerprint"] = run_spec["fingerprint"]
                 all_rows.append(rec)
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 fh.flush()
@@ -392,10 +533,11 @@ async def run_ablation_suite(
         abstain_short_circuit_count = sum(1 for r in all_rows if r.get("abstain_short_circuited"))
         non_abstained_total = sum(1 for r in all_rows if not r.get("abstain_short_circuited"))
         raw_count = sum(1 for r in all_rows if r.get("raw_llm_used"))
-        raw_llm_rate = round(raw_count / non_abstained_total, 4) if non_abstained_total else 1.0
+        raw_llm_rate = round(raw_count / non_abstained_total, 4) if non_abstained_total else 0.0
         abstain_count = sum(1 for r in all_rows if r.get("actual_abstain"))
         ttfts = [float(r["ttft_ms"]) for r in all_rows if r.get("raw_llm_used")]
         totals = [float(r["total_ms"]) for r in all_rows if r.get("raw_llm_used")]
+        visible = [float(r["first_visible_ms"]) for r in all_rows if r.get("raw_llm_used") and r.get("first_visible_ms") is not None]
 
         tp = sum(1 for r in all_rows if r.get("expect_abstain") and r.get("actual_abstain"))
         fp = sum(1 for r in all_rows if not r.get("expect_abstain") and r.get("actual_abstain"))
@@ -403,9 +545,11 @@ async def run_ablation_suite(
 
         run_meta = {
             "config": config,
-            "scope": "mini-gate-24" if mini_gate else "full-100",
-            "model": getattr(client, "model", model),
-            "endpoint": getattr(client, "base_url", endpoint),
+            "scope": scope,
+            "model": run_spec["model"],
+            "endpoint": run_spec["endpoint"],
+            "model_sha256": model_sha256,
+            "run_fingerprint": run_spec["fingerprint"],
             "is_mock": is_mock,
             "server_online": server_online,
             "total_items": n_total,
@@ -415,7 +559,11 @@ async def run_ablation_suite(
             "raw_llm_rate": raw_llm_rate,
             "ttft_p50_ms": _percentile(ttfts, 50),
             "ttft_p95_ms": _percentile(ttfts, 95),
+            "first_visible_p50_ms": _percentile(visible, 50),
+            "first_visible_p95_ms": _percentile(visible, 95),
             "total_ms_p50": _percentile(totals, 50),
+            "outcome_counts": dict(Counter(row["outcome"] for row in all_rows)),
+            "quality_scorable_count": sum(row["quality_scorable"] for row in all_rows),
             "abstain_count": abstain_count,
             "abstain_rate": round(abstain_count / max(1, n_total), 4),
             "abstain_precision": round(tp / (tp + fp), 4) if (tp + fp) else 1.0,
@@ -458,10 +606,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--adapter-tag", type=str, default=None)
     parser.add_argument("--adapter-sha256", type=str, default=None)
+    parser.add_argument("--model-sha256", type=str, default=None)
     args = parser.parse_args(argv)
 
     scope_tag = "mini24" if args.mini_gate else "full100"
-    out_dir = args.output_dir or (DEFAULT_RUNS_DIR / f"{args.config}_{scope_tag}")
+    if args.resume and args.output_dir is None:
+        parser.error("--resume requires the existing --output-dir")
+    run_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    out_dir = args.output_dir or (DEFAULT_RUNS_DIR / f"{args.config}_{scope_tag}_{run_stamp}")
 
     meta = asyncio.run(
         run_ablation_suite(
@@ -482,6 +634,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             timeout=args.timeout,
             adapter_tag=args.adapter_tag,
             adapter_sha256=args.adapter_sha256,
+            model_sha256=args.model_sha256,
         )
     )
     print(json.dumps(meta, ensure_ascii=False, indent=2))

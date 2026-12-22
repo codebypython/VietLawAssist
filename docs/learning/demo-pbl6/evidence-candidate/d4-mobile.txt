@@ -1,0 +1,44 @@
+Phân tích cơ cấu quan hệ pháp luật khi anh...
+Ctrl K
+X-Ray
+Phân tích cơ cấu quan hệ pháp luật khi anh A (22 tuổi, nhận thức bình thường) ký hợp đồng mua một chiếc xe máy với cửa hàng B.
+18:04:11
+Sao chép đề
+Sửa & nạp lại
+Đã hoàn tất 5 chặng • 21.4s
+Xem suy luận
+Nguồn đối chiếu (3 điều luật • 1 giáo trình)
+BLHS2015 • Điều 142
+BLHS2015 • Điều 265
+BLHS2015 • Điều 3
+Ch.5: Bốn Dạng Lỗi trong Mặt Chủ quan của Vi phạm Pháp luật
+
+Bài giải đáp mẫu (Ghi nhớ các đặc trưng bản chất của hợp đồng dân sự):
+Hợp đồng mua xe máy giữa cá nhân (Anh A) và cửa hàng (B) là hợp đồng dân sự thương mại, trong đó Anh A là chủ thể có năng lực hành vi dân sự đầy đủ, thực hiện giao dịch theo ý chí độc lập hoàn toàn không bị hạn chế về mặt pháp lý. Nội dung hợp đồng được ghi记载 trong hợp đồng viết tay chính xác, rõ ràng, tất cả các bên đều đồng ý với nội dung được nêu trong hợp đồng.
+
+QHPL_STRUCTURE
+Sao chép
+Xuất .md
+Chạy lại
+Đang xem X-Ray
+AUTO
+Cơ cấu QPPL
+Cơ cấu QHPL
+Cấu thành VPPL
+Thừa kế 5 bước
+Tuổi TNHS
+Đúng / Sai
+Lý luận chung
+Hỏi đáp tự do
+Chế độ định tuyến dạng đề
+AUTO (Tự động định tuyến)
+QPPL_STRUCTURE — Cơ cấu Quy phạm pháp luật
+QHPL_STRUCTURE — Cơ cấu Quan hệ pháp luật
+VPPL_ELEMENTS — Cấu thành Vi phạm pháp luật
+CIVIL_INHERIT — Chia thừa kế (5 bước)
+CRIMINAL_AGE — Độ tuổi chịu TNHS
+TRUE_FALSE — Nhận định Đúng / Sai
+GENERAL_THEORY — Lý luận chung
+FREE_CHAT — Hỏi đáp tự do (T=0.4)
+Chuẩn hóa OCR
+0 ký tự • 250 điều luật • quality-3b

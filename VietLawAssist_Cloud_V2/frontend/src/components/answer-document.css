@@ -1,0 +1,144 @@
+.answer-actions {
+  margin-block: 0.4rem 0.7rem;
+}
+
+.answer-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.answer-action-buttons svg {
+  width: 15px;
+  height: 15px;
+}
+
+.answer-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  html:has(.answer-print-sheet),
+  body:has(.answer-print-sheet) {
+    color: #152133 !important;
+    background: white !important;
+    width: auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body:has(.answer-print-sheet) > :not(.answer-print-sheet) {
+    display: none !important;
+  }
+
+  .answer-print-sheet {
+    --ink: #152133;
+    --sub: #29394d;
+    --line: #aebccc;
+    --rail: #f0f4f9;
+    --blue: #184c88;
+    display: block;
+    width: auto;
+    padding: 0;
+    color: #152133;
+    font: 11pt/1.45 Arial, sans-serif;
+    print-color-adjust: exact;
+  }
+
+  .answer-print-sheet > h1 {
+    font: bold 21pt/1.2 system-ui, sans-serif;
+    margin: 0 0 14pt;
+  }
+
+  .answer-print-sheet :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+    color: #152133 !important;
+  }
+
+  .answer-print-sheet .export-question {
+    margin-block-end: 13pt;
+  }
+
+  .answer-print-sheet .export-question-line {
+    margin: 0;
+    min-block-size: 1.45em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .answer-print-sheet .legal-markdown {
+    font-family: inherit;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .answer-print-sheet :is(.legal-table, .table-scroll, .katex-display, pre) {
+    overflow: visible !important;
+  }
+
+  .answer-print-sheet :is(.legal [role="region"], .table-scroll)::before {
+    content: none !important;
+  }
+
+  .answer-print-sheet table {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .answer-print-sheet :is(th, td) {
+    border: 1px solid #aebccc;
+    text-wrap: wrap;
+    text-align: left;
+    min-width: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    padding: 3pt 5pt !important;
+  }
+
+  .answer-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .answer-print-sheet tr {
+    break-inside: avoid;
+  }
+
+  .answer-print-sheet .callout {
+    border: 1px solid #cc9d55;
+    background: #fff6df;
+    color: #4d310d !important;
+    padding: 6pt 8pt;
+    margin-bottom: 10pt;
+  }
+
+  .answer-print-sheet :is(a, .source-row) {
+    color: #184c88 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .answer-print-sheet a {
+    text-decoration: underline;
+  }
+
+  .answer-print-sheet [data-export-anchor] {
+    position: static;
+    display: block;
+    width: 0;
+    height: 0;
+    margin: 0;
+  }
+
+  .answer-print-sheet pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

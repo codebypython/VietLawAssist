@@ -1,0 +1,26 @@
+docs\learning\01-he-thong\01-trace.md
+model art_644_applied: False
+spouse SPOUSE PREDECEASED
+c1 CHILD DISINHERITED
+s1 GRANDCHILD_REPRESENTATION ALIVE
+ben1 OTHER_WILL_BENEFICIARY ALIVE
+[('spouse', 0), ('c1', 0), ('s1', 0), ('ben1', 1200000000)]
+reference art_644_applied: True
+sp SPOUSE ALIVE
+c1 CHILD DISINHERITED
+c2 CHILD ALIVE
+will1 OTHER_WILL_BENEFICIARY ALIVE
+[('sp', 266666667), ('c1', 0), ('c2', 266666667), ('will1', 666666666)]
+docs\learning\02-du-lieu-va-rag\02-corpus.md
+quick_check: ok
+articles 263
+article_clauses 998
+textbook_chunks 71
+('BLDS2015_D644', '\u0110i\u1ec1u 644. Ng\u01b0\u1eddi th\u1eeba k\u1ebf kh\xf4ng ph\u1ee5 thu\u1ed9c v\xe0o n\u1ed9i dung c\u1ee7a di ch\xfac', 1, '2017-01-01', '91/2015/QH13')
+docs\learning\02-du-lieu-va-rag\03-retrieval.md
+Dieu 644 BLDS 2015
+[('BLDS2015_D644', 0.0156), ('TB_CH06_6.4_6.5', 0.0164), ('PR_GT_PLDC_CIVIL_INHERITANCE', 0.0161), ('PR_TMU_PLDC_CH6_DAN_SU', 0.0159), ('PR_GT_PLDC_CH3_INHERIT', 0.0154)]
+{"should_abstain":false,"reason":"PASS_EXACT","top_rerank_score":0.0,"top_dense_score":0.0,"has_exact_hit":true,"missing_citations":[],"message_vi":"Đã xác thực điều luật trích dẫn trực tiếp trong kho dữ liệu."}
+Ai van duoc huong mot phan di san du di chuc bo ho?
+[('BLDS2015_D621', 0.0164), ('BLDS2015_D644', 0.0161), ('BLDS2015_D650', 0.0159), ('BLDS2015_D661', 0.0156), ('BLDS2015_D626', 0.0154)]
+{"should_abstain":false,"reason":"PASS_EVIDENCE","top_rerank_score":0.0,"top_dense_score":0.0,"has_exact_hit":false,"missing_citations":[],"message_vi":"Đạt ngưỡng bằng chứng xác thực."}

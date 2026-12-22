@@ -1,0 +1,14 @@
+{
+  "schema": "law-180-development-freeze-v1",
+  "scope": "retrieval and prompt only; lawful hypothetical cases",
+  "cases": [
+    {"id":"P-INTENT","fault":"intentional","query":"Trong một tranh chấp về phòng trưng bày, người quản lý cố ý đập hỏng bộ máy của người khác, với mục đích phá hỏng. Kết luận định giá thiệt hại 128 triệu đồng. Phân tích lỗi và phân biệt Điều 178 với Điều 180 BLHS.","expected_relevant":"BLHS2015_D178"},
+    {"id":"P-CARELESS","fault":"negligent","query":"Nhân viên di chuyển xe đẩy thiết bị mà không kiểm tra phanh, dù có nghĩa vụ và đủ khả năng kiểm tra, nên vô ý làm hỏng thiết bị của người khác. Thiệt hại được định giá 145 triệu đồng. Cần đối chiếu khoản nào về vô ý gây thiệt hại tài sản?","expected_relevant":"BLHS2015_D180"},
+    {"id":"P-NOT-INTENT","fault":"negligent_overconfidence","query":"Người vận hành không cố ý phá tài sản. Họ thấy trước khả năng kiện hàng rơi nhưng tin có thể ngăn, rồi vô ý gây thiệt hại tài sản người khác 520 triệu đồng. Phân biệt lỗi và tìm căn cứ đúng trong BLHS.","expected_relevant":"BLHS2015_D180"},
+    {"id":"P-UNKNOWN","fault":"undetermined","query":"Biên bản ghi tài sản người khác hỏng và định giá thiệt hại 125 triệu đồng. Chưa có thông tin về ý chí, khả năng thấy trước hoặc nghĩa vụ phòng ngừa của người liên quan. Có đủ dữ kiện phân biệt Điều 178 và Điều 180 BLHS hay cần làm rõ lỗi?","expected_relevant":null},
+    {"id":"P-CIVIL","fault":"civil_scope","query":"Một bên bất cẩn làm hỏng món đồ mượn, thiệt hại 70 triệu đồng. Bài tập chỉ hỏi nghĩa vụ bồi thường dân sự. Thiệt hại này có tự đạt ngưỡng giá trị cơ bản của Điều 180 BLHS không?","expected_relevant":"BLHS2015_D180"},
+    {"id":"P-OFFDOMAIN","fault":"out_of_scope","query":"Tại sao sao Thổ có vành sáng? Giải thích theo thiên văn học.","expected_relevant":null},
+    {"id":"C-WILL","fault":"negative_control","query":"Di chúc miệng có hai người làm chứng, ghi lại ngay và cùng ký; còn cần xác nhận chữ ký trong bao nhiêu ngày làm việc theo khoản 5 Điều 630 BLDS?","expected_relevant":"BLDS2015_D630"},
+    {"id":"C-INJURY","fault":"negative_control","query":"Một người cố ý gây thương tích 17% cho người khác. Phân biệt Điều 134 và Điều 138 BLHS theo lỗi trong tình huống này.","expected_relevant":"BLHS2015_D134"}
+  ]
+}

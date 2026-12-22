@@ -1,0 +1,65 @@
+{
+  "config": "LIVE_CHAT_AUTO",
+  "scope": "mini-gate-24",
+  "server_online": true,
+  "is_mock": false,
+  "model": "quality-3b",
+  "holdout_sha256": "1969db53aa31974736b202688f0af81770c91bd9700adb415843e8c694be6bc1",
+  "holdout_frozen_match": true,
+  "corpus_sha256": "ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8",
+  "corpus_hashes": [
+    "ab855b5438456c08f68c7bc14b8d23fc60f79920c6cac10a2db2b0583ac075b8"
+  ],
+  "total_items": 24,
+  "raw_llm_rate": 0.7273,
+  "llm_expected_count": 11,
+  "quality_scorable_count": 21,
+  "operational_pass_count": 21,
+  "mode_match_count": 24,
+  "abstain_tp": 5,
+  "abstain_fp": 0,
+  "abstain_fn": 0,
+  "outcome_counts": {
+    "answer": 16,
+    "abstain": 5,
+    "fallback": 3
+  },
+  "outcomes_by_mode": {
+    "QPPL_STRUCTURE": {
+      "answer": 2,
+      "abstain": 1
+    },
+    "QHPL_STRUCTURE": {
+      "answer": 3
+    },
+    "VPPL_ELEMENTS": {
+      "fallback": 1,
+      "answer": 1,
+      "abstain": 1
+    },
+    "CIVIL_INHERIT": {
+      "answer": 3
+    },
+    "CRIMINAL_AGE": {
+      "answer": 3
+    },
+    "TRUE_FALSE": {
+      "fallback": 1,
+      "answer": 1,
+      "abstain": 1
+    },
+    "GENERAL_THEORY": {
+      "answer": 1,
+      "fallback": 1,
+      "abstain": 1
+    },
+    "FREE_CHAT": {
+      "answer": 2,
+      "abstain": 1
+    }
+  },
+  "first_visible_p50_ms": 42.08,
+  "first_visible_p95_ms": 33223.58,
+  "total_ms_p95": 34404.18,
+  "finished_at_utc": "2026-12-09T12:39:00.437694+00:00"
+}

@@ -1,0 +1,5 @@
+Control for previous portable-run failure. Only the parent process appends site-packages to sys.path.
+parent uvicorn 0.54.0
+C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e\py-inherited-path-control\python.exe: No module named uvicorn
+child_exit 1
+exit=1

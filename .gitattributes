@@ -1,0 +1,20 @@
+# These six files have SHA-256 contracts over the canonical LF bytes.
+VietLawAssist_Cloud_V2/contracts/blind_eval_40.json text eol=lf
+VietLawAssist_Cloud_V2/contracts/holdout_v2.json text eol=lf
+VietLawAssist_Cloud_V2/training/train_raft_sft_v2.py text eol=lf
+VietLawAssist_Cloud_V2/training/train_dpo_v2.py text eol=lf
+VietLawAssist_Cloud_V2/training/export_gguf_awq_v2.py text eol=lf
+VietLawAssist_Cloud_V2/training/harvest_on_policy_c3b.py text eol=lf
+
+# Preserve offline packaging and checks across Windows and Linux.
+tools/v18.lock.json text eol=lf
+tools/vla_v18.py text eol=lf
+engine/tests/test_vla_v18_foundation.py text eol=lf
+V3-FOUNDATION.md text eol=lf
+
+# V3 inputs, source locks and build manifests must be portable.
+research/v3/unified/** text eol=lf
+engine/tests/test_v3_*.py text eol=lf
+VietLawAssist_Cloud_V2/training/v3/** text eol=lf
+academic_governance/scripts/train_qwen7b_kaggle.py text eol=lf
+academic_governance/scripts/reconstruct_ieee_training_figures.py text eol=lf

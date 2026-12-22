@@ -1,0 +1,21 @@
+{
+  "document_id": "95942",
+  "official_number": "91/2015/QH13",
+  "source_url": "https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/95942",
+  "issuing_body": "Quốc hội",
+  "issued_on": "2015-11-24",
+  "effective_from": "2017-01-01",
+  "source_status": "Còn hiệu lực",
+  "checked_at_utc": "2026-12-11T17:39:07+00:00",
+  "raw_response_sha256": "4f692155b9e3d5065dc08c9e304a3dbf536bc81f9c0ddb07de86eb1da57e4cd8",
+  "document_html_sha256": "f78e913a3a636842bd9581036764fbbb52e2903e55eae84e8a12d2904caa4efb",
+  "element_id": "e152509e-df56-11f0-9160-c531dc09bf99",
+  "article_number": 658,
+  "title": "Điều 658. Thứ tự ưu tiên thanh toán",
+  "title_and_text_sha256": "17115a676950eefdb36fde3dab11f679aada3783169cf3f577180b1aa6a96d4f",
+  "normalization": "UTF-8 NFC, trim HTML tags and collapse whitespace, retain numbered items on separate lines, no terminal newline",
+  "base_commit": "c77ebb72c7e7471d9662c2559c4ec36e2402f2e8",
+  "baseline_statutes_sha256_lf": "f691bca007ba55eb2cd1afa391121af6acae9849128bd5902945b2a853d322df",
+  "corrected_statutes_sha256_lf": "3553b1080754d763aa31367feebf164c3616d625ed133d0a1452b7bec1269b21",
+  "scope": "Article 658 heading and introductory sentence and all ten numbered priorities, against the document linked above."
+}

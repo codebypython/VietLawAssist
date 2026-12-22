@@ -1,0 +1,38 @@
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+.......F................................................................ [ 74%]
+........................................................................ [ 98%]
+...                                                                      [100%]
+================================== FAILURES ===================================
+_________ test_headless_browser_cdp_desktop_tablet_mobile_and_drawers _________
+.venv\Lib\site-packages\websockets\http11.py:298: in parse
+    status_line = yield from parse_line(read_line, StatusLineTooLong)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\websockets\http11.py:380: in parse_line
+    line = yield from read_line(MAX_LINE_LENGTH, too_long_exc_type)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\Lib\site-packages\websockets\streams.py:54: in read_line
+    raise EOFError(f"stream ends after {p} bytes, before end of line")
+E   EOFError: stream ends after 0 bytes, before end of line
+
+The above exception was the direct cause of the following exception:
+.venv\Lib\site-packages\websockets\client.py:304: in parse
+    response = yield from Response.parse(
+.venv\Lib\site-packages\websockets\http11.py:300: in parse
+    raise EOFError("connection closed while reading HTTP status line") from exc
+E   EOFError: connection closed while reading HTTP status line
+
+The above exception was the direct cause of the following exception:
+engine\tests\test_enterprise_webapp_services.py:927: in test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+    async with websockets.connect(ws_url, max_size=8_000_000) as ws:
+.venv\Lib\site-packages\websockets\asyncio\client.py:576: in __aenter__
+    self.connection = await self
+                      ^^^^^^^^^^
+.venv\Lib\site-packages\websockets\asyncio\client.py:526: in connect
+    await connection.handshake(
+.venv\Lib\site-packages\websockets\asyncio\client.py:113: in handshake
+    raise self.protocol.handshake_exc
+E   websockets.exceptions.InvalidMessage: did not receive a valid HTTP response
+=========================== short test summary info ===========================
+FAILED engine/tests/test_enterprise_webapp_services.py::test_headless_browser_cdp_desktop_tablet_mobile_and_drawers
+1 failed, 290 passed in 136.53s (0:02:16)

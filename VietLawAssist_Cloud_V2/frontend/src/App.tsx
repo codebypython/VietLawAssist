@@ -1,677 +1,402 @@
-import React, { useCallback, useEffect, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  Info,
-  Menu,
-  Moon,
-  PanelRight,
-  Search,
-  ShieldCheck,
-  Sun,
-  X,
-} from "lucide-react";
-import { apiClient, subscribeQuota } from "@/api/client";
-import type { ModelStatusResponse, QuotaSnapshot, StatuteRequest, ThemeMode } from "@/api/types";
-import AppSidebar from "@/components/AppSidebar";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { LocalBook } from "@/context/LocalBook";
+import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
+import { apiClient, serviceState } from "@/api/client";
+import { firstTurnHint, sessionHint } from "@/context/navigation";
+import type { StatuteRequest } from "@/api/types";
+import AppSidebar, { routes } from "@/components/AppSidebar";
 import CommandPalette from "@/components/CommandPalette";
-import CursorAura from "@/components/CursorAura";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import StatuteDrawer from "@/components/StatuteDrawer";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  useWorkspaceSessions,
-  WorkspaceSessionProvider,
-} from "@/context/WorkspaceSessionContext";
-import CorpusExplorer from "@/views/CorpusExplorer";
-import CurriculumHub from "@/views/CurriculumHub";
 import ReasoningWorkspace from "@/views/ReasoningWorkspace";
-import SymbolicVerifiersLab from "@/views/SymbolicVerifiersLab";
+import CurriculumHub from "@/views/CurriculumHub";
+import CorpusExplorer from "@/views/CorpusExplorer";
 import SystemTelemetryOps from "@/views/SystemTelemetryOps";
-
-const THEME_STORAGE_KEY = "vietlaw_ui_theme_v1";
-const SIDEBAR_STORAGE_KEY = "vietlaw_sidebar_collapsed_v1";
-const CURSOR_FX_STORAGE_KEY = "vietlaw_cursor_fx_v1";
-const VALID_ROUTES = new Set(["/", "/corpus", "/curriculum", "/verifiers", "/telemetry", "/demo"]);
-
-const ROUTE_TITLES: Record<string, string> = {
-  "/": "Hỏi đáp & Giải đề Pháp luật",
-  "/corpus": "Tra cứu Pháp điển & Hybrid RAG V2",
-  "/curriculum": "Giáo trình & Barem 9 Chương",
-  "/verifiers": "Phòng Kiểm chứng Tất định",
-  "/telemetry": "Giám sát Hệ thống & Cloud V2",
-  "/demo": "Giám sát Hệ thống & Cloud V2",
-};
-
-const ALT_SHORTCUT_ROUTES: Record<string, string> = {
-  "1": "/",
-  "2": "/corpus",
-  "3": "/curriculum",
-  "4": "/verifiers",
-  "5": "/telemetry",
-};
-
-interface StatusBannerState {
-  text: string;
-  severity: "info" | "success" | "error";
-}
-
-function resolveRouteFromLocation(): string {
-  const path = window.location.pathname.replace(/\/+$/, "") || "/";
-  if (VALID_ROUTES.has(path)) return path;
-  const hash = window.location.hash.replace(/^#/, "");
-  if (VALID_ROUTES.has(hash)) return hash;
-  return "/";
-}
-
-function getInitialTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "dark" || saved === "light") return saved;
-  } catch (_e) {
-    // ignore storage fallback
+import { Overview, ReviewLoader } from "@/views/Overview";
+import { useExampleSet } from "@/views/reasoning/ExamplePicker";
+import { focusEditor } from "@/views/reasoning/constants";
+const Admin = lazy(() => import("@/views/Admin"));
+const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
+function locationPath() {
+  if (location.pathname === "/solve" && document.getElementById("account-strip")) {
+    const search = new URLSearchParams(location.search);
+    if (search.has("overview") || search.has("admin")) return "/overview";
+    const id = search.get("review");
+    if (id && /^[1-9][0-9]{0,12}$/.test(id)) return "/review/" + id;
   }
-  return "light";
+  if (location.hash === "#system" || location.pathname === "/demo") return "/telemetry";
+  return routes.find((r) => r.path === location.pathname)?.path ?? "/";
 }
-
-function getInitialSidebarCollapsed(): boolean {
-  try {
-    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
-  } catch (_e) {
-    return false;
-  }
-}
-
-function getInitialCursorFx(): boolean {
-  try {
-    return localStorage.getItem(CURSOR_FX_STORAGE_KEY) !== "0";
-  } catch (_e) {
-    return true;
-  }
-}
-
-function AppShell() {
-  const [currentRoute, setCurrentRoute] = useState<string>(resolveRouteFromLocation);
-  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(getInitialSidebarCollapsed);
-  const [cursorFxEnabled, setCursorFxEnabled] = useState<boolean>(getInitialCursorFx);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
-  const [activeModel, setActiveModel] = useState<string>("cloud-v2");
-  const [modelStatus, setModelStatus] = useState<ModelStatusResponse | null>(null);
-  const [isModelBusy, setIsModelBusy] = useState<boolean>(false);
-  const [statusBanner, setStatusBanner] = useState<StatusBannerState | null>(null);
-  const [quotaInfo, setQuotaInfo] = useState<QuotaSnapshot>({
-    limit: 30,
-    remaining: 30,
-    resetSeconds: 0,
-    updatedAt: null,
-  });
-  const [statuteRequest, setStatuteRequest] = useState<StatuteRequest | null>(null);
-  const [pendingCloud7bConfirm, setPendingCloud7bConfirm] = useState<boolean>(false);
-  const [showRightXray, setShowRightXray] = useState<boolean>(false);
-  const [councilMode, setCouncilMode] = useState<boolean>(false);
-
-  const { activeSession, createSession, setInputQuery, exportSession } = useWorkspaceSessions();
-
+function Shell() {
+  const {
+    active,
+    patch,
+    create,
+    download,
+    warning,
+    retrySave,
+    profile,
+    portal,
+    connection,
+    retryConnection,
+  } = useWorkspaceSessions();
+  const exampleSet = useExampleSet();
+  const [resume] = useState(() =>
+    portal && location.pathname === "/solve" && !location.search && !location.hash
+      ? firstTurnHint(history.state)
+      : undefined,
+  );
+  const [path, setPath] = useState(() => resume ? "/resume" : locationPath());
+  const [visited, visit] = useState(new Set([path]));
+  const [menu, showMenu] = useState(false);
+  const [folded, fold] = useState(false);
+  const [search, showSearch] = useState(false);
+  const [lesson, setLesson] = useState<{ source: StatuteRequest; session: string }>();
+  const [statute, open] = useState<StatuteRequest | null>(null);
+  const [ready, setReady] = useState<boolean | "demand">();
+  const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
+  const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = appearance === "system" ? night : appearance === "dark";
   useEffect(() => {
+    const query = matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setNight(query.matches);
+    query.addEventListener("change", sync);
+    sync();
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => {
+    const value = dark ? "dark" : "light";
     const root = document.documentElement;
     root.classList.add("theme-switching");
-    if (theme === "dark") {
-      root.setAttribute("data-theme", "dark");
-    } else {
-      root.removeAttribute("data-theme");
-    }
-    void root.offsetHeight;
-    let raf1 = 0;
-    let raf2 = 0;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        root.classList.remove("theme-switching");
-      });
-    });
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch (_e) {
-      // ignore
-    }
+    root.dataset.theme = value;
+    const id = requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("theme-switching")),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [dark]);
+  useEffect(() => {
+    if (portal && (connection !== "online" || profile?.role === "admin")) return;
+    let live = true;
+    const refresh = () =>
+      apiClient
+        .getHealthReady()
+        .then((r) => {
+          if (live) setReady(serviceState(r));
+        })
+        .catch(() => {
+          if (live) setReady(false);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 60000);
     return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-      root.classList.remove("theme-switching");
+      live = false;
+      clearInterval(timer);
     };
-  }, [theme]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
-    } catch (_e) {
-      // ignore
-    }
-  }, [sidebarCollapsed]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CURSOR_FX_STORAGE_KEY, cursorFxEnabled ? "1" : "0");
-    } catch (_e) {
-      // ignore
-    }
-  }, [cursorFxEnabled]);
-
-  useEffect(() => {
-    if (!showRightXray && councilMode) {
-      setCouncilMode(false);
-    }
-  }, [showRightXray, councilMode]);
-
-  useEffect(() => {
-    if (!statusBanner) return;
-    const timer = setTimeout(() => setStatusBanner(null), 5000);
-    return () => clearTimeout(timer);
-  }, [statusBanner]);
-
-  useEffect(() => {
-    const unsub = subscribeQuota((q) => setQuotaInfo(q));
-    return unsub;
+  }, [connection, portal, profile]);
+  const navigate = useCallback((target: string) => {
+    showMenu(false);
+    showSearch(false);
+    open(null);
+    if (target !== "/curriculum") setLesson(undefined);
+    setPath(target);
+    visit((prev) => new Set([...prev, target]));
+    requestAnimationFrame(() => document.getElementById("content")?.focus({ preventScroll: true }));
   }, []);
-
+  const go = useCallback(
+    (target: string) => {
+      if (target !== locationPath() && !(target === "/" && path === "/"))
+        history.pushState(
+          null,
+          "",
+          target === "/overview"
+            ? "/solve?overview=1"
+            : target.startsWith("/review/")
+              ? "/solve?review=" + target.slice(8)
+              : target === "/telemetry"
+                ? document.getElementById("account-strip")
+                  ? "/solve#system"
+                  : "/#system"
+                : target === "/" && document.getElementById("account-strip")
+                  ? "/solve"
+                  : target,
+        );
+      navigate(target);
+    },
+    [navigate, path],
+  );
   useEffect(() => {
-    const onPopState = () => setCurrentRoute(resolveRouteFromLocation());
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  const navigateTo = useCallback((route: string) => {
-    const target = VALID_ROUTES.has(route) ? route : "/";
-    setCurrentRoute(target);
-    if (window.location.pathname !== target) {
-      window.history.pushState({}, "", target);
-    }
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+    if (profile?.role === "admin") return;
+    const pop = () => navigate(locationPath());
+    function key(e: KeyboardEvent) {
+      if (document.querySelector('[role="dialog"]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
-        return;
+        showSearch(true);
       }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        const lowerKey = e.key.toLowerCase();
-        if (lowerKey === "x" && currentRoute === "/") {
+      if (e.altKey && /^[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        go(routes[+e.key - 1].path);
+      }
+      if (
+        e.key === "/" &&
+        !(e.target as HTMLElement)?.matches("textarea, input, select, [contenteditable]")
+      ) {
+        const input = document.querySelector<HTMLElement>(
+          ".page:not([hidden]) :is(textarea,input:not([type=checkbox]))",
+        );
+        if (input) {
           e.preventDefault();
-          setShowRightXray((v) => !v);
-          return;
-        }
-        const route = ALT_SHORTCUT_ROUTES[e.key];
-        if (route) {
-          e.preventDefault();
-          navigateTo(route);
-          return;
+          input.focus();
         }
       }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === "/") {
-        const activeEl = document.activeElement as HTMLElement | null;
-        const tag = activeEl?.tagName || "";
-        const isTypingTarget =
-          tag === "INPUT" ||
-          tag === "TEXTAREA" ||
-          tag === "SELECT" ||
-          Boolean(activeEl?.isContentEditable);
-        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"]'));
-        if (!isTypingTarget && !hasOpenDialog) {
-          const selectors = [
-            "#workspace-composer-input",
-            "#rag-query-input",
-            "#curriculum-search-input",
-            "#inh-input",
-          ];
-          for (const sel of selectors) {
-            const target = document.querySelector<HTMLElement>(sel);
-            if (target) {
-              e.preventDefault();
-              target.focus();
-              break;
-            }
-          }
-        }
-      }
+    }
+    addEventListener("popstate", pop);
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("popstate", pop);
+      removeEventListener("keydown", key);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentRoute, navigateTo]);
-
-  const refreshModelStatus = useCallback(async () => {
-    try {
-      const data = await apiClient.getModelStatus();
-      setModelStatus(data);
-      if (data?.active_model) {
-        setActiveModel(data.active_model);
-      }
-    } catch (_e) {
-      // backend may still be starting
-    }
-  }, []);
-
+  }, [go, navigate, profile]);
+  const firstTurn = !active.recordId && active.turns.length && active.turns[0].state !== "failed"
+    ? sessionHint(active.serverId)
+    : undefined;
   useEffect(() => {
-    refreshModelStatus();
-    const timer = setInterval(refreshModelStatus, 20000);
-    return () => clearInterval(timer);
-  }, [refreshModelStatus]);
-
-  const executeSelectModel = async (targetModel: string) => {
-    if (isModelBusy) return;
-    setIsModelBusy(true);
-    setStatusBanner({
-      text: `Đang đồng bộ cấu hình Cloud V2 (${targetModel.toUpperCase()})...`,
-      severity: "info",
-    });
+    if (profile?.role !== "student" || path !== "/" || !portal) return;
+    const desired = active.recordId ? "/solve?review=" + active.recordId : "/solve";
+    if (location.pathname + location.search === desired && firstTurnHint(history.state) === firstTurn) return;
     try {
-      const res = await apiClient.switchModel(targetModel);
-      setActiveModel(res.active_model || targetModel);
-      await refreshModelStatus();
-      setStatusBanner({ text: res.message, severity: "success" });
-    } catch (err: any) {
-      setStatusBanner({
-        text: `Không thể chuyển sang ${targetModel.toUpperCase()}: ${err.message}`,
-        severity: "error",
-      });
-    } finally {
-      setIsModelBusy(false);
+      history.replaceState(firstTurn ? { pendingVietLaw: firstTurn } : null, "", desired);
+    } catch {
+      // Browsers can limit history mutations. Leave the active stream alone.
     }
-  };
-
-  const handleSelectModel = (targetModel: string) => {
-    if (isModelBusy) return;
-    const target = (targetModel || "3b").toLowerCase();
-    const rawActive = (modelStatus?.active_model || activeModel || "3b").toLowerCase();
-    const resolvedActive = rawActive.includes("7b") ? "7b" : "3b";
-    const serverOnline = modelStatus == null ? true : Boolean(modelStatus?.is_server_online);
-
-    if (target === "3b" && resolvedActive === "3b" && serverOnline) {
-      return;
-    }
-    if (target === "7b") {
-      if (resolvedActive === "7b" && serverOnline) {
-        return;
-      }
-      setPendingCloud7bConfirm(true);
-      return;
-    }
-    executeSelectModel(target);
-  };
-
-  const handleWakeModel = async (targetModel = "cloud-v2") => {
-    if (isModelBusy) return;
-    setIsModelBusy(true);
-    setStatusBanner({
-      text: `Đang kiểm tra Cloud V2 Endpoint (${targetModel.toUpperCase()})...`,
-      severity: "info",
-    });
-    try {
-      const res = await apiClient.wakeModel(targetModel);
-      await refreshModelStatus();
-      setStatusBanner({
-        text: res.message,
-        severity: res.success !== false ? "success" : "info",
-      });
-    } catch (err: any) {
-      setStatusBanner({
-        text: `Kiểm tra Cloud V2 gặp lỗi: ${err.message}`,
-        severity: "error",
-      });
-    } finally {
-      setIsModelBusy(false);
-    }
-  };
-
-  const handleStopModel = async () => {
-    if (isModelBusy) return;
-    setIsModelBusy(true);
-    try {
-      const res = await apiClient.stopModel();
-      await refreshModelStatus();
-      setStatusBanner({
-        text:
-          res?.message ||
-          "Cloud V2 là API stateless; dừng GPU Pod trực tiếp qua RunPod / Kaggle Runbook.",
-        severity: "info",
-      });
-    } catch (err: any) {
-      setStatusBanner({
-        text: `Không thể kiểm tra trạng thái dừng: ${err.message}`,
-        severity: "error",
-      });
-    } finally {
-      setIsModelBusy(false);
-    }
-  };
-
-  const handleSendToWorkspace = useCallback(
-    (promptText: string) => {
-      setInputQuery(promptText);
-      navigateTo("/");
-    },
-    [navigateTo, setInputQuery]
-  );
-
-  const handleToggleCouncilMode = () => {
-    setCouncilMode((prev) => {
-      const next = !prev;
-      setShowRightXray(next);
-      return next;
-    });
-  };
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  }, []);
-
-  const pageTitle =
-    currentRoute === "/"
-      ? activeSession?.title || ROUTE_TITLES["/"]
-      : ROUTE_TITLES[currentRoute] || "VietLawAssist";
-
-  const rawActive = (modelStatus?.active_model || activeModel || "cloud-v2").toLowerCase();
-  const resolvedBadge = rawActive.includes("7b") ? "7B CLOUD" : rawActive.includes("3b") ? "3B" : "CLOUD V2";
-  const isServerOnline = Boolean(modelStatus?.is_server_online);
-
-  return (
-    <div className="h-screen w-screen overflow-hidden flex bg-frost-canvas text-frost-primary">
-      <CursorAura enabled={cursorFxEnabled} />
-      <AppSidebar
-        currentRoute={currentRoute}
-        onNavigate={navigateTo}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
-        mobileOpen={mobileMenuOpen}
-        onMobileOpenChange={setMobileMenuOpen}
-        activeModel={activeModel}
-        modelStatus={modelStatus}
-        isModelBusy={isModelBusy}
-        onSelectModel={handleSelectModel}
-        onWakeModel={handleWakeModel}
-        quotaInfo={quotaInfo}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Global Context Topbar across all 5 routes */}
-        <header className="h-12 px-4 sm:px-6 border-b border-frost-border bg-frost-surface/90 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Mở menu điều hướng"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden shrink-0"
-            >
-              <Menu className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-            </Button>
-            <h1 className="text-sm font-medium text-frost-primary truncate">{pageTitle}</h1>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <Button
-              size="sm"
-              variant="default"
-              onClick={() => setCommandPaletteOpen(true)}
-              aria-label="Mở bảng lệnh nhanh Ctrl K"
-              title="Mở bảng lệnh nhanh (Ctrl+K)"
-              className="gap-1.5 px-2 sm:px-2.5"
-            >
-              <Search className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-              <span className="hidden md:inline">Tìm nhanh</span>
-              <kbd className="fm-kbd hidden sm:inline-flex">Ctrl K</kbd>
-            </Button>
-
-            <button
-              type="button"
-              onClick={() => navigateTo("/telemetry")}
-              title={
-                isServerOnline
-                  ? `Cloud V2 đang trực tuyến (${modelStatus?.endpoint || "vLLM"})`
-                  : "Cloud V2 đang ở chế độ Standby — bấm để kiểm tra Telemetry"
-              }
-              aria-label={`Trạng thái mô hình ${resolvedBadge}`}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 border border-frost-border bg-frost-rail hover:border-frost-accent/50 text-[11px] font-mono text-frost-secondary transition-colors cursor-pointer"
-            >
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
-                  isServerOnline ? "bg-frost-success" : "bg-frost-muted"
-                }`}
-                aria-hidden="true"
-              />
-              <span className="font-semibold text-frost-primary">{resolvedBadge}</span>
+  }, [profile, path, portal, active.recordId, active.id, firstTurn]);
+  if (portal && connection !== "online") {
+    return (
+      <main className="library" id="content">
+        {connection === "loading" ? (
+          <p role="status">Đang mở tài khoản…</p>
+        ) : connection === "expired" ? (
+          <p role="alert">
+            Phiên đã hết hạn.{" "}
+            <a className="inline-source" href="/login">
+              Đăng nhập lại
+            </a>
+          </p>
+        ) : (
+          <p role="alert">
+            Chưa kết nối được.{" "}
+            <button className="soft" onClick={retryConnection}>
+              Kết nối lại
             </button>
-
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-              title={theme === "dark" ? "Giao diện Sáng" : "Giao diện Tối"}
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              )}
-            </Button>
-
-            {currentRoute === "/" && (
-              <>
-                <Button
-                  size="sm"
-                  variant={councilMode ? "primary" : "ghost"}
-                  onClick={handleToggleCouncilMode}
-                  aria-pressed={councilMode}
-                  title="Tự động mở X-Ray minh bạch khi trình bày trước Hội đồng"
-                  className="hidden sm:inline-flex"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span className="hidden sm:inline">Chế độ Hội đồng</span>
-                </Button>
-                <Button
-                  size="sm"
-                  variant={showRightXray ? "primary" : "default"}
-                  onClick={() => setShowRightXray((v) => !v)}
-                  aria-label={showRightXray ? "Ẩn bảng X-Ray" : "Mở bảng X-Ray"}
-                >
-                  <PanelRight className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>X-Ray</span>
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => exportSession(activeModel)}
-                  aria-label="Xuất phiên làm việc JSON"
-                  title="Xuất phiên làm việc JSON"
-                  className="hidden sm:inline-flex"
-                >
-                  <Download className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                </Button>
-              </>
-            )}
-          </div>
-        </header>
-
-        <ErrorBoundary>
-          {currentRoute === "/corpus" ? (
-            <CorpusExplorer
-              onOpenStatute={setStatuteRequest}
-              onSendToWorkspace={handleSendToWorkspace}
-            />
-          ) : currentRoute === "/curriculum" ? (
-            <CurriculumHub
-              onOpenStatute={setStatuteRequest}
-              onSendToWorkspace={handleSendToWorkspace}
-            />
-          ) : currentRoute === "/verifiers" ? (
-            <SymbolicVerifiersLab
-              onOpenStatute={setStatuteRequest}
-              onSendToWorkspace={handleSendToWorkspace}
-            />
-          ) : currentRoute === "/telemetry" || currentRoute === "/demo" ? (
-            <SystemTelemetryOps
-              activeModel={activeModel}
-              modelStatus={modelStatus}
-              isModelBusy={isModelBusy}
-              onSelectModel={handleSelectModel}
-              onWakeModel={handleWakeModel}
-              onStopModel={handleStopModel}
-              onRefreshModelStatus={refreshModelStatus}
-            />
-          ) : (
-            <ReasoningWorkspace
-              activeModel={activeModel}
-              showRightXray={showRightXray}
-              onSetShowRightXray={setShowRightXray}
-              onOpenStatute={setStatuteRequest}
-              onTelemetryCompleted={refreshModelStatus}
-            />
-          )}
-        </ErrorBoundary>
-      </div>
-
-      {/* Auto-dismissing Floating Status Toast */}
-      {statusBanner && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fm-toast-in fixed bottom-4 right-4 z-40 max-w-md frost-card rounded-xl shadow-frost-md px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-frost-primary ${
-            statusBanner.severity === "error"
-              ? "border-frost-danger/50"
-              : statusBanner.severity === "success"
-              ? "border-frost-success/50"
-              : "border-frost-border"
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {statusBanner.severity === "error" ? (
-              <AlertCircle className="h-4 w-4 stroke-[1.5] text-frost-danger shrink-0" aria-hidden="true" />
-            ) : statusBanner.severity === "success" ? (
-              <CheckCircle2 className="h-4 w-4 stroke-[1.5] text-frost-success shrink-0" aria-hidden="true" />
-            ) : (
-              <Info className="h-4 w-4 stroke-[1.5] text-frost-accent shrink-0" aria-hidden="true" />
-            )}
-            <span className="break-words">{statusBanner.text}</span>
-          </div>
-          <button
-            type="button"
-            aria-label="Ẩn thông báo trạng thái"
-            onClick={() => setStatusBanner(null)}
-            className="text-frost-muted hover:text-frost-primary p-0.5 cursor-pointer shrink-0"
-          >
-            <X className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      <CommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        currentRoute={currentRoute}
-        theme={theme}
-        activeModel={activeModel}
-        showRightXray={showRightXray}
-        cursorFxEnabled={cursorFxEnabled}
-        onNavigate={navigateTo}
-        onCreateSession={createSession}
-        onSelectTemplateQuery={(q) => setInputQuery(q)}
-        onOpenStatute={setStatuteRequest}
-        onToggleTheme={toggleTheme}
-        onToggleXray={() => setShowRightXray((v) => !v)}
-        onToggleCursorFx={() => setCursorFxEnabled((v) => !v)}
-        onSelectModel={handleSelectModel}
-      />
-
-      <StatuteDrawer
-        request={statuteRequest}
-        onClose={() => setStatuteRequest(null)}
-        onAskAboutStatute={handleSendToWorkspace}
-      />
-
-      <Dialog open={pendingCloud7bConfirm} onOpenChange={setPendingCloud7bConfirm}>
-        <DialogContent>
-          <div className="space-y-4">
-            <div className="border-b border-frost-border pb-3 pr-6">
-              <Badge variant="accent" className="mb-2">
-                Chính sách vận hành Cloud V2 (vLLM / RunPod)
-              </Badge>
-              <DialogTitle>Xác nhận chuyển cấu hình mô hình</DialogTitle>
-              <DialogDescription className="mt-1">
-                So sánh tài nguyên trước khi kích hoạt mô hình Cloud 7B trên kiến trúc Hybrid Master V2.
-              </DialogDescription>
-            </div>
-
-            <div className="space-y-3 text-xs text-frost-secondary leading-relaxed">
-              <p>
-                Hệ thống ưu tiên vận hành mặc định với{" "}
-                <strong className="text-frost-primary">
-                  Qwen2.5-3B-VietLaw (Q4_K_M, ~1.93 GB)
-                </strong>{" "}
-                cho máy trạm cục bộ, hoặc kết nối{" "}
-                <strong className="text-frost-primary">Qwen2.5-7B-Instruct-AWQ</strong> trên Cloud GPU Pod.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="frost-panel p-3 space-y-1">
-                  <div className="text-[11px] font-semibold text-frost-primary">
-                    3B Tiêu chuẩn (Khuyên dùng Local)
-                  </div>
-                  <div className="font-mono text-xs text-frost-accent">~2.5 GB RAM • Nạp 3.5s</div>
-                  <div className="text-[11px] text-frost-muted">
-                    Kết hợp Symbolic Anchor + Citation Guardrail đạt độ chính xác số học 100%.
-                  </div>
-                </div>
-                <div className="frost-panel p-3 space-y-1">
-                  <div className="text-[11px] font-semibold text-frost-primary">
-                    7B Native LoRA (Cloud V2)
-                  </div>
-                  <div className="font-mono text-xs text-frost-primary">~6.0 GB VRAM / Cloud GPU</div>
-                  <div className="text-[11px] text-frost-muted">
-                    Trạng thái: {modelStatus?.is_server_online ? "Online" : "Standby"} (
-                    {modelStatus?.active_model || "Qwen2.5-7B-Instruct-AWQ"}).
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-frost-border">
-              <Button variant="default" onClick={() => setPendingCloud7bConfirm(false)}>
-                Đóng
-              </Button>
-              <Button
-                variant="primary"
-                disabled={isModelBusy}
-                onClick={() => {
-                  setPendingCloud7bConfirm(false);
-                  executeSelectModel("7b");
-                }}
-              >
-                {isModelBusy ? "Đang kiểm tra..." : "Xác nhận Cloud V2"}
-              </Button>
-            </div>
-          </div>
+          </p>
+        )}
+      </main>
+    );
+  }
+  if (profile?.role === "admin")
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Đang mở trang quản trị…</p>}>
+          <Admin />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  const overview = path === "/overview" && profile;
+  const review = (path.startsWith("/review/") || path === "/resume") && profile;
+  function ask(text: string) {
+    if (active.draft.trim()) create(text);
+    else patch({ draft: text, mode: "AUTO", action: "auto" });
+    go("/");
+    focusEditor();
+  }
+  const sidebar = <AppSidebar path={path} go={go} ready={ready} />;
+  return (
+    <LocalBook key={profile?.username}><div className="shell">
+      <a
+        className="skip"
+        href="#content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("content")?.focus();
+        }}
+      >
+        Đến nội dung
+      </a>
+      {!folded && <div className="desktop">{sidebar}</div>}
+      <Dialog open={menu} onOpenChange={showMenu}>
+        <DialogContent className="sheet">
+          <DialogTitle className="sr-only">Điều hướng</DialogTitle>
+          <DialogDescription className="sr-only">Học tập và lịch sử</DialogDescription>
+          {sidebar}
         </DialogContent>
       </Dialog>
-    </div>
+      <div className="stage">
+        <header className="bar">
+          <button className="icon mobile" aria-label="Mở menu" onClick={() => showMenu(true)}>
+            <Menu />
+          </button>
+          <button
+            className="icon desktop"
+            aria-label="Ẩn hoặc hiện thanh bên"
+            aria-expanded={!folded}
+            onClick={() => fold((v) => !v)}
+          >
+            <PanelLeft />
+          </button>
+          {path !== "/" && !overview && (
+            <button
+              className="icon"
+              aria-label="Về bài đang giải"
+              title="Về bài đang giải"
+              onClick={() => go("/")}
+            >
+              <ArrowLeft />
+            </button>
+          )}
+          <strong className="bar-title">
+            {path === "/" && active.turns.length
+              ? active.title
+              : overview
+                ? "Tổng quan"
+                : review
+                  ? "Bài đã lưu"
+                  : routes.find((r) => r.path === path)?.name}
+          </strong>
+          {__MOCK__ && <span className="mock">Mô phỏng</span>}
+          <button
+            className="quiet find"
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={() => showSearch(true)}
+          >
+            <Search />
+            <span className="find-label">Tìm nhanh</span> <kbd>Ctrl K</kbd>
+          </button>
+          {path === "/" && (
+            <button
+              className="icon"
+              title="Xuất bài JSON"
+              aria-label="Xuất bài JSON"
+              onClick={download}
+            >
+              <Download />
+            </button>
+          )}
+          <button
+            className="icon"
+            aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+            title="Đổi giao diện · Nhấp đúp để theo hệ thống"
+            onDoubleClick={() => setAppearance("system")}
+            onClick={() => setAppearance(dark ? "light" : "dark")}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </header>
+        {warning && (
+          <div className="callout" role="alert">
+            {warning}{" "}
+            {retrySave && (
+              <button className="quiet" onClick={retrySave}>
+                Lưu lại
+              </button>
+            )}
+          </div>
+        )}
+        <main id="content" tabIndex={-1}>
+          {overview && (
+            <div className="page">
+              <ErrorBoundary>
+                <Overview go={go} exampleSet={exampleSet} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {review && (
+            <div className="page">
+              <ErrorBoundary>
+                <ReviewLoader
+                  id={path === "/resume" && resume ? resume : Number(path.slice(8))}
+                  back={() => go("/overview")}
+                  done={() => navigate("/")}
+                />
+              </ErrorBoundary>
+            </div>
+          )}
+          <div
+            className="page"
+            hidden={
+              path !== "/" && !(!profile && (path === "/overview" || path.startsWith("/review/")))
+            }
+          >
+            <ErrorBoundary>
+              <ReasoningWorkspace open={open} exampleSet={exampleSet} />
+            </ErrorBoundary>
+          </div>
+          {visited.has("/corpus") && (
+            <div className="page" hidden={path !== "/corpus"}>
+              <ErrorBoundary>
+                <CorpusExplorer open={open} ask={ask} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {visited.has("/curriculum") && (
+            <div className="page" hidden={path !== "/curriculum"}>
+              <ErrorBoundary>
+                <CurriculumHub
+                  ask={ask}
+                  user={profile?.username}
+                  active={path === "/curriculum"}
+                  source={lesson?.session === active.id ? lesson.source.book : undefined}
+                  returnToAnswer={() => {
+                    const href = lesson?.source.returnHref;
+                    go("/");
+                    if (href) requestAnimationFrame(() => {
+                      const target = document.querySelector<HTMLElement>('.answer-body a[href="' + href + '"]');
+                      target?.focus({ preventScroll: true });
+                      target?.scrollIntoView({ block: "center" });
+                    });
+                  }}
+                />
+              </ErrorBoundary>
+            </div>
+          )}
+          {visited.has("/verifiers") && (
+            <div className="page lab" hidden={path !== "/verifiers"}>
+              <ErrorBoundary>
+                <Suspense fallback={<p role="status">Đang tải công cụ…</p>}>
+                  <Lab onOpenStatute={open} onSendToWorkspace={ask} />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
+          {path === "/telemetry" && (
+            <div className="page">
+              <ErrorBoundary>
+                <SystemTelemetryOps setReady={setReady} />
+              </ErrorBoundary>
+            </div>
+          )}
+        </main>
+      </div>
+      {search && <CommandPalette go={go} close={() => showSearch(false)} />}
+      {statute && (
+        <StatuteDrawer
+          openLesson={() => {
+            setLesson({ source: statute, session: active.id });
+            go("/curriculum");
+          }}
+          request={statute}
+          close={() => open(null)}
+          ask={ask}
+        />
+      )}
+    </div></LocalBook>
   );
 }
-
 export default function App() {
   return (
     <WorkspaceSessionProvider>
-      <AppShell />
+      <Shell />
     </WorkspaceSessionProvider>
   );
 }

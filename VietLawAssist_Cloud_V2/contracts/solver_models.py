@@ -5,7 +5,7 @@ from enum import Enum
 from fractions import Fraction
 from typing import Any, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 
 
 class ArchetypeMode(str, Enum):
@@ -108,8 +108,16 @@ class InheritanceCaseState(BaseModel):
     no_chung_vo_chong_vnd: int = Field(default=0, ge=0)
     no_rieng_vnd: int = Field(default=0, ge=0)
     chi_phi_mai_tang_vnd: int = Field(default=0, ge=0)
+    stated_net_estate_vnd: Optional[int] = Field(default=None, ge=0, strict=True)
     has_valid_will: bool = False
+    will_is_invalid: bool = False
     heirs: List[HeirNode] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_will_status(self) -> "InheritanceCaseState":
+        if self.will_is_invalid and self.has_valid_will:
+            raise ValueError("Di chúc không thể vừa hợp pháp vừa không hợp pháp.")
+        return self
 
     def compute_net_estate_fraction(self) -> Fraction:
         """Compute exact net estate in VND using Fractions without clamping joint debt overflow.
@@ -118,7 +126,10 @@ class InheritanceCaseState(BaseModel):
         belongs to the deceased; when joint debt exceeds joint assets, half of the
         unpaid joint debt naturally deducts from tai_san_rieng_vnd.
         If spouse_name is None (single or divorced), joint assets/debts are not halved.
+        A stated net estate already reflects ownership, debts and expenses.
         """
+        if self.stated_net_estate_vnd is not None:
+            return Fraction(self.stated_net_estate_vnd, 1)
         if self.spouse_name is not None:
             deceased_joint_portion = Fraction(
                 self.tai_san_chung_vnd - self.no_chung_vo_chong_vnd,
@@ -172,6 +183,24 @@ class HeirShareAllocation(BaseModel):
     legal_basis: List[str] = Field(default_factory=list)
 
 
+class DirectIntestateShare(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    amount: str
+
+
+class RepresentedIntestateShare(DirectIntestateShare):
+    root: str
+    parent: str
+    branch_amount: str
+
+
+class InheritanceRepresentation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direct: List[DirectIntestateShare]
+    represented: List[RepresentedIntestateShare]
+
+
 class InheritanceSolverResult(BaseModel):
     """Verified deterministic output from inheritance_v2 solver."""
 
@@ -185,6 +214,14 @@ class InheritanceSolverResult(BaseModel):
     conservation_verified: bool
     steps: List[str] = Field(default_factory=list)
     citations: List[str] = Field(default_factory=list)
+    representation_basis: Optional[InheritanceRepresentation] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unused_representation(self, handler):
+        result = handler(self)
+        if self.representation_basis is None:
+            result.pop("representation_basis", None)
+        return result
 
 
 class CrimeSeverity(str, Enum):
@@ -217,7 +254,7 @@ class CriminalAgeInput(BaseModel):
     asset_or_damage_vnd: Optional[int] = Field(default=None, ge=0)
     max_penalty_years: Optional[int] = Field(default=None, ge=0)
     severity: Optional[CrimeSeverity] = None
-    is_intentional: bool = True
+    is_intentional: Optional[bool] = None
 
 
 class CriminalAgeResult(BaseModel):

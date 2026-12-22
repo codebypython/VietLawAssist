@@ -1,0 +1,60 @@
+{
+  "sources": {
+    "45-2019-QH14.signed.pdf": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2019/12/45.signed.pdf",
+      "byte_sha256": "a0c0fcc3b9e040bcdcab70191f0ab95952183be94a6f5bc6424e8d3e85697139",
+      "pages": [
+        14,
+        15,
+        16,
+        17,
+        82,
+        83
+      ]
+    },
+    "12-2017-QH14.signed.pdf": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2017/07/12.signed.pdf",
+      "byte_sha256": "c46d7309658740541c1de33771ab12c19a6a0254eebd18e788ab89b0f2e17c97",
+      "pages": [
+        67,
+        68,
+        127
+      ]
+    },
+    "135-VBHN-VPQH.pdf": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/135-vbhn-vpqh.pdf",
+      "byte_sha256": "ce7f1dc86e2f40c102f26e5d6980519d51842f864070a979939e182125400155",
+      "pages": [
+        5,
+        6,
+        168,
+        169
+      ]
+    },
+    "145-2020-ND-CP.signed.pdf": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf",
+      "byte_sha256": "a72a1ff295cc06fbddd335d57257688f5118826968cd8b62d58f50fc1554b230",
+      "pages": [
+        6
+      ]
+    }
+  },
+  "amendments": [
+    {
+      "op": "add",
+      "law_code": "BLHS2015",
+      "article_number": 260,
+      "text_sha256": "46edc98849812f9816e54960e776bf43ffd00de498ca317db08d33d020fe4ad5",
+      "effective_from": "2018-01-01",
+      "verified_on_legacy_event_year": 2023
+    },
+    {
+      "op": "replace",
+      "law_code": "BLLD2019",
+      "article_number": 35,
+      "text_sha256": "4e4068d6a0b09274e92fabd42e2c3c6abe11b103248dff1f556e977a0f8292da",
+      "old_text_sha256": "8bfda16ccc767dfdbadb94795215c2da92ec32656b07985ddb485749d4209c71",
+      "effective_from": "2021-01-01"
+    }
+  ]
+}

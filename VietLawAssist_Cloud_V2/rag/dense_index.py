@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Protocol, Sequence, Tuple
 
 import numpy as np
 
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+
+logger = logging.getLogger(__name__)
 
 
 class CorpusSyncError(RuntimeError):
@@ -38,6 +42,39 @@ def _l2_normalize(arr: np.ndarray) -> np.ndarray:
     return (arr / norms).astype(np.float32)
 
 
+def resolve_torch_device(
+    requested_device: Optional[str],
+    env_var: str,
+    min_free_vram_mb: int = 1500,
+) -> Tuple[str, bool]:
+    """Resolve (device, use_fp16) with explicit, env-var, and free-VRAM guard."""
+    if requested_device is not None and requested_device.strip():
+        device = requested_device.strip()
+        return device, device.lower().startswith("cuda")
+
+    env_device = os.getenv(env_var, "").strip()
+    if env_device:
+        return env_device, env_device.lower().startswith("cuda")
+
+    import torch
+
+    if not torch.cuda.is_available():
+        return "cpu", False
+
+    free_bytes, _ = torch.cuda.mem_get_info()
+    threshold_mb = int(os.getenv("VIETLAW_MIN_FREE_VRAM_MB", str(min_free_vram_mb)))
+    free_mb = free_bytes // (1024 * 1024)
+    if free_bytes >= threshold_mb * 1024 * 1024:
+        return "cuda", True
+
+    logger.warning(
+        "Insufficient free GPU VRAM (%d MiB < %d MiB threshold); falling back to CPU.",
+        free_mb,
+        threshold_mb,
+    )
+    return "cpu", False
+
+
 class BgeM3Encoder:
     """Lazy-loading BAAI/bge-m3 encoder using transformers + torch CLS pooling."""
 
@@ -47,16 +84,21 @@ class BgeM3Encoder:
         *,
         device: Optional[str] = None,
         max_length: int = 1024,
-        batch_size: int = 16,
+        batch_size: int = 8,
+        use_fp16: Optional[bool] = None,
+        min_free_vram_mb: int = 1500,
     ) -> None:
         self.model_name = model_name
         self.embedding_dim = 1024
         self._requested_device = device
         self.max_length = max_length
         self.batch_size = batch_size
+        self._requested_fp16 = use_fp16
+        self._min_free_vram_mb = min_free_vram_mb
         self._tokenizer = None
         self._model = None
         self._device = None
+        self._use_fp16 = False
 
     def _ensure_loaded(self) -> None:
         if self._model is not None:
@@ -64,9 +106,19 @@ class BgeM3Encoder:
         import torch
         from transformers import AutoModel, AutoTokenizer
 
-        self._device = self._requested_device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self._device, auto_fp16 = resolve_torch_device(
+            self._requested_device,
+            "VIETLAW_EMBED_DEVICE",
+            min_free_vram_mb=self._min_free_vram_mb,
+        )
+        self._use_fp16 = auto_fp16 if self._requested_fp16 is None else bool(self._requested_fp16)
+        target_dtype = (
+            torch.float16
+            if (self._use_fp16 and self._device.lower().startswith("cuda"))
+            else torch.float32
+        )
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, use_fast=True)
-        self._model = AutoModel.from_pretrained(self.model_name).to(self._device)
+        self._model = AutoModel.from_pretrained(self.model_name, torch_dtype=target_dtype).to(self._device)
         self._model.eval()
 
     def encode_passages(self, texts: Sequence[str]) -> np.ndarray:
@@ -87,7 +139,7 @@ class BgeM3Encoder:
                     return_tensors="pt",
                 ).to(self._device)
                 outputs = self._model(**encoded)
-                cls_vecs = outputs.last_hidden_state[:, 0]
+                cls_vecs = outputs.last_hidden_state[:, 0].float()
                 cls_vecs = torch.nn.functional.normalize(cls_vecs, p=2, dim=-1)
                 chunks.append(cls_vecs.cpu().numpy().astype(np.float32))
         return np.vstack(chunks)

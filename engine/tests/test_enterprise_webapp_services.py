@@ -837,7 +837,6 @@ async def test_headless_browser_cdp_desktop_tablet_mobile_and_drawers(tmp_path):
             return int(s.getsockname()[1])
 
     app_port = _free_port()
-    cdp_port = _free_port()
     mock_gguf_port = _free_port()
     user_data_dir = tmp_path / "cdp_profile"
     user_data_dir.mkdir(parents=True, exist_ok=True)
@@ -870,7 +869,7 @@ async def test_headless_browser_cdp_desktop_tablet_mobile_and_drawers(tmp_path):
     try:
         # Chờ Uvicorn sẵn sàng
         app_ready = False
-        async with httpx.AsyncClient(timeout=1.5) as hc:
+        async with httpx.AsyncClient(timeout=1.5, trust_env=False) as hc:
             for _ in range(40):
                 try:
                     r = await hc.get(f"http://127.0.0.1:{app_port}/health")
@@ -890,25 +889,37 @@ async def test_headless_browser_cdp_desktop_tablet_mobile_and_drawers(tmp_path):
                 "--disable-gpu",
                 "--no-first-run",
                 "--no-default-browser-check",
-                f"--remote-debugging-port={cdp_port}",
+                "--remote-debugging-port=0",
                 f"--user-data-dir={user_data_dir}",
                 "--window-size=1440,900",
-                f"http://127.0.0.1:{app_port}/",
+                "about:blank",
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
 
         ws_url = None
-        async with httpx.AsyncClient(timeout=1.5) as hc:
+        devtools_endpoint = user_data_dir / "DevToolsActivePort"
+        async with httpx.AsyncClient(timeout=1.5, trust_env=False) as hc:
             for _ in range(40):
+                assert browser_proc.poll() is None, f"Headless Chromium exited with {browser_proc.returncode}."
                 try:
-                    tabs = (await hc.get(f"http://127.0.0.1:{cdp_port}/json/list")).json()
-                    page_tabs = [t for t in tabs if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
-                    if page_tabs:
-                        ws_url = page_tabs[0]["webSocketDebuggerUrl"]
+                    # Read the port owned by this profile after Chromium binds it.
+                    cdp_port = int(devtools_endpoint.read_text(encoding="utf-8").splitlines()[0])
+                    tabs = (await hc.get(f"http://127.0.0.1:{cdp_port}/json/list")).raise_for_status().json()
+                    ws_url = next(
+                        (
+                            tab["webSocketDebuggerUrl"]
+                            for tab in tabs
+                            if tab.get("type") == "page"
+                            and tab.get("url") == "about:blank"
+                            and tab.get("webSocketDebuggerUrl")
+                        ),
+                        None,
+                    )
+                    if ws_url:
                         break
-                except Exception:
+                except (FileNotFoundError, IndexError, ValueError, httpx.HTTPError):
                     pass
 
                 await asyncio.sleep(0.25)
@@ -961,6 +972,8 @@ async def test_headless_browser_cdp_desktop_tablet_mobile_and_drawers(tmp_path):
                 "Emulation.setDeviceMetricsOverride",
                 {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
             )
+            navigation = await cdp_call("Page.navigate", {"url": f"http://127.0.0.1:{app_port}/"})
+            assert not navigation.get("errorText"), navigation
 
             # Chờ SPA render hoàn tất ở Desktop 1440x900
             await wait_until("document.body && document.body.innerText.includes('VietLawAssist')")

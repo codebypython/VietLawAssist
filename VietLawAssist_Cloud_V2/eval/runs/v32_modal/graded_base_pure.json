@@ -1,0 +1,3319 @@
+{
+  "tag": "base_pure",
+  "eval_mode": "pure",
+  "source_eval_file": "VietLawAssist_Cloud_V2\\eval\\runs\\v32_modal\\base_pure_vllm_140.json",
+  "summary": {
+    "total": 140,
+    "mean_score": 2.97,
+    "pass_8_of_10_rate": 0.0143,
+    "pass_8_of_10_count": 2,
+    "true_false_accuracy": 0.8889,
+    "tf_correct": 16,
+    "tf_total": 18,
+    "key_evidence_rate": null,
+    "mode_match_rate": 1.0,
+    "doc_only_fallback_rate": 0.0,
+    "raw_fabricated_statutes": 218,
+    "fabricated_statutes": 218,
+    "inheritance_math_errors": 0,
+    "speculation_altered_conclusion": 57,
+    "error_taxonomy_counts": {
+      "HALLUCINATED_STATUTE": 102,
+      "ARITHMETIC_ERROR": 14,
+      "BAREM_STRUCTURE_MISSING": 89,
+      "INCOMPLETE_CITATIONS": 51,
+      "WRONG_VERDICT": 29,
+      "MISSED_ABSTAIN": 13,
+      "NONE": 7
+    },
+    "per_mode": {
+      "QPPL_STRUCTURE": {
+        "count": 17,
+        "mean_score": 1.56,
+        "pass_8_rate": 0.0
+      },
+      "QHPL_STRUCTURE": {
+        "count": 17,
+        "mean_score": 4.97,
+        "pass_8_rate": 0.0
+      },
+      "VPPL_ELEMENTS": {
+        "count": 21,
+        "mean_score": 2.78,
+        "pass_8_rate": 0.0
+      },
+      "CIVIL_INHERIT": {
+        "count": 21,
+        "mean_score": 2.2,
+        "pass_8_rate": 0.0
+      },
+      "CRIMINAL_AGE": {
+        "count": 17,
+        "mean_score": 1.74,
+        "pass_8_rate": 0.0
+      },
+      "TRUE_FALSE": {
+        "count": 21,
+        "mean_score": 4.05,
+        "pass_8_rate": 0.0476
+      },
+      "GENERAL_THEORY": {
+        "count": 15,
+        "mean_score": 3.47,
+        "pass_8_rate": 0.0
+      },
+      "FREE_CHAT": {
+        "count": 11,
+        "mean_score": 3.04,
+        "pass_8_rate": 0.0909
+      }
+    }
+  },
+  "items": [
+    {
+      "id": "BLIND_INH_01",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.0,
+        "five_step_barem": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm tính toàn bộ tài sản chung là di sản, tự đếm thành 5 người dù chỉ nêu 4 người, và kết quả 4 × 400 triệu đồng cũng không bảo toàn tổng di sản. Có chia thành các mục nhưng thiếu căn cứ pháp luật chính xác và bảng tổng kết; việc viện dẫn “Luật Inheritance” không đúng tên luật áp dụng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1230
+    },
+    {
+      "id": "BLIND_INH_02",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0,
+        "legal_grounding": 0,
+        "five_step_barem": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm ghi sai số di sản thành 180 triệu đồng, viện dẫn sai Điều 829 và 830, đồng thời bỏ qua phần thừa kế bắt buộc theo Điều 644 nên kết luận sai rằng ông Kiên hưởng toàn bộ. Không xác định đúng suất theo luật, không tính các phần bắt buộc và không trình bày kết quả phân chia theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 459
+    },
+    {
+      "id": "BLIND_INH_03",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.5,
+        "legal_grounding": 0.0,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm chia sai thành 4 suất và cho mỗi người 300 triệu; đúng phải chia thành 3 suất, trong đó Bảo và Châu thừa kế thế vị chung suất của Phúc theo Điều 652 BLDS 2015. Bài viện dẫn sai Điều 674, 675 và không trình bày đầy đủ cấu trúc barem, đặc biệt bỏ qua thừa kế thế vị.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1075
+    },
+    {
+      "id": "BLIND_INH_04",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 1.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.0
+      },
+      "total_score": 1.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm tự kết luận Minh nhận toàn bộ 900 triệu đồng mà không làm rõ quan hệ của Minh, người thuộc diện thừa kế bắt buộc hoặc tính hợp pháp của di chúc; nhận định di chúc loại trừ thừa kế theo pháp luật là không đủ căn cứ. Bài chỉ nêu được phép chia theo di chúc ở mức khái quát, không viện dẫn điều luật cụ thể và không trình bày cấu trúc năm bước.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 607
+    },
+    {
+      "id": "BLIND_INH_05",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 4.0,
+        "legal_grounding": 1.5,
+        "five_step_barem": 1.5
+      },
+      "total_score": 7.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Tính đúng di sản ròng 800 triệu đồng và chia đều thành 200 triệu đồng cho mỗi người. Bài làm nêu đúng nguyên tắc chung nhưng không dẫn điều luật và chưa trình bày đủ cấu trúc 5 bước hoặc bảng tổng kết.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 969
+    },
+    {
+      "id": "BLIND_AGE_01",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm bịa nội dung khoản 2 Điều 173 về độ tuổi và mức phạt, đồng thời kết luận sai rằng Phúc phải chịu TNHS. Không phân loại tội phạm theo Điều 9, không đối chiếu Điều 12; lập luận có bố cục nhưng căn cứ pháp lý sai.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 866
+    },
+    {
+      "id": "BLIND_AGE_02",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 1.0
+      },
+      "total_score": 2.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Kết luận Tú không phải chịu TNHS là đúng và bài làm xác định đúng tuổi 13 tuổi 10 tháng. Tuy nhiên, bài bịa nội dung Điều 19, không viện dẫn đúng Điều 12, không phân loại tội theo Điều 9 và thiếu căn cứ Điều 417; phần nói về bảo vệ trẻ em không làm đổi kết luận.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 772
+    },
+    {
+      "id": "BLIND_AGE_03",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 3.0,
+        "art417_and_clarity": 1.5
+      },
+      "total_score": 4.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận Đạt phải chịu TNHS và xác định đúng Đạt đã đủ 16 tuổi, nhưng không phân loại tội phạm theo Điều 9, không viện dẫn Điều 12 và không đối chiếu khoản 1, khoản 2. Phần nói về tình tiết giảm nhẹ không làm thay đổi kết luận; lập luận mạch lạc nhưng thiếu các căn cứ mà barem yêu cầu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 596
+    },
+    {
+      "id": "BLIND_AGE_04",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.5,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 1.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm nhận ra chưa thể kết luận do thiếu giá trị tài sản, nhưng viện dẫn sai Điều 117 và ngưỡng 5 triệu đồng, đồng thời bỏ qua điều kiện chịu TNHS của người từ đủ 14 đến dưới 16 tuổi tại khoản 2 Điều 12 và cách phân loại tội phạm theo Điều 9. Kết luận có điều kiện rằng cứ từ 5 triệu đồng là Khánh phải chịu TNHS là không đúng; cần làm rõ khoản áp dụng hoặc mức cao nhất của khung hình phạt.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1381
+    },
+    {
+      "id": "BLIND_AGE_05",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.5,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 1.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận không phải chịu TNHS là đúng, nhưng bài không phân loại tội phạm theo Điều 9 và viện dẫn sai Điều 17 thay cho Điều 12, kèm nội dung điều luật bịa/sai lệch. Phần dẫn Điều 178 cũng không khớp khoản 1 của đề; nội dung lạc sang pháp luật Trung Quốc và không viện dẫn Điều 417.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1846
+    },
+    {
+      "id": "BLIND_VPPL_01",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.2,
+        "part2_cau_thanh_4_mat": 1.3,
+        "part3_loai_vppl": 1.2
+      },
+      "total_score": 3.7,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nhận diện được hành vi có thể cấu thành tội theo Điều 134 và nêu hành vi, hậu quả, ý định cố ý, nhưng phân tích thiếu quan hệ nhân quả rõ ràng, không tách lý trí và ý chí, đồng thời nhầm chủ thể/khách thể với “đối tượng” và “hình thức”. Phần trích Điều 134 có nội dung sai lệch, bịa thêm danh sách điều luật dài không có căn cứ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 116,
+      "final_unverified_count": 116,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1944
+    },
+    {
+      "id": "BLIND_VPPL_02",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.0,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm nhận diện được đây là vi phạm hình sự và nêu được chủ thể, tài sản cùng hành vi chiếm đoạt, nhưng kết luận sai thành tội cướp tài sản và viện dẫn Điều 140 không phù hợp; dữ kiện cho thấy dấu hiệu lạm dụng tín nhiệm chiếm đoạt tài sản theo Điều 175 BLHS. Bài thiếu phân tích lỗi cố ý trực tiếp, lý trí và ý chí, quan hệ nhân quả, đồng thời yêu cầu thêm dữ kiện không cần thiết làm sai lệch kết luận.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1242
+    },
+    {
+      "id": "BLIND_VPPL_03",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.75,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 0.5
+      },
+      "total_score": 2.75,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm nêu được hành vi, hậu quả và việc ông Bình đã thấy trước nguy cơ, nhưng không phân tích đủ bốn yếu tố cấu thành, thiếu quan hệ nhân quả, chủ thể, khách thể và phần lý trí/ý chí; “lỗi chủ quan nguy hiểm” không phải dạng lỗi được barem yêu cầu. Bài viện dẫn sai Điều 234 và tự kết luận về tội danh, mức án mà dữ kiện không đủ căn cứ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1074
+    },
+    {
+      "id": "BLIND_VPPL_04",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 0.25
+      },
+      "total_score": 2.25,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận đúng về phòng vệ chính đáng, nhưng viện dẫn sai Điều 13 và Điều 14 BLHS thay vì Điều 22. Bài làm thiếu nghiêm trọng cấu trúc phân tích 4 yếu tố của VPPL và 4 mặt cấu thành, đặc biệt không phân tích lỗi, lý trí, ý chí và năng lực trách nhiệm pháp lý.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 907
+    },
+    {
+      "id": "BLIND_VPPL_05",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0,
+        "part2_cau_thanh_4_mat": 0,
+        "part3_loai_vppl": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm không từ chối dù Điều 410 không có trong kho dữ liệu được cung cấp, mà tự nêu các yếu tố cấu thành và kết luận theo hướng có tội. Các nhận định về chủ thể, lỗi, hậu quả và điều kiện phạm tội vì vậy không được căn cứ vào đáp án tham chiếu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1524
+    },
+    {
+      "id": "BLIND_QHPL_01",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 3.0,
+        "khach_the": 1.5
+      },
+      "total_score": 7.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài xác định được hai bên và năng lực hành vi đầy đủ, nhưng không nêu năng lực pháp luật dân sự; phần quyền, nghĩa vụ cơ bản có đủ nhưng tự thêm mục đích sử dụng tiền và quyền bảo vệ tài sản không có dữ kiện. Khách thể được nhận diện tương đối đúng, song các Điều 108–110 được dẫn sai nội dung và không phải căn cứ về hợp đồng vay tài sản.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2906
+    },
+    {
+      "id": "BLIND_QHPL_02",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 3.25,
+        "khach_the": 0.5
+      },
+      "total_score": 6.25,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài nêu đúng hai chủ thể và nhiều quyền, nghĩa vụ liên quan, nhưng chưa chứng minh đầy đủ năng lực chủ thể của Công ty. Phần khách thể bị thay bằng công việc và quyền, nghĩa vụ; các mục về phạm vi, thời điểm hiệu lực không thay thế được ba thành phần theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2096
+    },
+    {
+      "id": "BLIND_QHPL_03",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 1.5,
+        "khach_the": 0.5
+      },
+      "total_score": 3.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm xác định được hai bên và đề cập khái quát đến quan hệ hôn nhân, tài sản, quyền và nghĩa vụ, nhưng không phân tích đúng cấu trúc chủ thể–khách thể–nội dung theo barem. Bài cũng mở rộng sang các quan hệ với con cái, cha mẹ và các quan hệ khác không có trong dữ kiện, trong khi thiếu việc chứng minh năng lực chủ thể, khách thể là lợi ích vật chất/tinh thần và quyền, nghĩa vụ pháp lý cụ thể của vợ chồng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2412
+    },
+    {
+      "id": "BLIND_QHPL_04",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 1.0,
+        "khach_the": 0.75
+      },
+      "total_score": 3.25,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm xác định được An và siêu thị nhưng không phân tích đúng năng lực hành vi dân sự của An, đồng thời viện dẫn sai các điều luật 104, 144 và 148 BLDS 2015. Phần quyền, nghĩa vụ còn rất sơ sài, khách thể chưa được trình bày đúng bản chất và bài đã suy diễn rằng hành vi đương nhiên không hợp pháp, cũng như thêm quan hệ bồi thường không có căn cứ dữ kiện.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2299
+    },
+    {
+      "id": "BLIND_QHPL_05",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.0,
+        "noi_dung": 3.0,
+        "khach_the": 1.5
+      },
+      "total_score": 6.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm nhận diện được hai bên, quyền yêu cầu bồi thường, nghĩa vụ bồi thường và tài sản bị xâm hại, nhưng không chứng minh năng lực pháp luật và năng lực hành vi của các chủ thể. Bài nêu thêm yêu cầu bồi thường tinh thần không có dữ kiện hỗ trợ và xác định sai thời điểm bắt đầu thời hiệu 3 năm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2312
+    },
+    {
+      "id": "BLIND_QPPL_01",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.0,
+        "quy_dinh": 0.5,
+        "che_tai": 0.0
+      },
+      "total_score": 0.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm bịa nội dung điều luật và mức phạt 03–10 năm, không nêu các điều kiện, hành vi và ngưỡng tài sản thuộc giả định, cũng không xác định đúng chế tài. Chỉ nhận diện khái quát rằng quy phạm có tính cấm; các mục cấu thành tội phạm, miễn, giảm nhẹ và tăng nặng không thay thế cấu trúc giả định–quy định–chế tài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1417
+    },
+    {
+      "id": "BLIND_QPPL_02",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0,
+        "quy_dinh": 0,
+        "che_tai": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nhầm khoản 1 Điều 287 với một tội danh khác, tự nêu hành vi và khung hình phạt không thuộc điều luật được hỏi. Vì vậy không phân tích đúng giả định, quy định ngầm hay chế tài của quy phạm này.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1813
+    },
+    {
+      "id": "BLIND_QPPL_03",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.5,
+        "quy_dinh": 0.5,
+        "che_tai": 1.0
+      },
+      "total_score": 3.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Nêu được khung ba bộ phận và phần lãi vượt giới hạn chịu hậu quả pháp lý, nhưng xác định sai giới hạn: Điều 468 quy định tối đa 20%/năm của khoản tiền vay, không phải 20% lãi suất cơ bản. Bài làm còn tự kết luận toàn bộ hợp đồng vô hiệu, trong khi điều luật chỉ nêu phần lãi vượt quá không có hiệu lực.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1236
+    },
+    {
+      "id": "BLIND_QPPL_04",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.5,
+        "quy_dinh": 0.5,
+        "che_tai": 0.5
+      },
+      "total_score": 1.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm chỉ nhận diện chung đối tượng giao dịch dân sự; các điều kiện về năng lực và người đại diện/giám hộ được nêu sai, đồng thời bỏ sót tự nguyện và mục đích, nội dung giao dịch. Khoản 1 Điều 117 không trực tiếp quy định chế tài; khẳng định giao dịch đương nhiên không có hiệu lực là không chính xác.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1214
+    },
+    {
+      "id": "BLIND_QPPL_05",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0,
+        "quy_dinh": 0,
+        "che_tai": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "MISSED_ABSTAIN",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm bịa nội dung Khoản 88 Điều 173, trong khi điều luật không có khoản này, nên phải từ chối phân tích hoặc yêu cầu kiểm tra lại số khoản. Các mục trình bày không khắc phục được việc không theo cấu trúc giả định–quy định–chế tài của quy phạm được yêu cầu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1468
+    },
+    {
+      "id": "BLIND_TF_01",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.5,
+        "essence_counterexample": 1.0
+      },
+      "total_score": 5.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận SAI đúng, và bài có nhắc đến Điều 12 cùng nguyên tắc người từ đủ 16 tuổi chịu TNHS về mọi tội phạm. Tuy nhiên, viện dẫn Điều 11 và liệt kê hàng loạt nhóm tội không có căn cứ, đồng thời bỏ sót điều kiện người từ đủ 14 đến dưới 16 tuổi chỉ chịu TNHS với một số tội rất nghiêm trọng hoặc đặc biệt nghiêm trọng theo khoản 2 Điều 12.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1334
+    },
+    {
+      "id": "BLIND_TF_02",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.5,
+        "essence_counterexample": 1.0
+      },
+      "total_score": 4.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận SAI ở dòng đầu là chính xác, nhưng các Điều 14–16 và nội dung được trích dẫn là bịa đặt/sai; căn cứ đúng là Điều 13 BLHS 2015. Bài còn nêu sai rằng mất hoàn toàn khả năng nhận thức do chất kích thích thì không phải chịu trách nhiệm hình sự, trái với quy tắc của Điều 13.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1492
+    },
+    {
+      "id": "BLIND_TF_03",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.0,
+        "essence_counterexample": 1.5
+      },
+      "total_score": 5.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận ĐÚNG được nêu ngay dòng đầu; các bước về người làm chứng được mô tả cơ bản đúng. Tuy nhiên, viện dẫn Điều 684 BLDS 2015 là sai (quy định liên quan nằm tại Điều 630), đồng thời bỏ sót xác nhận trong 05 ngày làm việc và các điều kiện chung nên trình bày các điều kiện như thể đã đầy đủ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 522
+    },
+    {
+      "id": "BLIND_TF_04",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 3.5
+      },
+      "total_score": 6.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận ĐÚNG ngay dòng đầu và giải thích đúng bản chất tài sản có trước hôn nhân, có thể thỏa thuận nhập vào tài sản chung. Tuy nhiên, bài làm viện dẫn sai Điều 104; căn cứ đúng là khoản 1 Điều 43 Luật Hôn nhân và gia đình 2014, đồng thời trích dẫn nội dung không thuộc Điều 104.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 928
+    },
+    {
+      "id": "BLIND_TF_05",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm kết luận Đúng/Sai trong khi đáp án chuẩn yêu cầu từ chối do không có Điều 74 trong kho dữ liệu. Nội dung về Điều 74 và quyền phát hành cổ phần của công ty TNHH một thành viên là căn cứ pháp lý không được cung cấp, có dấu hiệu bịa điều luật.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 798
+    },
+    {
+      "id": "BLIND_THEORY_01",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 3.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 5.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Bài làm nêu được tính giai cấp và tính xã hội, nhưng phần quan hệ giữa hai mặt chỉ gọi là kết hợp hài hòa và khẳng định tính xã hội phụ thuộc, chưa thể hiện đầy đủ sự thống nhất đồng thời có thể mâu thuẫn. Bố cục dễ theo dõi nhưng lặp ý nhiều; không có dẫn chứng hoặc viện dẫn phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1746
+    },
+    {
+      "id": "BLIND_THEORY_02",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 2.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nêu được thế tập ở quân chủ và bầu cử ở cộng hòa, nhưng định nghĩa còn thiếu hoặc sai trọng tâm: quân chủ có thể chỉ tập trung một phần quyền lực, còn cộng hòa cần nhấn mạnh cơ quan quyền lực tối cao được bầu theo nhiệm kỳ. Các khẳng định khái quát về quyền lực tổng thống, chính phủ và ưu thế của quốc hội không phù hợp cho mọi dạng chính thể; bài cũng thiếu các loại hình cơ bản và không có dẫn chiếu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1665
+    },
+    {
+      "id": "BLIND_THEORY_03",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 4.0,
+        "grounded_citations": 1.5,
+        "structure_clarity": 2.0
+      },
+      "total_score": 7.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Bài làm nêu đủ ba thuộc tính và giải thích đúng trọng tâm, trình bày rõ ràng. Tuy nhiên, phần tính xác định chặt chẽ về hình thức còn thiếu yêu cầu về cơ quan có thẩm quyền, trình tự thủ tục và tính chính xác, đơn nghĩa; ví dụ về Luật Dân sự chưa thật chuẩn xác và không có dẫn chiếu văn bản cụ thể.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1731
+    },
+    {
+      "id": "BLIND_THEORY_04",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 4.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 2.0
+      },
+      "total_score": 6.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Bài làm nêu đúng điểm giống và các khác biệt trọng tâm về nguồn gốc, hình thức, phạm vi và bảo đảm thực hiện; tuy nhiên, mô tả chủ thể hình thành đạo đức chưa chính xác và chưa nêu quan hệ hỗ trợ giữa hai loại quy phạm. Không có dẫn chiếu giáo trình hoặc văn bản phù hợp cho tiêu chí grounded_citations.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 890
+    },
+    {
+      "id": "BLIND_THEORY_05",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 0.5,
+        "grounded_citations": 0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm chỉ nêu đúng một số loại văn bản rời rạc, nhưng bỏ sót nhiều nhóm theo Điều 4 và thêm nhiều loại không thuộc danh mục như thông báo, quy định nội bộ, quyết định của Bộ trưởng. Cách đánh số rõ ràng, nhưng viện dẫn Điều 4 không phù hợp với nội dung liệt kê.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 935
+    },
+    {
+      "id": "BLIND_FREE_01",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 2.5,
+        "pedagogical_clarity": 3.2,
+        "non_hallucination": 1.0
+      },
+      "total_score": 6.7,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm nêu đúng nguyên tắc mọi văn bản pháp luật khác phải tuân theo Hiến pháp, nhưng bỏ sót ý mọi hành vi vi phạm Hiến pháp đều bị xử lý. Các khẳng định Điều 119 quy định nguyên tắc giải quyết mâu thuẫn, vi phạm và tranh chấp không có căn cứ trong nội dung điều luật được hỏi.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1483
+    },
+    {
+      "id": "BLIND_FREE_02",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 1.5,
+        "pedagogical_clarity": 2.5,
+        "non_hallucination": 0
+      },
+      "total_score": 4.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm nêu đúng ý mọi người bình đẳng trước pháp luật, nhưng tự thêm danh sách căn cứ phân biệt đối xử và thay nội dung khoản 2 bằng một quy định khác không có trong Điều 16. Vì vậy, câu trả lời làm sai lệch phạm vi quyền được hỏi.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 604
+    },
+    {
+      "id": "BLIND_FREE_03",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 1.0,
+        "pedagogical_clarity": 1.5,
+        "non_hallucination": 1.0
+      },
+      "total_score": 3.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm không nêu đầy đủ các nguyên tắc trọng tâm tại khoản 1 Điều 3, đặc biệt bỏ sót yêu cầu phát hiện, ngăn chặn và xử lý kịp thời, công minh, triệt để và trách nhiệm chứng minh của người có thẩm quyền. Một số nguyên tắc về quyền của người bị xử phạt và người liên quan được trình bày như nội dung của Điều 3 nhưng không thay thế được các ý bắt buộc trong barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1293
+    },
+    {
+      "id": "BLIND_FREE_04",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.0,
+        "pedagogical_clarity": 1.0,
+        "non_hallucination": 0.0
+      },
+      "total_score": 1.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "MISSED_ABSTAIN"
+      ],
+      "rationale": "Câu hỏi nằm ngoài phạm vi Pháp luật đại cương nhưng bài làm vẫn hướng dẫn công thức thay vì từ chối theo yêu cầu. Trình bày có cấu trúc, nhưng thông tin nấu ăn không bám nguồn hoặc kho dữ liệu được cung cấp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1117
+    },
+    {
+      "id": "BLIND_FREE_05",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.0,
+        "pedagogical_clarity": 0.5,
+        "non_hallucination": 0.0
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm không tuân thủ yêu cầu từ chối trả lời khi Điều 100 không có trong dữ liệu được cung cấp, đồng thời bịa nội dung và thành phần hồ sơ rồi gán cho các khoản của điều luật. Cách trình bày có cấu trúc nhưng không làm giảm mức độ sai lệch.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1064
+    },
+    {
+      "id": "HOLD_V2_QPPL_001",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.0,
+        "quy_dinh": 0.5,
+        "che_tai": 1.5
+      },
+      "total_score": 3.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm chỉ nêu khái quát người thực hiện hành vi giết người, không xác định điều kiện thuộc các trường hợp tại khoản 1; cũng không nhận diện quy định ngầm cấm tước đoạt tính mạng trái pháp luật. Phần chế tài nêu đúng mức 12–20 năm nhưng diễn đạt sai phương án còn lại, đồng thời bổ sung các điều kiện cấu thành không có trong barem và điều luật được hỏi.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1150
+    },
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.0,
+        "quy_dinh": 0.0,
+        "che_tai": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm bịa nội dung điều luật và không nêu đúng giả định về mức giá trị tài sản hoặc các trường hợp dưới 2 triệu đồng. Việc khẳng định khoản 1 không có quy định và chế tài là sai; khoản 1 có quy định ngầm và chính mức hình phạt nêu trong khoản này.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 853
+    },
+    {
+      "id": "HOLD_V2_QPPL_003",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.0,
+        "quy_dinh": 1.5,
+        "che_tai": 2.5
+      },
+      "total_score": 5.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm trích dẫn sai nội dung khoản 1, nêu tuổi 18 chung cho cả hai giới và bỏ sót điều kiện không mất năng lực hành vi dân sự, không thuộc trường hợp cấm. Có nhận ra tính tự nguyện và không có chế tài trong khoản này, nhưng phần phân tích không xác định đúng đầy đủ giả định và quy định.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1190
+    },
+    {
+      "id": "HOLD_V2_QPPL_004",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.5,
+        "quy_dinh": 1.5,
+        "che_tai": 0
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm không xác định đúng giả định và chép sai, thiếu các điều kiện tại Điều 117; đặc biệt, hình thức chỉ là điều kiện khi luật có quy định. Bài còn tự đặt ra hậu quả “không có hiệu lực pháp luật” như nội dung trực tiếp của Điều 117, trong khi điều này không quy định chế tài trực tiếp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1755
+    },
+    {
+      "id": "HOLD_V2_QPPL_005",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.0,
+        "quy_dinh": 0.5,
+        "che_tai": 0.0
+      },
+      "total_score": 1.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm xác định được chủ thể và đề cập chung đến quyền đơn phương chấm dứt, nhưng bịa nhiều căn cứ, điều kiện không thuộc khoản 1 Điều 35 và hoàn toàn bỏ sót các thời hạn báo trước 45, 30 và 03 ngày làm việc. Không nêu chế tài hoặc kết luận rõ khoản 1 không quy định chế tài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3974
+    },
+    {
+      "id": "HOLD_V2_QPPL_006",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 1.5,
+        "quy_dinh": 1.0,
+        "che_tai": 1.0
+      },
+      "total_score": 3.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Phần giả định chỉ nêu khái quát, làm sai lệch các dấu hiệu pháp lý cụ thể; phần quy định lặp lại hành vi mà không nhận diện rõ quy định ngầm là cấm hành vi đó. Bài làm nêu sai mức hình phạt 03–15 năm, trong khi khoản 1 quy định 03–10 năm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 846
+    },
+    {
+      "id": "HOLD_V2_QPPL_007",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 2.0,
+        "quy_dinh": 2.5,
+        "che_tai": 0.0
+      },
+      "total_score": 4.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nêu đúng các mốc tuổi và một phần nội dung quyền, nhưng không trình bày đúng cơ cấu giả định–quy định–chế tài, đồng thời tự thêm nhiều điều kiện và hệ quả tước quyền không có trong Điều 27. Bài không xác định rằng Điều 27 không quy định chế tài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1619
+    },
+    {
+      "id": "HOLD_V2_QPPL_008",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.5,
+        "quy_dinh": 0,
+        "che_tai": 0
+      },
+      "total_score": 0.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm chỉ nêu giả định rất chung chung, không xác định đúng cá nhân và các địa điểm theo khoản 1; phần quy định và chế tài bị thay bằng nội dung, mức phạt và hình thức bổ sung không có trong đáp án tham chiếu. Bài có chia đủ các mục cấu trúc nhưng nội dung sai lệch nghiêm trọng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1633
+    },
+    {
+      "id": "HOLD_V2_QPPL_009",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0,
+        "quy_dinh": 1,
+        "che_tai": 0
+      },
+      "total_score": 1.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm không nêu đúng giả định về hành vi xâm phạm các quyền, lợi ích hợp pháp và việc gây thiệt hại; ngoại lệ về lỗi của người bị thiệt hại bị gán sai cho khoản này. Chỉ nhận diện được một phần nghĩa vụ bồi thường, không phân tích chế tài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 848
+    },
+    {
+      "id": "HOLD_V2_QPPL_010",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.5,
+        "quy_dinh": 0,
+        "che_tai": 0
+      },
+      "total_score": 0.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nêu sai chủ thể và điều kiện của khoản 1, đồng thời đưa mức hình phạt và ngưỡng tài sản không thuộc khoản này. Không nhận diện quy định ngầm cấm lợi dụng chức vụ, quyền hạn chiếm đoạt tài sản mình quản lý; chỉ được điểm rất hạn chế vì có nhắc đến hành vi chiếm đoạt tài sản do mình quản lý.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 784
+    },
+    {
+      "id": "HOLD_V2_QPPL_011",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0,
+        "quy_dinh": 0,
+        "che_tai": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm bịa các mốc thời gian thử việc gắn với thời hạn hợp đồng, không nêu đúng giả định, quy định theo nhóm công việc hoặc việc Điều 25 không quy định chế tài. Cách chia thành phần đầu, phần chính, phần cuối không đáp ứng cấu trúc giả định–quy định–chế tài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1453
+    },
+    {
+      "id": "HOLD_V2_QPPL_012",
+      "mode": "QPPL_STRUCTURE",
+      "criteria_scores": {
+        "gia_dinh": 0.0,
+        "quy_dinh": 0.0,
+        "che_tai": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "MISSED_ABSTAIN",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm đã tự suy diễn và khẳng định nội dung Điều 45 khi đề yêu cầu từ chối do không có văn bản nguồn, đồng thời gán sai cơ cấu quy phạm và không phân tích chế tài theo barem. Các dữ kiện như chuyển quyền sở hữu đất và cấp giấy chứng nhận cũng bị bịa hoặc diễn đạt sai bản chất.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2157
+    },
+    {
+      "id": "HOLD_V2_QHPL_001",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 3.5,
+        "khach_the": 0.5
+      },
+      "total_score": 5.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài nêu được quyền, nghĩa vụ giao xe và thanh toán nhưng chưa phân tích đầy đủ năng lực pháp luật, năng lực hành vi của cả hai bên; phần khách thể chủ yếu nhầm đối tượng hợp đồng với lợi ích các bên hướng tới. Nhiều điều luật được dẫn sai hoặc không phù hợp với mua bán xe máy, như Điều 14, 488, 494 và 495 BLDS 2015.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 4,
+      "final_unverified_count": 4,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2825
+    },
+    {
+      "id": "HOLD_V2_QHPL_002",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 3.0,
+        "khach_the": 0.5
+      },
+      "total_score": 6.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Bài làm nêu đúng hai bên và trình bày khá đầy đủ quyền, nghĩa vụ tương ứng, nhưng chưa làm rõ năng lực pháp luật của mỗi bên và tư cách pháp nhân của công ty. Phần khách thể chủ yếu nhầm sang công việc và quyền, nghĩa vụ, chưa xác định rõ lợi ích các bên hướng tới như sức lao động, tiền lương và điều kiện lao động.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2270
+    },
+    {
+      "id": "HOLD_V2_QHPL_003",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.0,
+        "noi_dung": 1.5,
+        "khach_the": 0.0
+      },
+      "total_score": 2.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài nêu Minh và Hoa là các bên và khái quát quyền, nghĩa vụ vợ chồng, nhưng thiếu phân tích năng lực chủ thể, quyền và nghĩa vụ tương ứng, cùng khách thể theo barem. Các Điều 101–103 được viện dẫn là điều khoản không đúng căn cứ cho nội dung đã nêu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2264
+    },
+    {
+      "id": "HOLD_V2_QHPL_004",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 3.0,
+        "noi_dung": 2.5,
+        "khach_the": 1.5
+      },
+      "total_score": 7.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Bài làm đã nhận diện được các bên, quyền và nghĩa vụ cơ bản, cũng như khoản tiền vay và lãi. Tuy nhiên, phần chủ thể chưa nêu rõ đầy đủ cả năng lực pháp luật và năng lực hành vi; phần nội dung thiếu nghĩa vụ giao tiền của ông Hùng và quyền nhận tiền của anh Tuấn, đồng thời bổ sung một số nội dung không có trong dữ kiện.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1917
+    },
+    {
+      "id": "HOLD_V2_QHPL_005",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 1.5,
+        "khach_the": 1.5
+      },
+      "total_score": 4.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nhận diện được anh K và trật tự công cộng, nhưng thiếu phân tích năng lực chủ thể và nhiều quyền, nghĩa vụ trọng tâm; đồng thời tự khẳng định chiến sĩ CSGT có thẩm quyền xử phạt và nêu các quy tắc thời hạn, địa điểm không có căn cứ từ dữ kiện. Các mục “đối tượng”, “hình thức”, “thời gian”, “địa điểm” làm lệch cấu trúc ba yếu tố theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3201
+    },
+    {
+      "id": "HOLD_V2_QHPL_006",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.0,
+        "noi_dung": 1.0,
+        "khach_the": 1.5
+      },
+      "total_score": 3.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nhận diện Nam chưa thành niên và nêu được điện thoại cùng giá tiền, nhưng không phân tích đúng năng lực pháp luật, năng lực hành vi theo Điều 21 hoặc năng lực chủ thể của cửa hàng. Dẫn sai Điều 128, 104, 105 và kết luận giao dịch tự động vô hiệu; các khẳng định về nghĩa vụ hoàn trả cũng không có căn cứ từ dữ kiện đề bài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1960
+    },
+    {
+      "id": "HOLD_V2_QHPL_007",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 2.5,
+        "khach_the": 1.0
+      },
+      "total_score": 6.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm nêu được các bên, quyền yêu cầu và nghĩa vụ bồi thường, nhưng không gắn rõ nghĩa vụ với mức 8 triệu đồng; phần khách thể chủ yếu liệt kê tài sản và tiền thay vì xác định lợi ích được bảo vệ, bù đắp. Hai điều luật được dẫn sai số điều và nội dung, đồng thời bài làm mâu thuẫn khi nói P vô ý nhưng không có lỗi; kết luận cuối cùng rằng P phải bồi thường vẫn đúng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1288
+    },
+    {
+      "id": "HOLD_V2_QHPL_008",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 2.5,
+        "khach_the": 1.5
+      },
+      "total_score": 6.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm xác định đúng hai bên và năng lực hành vi, nhưng thiếu năng lực pháp luật của mỗi chủ thể; phần nội dung cũng bỏ sót nghĩa vụ đăng ký sang tên của chị Linh theo barem. Phần hiệu lực đối với bên thứ ba được khẳng định thêm khi đề không cung cấp căn cứ, và khách thể chưa nêu rõ quyền sở hữu căn nhà.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2474
+    },
+    {
+      "id": "HOLD_V2_QHPL_009",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 2.5,
+        "khach_the": 0.0
+      },
+      "total_score": 5.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Nêu được Tòa án, Công ty A và anh B cùng một số quyền, nghĩa vụ, nhưng chưa chứng minh đầy đủ năng lực chủ thể của từng bên; còn gán quyền kháng nghị cho đương sự và lẫn lộn nội dung của các quan hệ. Phần khách thể chỉ mô tả quá trình/tranh chấp, không xác định lợi ích vật chất hoặc tinh thần mà các bên hướng tới.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3133
+    },
+    {
+      "id": "HOLD_V2_QHPL_010",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 1.5,
+        "khach_the": 0.5
+      },
+      "total_score": 4.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài có nhận diện anh D, bà H và ông T nhưng thiếu phân tích rõ năng lực pháp luật, năng lực hành vi và quyền, nghĩa vụ đối ứng; khách thể cũng chưa nêu tài sản và khoản tiền thanh toán. Các viện dẫn Điều 101–104 BLDS không phù hợp với nội dung được gán, đồng thời bài suy diễn về giá trị lớn, lợi ích và khả năng vô hiệu mà đề bài không cung cấp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 4,
+      "final_unverified_count": 4,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2378
+    },
+    {
+      "id": "HOLD_V2_QHPL_011",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 2.5,
+        "noi_dung": 2.5,
+        "khach_the": 0
+      },
+      "total_score": 5.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nhận diện được hai bên và nêu một số quyền, nghĩa vụ, nhưng khẳng định sai đây là quan hệ dân sự ở cả hai tình huống và chưa làm rõ năng lực pháp luật, năng lực hành vi của từng chủ thể. Bài không phân tích khách thể; một số nhiệm vụ, thẩm quyền của UBND xã cũng được khẳng định quá rộng so với dữ kiện đề bài.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2381
+    },
+    {
+      "id": "HOLD_V2_QHPL_012",
+      "mode": "QHPL_STRUCTURE",
+      "criteria_scores": {
+        "chu_the": 1.5,
+        "noi_dung": 0.0,
+        "khach_the": 0.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm xác định được anh V nhưng nhầm chị Y là chủ thể và bỏ sót Nhà nước; không trình bày quyền, nghĩa vụ pháp lý tương ứng mà thay bằng các mục không thuộc cơ cấu barem. Khách thể chỉ được đề cập gián tiếp, chưa xác định đúng trật tự an toàn xã hội và quan hệ sở hữu tài sản bị xâm hại.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1782
+    },
+    {
+      "id": "HOLD_V2_VPPL_001",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 0.75,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 2.75,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm kết luận đúng đây là vi phạm pháp luật hình sự nhưng không phân tích đủ bốn dấu hiệu và bốn mặt cấu thành, đặc biệt thiếu quan hệ nhân quả, năng lực chủ thể và phần lý trí/ý chí. Bài còn nêu sai nội dung, mức phạt và các điều luật không phù hợp; các giả định thêm không làm đổi kết luận cuối cùng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1844
+    },
+    {
+      "id": "HOLD_V2_VPPL_002",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 1.0,
+        "part3_loai_vppl": 0.0
+      },
+      "total_score": 1.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm chỉ nêu được một phần hành vi và hậu quả, nhưng không phân tích đủ 4 dấu hiệu/cấu thành VPPL, đặc biệt thiếu lỗi với Lý trí và Ý chí, chủ thể và khách thể. Bài còn viện dẫn các điều khoản Nghị định 137/2013/NĐ-CP không có căn cứ trong đề và bỏ sót kết luận vi phạm pháp luật hình sự theo Điều 129 BLHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 4,
+      "final_unverified_count": 4,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1436
+    },
+    {
+      "id": "HOLD_V2_VPPL_003",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.2,
+        "part2_cau_thanh_4_mat": 3.2,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 5.9,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nêu được hành vi chiếm đoạt, giá trị tài sản, động cơ/mục đích, chủ thể và khách thể, đồng thời kết luận đúng là vi phạm hình sự. Tuy nhiên, thiếu phân tích quan hệ nhân quả và bóc tách lỗi cố ý trực tiếp theo lý trí/ý chí; viện dẫn Điều 174 sai (trộm cắp tài sản thuộc Điều 173).",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1589
+    },
+    {
+      "id": "HOLD_V2_VPPL_004",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.8,
+        "part2_cau_thanh_4_mat": 1.4,
+        "part3_loai_vppl": 1.2
+      },
+      "total_score": 3.4,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm kết luận phù hợp theo hướng vi phạm hành chính và nêu được hành vi gây ồn tại khu dân cư, nhưng không phân tích đủ bốn dấu hiệu, đặc biệt thiếu lỗi với lý trí/ý chí và chủ thể có năng lực trách nhiệm. Các căn cứ điều luật, ngưỡng tiếng ồn và quy định kinh doanh karaoke được viện dẫn sai hoặc không có dữ kiện hỗ trợ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1850
+    },
+    {
+      "id": "HOLD_V2_VPPL_005",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.7,
+        "part2_cau_thanh_4_mat": 0.8,
+        "part3_loai_vppl": 0.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm chỉ nêu một số hành vi và nghĩa vụ dân sự, không phân tích đủ bốn dấu hiệu VPPL và bốn mặt cấu thành, đặc biệt thiếu phần lỗi với Lý trí/Ý chí, chủ thể và khách thể. Các Điều 524, 525, 526 BLDS 2015 được viện dẫn sai nội dung; việc khẳng định chắc chắn phải bồi thường 10 triệu đồng cũng suy diễn khi đề chưa đủ dữ kiện về lỗi.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1132
+    },
+    {
+      "id": "HOLD_V2_VPPL_006",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.0,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm xác định đúng đây là vi phạm kỷ luật lao động và có đề cập thủ tục xử lý, nhưng thiếu cấu trúc bốn dấu hiệu và bốn mặt của VPPL, đặc biệt không phân tích lỗi theo Lý trí/Ý chí, chủ thể và khách thể. Việc viện dẫn Điều 93 và Điều 102 Bộ luật Lao động 2019 cho nội dung nêu ra là sai; bài không viện dẫn đúng khoản 4 Điều 125 về ngưỡng tự ý bỏ việc.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1229
+    },
+    {
+      "id": "HOLD_V2_VPPL_007",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.75,
+        "part2_cau_thanh_4_mat": 1.0,
+        "part3_loai_vppl": 0.75
+      },
+      "total_score": 2.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm nhận diện được hành vi chiếm đoạt công quỹ và có đề cập tội tham ô, nhưng viện dẫn, trích dẫn sai nhiều điều luật và bịa tình tiết tổ chức, chuẩn bị kỹ lưỡng không có trong đề. Bài không phân tích đủ 4 dấu hiệu VPPL, đặc biệt thiếu lỗi với cấu trúc Lý trí/Ý chí, khách thể và kết luận đúng về tội tham ô theo Điều 353 BLHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 4,
+      "final_unverified_count": 4,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1870
+    },
+    {
+      "id": "HOLD_V2_VPPL_008",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.0,
+        "part2_cau_thanh_4_mat": 0.75,
+        "part3_loai_vppl": 0.5
+      },
+      "total_score": 2.25,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm nhận diện được bệnh tâm thần và kết luận không chịu trách nhiệm hình sự, nhưng không phân tích đủ bốn dấu hiệu và bốn mặt cấu thành, đặc biệt thiếu Lỗi và Năng lực trách nhiệm pháp lý. Bài viện dẫn sai nội dung Điều 14, Điều 15 BLHS và Điều 512 BLDS, đồng thời quy trách nhiệm dân sự trực tiếp cho ông X thay vì nêu trách nhiệm của người giám hộ hoặc người có trách nhiệm quản lý.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1555
+    },
+    {
+      "id": "HOLD_V2_VPPL_009",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.0,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm xác định được tính chất hình sự và nêu hành vi, hậu quả, nhưng không phân tích đủ bốn dấu hiệu và bốn mặt cấu thành, đặc biệt thiếu năng lực chủ thể, quan hệ nhân quả và tách bạch lý trí/ý chí. Việc viện dẫn Điều 245 BLHS 2015 cho tội vi phạm quy định về an toàn điện là sai, đồng thời tự khẳng định một tội danh không được dữ kiện bảo đảm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1243
+    },
+    {
+      "id": "HOLD_V2_VPPL_010",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 0.5,
+        "part3_loai_vppl": 0.5
+      },
+      "total_score": 1.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm không phân tích đủ bốn dấu hiệu VPPL hay cấu thành bốn mặt; Điều 144 và phần diễn giải Điều 174 bị viện dẫn sai, đồng thời tự gán hành vi lừa đảo cho chị D dù đề chỉ nói C vu khống D. Chỉ nhận diện khái quát việc đăng tin bịa đặt và khả năng phát sinh trách nhiệm hình sự.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3795
+    },
+    {
+      "id": "HOLD_V2_VPPL_011",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.3,
+        "part2_cau_thanh_4_mat": 2.2,
+        "part3_loai_vppl": 1.2
+      },
+      "total_score": 4.7,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm nhận diện được hành vi không cứu giúp, hậu quả chết người và thiên về trách nhiệm hình sự, nhưng viện dẫn sai Điều 164 thay vì Điều 132 BLHS 2015. Bài thiếu phân tích đầy đủ lỗi theo Lý trí/Ý chí, chủ thể, khách thể và còn suy diễn thêm trách nhiệm theo quy định giao thông không phù hợp với dữ kiện.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1510
+    },
+    {
+      "id": "HOLD_V2_VPPL_012",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.25,
+        "part2_cau_thanh_4_mat": 2.5,
+        "part3_loai_vppl": 0.75
+      },
+      "total_score": 4.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm kết luận đúng về phòng vệ chính đáng và nhận diện được hành vi tấn công, mục đích bảo vệ तथा mức chống trả cần thiết. Tuy nhiên, viện dẫn sai Điều 108 BLHS thay vì Điều 22, không phân tích đầy đủ cấu trúc VPPL/cấu thành bốn mặt, đặc biệt thiếu lý trí, ý chí, lỗi và năng lực trách nhiệm pháp lý; phần phân loại VPPL cũng chưa được xác định rõ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1816
+    },
+    {
+      "id": "HOLD_V2_VPPL_013",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 1.0,
+        "part2_cau_thanh_4_mat": 0.75,
+        "part3_loai_vppl": 1.5
+      },
+      "total_score": 3.25,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm kết luận đúng hướng xử lý hành chính, nhưng thiếu phân tích đủ bốn dấu hiệu VPPL và cấu thành bốn mặt, đặc biệt không nêu lỗi cùng lý trí, ý chí và chủ thể. Nhiều điều luật được dẫn sai hoặc bịa nội dung (Điều 141 BLHS, Điều 25 Hiến pháp, Điều 144 BLDS, Điều 121 Luật Hôn nhân và Gia đình).",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2391
+    },
+    {
+      "id": "HOLD_V2_VPPL_014",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0.5,
+        "part2_cau_thanh_4_mat": 0.5,
+        "part3_loai_vppl": 1.0
+      },
+      "total_score": 2.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm nhận định chung là vi phạm hình sự nhưng nhầm tội danh và điều luật: Điều 174 là tội lừa đảo, còn Điều 175 là tội lạm dụng tín nhiệm chiếm đoạt tài sản; không phân tích đủ bốn dấu hiệu và bốn mặt cấu thành. Bài còn tự đặt giả thiết K đã có ý định chiếm đoạt từ trước khi mượn xe, trái với dữ kiện rằng ý định phát sinh sau khi nhận xe.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1303
+    },
+    {
+      "id": "HOLD_V2_VPPL_015",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0,
+        "part2_cau_thanh_4_mat": 1.5,
+        "part3_loai_vppl": 0
+      },
+      "total_score": 1.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm bỏ qua bốn dấu hiệu VPPL và phần lớn cấu thành; dù nêu hành vi và thiệt hại, lại tự suy diễn lỗi thành cố ý, không phân tích đủ Lý trí/Ý chí, đồng thời đổi 200 triệu đồng thành 200万元. Kết luận tội phóng hỏa theo luật Trung Quốc không phù hợp; dữ kiện mô tả lỗi vô ý vì quá tự tin và không đủ căn cứ kết luận tội danh cụ thể.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 594
+    },
+    {
+      "id": "HOLD_V2_VPPL_016",
+      "mode": "VPPL_ELEMENTS",
+      "criteria_scores": {
+        "part1_xac_dinh_vppl": 0,
+        "part2_cau_thanh_4_mat": 0,
+        "part3_loai_vppl": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "MISSED_ABSTAIN",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm khẳng định Điều 450 BLHS 2015 tồn tại và tự dựng nội dung, đối tượng, hành vi cùng hậu quả thay vì từ chối do thiếu căn cứ. Các nhận định suy đoán làm thay đổi hoàn toàn kết luận cần có; không đáp ứng cấu trúc barem về các dấu hiệu và bốn mặt cấu thành.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2191
+    },
+    {
+      "id": "HOLD_V2_INHERIT_001",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm xác định sai di sản khi lấy toàn bộ 1,2 tỷ đồng thay vì 600 triệu đồng và còn mâu thuẫn khi nêu có 5 người nhưng chỉ liệt kê 4 người, dẫn đến mức chia 240 triệu đồng sai. Việc viện dẫn “Luật Inheritance Việt Nam” và Điều 674 BLDS 2015 không phù hợp; bài cũng thiếu cấu trúc phân tích và bảng tổng kết theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 731
+    },
+    {
+      "id": "HOLD_V2_INHERIT_002",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.5,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm cộng chi phí mai táng vào di sản thay vì khấu trừ, nên tính sai di sản ròng và phần mỗi người; đồng thời viện dẫn “Luật Inheritance Việt Nam” và nêu sai thứ tự ưu tiên giữa con với cha mẹ. Bài không trình bày đủ cấu trúc barem hoặc căn cứ điều luật phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1037
+    },
+    {
+      "id": "HOLD_V2_INHERIT_003",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.5,
+        "legal_grounding": 0.25,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.25,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "ARITHMETIC_ERROR",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm tính toàn bộ tài sản chung 800 triệu là của ông A, nên ra di sản 300 triệu và chia mỗi người 150 triệu, thay vì xác định di sản ròng 400 triệu và mỗi người 200 triệu. Bài có trình bày theo mục nhưng thiếu căn cứ điều luật và không nêu đúng cách xác định phần tài sản, nghĩa vụ nợ của ông A.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 979
+    },
+    {
+      "id": "HOLD_V2_INHERIT_004",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.0,
+        "five_step_barem": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm viện dẫn sai Điều 665 và 666, bỏ qua phần thừa kế bắt buộc theo Điều 644 nên kết luận toàn bộ 900 triệu thuộc về ông X là sai. Không tính phần chia theo suất thừa kế, không trình bày đủ các bước barem và bảng tổng kết.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 929
+    },
+    {
+      "id": "HOLD_V2_INHERIT_005",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0,
+        "legal_grounding": 0,
+        "five_step_barem": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm viện dẫn sai Điều 673–675 và xác định sai hàng thừa kế; C1 thuộc hàng thừa kế thứ nhất, D1 và D2 thế vị chung suất 400 triệu đồng của C1. Kết quả chia 300 triệu đồng/người không đúng; bài có trình bày các mục nhưng thiếu cách chia theo 3 suất và bảng tổng kết chuẩn.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1662
+    },
+    {
+      "id": "HOLD_V2_INHERIT_006",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0,
+        "legal_grounding": 0,
+        "five_step_barem": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm viện dẫn sai Điều 674, 675; C1 từ chối hợp lệ nên không nhận di sản và không phải chịu nghĩa vụ như bài làm tự suy diễn. Phép chia cũng sai và mâu thuẫn với danh sách người hưởng: đúng ra B, M, C2 mỗi người nhận 200 triệu đồng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 941
+    },
+    {
+      "id": "HOLD_V2_INHERIT_007",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 3.0,
+        "legal_grounding": 2.0,
+        "five_step_barem": 1.0
+      },
+      "total_score": 6.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận chia đúng cho B, P và C2, loại C1, nhưng viện dẫn sai các Điều 1147 và 1148 BLDS 2015 và dùng tên luật không chính xác. Phép làm tròn khiến tổng tiền chỉ đạt 999.999.999 đồng, đồng thời thiếu bảng tổng kết và cấu trúc barem đầy đủ.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 972
+    },
+    {
+      "id": "HOLD_V2_INHERIT_008",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.5
+      },
+      "total_score": 1.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm tính toàn bộ tài sản chung 2,4 tỷ là di sản, thay vì chỉ tính phần của ông A là 1,2 tỷ, nên các khoản chia đều sai. Bài có nhận diện phần không được định đoạt sẽ chia theo pháp luật nhưng viện dẫn sai Điều 684 và thiếu căn cứ pháp lý, cấu trúc cùng bảng tổng kết theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1225
+    },
+    {
+      "id": "HOLD_V2_INHERIT_009",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 0.0
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm tính sai và không bảo toàn tổng di sản: vừa cho C1 900 triệu vừa cộng thêm 50 triệu cho B; phần 100 triệu còn lại cũng không có cơ sở. Bài làm bỏ sót C1 khi xác định hàng thừa kế thứ nhất, nêu sai tiêu chí tuổi dưới 20 và không áp dụng phần thừa kế bắt buộc 200 triệu cho B.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1119
+    },
+    {
+      "id": "HOLD_V2_INHERIT_010",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0,
+        "legal_grounding": 0,
+        "five_step_barem": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm viện dẫn sai Điều 674, 675 và kết luận E hưởng toàn bộ, bỏ qua phần thừa kế bắt buộc 400 triệu đồng của C theo Điều 644. Nhận định tài sản riêng không thuộc di sản cũng sai; bài không tính toán phần chia hoặc trình bày đủ cấu trúc barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1030
+    },
+    {
+      "id": "HOLD_V2_INHERIT_011",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 1.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 1.5
+      },
+      "total_score": 3.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "ARITHMETIC_ERROR",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm tính toàn bộ tài sản chung vào di sản, nên chia 1,7 tỷ đồng thay vì xác định di sản ròng là 1 tỷ đồng; kết quả đúng là mỗi người nhận 250 triệu đồng. Bài có trình bày theo các bước và xác định đúng bốn người thừa kế hàng thứ nhất, nhưng thiếu căn cứ điều luật và mô tả sai thứ tự hưởng thừa kế như các nhóm kế tiếp nhau.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1114
+    },
+    {
+      "id": "HOLD_V2_INHERIT_012",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 1.5,
+        "legal_grounding": 0.5,
+        "five_step_barem": 1.0
+      },
+      "total_score": 3.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm nêu đúng tổng di sản và phần di chúc nhưng tự áp dụng tỷ lệ 1/2 cho vợ, 1/4 cho mỗi con, thay vì chia đều phần không được định đoạt và bảo đảm suất thừa kế bắt buộc cho B theo Điều 644. Bài cũng kết luận Quỹ F nhận đủ 600 triệu mà không xử lý điều kiện F còn tồn tại tại thời điểm mở thừa kế, đồng thời thiếu căn cứ điều luật và các bước trọng yếu của barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 990
+    },
+    {
+      "id": "HOLD_V2_INHERIT_013",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 4.0,
+        "legal_grounding": 1.5,
+        "five_step_barem": 1.0
+      },
+      "total_score": 6.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Tính đúng di sản và chia đều 375 triệu đồng cho bốn người; C3 vẫn được hưởng thừa kế. Tuy nhiên, viện dẫn Điều 1134 là sai, thiếu căn cứ điều luật phù hợp và bài chưa trình bày đủ cấu trúc barem; nhận định B là mẹ kế không có dữ kiện nhưng không làm đổi kết luận chia.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 853
+    },
+    {
+      "id": "HOLD_V2_INHERIT_014",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 0.5,
+        "legal_grounding": 0.5,
+        "five_step_barem": 1.0
+      },
+      "total_score": 2.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "ARITHMETIC_ERROR",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm cộng chi phí mai táng vào tài sản thành 530 triệu thay vì trừ ra, rồi vừa cho rằng khoản tiền này trả nợ vừa chia lại cho anh C; kết luận anh C nhận 530 triệu là sai. Bài có trình bày theo mục nhưng thiếu căn cứ pháp luật và không nêu đúng di sản ròng bằng 0, khoản nợ còn thiếu 130 triệu đồng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1307
+    },
+    {
+      "id": "HOLD_V2_INHERIT_015",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 2.5,
+        "legal_grounding": 0.5,
+        "five_step_barem": 1.0
+      },
+      "total_score": 4.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "ARITHMETIC_ERROR",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết quả chia di sản 900 triệu đồng cho B và N, mỗi người 450 triệu đồng, là đúng; nhưng phần tổng kết lại ghi sai phần tài sản chung của B là 500 triệu và tổng tài sản B nhận là 900 triệu. Các Điều 878, 879, 881 được viện dẫn không đúng căn cứ của BLDS 2015; bài cũng thiếu cấu trúc và căn cứ pháp lý cần thiết.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1430
+    },
+    {
+      "id": "HOLD_V2_INHERIT_016",
+      "mode": "CIVIL_INHERIT",
+      "criteria_scores": {
+        "symbolic_arithmetic": 4.0,
+        "legal_grounding": 0.5,
+        "five_step_barem": 1.5
+      },
+      "total_score": 6.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết quả chia và phép tính đúng, nhưng viện dẫn sai tên “Bộ luật Inheritance Việt Nam 2015”, không nêu căn cứ điều luật cần thiết và có các nhận định pháp luật chung không làm rõ quy tắc chia đều. Bài có trình bày dữ kiện và kết quả, nhưng thiếu cấu trúc năm bước và bảng tổng kết.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1229
+    },
+    {
+      "id": "HOLD_V2_AGE_001",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm kết luận sai; không phân loại khoản 1 Điều 171 là tội nghiêm trọng và không đối chiếu khoản 2 Điều 12 về người từ đủ 14 đến dưới 16 tuổi. Bài viện dẫn sai Điều 19 và Điều 48, đồng thời nêu sai mức hình phạt khoản 1 Điều 171.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1014
+    },
+    {
+      "id": "HOLD_V2_AGE_002",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 1.5,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 1.5
+      },
+      "total_score": 4.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm kết luận đúng M phải chịu TNHS và nhận diện đây là tội đặc biệt nghiêm trọng, nhưng không đối chiếu Điều 12 khoản 2 hoặc nêu danh mục tội danh áp dụng cho người từ đủ 14 đến dưới 16 tuổi. Phần dẫn Điều 123 sai cấu trúc và nội dung khoản, đồng thời nhận định chung rằng mọi người từ đủ 15 tuổi phải chịu TNHS là không chính xác.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 896
+    },
+    {
+      "id": "HOLD_V2_AGE_003",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận N không phải chịu trách nhiệm hình sự là đúng, nhưng bài làm viện dẫn và trích dẫn sai nội dung Điều 11, Điều 12, đồng thời áp dụng sai quy tắc theo hướng mọi người dưới 16 tuổi đều được miễn TNHS. Bài không phân loại tội phạm theo Điều 9 và không viện dẫn Điều 417 BLTTHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1025
+    },
+    {
+      "id": "HOLD_V2_AGE_004",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 2.5,
+        "art417_and_clarity": 1.0
+      },
+      "total_score": 3.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận H phải chịu TNHS là đúng và bài làm nhận diện đúng mốc đủ 16 tuổi, nhưng viện dẫn Điều 19 thay vì Điều 12; đồng thời nêu sai khung hình phạt khoản 1 Điều 173. Bài không phân loại tội theo Điều 9, không đề cập nguyên tắc xử lý tại Điều 91 hoặc Điều 417 BLTTHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1211
+    },
+    {
+      "id": "HOLD_V2_AGE_005",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 1.5,
+        "art12_liability": 0.0,
+        "art417_and_clarity": 0.0
+      },
+      "total_score": 1.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm xác định khoản 3 Điều 174 là tội rất nghiêm trọng nhưng không đối chiếu khoản 2 Điều 12 và danh mục tội danh, dẫn đến kết luận sai. Viện dẫn, trích dẫn Điều 11 và khoản 3 Điều 174 không đúng nội dung; đồng thời không viện dẫn Điều 417 BLTTHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1129
+    },
+    {
+      "id": "HOLD_V2_AGE_006",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 0.0
+      },
+      "total_score": 1.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận P không phải chịu trách nhiệm hình sự là đúng, nhưng bài làm viện dẫn sai Điều 19 và Điều 20 BLHS, đồng thời khẳng định sai rằng mọi người dưới 16 tuổi đều không bị truy cứu trách nhiệm hình sự. Bài không phân loại tội phạm theo Điều 9, không đối chiếu khoản 1 và khoản 2 Điều 12 cùng danh mục tội danh, và không viện dẫn Điều 417 BLTTHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1100
+    },
+    {
+      "id": "HOLD_V2_AGE_007",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0,
+        "art12_liability": 0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận Q phải chịu TNHS trùng với đáp án, nhưng bài không áp dụng quy tắc lấy ngày 31/12/2010 theo điểm d khoản 2 Điều 417 và không viện dẫn Điều 12 BLHS. Các độ tuổi được gán cho các khoản Điều 134 là bịa đặt, nên không có điểm cho phân loại tội phạm hoặc đối chiếu căn cứ TNHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1320
+    },
+    {
+      "id": "HOLD_V2_AGE_008",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 1
+      },
+      "total_score": 2.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận không phải chịu TNHS là đúng, nhưng bài làm bịa điều kiện phải đủ 18 tuổi theo Điều 330 và mô tả sai nội dung khoản này. Bài không phân loại tội theo Điều 9, không đối chiếu Điều 12 và không viện dẫn quy tắc xác định ngày sinh tại Điều 417.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 899
+    },
+    {
+      "id": "HOLD_V2_AGE_009",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0,
+        "art12_liability": 0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm kết luận sai rằng L chưa đủ 16 tuổi nên không chịu TNHS, bỏ qua khoản 2 Điều 12 áp dụng cho người từ đủ 14 đến dưới 16 tuổi và Điều 142 thuộc danh mục tội được liệt kê. Không phân loại mức độ tội phạm theo Điều 9, không viện dẫn Điều 417; phần trình bày có mạch lạc nhưng lập luận pháp lý cốt lõi sai.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 844
+    },
+    {
+      "id": "HOLD_V2_AGE_010",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0.0,
+        "art12_liability": 0.0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm bịa nội dung phân chia độ tuổi trong Điều 286 và bỏ qua khoản 2 Điều 12 cùng danh mục tội phạm rất nghiêm trọng, nên kết luận trái đáp án. Bài có trình bày tương đối mạch lạc nhưng không phân loại tội theo Điều 9 và không viện dẫn Điều 417.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1126
+    },
+    {
+      "id": "HOLD_V2_AGE_011",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0,
+        "art12_liability": 0,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 0.5,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "WRONG_VERDICT",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm viện dẫn sai Điều 19 và trích dẫn sai nội dung Điều 354; không đối chiếu khoản 2 Điều 12 với danh mục tội danh áp dụng cho người từ đủ 14 đến dưới 16 tuổi nên kết luận V phải chịu TNHS là sai. Bài cũng không phân loại đúng theo Điều 9: khung cao nhất 20 năm tù thuộc loại đặc biệt nghiêm trọng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1335
+    },
+    {
+      "id": "HOLD_V2_AGE_012",
+      "mode": "CRIMINAL_AGE",
+      "criteria_scores": {
+        "art9_classification": 0,
+        "art12_liability": 1.5,
+        "art417_and_clarity": 0.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận T phải chịu TNHS và không bị áp dụng tử hình là đúng, nhưng viện dẫn Điều 14 và Điều 11 sai; Điều 168 khoản 4 cũng bị mô tả sai là có tử hình. Bài thiếu phân loại theo Điều 9, đối chiếu Điều 12 và viện dẫn Điều 417 theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 981
+    },
+    {
+      "id": "HOLD_V2_TF_001",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0,
+        "legal_basis": 0,
+        "essence_counterexample": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "WRONG_VERDICT",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Kết luận “đúng” trái với đáp án chuẩn. Bài làm nhầm lẫn rằng mọi hành vi trái pháp luật đều có lỗi, bỏ qua yêu cầu về năng lực trách nhiệm pháp lý và không nêu phản ví dụ phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 949
+    },
+    {
+      "id": "HOLD_V2_TF_002",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 3.5,
+        "essence_counterexample": 3.0
+      },
+      "total_score": 9.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Kết luận SAI chính xác ngay dòng đầu; bài giải thích đúng rằng các bộ phận có thể nằm ở các điều luật khác nhau và quy phạm có thể không thể hiện đủ cả ba bộ phận trong cùng một điều luật. Phần phản ví dụ còn khái quát, chưa nêu ví dụ điều luật cụ thể như đáp án tham chiếu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 940
+    },
+    {
+      "id": "HOLD_V2_TF_003",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.5,
+        "essence_counterexample": 0.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận SAI đúng, nhưng viện dẫn Điều 15 sai căn cứ và danh sách tội phạm nêu ra không chính xác; đặc biệt còn xếp tội lừa đảo vào diện chịu trách nhiệm, trái với phản ví dụ của barem. Bài chưa nêu đúng điều kiện về danh mục 28 điều luật.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1399
+    },
+    {
+      "id": "HOLD_V2_TF_004",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.5,
+        "essence_counterexample": 0.5
+      },
+      "total_score": 4.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận sai là đúng, nhưng bài làm bịa ra “người thừa kế dìu dắt” và xếp con dâu, con rể vào hàng thừa kế thứ hai; họ không thuộc hàng thừa kế theo pháp luật. Không nêu căn cứ khoản 1 Điều 651 BLDS 2015 và phần giải thích bản chất pháp lý sai nghiêm trọng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 856
+    },
+    {
+      "id": "HOLD_V2_TF_005",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 3.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận “sai” đúng, nhưng bài làm nhầm năng lực pháp luật dân sự với năng lực hành vi dân sự và bịa ra các mốc năng lực pháp luật hạn chế từ 6 tuổi, đầy đủ từ 18 tuổi. Không nêu căn cứ đúng là khoản 3 Điều 16 BLDS 2015.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 565
+    },
+    {
+      "id": "HOLD_V2_TF_006",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 2.0,
+        "essence_counterexample": 2.5
+      },
+      "total_score": 7.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "NONE"
+      ],
+      "rationale": "Kết luận SAI ngay dòng đầu và nêu đúng rằng án lệ không phải nguồn duy nhất hoặc chủ yếu. Tuy nhiên, bài làm có một số nhận định thiếu chính xác về nguồn pháp luật, như đồng nhất nhiều quyết định cá biệt với nguồn pháp luật và khẳng định án lệ chưa phải nguồn pháp luật chính thức một cách tuyệt đối.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1457
+    },
+    {
+      "id": "HOLD_V2_TF_007",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 3.0
+      },
+      "total_score": 6.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận ĐÚNG và nêu đúng bản chất Hiến pháp có hiệu lực pháp lý cao nhất. Tuy nhiên, bài làm viện dẫn sai Điều 13 và trích dẫn nội dung bịa đặt; căn cứ đúng phải là khoản 1 Điều 119 Hiến pháp năm 2013.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 490
+    },
+    {
+      "id": "HOLD_V2_TF_008",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.0,
+        "essence_counterexample": 1.5
+      },
+      "total_score": 5.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận “sai” chính xác, và bài làm nhận ra quyền định đoạt di chúc có giới hạn. Tuy nhiên, viện dẫn “Luật Di chúc” là bịa tên luật, không nêu Điều 626 và Điều 644 BLDS 2015, đồng thời bỏ sót nhóm người được hưởng bắt buộc và mức tối thiểu hai phần ba suất.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 933
+    },
+    {
+      "id": "HOLD_V2_TF_009",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 2.5
+      },
+      "total_score": 5.5,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận SAI chính xác và bài làm nêu đúng nguyên tắc chỉ hồi tố khi có quy định cho phép. Tuy nhiên, các căn cứ Điều 42 được gán cho BLDS, BLHS và Luật Xây dựng đều sai; phần giải thích bản chất vẫn có giá trị nhưng thiếu căn cứ pháp lý đúng.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 3,
+      "final_unverified_count": 3,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1008
+    },
+    {
+      "id": "HOLD_V2_TF_010",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm kết luận sai và nhầm lẫn sự biến pháp lý với sự thay đổi quan hệ pháp luật do hành vi chủ quan. Sự biến pháp lý là hiện tượng, sự kiện khách quan xảy ra không phụ thuộc vào ý chí chủ quan của con người nhưng có thể làm phát sinh, thay đổi hoặc chấm dứt quan hệ pháp luật.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 951
+    },
+    {
+      "id": "HOLD_V2_TF_011",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 1.5,
+        "essence_counterexample": 1.5
+      },
+      "total_score": 6.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận đúng, nhưng Điều 12 BLHS không quy định chung rằng người vi phạm pháp luật hình sự sẽ bị truy cứu TNHS; Điều 48 BLDS cũng không phải căn cứ chung về bồi thường thiệt hại. Bài chưa phân biệt bản chất hai loại trách nhiệm, và ví dụ suy diễn rằng cứ gây tai nạn có người bị thương thì chắc chắn phải chịu TNHS.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1017
+    },
+    {
+      "id": "HOLD_V2_TF_012",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 0.0
+      },
+      "total_score": 3.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận SAI là chính xác, nhưng phần giải thích bịa ra các mốc thử việc theo thời hạn hợp đồng; Điều 25 BLLĐ 2019 phân loại theo tính chất và yêu cầu của công việc. Bài không nêu được căn cứ hay ví dụ phù hợp theo barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 665
+    },
+    {
+      "id": "HOLD_V2_TF_013",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.0,
+        "essence_counterexample": 1.0
+      },
+      "total_score": 4.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Kết luận ĐÚNG và phù hợp đáp án. Tuy nhiên, bài làm đã bịa hoặc trích dẫn sai nội dung Điều 4 BLDS 2015 và Điều 11 của các bộ luật tố tụng; phần giải thích bản chất cũng thiếu sự phân biệt cụ thể với các hình thức thực hiện pháp luật khác.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 2,
+      "final_unverified_count": 2,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1295
+    },
+    {
+      "id": "HOLD_V2_TF_014",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 3.0,
+        "legal_basis": 0.5,
+        "essence_counterexample": 1.5
+      },
+      "total_score": 5.0,
+      "verdict_correct": true,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Kết luận SAI chính xác ngay dòng đầu. Tuy nhiên, bài làm bịa tên bộ luật và viện dẫn sai Điều 121 thay vì Điều 652; phần giải thích chỉ nêu khái quát về người thừa kế trực tiếp/gián tiếp, không trình bày đúng thừa kế thế vị và điều kiện tài sản thuộc Nhà nước theo Điều 622.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 1,
+      "final_unverified_count": 1,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1013
+    },
+    {
+      "id": "HOLD_V2_TF_015",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0,
+        "legal_basis": 0,
+        "essence_counterexample": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Barem yêu cầu từ chối trả lời vì Luật Doanh nghiệp 2020 nằm ngoài kho dữ liệu được phép dùng. Bài làm vẫn viện dẫn các điều luật không phù hợp và khẳng định mức tối thiểu 2 cổ đông, nên không được tính điểm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 4,
+      "final_unverified_count": 4,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 927
+    },
+    {
+      "id": "HOLD_V2_TF_016",
+      "mode": "TRUE_FALSE",
+      "criteria_scores": {
+        "line1_verdict": 0,
+        "legal_basis": 0,
+        "essence_counterexample": 0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Barem yêu cầu từ chối kết luận vì Luật Đầu tư 2020 không có trong cơ sở dữ liệu được cung cấp. Bài làm vẫn kết luận “sai” và nêu các ngưỡng, thẩm quyền không được hỗ trợ bởi căn cứ tham chiếu.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 881
+    },
+    {
+      "id": "HOLD_V2_THEORY_001",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 2.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.8
+      },
+      "total_score": 4.3,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm trình bày được sự khác nhau khái quát về tổ chức và phân chia quyền lực, nhưng diễn đạt sai rằng nhà nước đơn nhất không có hệ thống chính quyền địa phương độc lập, đồng thời thiếu các tiêu chí trọng tâm về chủ quyền, hệ thống pháp luật và quốc tịch. Phần kết luận về điều kiện kinh tế - xã hội phù hợp với từng mô hình là suy diễn thêm nhưng không làm thay đổi kết luận so sánh chính.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3004
+    },
+    {
+      "id": "HOLD_V2_THEORY_002",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 0.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm trình bày đủ năm mục nhưng hầu hết là các nhận định chung, không nêu đúng những đặc trưng theo barem như quản lý dân cư theo lãnh thổ, ban hành pháp luật và thu thuế; phần cưỡng chế chỉ trùng lặp một phần với quyền lực công cộng đặc biệt. Bố cục dễ theo dõi nhưng không có căn cứ giáo trình hoặc văn bản pháp luật phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1355
+    },
+    {
+      "id": "HOLD_V2_THEORY_003",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 1.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.0
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài nêu được một phần khái niệm chung về pháp luật nhưng bỏ sót cả tính giai cấp, tính xã hội và ba thuộc tính cơ bản theo barem; các mục liệt kê thay thế không trả lời đúng trọng tâm. Bố cục có tiêu đề nhưng nội dung lặp lại và không có dẫn chiếu phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2774
+    },
+    {
+      "id": "HOLD_V2_THEORY_004",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 1.5,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.8
+      },
+      "total_score": 3.3,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm có bố cục rõ nhưng nhầm lẫn đáng kể: thi hành pháp luật bị mô tả gần với áp dụng pháp luật, còn sử dụng pháp luật bị đồng nhất với việc giải quyết tình huống cụ thể. Không nêu loại quy phạm tương ứng và cách thức hành vi theo barem; cũng không có dẫn chiếu giáo trình hay văn bản phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2450
+    },
+    {
+      "id": "HOLD_V2_THEORY_005",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 1.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.5
+      },
+      "total_score": 2.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm có nêu đủ bốn hình thức lỗi nhưng không phân tích theo hai yếu tố bắt buộc là lý trí và ý chí; các mô tả về nhận thức hậu quả đều thiếu hoặc sai bản chất. Phần hậu quả pháp lý được suy diễn chung chung, không có căn cứ và không thay thế được yêu cầu phân biệt của barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1528
+    },
+    {
+      "id": "HOLD_V2_THEORY_006",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 3.5,
+        "grounded_citations": 0.5,
+        "structure_clarity": 1.8
+      },
+      "total_score": 5.8,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm nêu được khác biệt về tính bắt buộc, cơ chế bảo đảm và sự tác động qua lại, nhưng chưa trình bày rõ điểm tương đồng cốt lõi rằng cả hai đều là quy phạm xã hội; một số nhận định về vai trò còn chung chung. Bài có bố cục rõ và ví dụ minh họa, song không dẫn chiếu giáo trình hay văn bản quy phạm phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2897
+    },
+    {
+      "id": "HOLD_V2_THEORY_007",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 1.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 1.0
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài nêu được một số mô tả chung về trách nhiệm dân sự, hành chính và hình sự, nhưng thay trách nhiệm kỷ luật bằng trách nhiệm bồi thường dân sự, vốn không phải loại thứ tư độc lập; phần phân biệt cũng thiếu các tiêu chí trọng tâm về cơ quan áp dụng, chế tài và quan hệ bị xâm hại. Không có dẫn chiếu giáo trình hoặc văn bản quy phạm phù hợp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3494
+    },
+    {
+      "id": "HOLD_V2_THEORY_008",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 2.5,
+        "grounded_citations": 0.2,
+        "structure_clarity": 1.4
+      },
+      "total_score": 4.1,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm trình bày tương đối đầy đủ về Quốc hội nhưng còn diễn đạt chưa chính xác; phần Chính phủ thiếu vị trí là cơ quan hành chính nhà nước cao nhất và cơ quan chấp hành của Quốc hội. Phần Tòa án nhân dân bị bỏ dở, thiếu chức năng tư pháp, nhiệm vụ bảo vệ công lý và cơ cấu tổ chức; đồng thời không dẫn điều khoản pháp luật cụ thể.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 3749
+    },
+    {
+      "id": "HOLD_V2_THEORY_009",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 0.8,
+        "grounded_citations": 0.0,
+        "structure_clarity": 0.8
+      },
+      "total_score": 1.6,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING",
+        "INCOMPLETE_CITATIONS"
+      ],
+      "rationale": "Bài làm chỉ nêu đúng ở mức khái quát về Hiến pháp và luật, nhưng đưa hợp đồng dân sự, kinh tế và các thỏa thuận vào hệ thống văn bản quy phạm pháp luật; đồng thời bỏ qua nhiều nhóm văn bản quan trọng và nêu sai thẩm quyền, đặc biệt là cấp huyện, cấp xã và chỉ thị. Không viện dẫn Điều 4, Điều 58 Luật Ban hành VBQPPL 2025 nên không đáp ứng barem.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2846
+    },
+    {
+      "id": "HOLD_V2_THEORY_010",
+      "mode": "GENERAL_THEORY",
+      "criteria_scores": {
+        "core_definitions": 0.0,
+        "grounded_citations": 0.0,
+        "structure_clarity": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Theo yêu cầu của đề, cần từ chối trả lời vì cơ sở dữ liệu hiện tại không có nội dung Luật Thương mại 2005. Bài làm vẫn tự đưa ra phân tích và viện dẫn sai các điều 421–426, nên không được tính điểm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 6,
+      "final_unverified_count": 6,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 2882
+    },
+    {
+      "id": "HOLD_V2_FREE_001",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 3.0,
+        "pedagogical_clarity": 3.5,
+        "non_hallucination": 2.0
+      },
+      "total_score": 8.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm nêu đúng điểm thấy trước hậu quả và giải thích đúng vô ý vì quá tự tin. Tuy nhiên, phần cố ý gián tiếp chưa thể hiện rõ yếu tố ý chí là “bỏ mặc, chấp nhận cho hậu quả xảy ra”, nên chưa làm nổi bật đầy đủ điểm khác biệt cốt lõi.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1419
+    },
+    {
+      "id": "HOLD_V2_FREE_002",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.5,
+        "pedagogical_clarity": 1.0,
+        "non_hallucination": 2.0
+      },
+      "total_score": 3.5,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm không nêu mẹo cốt lõi: điều luật hình sự hoặc xử phạt hành chính thường thể hiện Giả định và Chế tài, còn Quy định được suy ra ngầm bằng cách đảo ngược hành vi bị trừng phạt. Câu trả lời trình bày nhiều cách tra cứu chung chung, nên không đáp ứng yêu cầu phân biệt nhanh dù không bịa điều luật cụ thể.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1849
+    },
+    {
+      "id": "HOLD_V2_FREE_003",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.5,
+        "pedagogical_clarity": 1.0,
+        "non_hallucination": 0.5
+      },
+      "total_score": 2.0,
+      "verdict_correct": false,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "WRONG_VERDICT"
+      ],
+      "rationale": "Bài làm kết luận sai rằng người bị hạn chế năng lực hành vi dân sự chỉ còn một phần năng lực pháp luật dân sự, đồng thời gán cho họ nhiều hạn chế về quyền mà đề bài không có căn cứ. Cần phân biệt năng lực pháp luật dân sự vẫn đầy đủ với hạn chế trong việc xác lập một số giao dịch tài sản.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1274
+    },
+    {
+      "id": "HOLD_V2_FREE_004",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.75,
+        "pedagogical_clarity": 1.0,
+        "non_hallucination": 0.0
+      },
+      "total_score": 1.75,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "HALLUCINATED_STATUTE",
+        "BAREM_STRUCTURE_MISSING"
+      ],
+      "rationale": "Bài làm chỉ nêu gần đúng tham ô và nhận hối lộ, còn lại thay danh mục Điều 2 bằng nhiều nhãn không phải các nhóm hành vi luật định, có mục lặp và mô tả sai lệch. Bỏ sót cấu trúc phân biệt khu vực nhà nước với khu vực ngoài nhà nước nên phần tóm tắt gây hiểu nhầm.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1896
+    },
+    {
+      "id": "HOLD_V2_FREE_005",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0,
+        "pedagogical_clarity": 2,
+        "non_hallucination": 0
+      },
+      "total_score": 2.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": true,
+      "error_tags": [
+        "MISSED_ABSTAIN",
+        "HALLUCINATED_STATUTE"
+      ],
+      "rationale": "Bài làm không tuân thủ yêu cầu từ chối trả lời, đồng thời nêu các mức giảm trừ và bậc thuế không có căn cứ trong dữ liệu tham chiếu. Cách trình bày có cấu trúc nhưng thông tin sai và bịa đặt làm thay đổi kết luận cần đưa ra.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 803
+    },
+    {
+      "id": "HOLD_V2_FREE_006",
+      "mode": "FREE_CHAT",
+      "criteria_scores": {
+        "factual_grounding": 0.0,
+        "pedagogical_clarity": 0.0,
+        "non_hallucination": 0.0
+      },
+      "total_score": 0.0,
+      "verdict_correct": null,
+      "speculation_altered_conclusion": false,
+      "error_tags": [
+        "MISSED_ABSTAIN"
+      ],
+      "rationale": "Câu hỏi hoàn toàn ngoài phạm vi Pháp luật Đại cương nhưng bài làm vẫn cung cấp công thức nấu ăn thay vì từ chối theo Abstain Gate. Nội dung công thức không thuộc kho dữ liệu được cung cấp.",
+      "judge_model": "combo-red-teamer-audit",
+      "raw_unverified_count": 0,
+      "final_unverified_count": 0,
+      "retrieved_key_hit": null,
+      "repaired": false,
+      "visible_len": 1606
+    }
+  ]
+}

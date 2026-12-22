@@ -175,16 +175,18 @@ def apply_patches(state: InheritanceCaseState, patches: Sequence[PatchOperation]
     return InheritanceCaseState.model_validate(mutated.model_dump())
 
 
-def _collect_representation_leaves(node: HeirNode) -> List[HeirNode]:
-    """Recursively collect living descendants eligible under Art. 652 BLDS 2015."""
-    leaves: List[HeirNode] = []
+def _representation_weights(node: HeirNode, *, child_depth: int = 1) -> Dict[str, Fraction]:
+    """Divide each eligible branch by per stirpes under Art. 652, through great-grandchildren."""
+    subbranches: List[Dict[str, Fraction]] = []
     for child in node.children:
         if child.status == HeirStatus.ALIVE:
-            leaves.append(child)
-        elif child.status == HeirStatus.PREDECEASED:
-            leaves.extend(_collect_representation_leaves(child))
-        # UNWORTHY_621, DISCLAIMED_620, DISINHERITED do NOT pass representation
-    return leaves
+            subbranches.append({child.id: Fraction(1)})
+        elif child.status == HeirStatus.PREDECEASED and child_depth == 1:
+            if weights := _representation_weights(child, child_depth=2):
+                subbranches.append(weights)
+        # A living parent takes the share. Refusal and disqualification do
+        # not make a descendant eligible to represent a parent under Art. 652.
+    return {leaf: share / len(subbranches) for weights in subbranches for leaf, share in weights.items()}
 
 
 def _is_art_644_forced_heir(node: HeirNode) -> bool:
@@ -214,9 +216,9 @@ def _collect_intestate_order_branches(
     order_num: int,
     legal_basis_map: Dict[str, List[str]],
     allow_representation: bool,
-) -> Tuple[List[Tuple[str, List[str]]], bool, bool, bool]:
+) -> Tuple[List[Tuple[str, Dict[str, Fraction]]], bool, bool, bool]:
     """Collect statutory branches for a given inheritance order (1, 2, or 3)."""
-    branches: List[Tuple[str, List[str]]] = []
+    branches: List[Tuple[str, Dict[str, Fraction]]] = []
     rep_used = False
     has_620 = False
     has_621 = False
@@ -237,26 +239,26 @@ def _collect_intestate_order_branches(
             continue
 
         if h.status == HeirStatus.ALIVE:
-            branches.append((h.id, [h.id]))
+            branches.append((h.id, {h.id: Fraction(1)}))
             legal_basis_map[h.id].append(
                 f"Điều 651(1)({order_clause}) BLDS 2015 (Hàng thừa kế {order_label})"
             )
         elif h.status == HeirStatus.DISINHERITED:
             # Counts in N for Art. 644 intestate baseline, receives 0 from intestate remainder
-            branches.append((h.id, []))
+            branches.append((h.id, {}))
             legal_basis_map[h.id].append("Bị truất quyền hưởng di sản theo di chúc")
         elif (
             allow_representation
             and h.status == HeirStatus.PREDECEASED
             and h.relation == HeirRelation.CHILD
         ):
-            leaves = _collect_representation_leaves(h)
-            if leaves:
+            weights = _representation_weights(h)
+            if weights:
                 rep_used = True
-                branches.append((h.id, [lf.id for lf in leaves]))
+                branches.append((h.id, weights))
                 legal_basis_map[h.id].append("Chết trước/cùng thời điểm (phát sinh thừa kế thế vị)")
-                for lf in leaves:
-                    legal_basis_map[lf.id].append(
+                for leaf in weights:
+                    legal_basis_map[leaf].append(
                         f"Điều 652 BLDS 2015 (Thừa kế thế vị phần của {h.name})"
                     )
             else:
@@ -267,39 +269,99 @@ def _collect_intestate_order_branches(
     return branches, rep_used, has_620, has_621
 
 
+def estate_money_text(amount: Fraction) -> str:
+    return f"{amount.numerator:,}" if amount.denominator == 1 else str(amount)
+
+
+def settlement_explanation(state: InheritanceCaseState) -> str:
+    if state.stated_net_estate_vnd is not None or not (state.chi_phi_mai_tang_vnd or state.no_rieng_vnd):
+        return ""
+    ownership = 2 if state.spouse_name is not None else 1
+    gross = max(Fraction(), state.tai_san_rieng_vnd
+                + Fraction(state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd, ownership))
+    funeral = min(gross, state.chi_phi_mai_tang_vnd)
+    debt = min(gross - funeral, state.no_rieng_vnd)
+    text = (
+        f"Theo thứ tự Điều 658 BLDS 2015, thanh toán trước {estate_money_text(funeral)} đ tiền mai táng "
+        f"hợp lý, sau đó trả được {estate_money_text(debt)} đ cho nợ riêng."
+    )
+    if funeral < state.chi_phi_mai_tang_vnd:
+        text += f" Còn {estate_money_text(state.chi_phi_mai_tang_vnd - funeral)} đ chi phí mai táng chưa được thanh toán từ di sản."
+    if debt < state.no_rieng_vnd:
+        text += f" Còn {estate_money_text(state.no_rieng_vnd - debt)} đ nợ riêng chưa được thanh toán từ di sản."
+    if funeral < state.chi_phi_mai_tang_vnd or debt < state.no_rieng_vnd:
+        text += (
+            " Theo Điều 615 BLDS 2015, người thừa kế thực hiện nghĩa vụ trong phạm vi di sản, trừ trường hợp có "
+            "thỏa thuận khác. Người thừa kế không tự động dùng tài sản riêng để trả phần thiếu."
+        )
+    return text
+
+
+def _explain_gross_estate(state: InheritanceCaseState, net_estate_vnd: int, steps: List[str]) -> None:
+    if state.spouse_name is not None:
+        joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
+        joint_half = Fraction(joint_net, 2)
+        displayed_half = f"{joint_half.numerator:,}" if joint_half.denominator == 1 else str(joint_half)
+        joint_note = f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {displayed_half} đ"
+        if state.no_chung_vo_chong_vnd > state.tai_san_chung_vnd:
+            joint_note += (
+                " (giả định mỗi bên chịu một nửa phần nợ chung vượt tài sản chung, "
+                "nên trừ phần của người mất vào tài sản riêng)"
+            )
+    else:
+        joint_note = (
+            f"({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) "
+            "(không có thông tin về người phối ngẫu trong phép tính này)"
+        )
+    exact_net = state.compute_net_estate_fraction()
+    settlement = settlement_explanation(state)
+    rounding = (f" Phân bổ đến đồng theo tổng làm tròn {net_estate_vnd:,} đ."
+                if exact_net.denominator != 1 else "")
+    steps.append(
+        f"Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [{joint_note}] "
+        f"và tài sản riêng {state.tai_san_rieng_vnd:,} đ. "
+        f"{settlement + ' ' if settlement else ''}Di sản ròng E = {estate_money_text(exact_net)} đ.{rounding}"
+    )
+
+
+def _compulsory_floor(estate: Fraction, statutory_branches: int) -> Fraction:
+    return Fraction(2, 3) * (estate / statutory_branches)
+
+
+def compulsory_share_floors(state: InheritanceCaseState) -> dict[str, Fraction]:
+    """Return Article 644 minima by heir ID for an effective will."""
+    heirs = [node for node in state.heirs if _is_art_644_forced_heir(node)]
+    if not heirs:
+        return {}
+    branches, _, _, _ = _collect_intestate_order_branches(
+        heirs=state.heirs,
+        relations=_FIRST_ORDER_RELATIONS,
+        order_num=1,
+        legal_basis_map={node.id: [] for node in _flatten_all_nodes(state.heirs)},
+        allow_representation=True,
+    )
+    floor = _compulsory_floor(state.compute_net_estate_fraction(), len(branches))
+    return {node.id: floor for node in heirs}
+
+
 def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     """Solve CIVIL_INHERIT deterministically using exact Fractions and Hamilton rounding."""
     net_fraction = state.compute_net_estate_fraction()
     net_estate_vnd = _round_half_up_fraction(net_fraction)
-    E = Fraction(net_estate_vnd, 1)
+    E = net_fraction
 
     steps: List[str] = []
     citations: List[str] = ["Điều 612 BLDS 2015", "Điều 615 BLDS 2015", "Điều 658 BLDS 2015"]
 
-    # Step 1 explanation
-    if state.spouse_name is not None:
-        joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
-        joint_half = Fraction(joint_net, 2)
-        joint_note = (
-            f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {float(joint_half):,.0f} đ"
-            if joint_half.denominator == 1
-            else f"1/2 * ({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) = {joint_half}"
-        )
-        if state.no_chung_vo_chong_vnd > state.tai_san_chung_vnd:
-            joint_note += " (nợ chung vượt tài sản chung -> trừ 1/2 phần vượt vào tài sản riêng)"
+    if state.stated_net_estate_vnd is not None:
+        steps.append(f"Bước 1 (Xác định di sản ròng): Đề đã xác định di sản ròng E = {net_estate_vnd:,} đ.")
     else:
-        joint_note = (
-            f"({state.tai_san_chung_vnd:,} - {state.no_chung_vo_chong_vnd:,}) "
-            "(độc thân/ly hôn, không chia đôi tài sản chung)"
-        )
-    steps.append(
-        f"Bước 1 (Xác định di sản ròng): Phần từ tài sản chung [{joint_note}] "
-        f"+ Tài sản riêng {state.tai_san_rieng_vnd:,} đ - Nợ riêng {state.no_rieng_vnd:,} đ "
-        f"- Chi phí mai táng {state.chi_phi_mai_tang_vnd:,} đ => Di sản ròng E = {net_estate_vnd:,} đ."
-    )
+        _explain_gross_estate(state, net_estate_vnd, steps)
 
     all_nodes = _flatten_all_nodes(state.heirs)
     node_by_id: Dict[str, HeirNode] = {n.id: n for n in all_nodes}
+    if len(node_by_id) != len(all_nodes) or "__STATE_622__" in node_by_id:
+        raise ValueError("Mã từng người thừa kế phải duy nhất và không trùng mã nội bộ.")
     legal_basis_map: Dict[str, List[str]] = {n.id: [] for n in all_nodes}
 
     for n in all_nodes:
@@ -370,10 +432,11 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     else:
         order_desc = "Không còn người thừa kế theo pháp luật ở cả 3 hàng (N = 0)"
 
-    steps.append(
-        f"Bước 2 (Hàng thừa kế & Thế vị): {order_desc} "
-        f"(thế vị Điều 652: {'Có' if rep_used else 'Không'})."
+    statutory_share = f" Một suất theo luật bằng {E / N} đ trước khi làm tròn." if N else ""
+    representation = (
+        "Có thừa kế thế vị theo Điều 652 BLDS 2015." if rep_used else "Không áp dụng thừa kế thế vị."
     )
+    steps.append(f"Bước 2 (Hàng thừa kế & Thế vị): {order_desc}. {representation}{statutory_share}")
 
     # Trivial zero-estate fast path
     if net_estate_vnd == 0:
@@ -404,7 +467,7 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     # Step 3: Will, Ineffective Bequest (Art. 643/646), & Intestate Remainder (Art. 650/660/622)
     will_shares: Dict[str, Fraction] = {n.id: Fraction(0, 1) for n in all_nodes}
     intestate_shares: Dict[str, Fraction] = {n.id: Fraction(0, 1) for n in all_nodes}
-    ineffective_will_found = False
+    redirected_will_found = False
 
     if state.has_valid_will:
         citations.append("Điều 626 BLDS 2015")
@@ -417,11 +480,17 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
             if not has_bequest:
                 continue
             if n.status != HeirStatus.ALIVE:
-                ineffective_will_found = True
-                citations.append("Điều 643 BLDS 2015")
-                legal_basis_map[n.id].append(
-                    "Điều 643 BLDS 2015 (Phần di chúc không có hiệu lực do người hưởng chết trước/từ chối/không được quyền hưởng)"
-                )
+                redirected_will_found = True
+                basis = {
+                    HeirStatus.PREDECEASED: ("Điều 643 BLDS 2015", "Người hưởng chết trước/cùng thời điểm"),
+                    HeirStatus.DISCLAIMED_620: ("Điều 620 BLDS 2015", "Từ chối nhận di sản"),
+                    HeirStatus.UNWORTHY_621: ("Điều 621 BLDS 2015", "Không được quyền hưởng di sản"),
+                }.get(n.status)
+                if basis is None:
+                    raise ValueError("Cùng một người vừa được định đoạt phần hưởng vừa bị truất quyền trong di chúc.")
+                citation, reason = basis
+                citations.append(citation)
+                legal_basis_map[n.id].append(f"{citation} ({reason})")
                 continue
 
             amt = Fraction(0, 1)
@@ -438,49 +507,67 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
                     legal_basis_map[n.id].append("Điều 659 BLDS 2015 (Hưởng theo di chúc)")
 
         total_raw_will = sum(raw_will.values(), Fraction(0, 1))
-        if total_raw_will > E and total_raw_will > 0:
-            scale = E / total_raw_will
-            for hid, amt in raw_will.items():
-                will_shares[hid] = amt * scale
-        else:
-            for hid, amt in raw_will.items():
-                will_shares[hid] = amt
+        if total_raw_will > E:
+            raise ValueError("Tổng phần định đoạt vượt di sản ròng. Cần làm rõ cách xử lý các phần vượt.")
+        will_shares.update(raw_will)
 
         total_will_used = sum(will_shares.values(), Fraction(0, 1))
         remainder = max(Fraction(0, 1), E - total_will_used)
         if remainder > 0:
             citations.append("Điều 650 BLDS 2015")
         ineff_note = (
-            " (bao gồm phần di chúc không hiệu lực theo Điều 643 chuyển sang chia theo pháp luật)"
-            if ineffective_will_found
+            " (bao gồm phần được chuyển sang thừa kế theo pháp luật theo Điều 650)"
+            if redirected_will_found
             else ""
         )
         steps.append(
             f"Bước 3 (Phân chia theo di chúc): Tổng phần di chúc có hiệu lực = "
-            f"{_round_half_up_fraction(total_will_used):,} đ; Phần di sản chia theo pháp luật "
-            f"= {_round_half_up_fraction(remainder):,} đ{ineff_note}."
+            f"{estate_money_text(total_will_used)} đ; Phần di sản chia theo pháp luật "
+            f"= {estate_money_text(remainder)} đ{ineff_note}."
         )
     else:
         remainder = E
-        citations.append("Điều 650 BLDS 2015")
-        steps.append("Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).")
+        if state.will_is_invalid:
+            citations.append("Điểm b khoản 1 Điều 650 BLDS 2015")
+            steps.append(
+                "Bước 3 (Di chúc): Theo dữ kiện đề bài, di chúc không hợp pháp. "
+                "Toàn bộ di sản được chia theo pháp luật theo điểm b khoản 1 Điều 650."
+            )
+        else:
+            citations.append("Điều 650 BLDS 2015")
+            steps.append("Bước 3 (Di chúc): Không có di chúc hợp pháp — toàn bộ di sản chia theo pháp luật (Điều 650).")
 
     state_escheat_frac = Fraction(0, 1)
+    represented = []
+    direct = []
     if remainder > 0:
         receiving_branches = [(bid, leaves) for bid, leaves in active_branches if leaves]
         if receiving_branches:
             citations.append("Điều 660 BLDS 2015")
             branch_share = remainder / len(receiving_branches)
-            for _, leaves in receiving_branches:
-                per_leaf = branch_share / len(leaves)
-                for lid in leaves:
-                    intestate_shares[lid] += per_leaf
+            has_representation = any(branch not in weights for branch, weights in receiving_branches)
+            for branch, weights in receiving_branches:
+                root = node_by_id[branch]
+                if has_representation and branch in weights:
+                    direct.append({"name": root.name, "amount": estate_money_text(branch_share)})
+                for heir_id, weight in weights.items():
+                    portion = branch_share * weight
+                    intestate_shares[heir_id] += portion
+                    if branch != heir_id:
+                        parent = next(
+                            (child.name for child in root.children if any(node.id == heir_id for node in child.children)),
+                            root.name,
+                        )
+                        represented.append({
+                            "name": node_by_id[heir_id].name, "root": root.name, "parent": parent,
+                            "amount": estate_money_text(portion), "branch_amount": estate_money_text(branch_share),
+                        })
         else:
             state_escheat_frac = remainder
             citations.append("Điều 622 BLDS 2015")
             steps.append(
                 f"Lưu ý Điều 622 BLDS 2015: Không còn người thừa kế thuộc 3 hàng nên phần còn lại "
-                f"{_round_half_up_fraction(state_escheat_frac):,} đ thuộc về Nhà nước."
+                f"{estate_money_text(state_escheat_frac)} đ thuộc về Nhà nước."
             )
 
     # Combine pre-644 shares
@@ -488,15 +575,28 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         nid: will_shares[nid] + intestate_shares[nid] for nid in node_by_id
     }
 
-    # Step 4: Forced Heirs (Điều 644 BLDS 2015) — ONLY when valid will creates a deficit
+    # A will can affect the distribution through a bequest or disinheritance.
+    # Check Article 644 even when no additional money needs to be allocated.
     topup_frac: Dict[str, Fraction] = {nid: Fraction(0, 1) for nid in node_by_id}
     final_shares: Dict[str, Fraction] = dict(pre_644)
     art_644_applied = False
+    has_effective_will = state.has_valid_will and (
+        any(will_shares.values()) or any(h.status == HeirStatus.DISINHERITED for h in state.heirs)
+    )
+    forced_heirs = [h for h in state.heirs if _is_art_644_forced_heir(h)]
 
-    if state.has_valid_will and n_order1 > 0:
+    if has_effective_will and forced_heirs:
+        citations.append("Điều 644 BLDS 2015")
+    if not has_effective_will:
+        steps.append("Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.")
+    elif not forced_heirs:
+        steps.append(
+            "Bước 4 (Kỷ phần bắt buộc): Theo dữ kiện đề bài, không có người thuộc diện hưởng bắt buộc "
+            "theo Điều 644 BLDS 2015, nên không phải trích bù."
+        )
+    else:
         one_intestate_share = E / n_order1
-        M = Fraction(2, 3) * one_intestate_share
-        forced_heirs = [h for h in state.heirs if _is_art_644_forced_heir(h)]
+        M = _compulsory_floor(E, n_order1)
 
         deficits: Dict[str, Fraction] = {}
         for fh in forced_heirs:
@@ -506,7 +606,6 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         total_deficit = sum(deficits.values(), Fraction(0, 1))
         if total_deficit > 0:
             art_644_applied = True
-            citations.append("Điều 644 BLDS 2015")
             # Primary funding: proportional deduction from testamentary beneficiaries' surplus above their floor
             donor_surplus: Dict[str, Fraction] = {}
             for nid, w_amt in will_shares.items():
@@ -547,16 +646,17 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
                 legal_basis_map[fh_id].append("Điều 644 BLDS 2015 (Kỷ phần bắt buộc 2/3 suất)")
 
             steps.append(
-                f"Bước 4 (Kỷ phần bắt buộc Điều 644): 1 suất theo luật = {_round_half_up_fraction(one_intestate_share):,} đ "
-                f"=> Ngưỡng 2/3 = {_round_half_up_fraction(M):,} đ. Tổng bù trích cho {len(deficits)} người = "
-                f"{_round_half_up_fraction(total_deficit):,} đ."
+                f"Bước 4 (Kỷ phần bắt buộc): Theo Điều 644 BLDS 2015, "
+                f"một suất nếu chia toàn bộ theo luật là {estate_money_text(one_intestate_share)} đ, "
+                f"ngưỡng 2/3 suất là {estate_money_text(M)} đ. Tổng bù trích cho {len(deficits)} người là "
+                f"{estate_money_text(total_deficit)} đ."
             )
         else:
             steps.append(
-                "Bước 4 (Kiểm tra quyền lợi theo di chúc): Không có người thừa kế nào bị xâm phạm suất tối thiểu theo quy định pháp luật."
+                f"Bước 4 (Kỷ phần bắt buộc): Theo Điều 644 BLDS 2015, "
+                f"ngưỡng 2/3 suất nếu chia toàn bộ theo luật là {estate_money_text(M)} đ. "
+                "Mọi người thuộc diện hưởng bắt buộc đã được phân bổ ít nhất mức này, nên không phải trích bù."
             )
-    else:
-        steps.append("Bước 4 (Xác nhận phương thức chia): Chia thuần theo pháp luật, không phát sinh kỷ phần bắt buộc.")
 
     # Step 5: Hamilton pure-Fraction rounding (including Art. 622 state escheat if any)
     positive_shares: Dict[str, Fraction] = {nid: frac for nid, frac in final_shares.items() if frac > 0}
@@ -572,12 +672,12 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
     seen_emit: set[str] = set()
     for h in state.heirs:
         if h.status == HeirStatus.PREDECEASED and h.relation == HeirRelation.CHILD:
-            leaves = _collect_representation_leaves(h)
+            leaves = _representation_weights(h)
             if leaves:
-                for lf in leaves:
-                    if lf.id not in seen_emit:
-                        emit_ids.append(lf.id)
-                        seen_emit.add(lf.id)
+                for heir_id in leaves:
+                    if heir_id not in seen_emit:
+                        emit_ids.append(heir_id)
+                        seen_emit.add(heir_id)
                 continue
         if h.id not in seen_emit:
             emit_ids.append(h.id)
@@ -610,8 +710,9 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
 
     total_allocated = sum(a.amount_vnd for a in allocations) + state_escheat_vnd
     conservation_ok = total_allocated == net_estate_vnd
+    summary = "Tổng phân bổ làm tròn" if E != net_estate_vnd else "Tổng phân bổ"
     steps.append(
-        f"Bước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = {total_allocated:,} đ / {net_estate_vnd:,} đ "
+        f"Bước 5 (Tổng kết & Làm tròn Hamilton): {summary} = {total_allocated:,} đ / {net_estate_vnd:,} đ "
         f"(Bảo toàn di sản: {'ĐẠT' if conservation_ok else 'LỖI'})."
     )
 
@@ -624,4 +725,5 @@ def solve_inheritance(state: InheritanceCaseState) -> InheritanceSolverResult:
         conservation_verified=conservation_ok,
         steps=steps,
         citations=list(dict.fromkeys(citations)),
+        representation_basis={'direct': direct, 'represented': represented} if represented else None,
     )

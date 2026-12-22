@@ -17,6 +17,9 @@ class AbstainReason(str, Enum):
     PASS_EXACT = "PASS_EXACT"
     PASS_QUOTED_TEXT = "PASS_QUOTED_TEXT"
     PASS_EVIDENCE = "PASS_EVIDENCE"
+    PASS_LOCAL_SCOPE = "PASS_LOCAL_SCOPE"
+    ABSTAIN_EVENT_DATE = "ABSTAIN_EVENT_DATE"
+    ABSTAIN_OFF_TOPIC = "ABSTAIN_OFF_TOPIC"
     ABSTAIN_MISSING_ARTICLE = "ABSTAIN_MISSING_ARTICLE"
     ABSTAIN_OUT_OF_CORPUS_LAW = "ABSTAIN_OUT_OF_CORPUS_LAW"
     ABSTAIN_LOW_CONFIDENCE = "ABSTAIN_LOW_CONFIDENCE"
@@ -31,6 +34,18 @@ _NARRATIVE_MODES = frozenset(
     }
 )
 
+# Instructional wording can occur in both a request and an unrelated statute.
+_GENERIC_REQUEST_BIGRAMS = frozenset(
+    {
+        ("chi", "tiet"),
+        ("giai", "thich"),
+        ("huong", "dan"),
+        ("phan", "biet"),
+        ("phan", "tich"),
+        ("so", "sanh"),
+    }
+)
+
 
 def format_abstain_response(
     decision: "AbstainDecision",
@@ -38,16 +53,14 @@ def format_abstain_response(
 ) -> str:
     """Build deterministic, zero-hallucination refusal message for Abstain short-circuit."""
     missing = (
-        f"\n- Trích dẫn không có trong CSDL xác thực: {', '.join(missing_citations)}."
+        f"\n- Căn cứ chưa xác thực được cho câu hỏi: {', '.join(missing_citations)}."
         if missing_citations
         else ""
     )
     return (
         "**[TỪ CHỐI TRẢ LỜI — NGOÀI PHẠM VI CĂN CỨ XÁC THỰC]**\n\n"
         f"- **Lý do ({decision.reason.value}):** {decision.message_vi}{missing}\n"
-        "- **Nguyên tắc trung thực học thuật:** Hệ thống chỉ trả lời dựa trên 10 văn bản pháp luật cốt lõi "
-        "và Giáo trình Pháp luật Đại cương trong cơ sở dữ liệu đã kiểm chứng, tuyệt đối không tự suy đoán "
-        "hoặc bịa đặt nội dung điều luật ngoài kho dữ liệu."
+        "- **Phạm vi căn cứ:** Hệ thống cần có đủ điều, khoản hoặc nội dung giáo trình liên quan trong kho dữ liệu."
     )
 
 
@@ -91,6 +104,17 @@ class AbstainGate:
         doc_tokens = set(extract_word_tokens(normalize_for_search(doc.passage_text()), drop_stopwords=True))
         return len(q_tokens & doc_tokens)
 
+    @staticmethod
+    def _content_bigrams(text: str) -> set[tuple[str, str]]:
+        normalized = normalize_for_search(text)
+        tokens = extract_word_tokens(normalized)
+        content_words = set(extract_word_tokens(normalized, drop_stopwords=True))
+        return {
+            (left, right)
+            for left, right in zip(tokens, tokens[1:])
+            if left in content_words and right in content_words
+        }
+
     def evaluate(
         self,
         parsed: ParsedQuery,
@@ -119,6 +143,8 @@ class AbstainGate:
             and parsed.has_quoted_provision
             and not exact_hits
             and has_qppl_textbook
+            and not parsed.out_of_corpus_law_mentioned
+            and (not parsed.citations or (bool(parsed.historical_laws) and not parsed.mentioned_laws))
         ):
             return AbstainDecision(
                 should_abstain=False,
@@ -133,14 +159,14 @@ class AbstainGate:
                 ),
             )
 
-        # 1. Explicit out-of-corpus law (e.g., Luật Đầu tư, Luật Doanh nghiệp, Luật Đất đai 2024)
-        if parsed.out_of_corpus_law_mentioned and not exact_hits:
+        # 1. One or more explicitly requested laws are outside the corpus.
+        if parsed.out_of_corpus_law_mentioned:
             return AbstainDecision(
                 should_abstain=True,
                 reason=AbstainReason.ABSTAIN_OUT_OF_CORPUS_LAW,
                 top_rerank_score=top_rerank,
                 top_dense_score=top_dense,
-                has_exact_hit=False,
+                has_exact_hit=bool(exact_hits),
                 missing_citations=list(missing_citations),
                 message_vi=(
                     f"Cơ sở dữ liệu pháp luật hiện tại chưa bao gồm {parsed.out_of_corpus_law_mentioned}. "
@@ -148,23 +174,23 @@ class AbstainGate:
                 ),
             )
 
-        # 2. All explicitly cited articles are absent from vietlaw_v2.db
-        if parsed.citations and not exact_hits and missing_citations:
+        # 2. Every explicitly requested citation must be available in context.
+        if parsed.citations and missing_citations:
             missing_str = ", ".join(missing_citations)
             return AbstainDecision(
                 should_abstain=True,
                 reason=AbstainReason.ABSTAIN_MISSING_ARTICLE,
                 top_rerank_score=top_rerank,
                 top_dense_score=top_dense,
-                has_exact_hit=False,
+                has_exact_hit=bool(exact_hits),
                 missing_citations=list(missing_citations),
                 message_vi=(
-                    f"Không tìm thấy điều luật được trích dẫn ({missing_str}) trong kho dữ liệu đã xác thực. "
-                    "Hệ thống từ chối thay thế bằng điều luật lân cận để bảo đảm tính chính xác."
+                    f"Chưa đủ căn cứ cho các trích dẫn được yêu cầu ({missing_str}). "
+                    "Vui lòng kiểm tra lại văn bản, điều và khoản cần đối chiếu."
                 ),
             )
 
-        # 3. At least one exact statutory hit matched cleanly -> never falsely abstain
+        # 3. Exact evidence remains once every explicit citation has passed the checks above.
         if exact_hits:
             return AbstainDecision(
                 should_abstain=False,
@@ -218,7 +244,15 @@ class AbstainGate:
                     ),
                 )
         else:
-            if top_dense < self.degraded_dense_threshold and max_overlap < 2:
+            lexical_match = max_overlap >= 2
+            if lexical_match and parsed.mode in (ArchetypeMode.AUTO, ArchetypeMode.FREE_CHAT):
+                query_phrases = (
+                    self._content_bigrams(parsed.normalized_nfc) - _GENERIC_REQUEST_BIGRAMS
+                )
+                lexical_match = any(
+                    query_phrases & self._content_bigrams(doc.passage_text()) for doc in evidence
+                )
+            if top_dense < self.degraded_dense_threshold and not lexical_match:
                 return AbstainDecision(
                     should_abstain=True,
                     reason=AbstainReason.ABSTAIN_LOW_CONFIDENCE,

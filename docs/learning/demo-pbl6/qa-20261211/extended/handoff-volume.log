@@ -1,0 +1,101 @@
+input_file_sha256=6da5ca0d1c654703f9dae8bd40f33285776fe7707d01d810aafe08294cb0e89d
+project=vietlaw-ops-4dab593209 persistent=True
+compose_config_exit=0
+ Network vietlaw-ops-4dab593209_default Creating 
+ Network vietlaw-ops-4dab593209_default Created 
+ Volume vietlaw-ops-4dab593209_caddy_data Creating 
+ Volume vietlaw-ops-4dab593209_caddy_data Created 
+ Volume vietlaw-ops-4dab593209_caddy_config Creating 
+ Volume vietlaw-ops-4dab593209_caddy_config Created 
+ Volume vietlaw-ops-4dab593209_sessions Creating 
+ Volume vietlaw-ops-4dab593209_sessions Created 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Creating 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Created 
+ Container vietlaw-ops-4dab593209-api-1 Creating 
+ Container vietlaw-ops-4dab593209-api-1 Created 
+ Container vietlaw-ops-4dab593209-proxy-1 Creating 
+ Container vietlaw-ops-4dab593209-proxy-1 Created 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Starting 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Started 
+ Container vietlaw-ops-4dab593209-api-1 Starting 
+ Container vietlaw-ops-4dab593209-api-1 Started 
+ Container vietlaw-ops-4dab593209-api-1 Waiting 
+ Container vietlaw-ops-4dab593209-api-1 Healthy 
+ Container vietlaw-ops-4dab593209-proxy-1 Starting 
+ Container vietlaw-ops-4dab593209-proxy-1 Started 
+ Container vietlaw-ops-4dab593209-proxy-1 Waiting 
+ Container vietlaw-ops-4dab593209-api-1 Waiting 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Waiting 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Healthy 
+ Container vietlaw-ops-4dab593209-proxy-1 Healthy 
+ Container vietlaw-ops-4dab593209-api-1 Healthy 
+compose_up_exit=0
+{"level":"info","ts":1796965489.4918382,"msg":"using config from file","file":"/etc/caddy/Caddyfile"}
+Valid configuration
+{"level":"info","ts":1796965489.5131788,"msg":"adapted config to JSON","adapter":"caddyfile"}
+{"level":"info","ts":1796965489.5139415,"logger":"http.auto_https","msg":"enabling automatic HTTP->HTTPS redirects","server_name":"srv0"}
+{"level":"info","ts":1796965489.515739,"logger":"tls.cache.maintenance","msg":"started background certificate maintenance","cache":"0xc000695000"}
+{"level":"info","ts":1796965489.516603,"logger":"http","msg":"servers shutting down with eternal grace period"}
+{"level":"info","ts":1796965489.5170703,"logger":"tls.cache.maintenance","msg":"stopped background certificate maintenance","cache":"0xc000695000"}
+caddy_validate_exit=0
+ vietlaw-ops-4dab593209-proxy-1 Copying vietlaw-ops-4dab593209-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-4dab593209\root.crt
+ vietlaw-ops-4dab593209-proxy-1 Copied vietlaw-ops-4dab593209-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-4dab593209\root.crt
+NAME                                     IMAGE                      COMMAND                  SERVICE         CREATED          STATUS                   PORTS
+vietlaw-ops-4dab593209-api-1             vietlaw-p610:opsqa-clean   "/bin/sh -ec 'VLLM_A…"   api             9 seconds ago    Up 8 seconds (healthy)   8012/tcp
+vietlaw-ops-4dab593209-model-fixture-1   vietlaw-p610:opsqa-clean   "python /fixtures/sm…"   model-fixture   10 seconds ago   Up 8 seconds             8012/tcp
+vietlaw-ops-4dab593209-proxy-1           caddy:2.10.2-alpine        "caddy run --config …"   proxy           9 seconds ago    Up 2 seconds             127.0.0.1:28744->28744/tcp, 127.0.0.1:28381->80/tcp
+redirect=308 location=https://localhost:28744/
+GET /health/live HTTP 200
+GET /health/ready HTTP 200
+corpus_sha256=1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd model=vietlaw-ops-fixture phase=online
+GET / HTTP 401
+GET / HTTP 200
+GET /assets/index-CNxMMys4.js HTTP 200
+GET /docs HTTP 404
+GET /api/v1/telemetry HTTP 404
+POST /api/v1/model/wake HTTP 404
+POST /api/v1/model/stop HTTP 404
+POST /api/v1/model/switch HTTP 404
+POST /api/v1/chat HTTP 403
+GET /api/v1/corpus/articles?law_code=BLDS2015&q=644 HTTP 200
+POST /api/v1/chat HTTP 200 text/event-stream provenance_ms=2336 answer_ms=4008 telemetry_ms=4008 done_ms=4008
+ Container vietlaw-ops-4dab593209-model-fixture-1 Stopping 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Stopped 
+GET /health/live HTTP 200
+GET /health/ready HTTP 503
+corpus_sha256=1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd model=vietlaw-ops-fixture phase=offline
+GET /api/v1/corpus/articles?law_code=BLDS2015&q=644 HTTP 200
+POST /api/v1/chat HTTP 200 text/event-stream provenance_ms=2104 error_ms=6010 answer_ms=6010 telemetry_ms=6010 done_ms=6010
+ Container vietlaw-ops-4dab593209-model-fixture-1 Starting 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Started 
+GET /health/live HTTP 200
+GET /health/ready HTTP 200
+corpus_sha256=1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd model=vietlaw-ops-fixture phase=recovered
+GET /api/v1/corpus/articles?law_code=BLDS2015&q=644 HTTP 200
+POST /api/v1/chat HTTP 200 text/event-stream provenance_ms=2079 answer_ms=3752 telemetry_ms=3754 done_ms=3754
+ Container vietlaw-ops-4dab593209-api-1 Restarting 
+ Container vietlaw-ops-4dab593209-api-1 Started 
+restart_session_check=pass before=6 after=6
+vietlaw-ops-4dab593209-api-1 CPU=0.76% Memory=49.58MiB / 5.788GiB
+vietlaw-ops-4dab593209-proxy-1 CPU=0.00% Memory=12.64MiB / 5.788GiB
+ Container vietlaw-ops-4dab593209-proxy-1 Stopping 
+ Container vietlaw-ops-4dab593209-proxy-1 Stopped 
+ Container vietlaw-ops-4dab593209-proxy-1 Removing 
+ Container vietlaw-ops-4dab593209-proxy-1 Removed 
+ Container vietlaw-ops-4dab593209-api-1 Stopping 
+ Container vietlaw-ops-4dab593209-api-1 Stopped 
+ Container vietlaw-ops-4dab593209-api-1 Removing 
+ Container vietlaw-ops-4dab593209-api-1 Removed 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Stopping 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Stopped 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Removing 
+ Container vietlaw-ops-4dab593209-model-fixture-1 Removed 
+ Volume vietlaw-ops-4dab593209_caddy_config Removing 
+ Volume vietlaw-ops-4dab593209_caddy_data Removing 
+ Volume vietlaw-ops-4dab593209_sessions Removing 
+ Network vietlaw-ops-4dab593209_default Removing 
+ Volume vietlaw-ops-4dab593209_caddy_config Removed 
+ Volume vietlaw-ops-4dab593209_caddy_data Removed 
+ Volume vietlaw-ops-4dab593209_sessions Removed 
+ Network vietlaw-ops-4dab593209_default Removed 
+finished=2026-12-11T12:06:04.3741431+07:00 exit_code=0

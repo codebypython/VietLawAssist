@@ -1,0 +1,57 @@
+handoff_sha256=c1e98e060615d643de85618534409c41b4a51eff947ad6a462a5bf040f4a4840 receipt_start=2026-12-11T04:19:42.9853343+07:00 receipt_end=2026-12-11T04:29:42.9853343+07:00 ops_start=2026-12-11T04:23:41.3925538+07:00 weights_sha256=65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423
+input_file_sha256=6da5ca0d1c654703f9dae8bd40f33285776fe7707d01d810aafe08294cb0e89d
+project=vietlaw-ops-2493931217 persistent=False
+compose_config_exit=0
+ Network vietlaw-ops-2493931217_default Creating 
+ Network vietlaw-ops-2493931217_default Created 
+ Volume vietlaw-ops-2493931217_caddy_data Creating 
+ Volume vietlaw-ops-2493931217_caddy_data Created 
+ Volume vietlaw-ops-2493931217_caddy_config Creating 
+ Volume vietlaw-ops-2493931217_caddy_config Created 
+ Container vietlaw-ops-2493931217-api-1 Creating 
+ Container vietlaw-ops-2493931217-api-1 Created 
+ Container vietlaw-ops-2493931217-proxy-1 Creating 
+ Container vietlaw-ops-2493931217-proxy-1 Created 
+ Container vietlaw-ops-2493931217-api-1 Starting 
+ Container vietlaw-ops-2493931217-api-1 Started 
+ Container vietlaw-ops-2493931217-api-1 Waiting 
+ Container vietlaw-ops-2493931217-api-1 Healthy 
+ Container vietlaw-ops-2493931217-proxy-1 Starting 
+ Container vietlaw-ops-2493931217-proxy-1 Started 
+ Container vietlaw-ops-2493931217-proxy-1 Waiting 
+ Container vietlaw-ops-2493931217-api-1 Waiting 
+ Container vietlaw-ops-2493931217-api-1 Healthy 
+ Container vietlaw-ops-2493931217-proxy-1 Healthy 
+compose_up_exit=0
+{"level":"info","ts":1796937830.445862,"msg":"using config from file","file":"/etc/caddy/Caddyfile"}
+{"level":"info","ts":1796937830.449581,"msg":"adapted config to JSON","adapter":"caddyfile"}
+{"level":"info","ts":1796937830.4499645,"logger":"http.auto_https","msg":"enabling automatic HTTP->HTTPS redirects","server_name":"srv0"}
+{"level":"info","ts":1796937830.4500425,"logger":"tls.cache.maintenance","msg":"started background certificate maintenance","cache":"0xc00060cf00"}
+{"level":"info","ts":1796937830.4509406,"logger":"tls.cache.maintenance","msg":"stopped background certificate maintenance","cache":"0xc00060cf00"}
+{"level":"info","ts":1796937830.4509835,"logger":"http","msg":"servers shutting down with eternal grace period"}
+Valid configuration
+caddy_validate_exit=0
+ vietlaw-ops-2493931217-proxy-1 Copying vietlaw-ops-2493931217-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-2493931217\root.crt
+ vietlaw-ops-2493931217-proxy-1 Copied vietlaw-ops-2493931217-proxy-1:/data/caddy/pki/authorities/local/root.crt to C:\Users\kien1\AppData\Local\Temp\vietlaw-ops-2493931217\root.crt
+NAME                             IMAGE                                 COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+vietlaw-ops-2493931217-api-1     vietlaw-cloud-v2-demo:p605-20261211   "/bin/sh -ec 'VLLM_A…"   api       7 seconds ago   Up 7 seconds (healthy)   8012/tcp
+vietlaw-ops-2493931217-proxy-1   caddy:2.10.2-alpine                   "caddy run --config …"   proxy     7 seconds ago   Up 1 second              127.0.0.1:28544->28544/tcp, 127.0.0.1:28181->80/tcp
+redirect=308 location=https://localhost:28544/
+readiness=200 corpus_sha256=1e676f00e1adb9eb911b237e57963231ca1907c28cbb19b73076eda561b6d3cd model=local-7b
+{"pass":true,"mode":"qwen","browser":"Edg/158.0.4370.61","chatRequests":1,"desktop":{"width":1440,"height":900,"title":"VietLawAssist — Trợ lý Pháp lý & Giải đề ĐHBK Đà Nẵng","reloadHistory":true},"mobile":{"width":390,"height":844,"scrollWidth":390,"touchPoints":1,"reloadHistory":true},"source":{"articleId":"BLDS2015_D644","status":200,"drawer":true}}
+db_turns_after_reload=2
+ Container vietlaw-ops-2493931217-proxy-1 Stopping 
+ Container vietlaw-ops-2493931217-proxy-1 Stopped 
+ Container vietlaw-ops-2493931217-proxy-1 Removing 
+ Container vietlaw-ops-2493931217-proxy-1 Removed 
+ Container vietlaw-ops-2493931217-api-1 Stopping 
+ Container vietlaw-ops-2493931217-api-1 Stopped 
+ Container vietlaw-ops-2493931217-api-1 Removing 
+ Container vietlaw-ops-2493931217-api-1 Removed 
+ Volume vietlaw-ops-2493931217_caddy_config Removing 
+ Network vietlaw-ops-2493931217_default Removing 
+ Volume vietlaw-ops-2493931217_caddy_data Removing 
+ Volume vietlaw-ops-2493931217_caddy_config Removed 
+ Volume vietlaw-ops-2493931217_caddy_data Removed 
+ Network vietlaw-ops-2493931217_default Removed 
+finished=2026-12-11T04:24:21.8209613+07:00 exit_code=0

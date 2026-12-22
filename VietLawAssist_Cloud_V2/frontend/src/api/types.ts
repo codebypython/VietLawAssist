@@ -1,16 +1,21 @@
-export type ThemeMode = "light" | "dark";
-
-export interface QuotaSnapshot {
-  limit: number;
-  remaining: number;
-  resetSeconds: number;
-  updatedAt: string | null;
-}
+export type ClauseNumber = number | string;
 
 export interface ApiError extends Error {
   status?: number;
+  code?: string;
   retryAfter?: string | null;
   payload?: unknown;
+}
+
+export interface Features {
+  session_status?: boolean;
+  request_replay?: boolean;
+  chat_recovery?: boolean;
+  inheritance_follow_up?: boolean;
+  feedback?: boolean;
+  account_history?: boolean;
+  reader_sync?: boolean;
+  admin_portal?: boolean;
 }
 
 export interface ModelAvailability {
@@ -56,35 +61,270 @@ export interface HealthReadyResponse {
   };
 }
 
+export type CaseAction = "auto" | "continue" | "new";
 export interface SymbolicAnchor {
+  status?: string;
+  mode?: string;
+  verdict?: string;
+  structured_table?: Record<string, unknown>[];
+  arithmetic_steps?: string[];
+  state_escheat_622_vnd?: number;
+  assumptions?: string[];
+  citations?: string[];
+  scenarios?: { condition: string; structured_table: Record<string, unknown>[] }[];
+}
+export interface CourseSource {
+  source_url?: string;
+  license?: string;
+  page?: number;
+  page_verified?: boolean;
+  author?: string;
+  edition?: string;
+}
+export interface Hit extends CourseSource {
+  as_of?: string;
+  clause_number?: ClauseNumber;
+  book?: import("../context/textbook").BookCitation;
+  fixture?: boolean;
+  effective_date?: string;
+  document_number?: string;
+  as_of_status?: string;
+  applicability_note?: string;
+  is_active?: number | boolean;
+  verification_source?: string;
+  verification_status?: string;
+  source_doc?: string;
+  doc_id?: string;
+  doc_type?: string;
+  article_id?: string;
+  law_code?: string;
+  law_name?: string;
+  article_number?: number;
+  chapter?: string;
+  title?: string;
+  content?: string;
+  deprecation_warning?: string;
+}
+export interface ModelUse {
+  model_attempted?: boolean;
+  model_fallback?: boolean;
+  model_fallback_reason?: "unavailable" | "timeout" | "incomplete" | "empty" | "rejected" | null;
+}
+export interface ChatProgress {
+  stage: string;
+  message: string;
+  elapsed_ms?: number;
+  request_id?: string;
+}
+export interface InterpretedFact {
+  label: string;
+  value: boolean | number | string | null;
+  status?: string;
+  fromPrevious?: boolean;
+}
+export interface ChatInterpretation {
+  mode?: string;
+  intent?: string;
+  summary?: string;
+  facts?: InterpretedFact[];
+  assumptions?: string[];
+  sub_questions?: string[];
+}
+export interface EvidenceCoverage {
+  packed?: number;
+  total?: number;
+  required?: number;
+  available?: number;
+  missing?: string[];
+}
+export interface ChatMetadata {
+  request_id?: string;
+  interpretation?: ChatInterpretation;
+  evidence_coverage?: EvidenceCoverage;
+  model_revision?: string;
+  adapter_id?: string | null;
+  stage_timings_ms?: Record<string, number>;
+  repaired?: boolean;
+  fallback_reason?: string;
+}
+export type ExamPartStatus = "answer" | "clarification" | "abstain" | "error" | "partial";
+
+export interface ExamPart {
+  label: string;
   mode: string;
-  verdict: string;
-  structured_table: Array<Record<string, unknown>>;
-  citations: string[];
+  status: ExamPartStatus;
+  source: string;
+  source_ids: string[];
+  as_of?: string;
+  depends_on: string[];
+  requires_results?: string[];
+  /** Verified statutory snapshots associated with this part, grouped by date. */
+  source_dates?: Record<string, string[]>;
+  /** Half-open Unicode code point range over the original question. */
+  start: number;
+  end: number;
 }
 
+export interface ExamPreambleSources {
+  source_ids: string[];
+  as_of: string;
+  as_of_until: string;
+}
+
+export interface ExamProvenance {
+  preamble_sources?: ExamPreambleSources;
+  version: 1;
+  complete: boolean;
+  parts: ExamPart[];
+}
+
+export type FollowUpMode = "none" | "why_true_false" | "what_if";
+
+export interface QuickSummary {
+  verdict: string;
+  conclusion_type?: string;
+  key_points: string[];
+  legal_basis: string[];
+}
+
+export interface WhatIfRequest {
+  session_id?: string | null;
+  base_query: string;
+  modified_query: string;
+  mode?: string;
+  as_of?: string;
+  base_summary?: QuickSummary;
+}
+
+export interface WhatIfResponse {
+  mode: string;
+  before_summary: QuickSummary;
+  after_summary: QuickSummary;
+  changed: boolean;
+  diff_lines: string[];
+  changed_citations: string[];
+  after_answer: string;
+  after_provenance: Provenance;
+  after_symbolic_anchor?: SymbolicAnchor | null;
+}
+
+export interface Provenance extends ModelUse, ChatMetadata {
+  exam?: ExamProvenance;
+  textbook298?: import("../context/textbook").BookTrace;
+  warnings?: string[];
+  session_id?: string;
+  mode?: string;
+  quick_summary?: QuickSummary;
+  claim_links?: {
+    source_id: string;
+    source_type?: "article" | "textbook";
+    quote: string;
+    claim: string;
+    clause_number?: ClauseNumber;
+    point?: string;
+  }[];
+  missing_citations?: string[];
+  as_of?: string;
+  legal_checked_through?: string;
+  legal_update_notice?: string;
+  verified_parts?: {
+    textbook_ids?: string[];
+    source_ids?: string[];
+    symbolic_calculation?: string;
+  };
+  statutory_hits?: Hit[];
+  textbook_hits?: Hit[];
+  expanded_evidence?: Hit[];
+  extraction_missing_fields?: string[];
+  symbolic_proof?: SymbolicAnchor;
+  abstain?: { should_abstain?: boolean };
+  answer_source?: string;
+}
+export interface Telemetry extends ModelUse, ChatMetadata {
+  raw_llm_used?: boolean;
+  model_queue_ms?: number;
+  warnings?: string[];
+  as_of?: string;
+  symbolic_proof?: SymbolicAnchor;
+  turn_id?: number;
+  mode?: string;
+  outcome?: string;
+  total_ms?: number;
+  answer_source?: string;
+  extraction_missing_fields?: string[];
+  guardrail?: {
+    audit_target?: string;
+    claim_entailment?: string;
+    grounding_issue?: boolean | string;
+    unverified?: boolean;
+    citations: Citation[];
+  };
+  final_provenance?: Provenance;
+}
 export interface StreamErrorPayload {
   code: string;
-  message: string;
   retryable: boolean;
+}
+export interface ChatResult {
+  answer: string;
+  sessionId: string;
+  error?: StreamErrorPayload;
+  provenance: Provenance;
+  anchor?: SymbolicAnchor;
+  telemetry: Telemetry;
+}
+export interface LegalUpdate {
+  legal_checked_through?: string;
+  legal_update_notice?: string;
+}
+
+export interface ArticleList extends LegalUpdate {
+  items: StatuteArticle[];
+  total: number;
+}
+export interface Unit extends CourseSource {
+  chunk_id: string;
+  chapter_number?: number;
+  chapter_title?: string;
+  section_title: string;
+  content: string;
+}
+export interface Chapter {
+  sections?: import("../context/study").Section[];
+  chapter_number: number;
+  chapter_title: string;
+  theory_units: Unit[];
+  barem_sections: Unit[];
 }
 
 export interface StatuteRequest {
+  book?: import("../context/textbook").BookCitation;
+  studyNote?: Hit;
+  fixture?: boolean;
+  returnHref?: string;
+  preview?:boolean;
+  conflictingVersions?: boolean;
+  snapshot?: Hit;
+  quote?: string;
   articleId?: string;
+  clauses?: ClauseNumber[];
   articleNumber?: number;
   lawCode?: string;
   context?: string;
+  point?: string;
+  asOf?: string;
   label?: string;
 }
 
-export interface HighlightedEvidence {
-  articleId?: string;
-  articleNumber?: number;
-  lawCode?: string;
-  label?: string;
-}
-
-export interface StatuteArticle {
+export interface StatuteArticle extends LegalUpdate {
+  as_of?: string;
+  clause_number?: ClauseNumber;
+  edition_id?: string;
+  document_number?: string;
+  source_url?: string;
+  deprecation_warning?: string;
+  is_active?: number | boolean;
+  doc_type?: string;
   article_id: string;
   law_code: string;
   law_name?: string;
@@ -92,6 +332,9 @@ export interface StatuteArticle {
   title: string;
   chapter?: string;
   effective_date?: string;
+  source_doc?: string;
+  verification_status?: "verified_official" | "curated_unverified" | string;
+  verification_source?: string;
   section?: string;
   section_code?: string;
   is_textbook_corpus?: boolean;
@@ -101,36 +344,11 @@ export interface StatuteArticle {
   [key: string]: unknown;
 }
 
-export interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  query?: string;
-  content?: string;
-  think?: string;
-  answer?: string;
-  isStreaming?: boolean;
-  symbolicAnchor?: SymbolicAnchor | null;
-  streamError?: StreamErrorPayload | null;
-  provenance?: Record<string, any> | null;
-  telemetry?: Record<string, any> | null;
-  feedbackSubmitted?: 1 | -1 | null;
-  [key: string]: any;
-}
-
 export type HeirRelation =
-  | "SPOUSE"
-  | "CHILD"
-  | "FATHER"
-  | "MOTHER"
-  | "GRANDCHILD_REPRESENTATION"
-  | "OTHER_WILL_BENEFICIARY";
+  "SPOUSE" | "CHILD" | "FATHER" | "MOTHER" | "GRANDCHILD_REPRESENTATION" | "OTHER_WILL_BENEFICIARY";
 
 export type HeirStatus =
-  | "ALIVE"
-  | "PREDECEASED"
-  | "DISINHERITED"
-  | "UNWORTHY_621"
-  | "DISCLAIMED_620";
+  "ALIVE" | "PREDECEASED" | "DISINHERITED" | "UNWORTHY_621" | "DISCLAIMED_620";
 
 export interface HeirNode {
   id: string;
@@ -182,4 +400,67 @@ export interface FeedbackPayload {
   rating: 1 | -1;
   error_category?: string;
   correction_note?: string;
+}
+export interface Citation {
+  article_id?: string;
+  raw_text?: string;
+  raw?: string;
+  verified?: boolean;
+  is_verified?: boolean;
+  details?: string;
+  clause_number?: ClauseNumber;
+}
+export interface Audit {
+  audited_text: string;
+  guardrail: {
+    status?: string;
+    claim_entailment?: string;
+    precision?: number;
+    citations?: Citation[];
+    verified_citations?: string[];
+    unverified_citations?: string[];
+  };
+}
+export interface AgeReport {
+  conclusion: string;
+  age_str?: string;
+  citation?: string;
+  solution_text: string;
+}
+export interface PrepReport {
+  expanded_abbreviations: { abbr: string; expansion: string }[];
+  quantifier_polarity_flags: Record<string, unknown>;
+  normalized_query: string;
+  was_modified: boolean;
+  detected_archetype?: string;
+  sub_questions_count: number;
+  sub_questions: { index: number; question: string; archetype: string }[];
+}
+type Allocation = {
+  heir_name?: string;
+  heir_id?: string;
+  name?: string;
+  amount_vnd?: number;
+  exact_fraction?: string;
+};
+export interface EstateReport {
+  scope?: string;
+  estate_assumptions?: string[];
+  solution_text: string;
+  ast_latency_ms?: number;
+  estate_conservation?: { is_conserved: boolean };
+  v2_result?: {
+    net_estate_vnd?: number;
+    conservation_verified?: boolean;
+    state_escheat_622_vnd?: number;
+    allocations?: Allocation[];
+    shares?: Allocation[];
+    citations?: string[];
+  };
+  slots?: {
+    tai_san_chung: number;
+    tai_san_rieng: number;
+    nghia_vu_tai_san: number;
+    co_di_chuc: boolean;
+  };
 }

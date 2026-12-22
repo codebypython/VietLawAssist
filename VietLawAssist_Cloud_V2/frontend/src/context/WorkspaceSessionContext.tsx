@@ -1,420 +1,616 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { apiClient } from "@/api/client";
-import type { ChatMessage } from "@/api/types";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { accounts, type Detail, type Profile } from "@/api/account";
+import { fromServer } from "./remote";
+import { createRequestId } from "./chat-metadata";
+import { StudyWrites } from "./studyWrites";
+import { readPendingRecord } from "./navigation";
+import { apiClient, describeError } from "@/api/client";
+import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
+import type { ApiError, Features } from "@/api/types";
 import {
-  cleanLeakedArtifacts,
-  createInitialSession,
-  loadSavedSessions,
-  STORAGE_KEY,
-  type WorkspaceSession,
-} from "@/views/reasoning/constants";
+  currentKey,
+  reconcileDeletedSession,
+  localId,
+  titleFrom,
+  finishTurn,
+  mergeSaved,
+  savedReply,
+  fresh,
+  priorHistory,
+  localFailure,
+  historyPrefix,
+  restore,
+  type Session,
+  type Turn,
+} from "./history";
 
-export interface WorkspaceSessionContextValue {
-  sessions: WorkspaceSession[];
-  activeSession: WorkspaceSession;
-  activeSessionId: string;
-  setActiveSessionId: (id: string) => void;
-  inputQuery: string;
-  setInputQuery: (q: string) => void;
-  archetypeMode: string;
-  setArchetypeMode: (mode: string) => void;
-  isStreaming: boolean;
-  selectedMessageId: string | null;
-  setSelectedMessageId: (id: string | null) => void;
-  createSession: () => void;
-  renameSession: (id: string, title: string) => void;
-  togglePinSession: (id: string) => void;
-  deleteSession: (id: string) => Promise<void>;
-  exportSession: (activeModel: string) => void;
-  submitQuery: (overrideQuery?: string, activeModel?: string, onTelemetryDone?: (t: any) => void) => Promise<void>;
-  submitMessageFeedback: (msgId: string, query: string, mode: string, rating: 1 | -1, note?: string) => Promise<void>;
-  stopStream: () => void;
-}
+import {
+  gatewayError,
+  priorSnapshot,
+  readHistoryWhileSaving,
+  readWithReconnect,
+  snapshotDelays,
+  waitForStatus,
+  withSavedReply,
+} from "./reconnect";
 
-const WorkspaceSessionContext = createContext<WorkspaceSessionContextValue | null>(null);
-
-export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
-  const [initialSessions] = useState<WorkspaceSession[]>(loadSavedSessions);
-  const [sessions, setSessions] = useState<WorkspaceSession[]>(initialSessions);
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => initialSessions[0].id);
-  const [inputQuery, setInputQuery] = useState("");
-  const [archetypeMode, setArchetypeMode] = useState("AUTO");
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
-
-  const abortRef = useRef<AbortController | null>(null);
-  const storageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const activeSession =
-    sessions.find((s) => s.id === activeSessionId) || sessions[0] || createInitialSession(1);
-
-  useEffect(() => {
-    if (isStreaming) return;
-    if (storageTimerRef.current) clearTimeout(storageTimerRef.current);
-    storageTimerRef.current = setTimeout(() => {
-      try {
-        const pinned = sessions.filter((s) => s.pinned);
-        const unpinned = sessions.filter((s) => !s.pinned);
-        const ordered = [...pinned, ...unpinned];
-        const clean = ordered.slice(0, 15).map((s) => ({
-          ...s,
-          messages: s.messages.slice(-24).map((m) => ({ ...m, isStreaming: false })),
-        }));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-      } catch (_e) {
-        // ignore storage quota errors
-      }
-    }, 400);
-    return () => {
-      if (storageTimerRef.current) clearTimeout(storageTimerRef.current);
-    };
-  }, [sessions, isStreaming]);
-
-  const updateSessionMessages = useCallback(
-    (sessionId: string, updater: (msgs: ChatMessage[]) => ChatMessage[]) => {
-      setSessions((prev) =>
-        prev.map((s) => {
-          if (s.id !== sessionId) return s;
-          const nextMsgs = updater(s.messages);
-          const firstUser = nextMsgs.find((m) => m.role === "user");
-          const nextTitle =
-            !s.isCustomTitle && firstUser
-              ? (firstUser.content || "").slice(0, 42) +
-                ((firstUser.content || "").length > 42 ? "..." : "")
-              : s.title;
-          return { ...s, title: nextTitle, messages: nextMsgs };
-        })
-      );
-    },
-    []
-  );
-
-  const createSession = useCallback(() => {
-    if (isStreaming) return;
-    const next = createInitialSession(sessions.length + 1);
-    setSessions((prev) => {
-      const pinned = prev.filter((s) => s.pinned);
-      const unpinned = prev.filter((s) => !s.pinned);
-      return [...pinned, next, ...unpinned];
-    });
-    setActiveSessionId(next.id);
-    setSelectedMessageId(null);
-  }, [isStreaming, sessions.length]);
-
-  const renameSession = useCallback((sessionId: string, title: string) => {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === sessionId ? { ...s, title: trimmed, isCustomTitle: true } : s
-      )
-    );
-  }, []);
-
-  const togglePinSession = useCallback((sessionId: string) => {
-    setSessions((prev) => {
-      const toggled = prev.map((s) =>
-        s.id === sessionId ? { ...s, pinned: !s.pinned } : s
-      );
-      const pinned = toggled.filter((s) => s.pinned);
-      const unpinned = toggled.filter((s) => !s.pinned);
-      return [...pinned, ...unpinned];
-    });
-  }, []);
-
-  const deleteSession = useCallback(
-    async (sessionId: string) => {
-      if (isStreaming) return;
-      try {
-        await apiClient.clearSession(sessionId);
-      } catch (_e) {
-        // non-fatal
-      }
-      setSessions((prev) => {
-        const remaining = prev.filter((s) => s.id !== sessionId);
-        if (remaining.length === 0) {
-          const fresh = createInitialSession(1);
-          setActiveSessionId(fresh.id);
-          setSelectedMessageId(null);
-          return [fresh];
-        }
-        if (activeSessionId === sessionId) {
-          setActiveSessionId(remaining[0].id);
-          setSelectedMessageId(null);
-        }
-        return remaining;
-      });
-    },
-    [activeSessionId, isStreaming]
-  );
-
-  const exportSession = useCallback(
-    (activeModel: string) => {
-      const payload = {
-        exported_at: new Date().toISOString(),
-        session_id: activeSession.id,
-        title: activeSession.title,
-        pinned: Boolean(activeSession.pinned),
-        active_model: activeModel,
-        turns: activeSession.messages.filter((m) => m.id !== "welcome"),
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `vietlaw_session_${activeSession.id}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    },
-    [activeSession]
-  );
-
-  const stopStream = useCallback(() => {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  }, []);
-
-  const submitQuery = useCallback(
-    async (
-      overrideQuery?: string,
-      activeModel = "cloud-v2",
-      onTelemetryDone?: (t: any) => void
-    ) => {
-      const queryText = (overrideQuery !== undefined ? overrideQuery : inputQuery).trim();
-      if (!queryText || isStreaming) return;
-
-      const targetSessionId = activeSession.id;
-      const priorHistory = activeSession.messages
-        .filter((m) => m.id !== "welcome" && (m.role === "user" || m.role === "assistant"))
-        .slice(-8)
-        .map((m) => ({
-          role: m.role,
-          content: m.role === "user" ? m.content || "" : m.answer || "",
-        }));
-
-      const userMsg: ChatMessage = {
-        id: `usr_${Date.now()}`,
-        role: "user",
-        content: queryText,
-        timestamp: new Date().toLocaleTimeString("vi-VN"),
-      };
-
-      const aiMsgId = `ast_${Date.now() + 1}`;
-      const aiMsg: ChatMessage = {
-        id: aiMsgId,
-        role: "assistant",
-        think: "",
-        answer: "",
-        provenance: null,
-        telemetry: null,
-        isStreaming: true,
-        activeStageIndex: 0,
-        timestamp: new Date().toLocaleTimeString("vi-VN"),
-      };
-
-      updateSessionMessages(targetSessionId, (msgs) => [...msgs, userMsg, aiMsg]);
-      setSelectedMessageId(aiMsgId);
-      setInputQuery("");
-      setIsStreaming(true);
-
-      const controller = new AbortController();
-      abortRef.current = controller;
-      let thinkAcc = "";
-      let answerAcc = "";
-      let flushTimer: ReturnType<typeof setTimeout> | null = null;
-
-      const flushAccumulators = () => {
-        if (flushTimer) {
-          clearTimeout(flushTimer);
-          flushTimer = null;
-        }
-        const nextThink = thinkAcc;
-        const nextAnswer = cleanLeakedArtifacts(answerAcc);
-        updateSessionMessages(targetSessionId, (msgs) =>
-          msgs.map((m) =>
-            m.id === aiMsgId
-              ? { ...m, think: nextThink, answer: nextAnswer, activeStageIndex: 3 }
-              : m
-          )
-        );
-      };
-
-      const scheduleFlush = () => {
-        if (flushTimer) return;
-        flushTimer = setTimeout(flushAccumulators, 70);
-      };
-
-      try {
-        await apiClient.streamChat({
-          query: queryText,
-          sessionId: targetSessionId,
-          messages: priorHistory,
-          modelType: activeModel || "cloud-v2",
-          archetypeMode: archetypeMode || "AUTO",
-          signal: controller.signal,
-          onProvenance: (prov) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, provenance: prov, activeStageIndex: 2 } : m
-              )
-            );
-          },
-          onSymbolicAnchor: (anchor) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, symbolicAnchor: anchor, activeStageIndex: 3 } : m
-              )
-            );
-          },
-          onReset: () => {
-            if (flushTimer) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            thinkAcc = "";
-            answerAcc = "";
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) => (m.id === aiMsgId ? { ...m, think: "", answer: "" } : m))
-            );
-          },
-          onThink: (delta) => {
-            thinkAcc += delta;
-            scheduleFlush();
-          },
-          onAnswer: (delta) => {
-            answerAcc += delta;
-            scheduleFlush();
-          },
-          onAnswerReplace: (corrected) => {
-            if (flushTimer) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            answerAcc = cleanLeakedArtifacts(corrected);
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId ? { ...m, answer: answerAcc, activeStageIndex: 4 } : m
-              )
-            );
-          },
-          onError: (streamErr) => {
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) => (m.id === aiMsgId ? { ...m, streamError: streamErr } : m))
-            );
-          },
-          onTelemetry: (telem) => {
-            flushAccumulators();
-            updateSessionMessages(targetSessionId, (msgs) =>
-              msgs.map((m) =>
-                m.id === aiMsgId
-                  ? {
-                      ...m,
-                      telemetry: telem,
-                      provenance: telem?.provenance || m.provenance,
-                      activeStageIndex: 5,
-                    }
-                  : m
-              )
-            );
-            if (onTelemetryDone) onTelemetryDone(telem);
-          },
-        });
-        flushAccumulators();
-      } catch (err: any) {
-        if (controller.signal.aborted || err?.name === "AbortError") {
-          updateSessionMessages(targetSessionId, (msgs) =>
-            msgs.map((m) =>
-              m.id === aiMsgId
-                ? { ...m, answer: m.answer || "Đã dừng sinh văn bản theo yêu cầu.", isStreaming: false }
-                : m
-            )
-          );
-        } else {
-          updateSessionMessages(targetSessionId, (msgs) =>
-            msgs.map((m) =>
-              m.id === aiMsgId
-                ? {
-                    ...m,
-                    streamError: {
-                      code: "CONNECTION_ERROR",
-                      message: err?.message || "Không thể kết nối Backend FastAPI V2.",
-                      retryable: true,
-                    },
-                    isStreaming: false,
-                  }
-                : m
-            )
-          );
-        }
-      } finally {
-        abortRef.current = null;
-        setIsStreaming(false);
-        updateSessionMessages(targetSessionId, (msgs) =>
-          msgs.map((m) => (m.id === aiMsgId ? { ...m, isStreaming: false } : m))
-        );
-      }
-    },
-    [activeSession, archetypeMode, inputQuery, isStreaming, updateSessionMessages]
-  );
-
-  const submitMessageFeedback = useCallback(
-    async (msgId: string, query: string, mode: string, rating: 1 | -1, note?: string) => {
-      const targetSessionId = activeSession.id;
-      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
-      const turnId = typeof targetMsg?.telemetry?.turn_id === "number" ? targetMsg.telemetry.turn_id : null;
-      await apiClient.submitFeedback({
-        session_id: targetSessionId,
-        turn_id: turnId,
-        query: query || "(Truy vấn không rõ)",
-        mode: mode || "AUTO",
-        rating,
-        error_category: rating === -1 ? "user_flagged" : undefined,
-        correction_note: note,
-      });
-      updateSessionMessages(targetSessionId, (msgs) =>
-        msgs.map((m) => (m.id === msgId ? { ...m, feedbackSubmitted: rating } : m))
-      );
-    },
-    [activeSession, updateSessionMessages]
-  );
-
-  return (
-    <WorkspaceSessionContext.Provider
-      value={{
-        sessions,
-        activeSession,
-        activeSessionId,
-        setActiveSessionId,
-        inputQuery,
-        setInputQuery,
-        archetypeMode,
-        setArchetypeMode,
-        isStreaming,
-        selectedMessageId,
-        setSelectedMessageId,
-        createSession,
-        renameSession,
-        togglePinSession,
-        deleteSession,
-        exportSession,
-        submitQuery,
-        submitMessageFeedback,
-        stopStream,
-      }}
-    >
-      {children}
-    </WorkspaceSessionContext.Provider>
-  );
-}
-
-export function useWorkspaceSessions(): WorkspaceSessionContextValue {
-  const ctx = useContext(WorkspaceSessionContext);
-  if (!ctx) {
-    throw new Error("useWorkspaceSessions must be used within WorkspaceSessionProvider");
+async function readSavedReply(
+  previous: Session,
+  query: string,
+  signal: AbortSignal,
+  notify: (notice: string) => void,
+  confirmedId?: number,
+  background = false,
+  requestId?: string,
+  requireRequestMatch = false,
+) {
+  const sid = previous.serverId!;
+  const read = <T,>(get: () => Promise<T>) => readWithReconnect(get, signal, notify);
+  // Keep the extra reads sparse while the original stream is still active.
+  const initialDelay = background ? 5000 : 1000;
+  const maxDelay = background ? 10000 : 6000;
+  const prefix = historyPrefix(previous.turns);
+  const priorId = prefix[prefix.length - 1]?.telemetry?.turn_id;
+  let staleReads = 0;
+  async function waitForPublication() {
+    const delay = snapshotDelays[staleReads++];
+    if (delay === undefined) return false;
+    notify("Đang chờ lịch sử cập nhật. Bạn không cần gửi lại đề");
+    await waitForStatus(delay, signal);
+    return true;
   }
-  return ctx;
+  let expected = confirmedId;
+  if (expected === undefined && hasProof(sid)) {
+    const inspect = () => read(() => checkSession(sid, signal));
+    let status = await inspect();
+    let delay = initialDelay;
+    while (status) {
+      if (status.pending && status.state === "pending") {
+        await waitForStatus(delay, signal);
+        delay = Math.min(delay * 2, maxDelay);
+      } else if (!priorSnapshot(status, priorId) || !(await waitForPublication())) {
+        break;
+      }
+      status = await inspect();
+    }
+    if (!status || status.pending || status.state !== "complete" || !status.last_turn_id) return;
+    if (priorId && status.last_turn_id <= priorId) return;
+    expected = status.last_turn_id;
+  }
+  const historyRead = <T,>(get: () => Promise<T>) =>
+    readHistoryWhileSaving(() => read(get), signal, notify, background ? initialDelay : 750, maxDelay);
+  const recordId = previous.recordId ??
+    (await readPendingRecord(sid, () => historyRead(() => accounts.recent(signal)), signal, notify))?.id;
+  if (!recordId) return;
+  for (;;) {
+    const data: Detail = await historyRead<Detail>(() => accounts.detail(recordId, signal));
+    signal.throwIfAborted();
+    if (data.session_id !== sid || data.id !== recordId) return;
+    if (
+      priorId &&
+      data.last_turn_id === priorId &&
+      data.turns.length === prefix.length &&
+      (expected === undefined || expected > priorId) &&
+      data.turns.every((row, i) =>
+        row.telemetry?.turn_id === prefix[i].telemetry?.turn_id && row.query === prefix[i].query
+      ) &&
+      await waitForPublication()
+    ) continue;
+    if (expected !== undefined && expected !== data.last_turn_id) return;
+    const stored = fromServer(data);
+    const reply = savedReply(stored, previous, query, data.last_turn_id, requestId, requireRequestMatch);
+    if (reply) return { reply, recordId, expiresAt: stored.expiresAt };
+    return;
+  }
+}
+
+function useNotebook() {
+  const portal = Boolean(document.getElementById("account-strip"));
+  const [studyWrites] = useState(() => new StudyWrites());
+  const [profile, setProfile] = useState<Profile>();
+  const [initial] = useState(() => {
+    // Account history is authoritative. Do not copy it to permanent browser storage.
+    if (portal) return { ...restore(() => null), snapshot: null };
+    let snapshot: string | null = null;
+    const data = restore((key) => {
+      const raw = localStorage.getItem(key);
+      if (key === currentKey) snapshot = raw;
+      return raw;
+    });
+    return { ...data, snapshot };
+  });
+  const saved = useRef<string | null>(initial.snapshot);
+  const [conflict, flagConflict] = useState(false);
+  const [deleteWarning, setDeleteWarning] = useState("");
+  const [blocked, setBlocked] = useState<Record<string, boolean>>({});
+  const [sessions, setSessions] = useState(initial.sessions);
+  const [activeId, select] = useState(initial.activeId);
+  const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
+  const [warning, warn] = useState(
+    initial.locked
+      ? "Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab."
+      : "",
+  );
+  const [retrySave, save] = useState(0);
+  const [features, setFeatures] = useState<Features>({});
+  const [connection, connect] = useState<"loading" | "online" | "failed" | "expired">("loading");
+  const [attempt, reload] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const expired = () => {
+      current = false;
+      requests.current.forEach((ctrl) => ctrl.abort());
+      connect("expired");
+    };
+    window.addEventListener("vietlaw:expired", expired);
+    connect("loading");
+    // Only the signed-in Portal has an account. Start both requests on that
+    // shell, but never enable the editor until both checks have completed.
+    Promise.all([apiClient.getHealth(), portal ? accounts.profile() : undefined])
+      .then(async ([r, profile]) => {
+        if (!current) return;
+        const user =
+          r.features?.account_history || r.features?.admin_portal
+            ? (profile ?? (await accounts.profile()))
+            : undefined;
+        if (!current) return;
+        setProfile(user);
+        setFeatures({
+          ...r.features,
+          request_replay: r.features?.request_replay === true || r.features?.chat_recovery === true,
+          feedback: r.features?.feedback ?? !document.getElementById("account-strip"),
+        });
+        connect("online");
+      })
+      .catch((e) => {
+        if (current) connect(e?.status === 401 ? "expired" : "failed");
+      });
+    return () => {
+      current = false;
+      window.removeEventListener("vietlaw:expired", expired);
+    };
+  }, [attempt]);
+  // Unsent account drafts stay in memory. Never block a logout or a login change in another tab.
+  const hasDraft = portal && connection === "online" && sessions.some((s) => s.draft.trim());
+  useEffect(() => {
+    if (!hasDraft) return;
+    const warnOnLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    const stopWarning = () => window.removeEventListener("beforeunload", warnOnLeave);
+    const sessionChanged = (event: StorageEvent) => {
+      if (event.key === null || event.key === "vietlaw_login_epoch") stopWarning();
+    };
+    const logout = document.querySelector('#account-strip form[action="/auth/logout"]');
+    window.addEventListener("beforeunload", warnOnLeave);
+    window.addEventListener("storage", sessionChanged);
+    logout?.addEventListener("submit", stopWarning);
+    return () => {
+      stopWarning();
+      window.removeEventListener("storage", sessionChanged);
+      logout?.removeEventListener("submit", stopWarning);
+    };
+  }, [hasDraft]);
+  const requests = useRef(new Map<string, AbortController>());
+  const deleting = useRef(new Set<string>());
+  const feedback = useRef(new Set<string>());
+  useEffect(() => {
+    if (portal) return;
+    function changed(event: StorageEvent) {
+      if ((event.key === currentKey || event.key === null) && event.newValue !== saved.current)
+        flagConflict(true);
+    }
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+  useEffect(() => {
+    if (portal || initial.locked || conflict) return;
+    // Reading history in a second tab must never rewrite the first tab's state.
+    if (sessions === initial.sessions && activeId === initial.activeId && !retrySave) return;
+    try {
+      if (localStorage.getItem(currentKey) !== saved.current) {
+        flagConflict(true);
+        return;
+      }
+      const serialized = JSON.stringify({ sessions, activeId });
+      if (serialized !== saved.current) {
+        localStorage.setItem(currentKey, serialized);
+        saved.current = serialized;
+      }
+      warn("");
+    } catch {
+      warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.");
+    }
+  }, [sessions, activeId, retrySave, initial, conflict]);
+  useEffect(() => () => requests.current.forEach((ctrl) => ctrl.abort()), []);
+
+  function update(id: string, change: (s: Session) => Session) {
+    setSessions((all) => all.map((s) => (s.id === id ? change(s) : s)));
+  }
+  function patch(fields: Partial<Session>, id = active.id) {
+    update(id, (s) => ({
+      ...s,
+      ...fields,
+      ...(fields.draft !== undefined && !s.custom && !s.turns.length
+        ? { title: fields.draft.trim() ? "Nháp · " + titleFrom(fields.draft) : "Bài mới" }
+        : {}),
+    }));
+  }
+  function create(draft = "", mode = "AUTO") {
+    const next = { ...fresh(draft), mode };
+    setSessions((list) => [
+      next,
+      ...list.filter((s) => s.turns.length || s.draft || s.pinned || s.custom),
+    ]);
+    select(next.id);
+  }
+  async function openSaved(id: number | string, signal: AbortSignal, report: (message: string) => void) {
+    const unavailable = () =>
+      Error("Chưa tìm thấy lượt vừa gửi trong tài khoản. Hãy xem Tổng quan trước khi gửi lại.");
+    const read = <T,>(get: () => Promise<T>) =>
+      readHistoryWhileSaving(() => readWithReconnect(get, signal, report), signal, report);
+    let recordId: number;
+    let expected: string | undefined;
+    if (typeof id === "string") {
+      // A reload during the first turn can precede the saved URL. Only read
+      // the account's own index. Never guess by title, order or another tab.
+      const match = await readPendingRecord(id, () => read(() => accounts.recent(signal)), signal, report);
+      if (!match) throw unavailable();
+      recordId = match.id;
+      expected = match.session_id;
+    } else {
+      recordId = id;
+    }
+    const data = await read(() => accounts.detail(recordId, signal));
+    signal.throwIfAborted();
+    if (expected && data.session_id !== expected) throw unavailable();
+    const incoming = fromServer(data);
+    const existing = sessions.find((s) => s.serverId === data.session_id);
+    if (existing && (requests.current.has(existing.id) || deleting.current.has(existing.id)))
+      throw Error("Bài này đang được cập nhật. Hãy chờ giây lát.");
+    const targetId = existing?.id ?? incoming.id;
+    setSessions((list) => {
+      const latest = list.find((s) => s.serverId === data.session_id);
+      const saved = latest ? mergeSaved(latest, incoming, data.last_turn_id) : incoming;
+      return [saved, ...list.filter((s) => s.serverId !== data.session_id)];
+    });
+    select(targetId);
+  }
+  async function remove(s: Session, localOnly: boolean) {
+    if (conflict) throw Error("Lịch sử đã thay đổi ở tab khác. Hãy tải lại trước khi xóa.");
+    if (requests.current.has(s.id) || deleting.current.has(s.id))
+      throw Error("Hãy đợi hoặc ngắt lượt đang nhận.");
+    deleting.current.add(s.id);
+    try {
+      if (s.recordId && !localOnly) {
+        await accounts.remove(s.recordId);
+      } else if (s.serverId && !localOnly) {
+        const result = await apiClient.clearSession(s.serverId);
+        if (result.session_id !== s.serverId || result.deleted !== true)
+          throw Error("Máy chủ chưa xác nhận xóa. Phiên có thể đã hết hạn.");
+      }
+      if (s.serverId) forgetSession(s.serverId);
+      // DELETE may have yielded to another tab. Remove only the confirmed
+      // session from the latest snapshot and leave other drafts untouched.
+      if (!portal && !initial.locked) {
+        try {
+          const latest = localStorage.getItem(currentKey);
+          if (latest !== saved.current) {
+            flagConflict(true);
+            if (latest !== null) {
+              const next = reconcileDeletedSession(latest, s);
+              if (next !== latest) localStorage.setItem(currentKey, next);
+            }
+          }
+        } catch {
+          setDeleteWarning(
+            "Chưa cập nhật được bản lưu sau khi xóa. Hãy tải lại và kiểm tra lịch sử trên máy.",
+          );
+        }
+      }
+      const rest = sessions.filter((item) => item.id !== s.id);
+      const next = rest[0] ?? fresh();
+      setSessions((list) => (list.length === 1 ? [next] : list.filter((item) => item.id !== s.id)));
+      if (s.id === active.id) select(next.id);
+    } finally {
+      deleting.current.delete(s.id);
+    }
+  }
+  function changeTurn(id: string, tid: string, fields: Partial<Turn>) {
+    update(id, (s) => ({
+      ...s,
+      turns: s.turns.map((t) => (t.id === tid ? { ...t, ...fields } : t)),
+    }));
+  }
+  const last = active.turns[active.turns.length - 1];
+  const needsCheck =
+    last?.state === "failed" &&
+    features.session_status === true &&
+    active.serverId &&
+    hasProof(active.serverId);
+  // The Portal serializes chat writes per account, even in different conversations.
+  const pendingSession =
+    portal && features.account_history
+      ? sessions.find((s) => s.turns[s.turns.length - 1]?.state === "waiting")
+      : undefined;
+  const cannotSend = Boolean(
+    pendingSession ||
+    connection !== "online" ||
+    conflict ||
+    last?.expired ||
+    (needsCheck && blocked[last.id] !== false),
+  );
+  function blockTurn(tid: string, value: boolean) {
+    setBlocked((prev) => ({ ...prev, [tid]: value }));
+  }
+  function applyReply(
+    id: string,
+    turn: Turn,
+    recovered: NonNullable<Awaited<ReturnType<typeof readSavedReply>>>,
+  ) {
+    update(id, (s) => {
+      const latest = s.turns[s.turns.length - 1];
+      if (latest?.id !== turn.id || latest.state === "done" || s.serverId !== recovered.reply.sessionId)
+        return s;
+      return {
+        ...s,
+        draft: latest.state === "failed" && s.draft === turn.query ? "" : s.draft,
+        recordId: recovered.recordId,
+        expiresAt: recovered.expiresAt,
+        turns: [
+          ...s.turns.slice(0, -1),
+          { ...recovered.reply, id: turn.id, action: turn.action, requestId: turn.requestId ?? recovered.reply.requestId },
+        ],
+      };
+    });
+  }
+  async function recoverTurn(turn: Turn, confirmedId: number) {
+    const { id, serverId } = active;
+    if (!portal || !features.account_history || !serverId || !hasProof(serverId) ||
+        last !== turn || turn.state !== "failed" || requests.current.has(id) || deleting.current.has(id))
+      return false;
+    const ctrl = new AbortController();
+    requests.current.set(id, ctrl);
+    try {
+      const recovered = await readSavedReply(
+        { ...active, turns: active.turns.slice(0, -1) },
+        turn.query,
+        AbortSignal.any([ctrl.signal, AbortSignal.timeout(15000)]),
+        () => {},
+        confirmedId,
+        false,
+        turn.requestId,
+        features.request_replay === true,
+      );
+      if (!recovered || ctrl.signal.aborted) return false;
+      applyReply(id, turn, recovered);
+      return true;
+    } finally {
+      requests.current.delete(id);
+    }
+  }
+  function canReplay(t?: Turn) {
+    return Boolean(features.request_replay === true && t?.requestId &&
+      t === last && t.state === "failed" && !t.expired &&
+      !pendingSession && connection === "online" && !conflict);
+  }
+  async function submit(
+    retry?: Turn,
+    override?: { query: string; mode?: string; followUpMode?: import("../api/types").FollowUpMode },
+  ) {
+    const { id, serverId, mode, action, draft } = active;
+    const query = (override?.query ?? retry?.query ?? draft).trim();
+    const coordinate = portal && features.reader_sync === true;
+    const repeated = last?.state === "failed" && query === last.query &&
+      (retry === last || (mode === last.mode && action === last.action)) ? last : undefined;
+    const replay = canReplay(repeated);
+    if (!query || (cannotSend && !replay) || requests.current.has(id) || deleting.current.has(id) ||
+        (coordinate && studyWrites.inChat)) return;
+    if (
+      !replay && last?.state === "failed" &&
+      query === last.query &&
+      !window.confirm("Máy chủ có thể đã lưu lượt này. Gửi lại cùng câu hỏi trong phiên này?")
+    )
+      return;
+    const ctrl = new AbortController();
+    requests.current.set(id, ctrl);
+    const turn: Turn = {
+      id: localId(),
+      query,
+      requestId: repeated?.requestId ?? createRequestId(),
+      state: "waiting",
+      mode: override?.mode ?? retry?.mode ?? mode,
+      action: retry?.action ?? action,
+      notice: coordinate && studyWrites.writing ? "Đang lưu giáo trình trước khi gửi" : "Đang gửi đề",
+      startedAt: Date.now(),
+    };
+    update(id, (s) => ({
+      ...s,
+      turns: last && (replay || (portal && localFailure(last))) && query === last.query &&
+        s.turns[s.turns.length - 1]?.id === last.id
+        ? [...s.turns.slice(0, -1), turn]
+        : [...s.turns, turn],
+      draft: override ? s.draft : retry && s.draft !== query ? s.draft : "",
+      action: "auto",
+      title: s.turns.length || s.custom ? s.title : titleFrom(query),
+    }));
+    let submitted: Session | undefined;
+    let started = false;
+    try {
+      if (coordinate) {
+        await studyWrites.beginChat(ctrl.signal);
+        ctrl.signal.throwIfAborted();
+        if (turn.notice !== "Đang gửi đề") changeTurn(id, turn.id, {notice: "Đang gửi đề"});
+      }
+      const issued = serverId ? undefined : await issueSession(features.session_status === true);
+      ctrl.signal.throwIfAborted();
+      if (features.session_status && !serverId && !issued)
+        throw Error("Không tạo được phiên an toàn. Hãy mở ứng dụng qua HTTPS rồi thử lại.");
+      if (issued) patch({ serverId: issued.id }, id);
+      const sid = serverId ?? issued?.id;
+      if (sid && portal && features.account_history) submitted = { ...active, serverId: sid };
+      const previous = submitted;
+      started = true;
+      const result = await withSavedReply(
+        ctrl.signal,
+        (signal) =>
+          apiClient.streamChat({
+            query,
+            requestId: turn.requestId,
+            sessionId: sid ?? null,
+            messages: priorHistory(active),
+            archetypeMode: turn.mode,
+            inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
+            followUpMode: override?.followUpMode ?? "none",
+            signal,
+            onSession: (serverId) => patch({ serverId }, id),
+            onStage: (notice) => changeTurn(id, turn.id, { notice }),
+            onProgress: ({ message }) => changeTurn(id, turn.id, { notice: message }),
+          }),
+        previous && (previous.recordId || hasProof(previous.serverId!))
+          ? (signal) => readSavedReply(
+              previous, query, signal, () => {}, undefined, true, turn.requestId,
+              features.request_replay === true,
+            )
+          : undefined,
+      );
+      ctrl.signal.throwIfAborted();
+      if ("saved" in result) {
+        applyReply(id, turn, result.saved);
+        return;
+      }
+      const done = finishTurn(turn, result.live);
+      if (features.account_history && done.state === "done") {
+        void accounts
+          .recent()
+          .then((items) => {
+            const row = items.find((v) => v.session_id === result.live.sessionId);
+            if (row) patch({ recordId: row.id, expiresAt: row.expires_at }, id);
+          })
+          .catch(() => {
+            /* The saved list remains available on Overview. */
+          });
+      }
+      changeTurn(id, turn.id, done);
+      if (done.state === "failed") update(id, (s) => ({ ...s, draft: s.draft || query }));
+    } catch (e) {
+      const error = e as ApiError;
+      const expired = [401, 404, 410].includes(error?.status ?? 0)
+        || error?.code === "request_id_conflict" || error?.code === "request_interrupted";
+      if (submitted && !ctrl.signal.aborted && (!(e as ApiError)?.status || gatewayError(e))) {
+        changeTurn(id, turn.id, { notice: "Đang tìm lại phản hồi đã lưu" });
+        try {
+          // Allow the server's queue and model to finish within the original
+          // turn's time window, even when the response socket closed early.
+          const remaining = Math.max(6500, 125000 - (Date.now() - turn.startedAt!));
+          const recovered = await readSavedReply(
+            submitted,
+            query,
+            AbortSignal.any([ctrl.signal, AbortSignal.timeout(remaining)]),
+            (notice) => changeTurn(id, turn.id, { notice }),
+            undefined,
+            false,
+            turn.requestId,
+            features.request_replay === true,
+          );
+          if (recovered && !ctrl.signal.aborted) {
+            applyReply(id, turn, recovered);
+            return;
+          }
+        } catch {
+          // Preserve the original notice and the draft. Never resubmit a POST.
+        }
+      }
+      const notice = ctrl.signal.aborted
+        ? started ? "Đã ngắt nhận trên trình duyệt. Máy chủ có thể vẫn xử lý." : "Đã hủy trước khi gửi. Đề vẫn còn trong ô nhập."
+        : describeError(e);
+      changeTurn(id, turn.id, { state: "failed", expired, notice });
+      update(id, (s) => ({ ...s, draft: s.draft || query }));
+    } finally {
+      requests.current.delete(id);
+      if (coordinate) studyWrites.endChat();
+    }
+  }
+  async function rate(t: Turn, rating: 1 | -1, note?: string, share = false) {
+    if (features.feedback !== true || t.rating || feedback.current.has(t.id)) return;
+    feedback.current.add(t.id);
+    try {
+      if (features.account_history) {
+        if (!t.sessionId || !t.telemetry?.turn_id || !t.answer)
+          throw Error("Chưa có mã lượt đã lưu.");
+        await accounts.report(
+          t.sessionId,
+          t.telemetry.turn_id,
+          t.query,
+          t.answer,
+          note || (rating === 1 ? "Hữu ích" : "Cần xem lại"),
+          share,
+        );
+        changeTurn(active.id, t.id, { rating });
+        return;
+      }
+      const result = await apiClient.submitFeedback({
+        query: t.query,
+        rating,
+        session_id: t.sessionId,
+        turn_id: t.telemetry?.turn_id,
+        mode: t.telemetry?.mode ?? t.provenance?.mode ?? t.mode,
+        correction_note: note || undefined,
+      });
+      if (result.status !== "recorded") throw Error("Chưa xác nhận phản hồi.");
+      changeTurn(active.id, t.id, { rating });
+    } finally {
+      feedback.current.delete(t.id);
+    }
+  }
+  function download() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(active, null, 2)], { type: "application/json" }),
+    );
+    link.download = "VietLaw-" + new Date().toISOString().slice(0, 10) + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return {
+    active,
+    features,
+    profile,
+    portal,
+    openSaved,
+    connection,
+    retryConnection: () => reload((n) => n + 1),
+    sessions,
+    select,
+    create,
+    remove,
+    patch,
+    submit,
+    submitFollowUp: (query: string, mode?: string, followUpMode: import("../api/types").FollowUpMode = "why_true_false") =>
+      submit(undefined, { query, mode, followUpMode }),
+    rate,
+    download,
+    cannotSend,
+    canReplay,
+    pendingSession,
+    studyWrites,
+    blockTurn,
+    recoverTurn,
+    warning:
+      deleteWarning ||
+      (conflict
+        ? "Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp rồi tải lại."
+        : warning),
+    retrySave: conflict || initial.locked ? undefined : () => save((n) => n + 1),
+    stop: () => requests.current.get(active.id)?.abort(),
+  };
+}
+const Context = createContext<ReturnType<typeof useNotebook> | null>(null);
+export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
+  const value = useNotebook();
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+export function useWorkspaceSessions() {
+  return useContext(Context)!;
 }

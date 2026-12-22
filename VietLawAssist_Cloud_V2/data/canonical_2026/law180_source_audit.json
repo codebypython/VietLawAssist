@@ -1,0 +1,46 @@
+{
+  "checked_at_local": "2026-12-11 GMT+7",
+  "sources": {
+    "100/2015/QH13": {
+      "url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-hinh-su-so-100-2015-qh13--96122",
+      "raw_sha256": "bfb4f706be97deefed2ca2c44418588c69ce816ab82b53b074627319e6e262fd",
+      "review": "CSDL quốc gia toàn văn gốc; Điều 10, 11 và hai khoản Điều 180. Điều 178 gốc chỉ dùng đối chiếu lịch sử."
+    },
+    "12/2017/QH14": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2017/07/12.signed.pdf",
+      "raw_sha256": "c46d7309658740541c1de33771ab12c19a6a0254eebd18e788ab89b0f2e17c97",
+      "review": "Bản ký PDF. Điều 1 mục 2 chuyển Điều 9 sang mục 3 Điều 12. Trang PDF 19, mục 36 thay khoản 1–4 Điều 178; trang PDF 20, mục 37 chuyển sang Điều 186. Điều 180 không nằm trong phần sửa đổi đó.",
+      "effective_from": "2018-01-01",
+      "effective_date_location": "Điều 3, trang PDF 127"
+    },
+    "86/2025/QH15": {
+      "url": "https://xaydungchinhsach.chinhphu.vn/toan-van-luat-so-86-2025-qh15-sua-doi-bo-sung-mot-so-dieu-cua-bo-luat-hinh-su-119250723084702787.htm",
+      "raw_sha256": "142b079d802cc15e6fe54cb2685920a9f3aa20a34a59e5a4314735a0a2cfa9f2",
+      "review": "Toàn văn trên Cổng Chính phủ, hiệu lực 01/07/2025. Phạm vi sửa BLHS tại Điều 1 không sửa Điều 10, 11, 178 hoặc 180; các chỗ đề cập Điều 11 về đặc xá thuộc luật khác.",
+      "effective_from": "2025-07-01"
+    }
+  },
+  "scope": "At admission, consulted official original and the 2017 and 2025 amendments listed above; no amendment survey beyond these sources.",
+  "base_commit": "ecd1136179e570e58ced6041d0536bc032d82577",
+  "baseline_corpus_file_sha256": "6da5ca0d1c654703f9dae8bd40f33285776fe7707d01d810aafe08294cb0e89d",
+  "enterprise_reference": {
+    "commit": "af8613adcd34865067314a6c0bc50e0a3dbaaffe",
+    "article_180_is_present": true,
+    "used_as_legal_text_source": false
+  },
+  "admitted_document": "BLHS2015_D180",
+  "admitted_clauses": [
+    1,
+    2
+  ],
+  "new_article_text_sha256": "c0497f6ae4ea7daa95866aceecf8abe65df86a9bee857a705a2552496fbcbfc6",
+  "new_statutes_sha256": "7c03724321023a27d6ef1c7b48770569548b6e8c49c04d27a9af0224c8421d80",
+  "old_article_mutations": 0,
+  "effective_note": "Sử dụng BLHS 2015 sửa đổi 2017, áp dụng từ 01/01/2018; Luật 86/2025/QH15 hiệu lực 01/07/2025. Bản dựng này chỉ thay corpus bằng cách thêm Điều 180.",
+  "comparison_notes": {
+    "BLHS 10": "Khoản 1 mong muốn hậu quả, khoản 2 không mong muốn nhưng có ý thức để mặc. Giá trị thiệt hại không chứng minh lỗi cố ý.",
+    "BLHS 11": "Khoản 1 thấy trước nhưng tin hậu quả không xảy ra hoặc ngăn ngừa được, khoản 2 không thấy trước dù phải và có thể thấy trước. Phủ định cố ý chưa đủ chứng minh vô ý.",
+    "BLHS 178": "Khoản 1 sau sửa 2017 khung từ 2 triệu đến dưới 50 triệu hoặc dưới 2 triệu có một trong các điểm a–đ. Khoản 2 gồm các tình tiết liệt kê, trong đó giá trị thiệt hại 50 đến dưới 200 triệu; khoản 3 từ 200 đến dưới 500 triệu, khoản 4 từ 500 triệu. Khoản 5 hình phạt bổ sung giữ nguyên. Không đồng nhất giá trị tài sản với giá trị thiệt hại ở từng khung. Seed B của Điều 178 được bảo toàn; không coi nó là bản đối chiếu mới.",
+    "BLHS 180": "Tài sản người khác, hành vi vô ý và thiệt hại có quan hệ nhân quả; khoản 1 từ 100 triệu đến dưới 500 triệu, cảnh cáo hoặc cải tạo không giam giữ đến 2 năm; khoản 2 từ 500 triệu, tù 3 tháng đến 2 năm. Hai khoản không có ngoại lệ dưới ngưỡng được ghi như Điều 178. Loại trừ kết luận hình sự tự động khi thiếu lỗi hoặc các dấu hiệu khác; hỏi bồi thường dân sự vẫn cần căn cứ riêng."
+  }
+}

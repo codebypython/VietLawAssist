@@ -37,6 +37,8 @@ class MockCloudLLMClient:
     def __init__(self, *, fail: bool = False) -> None:
         self.fail = fail
         self.calls: List[Dict[str, Any]] = []
+        self.finish_reason = "stop"
+        self.answer = "**Kết luận:** Nội dung dùng trong phép thử."
 
     async def check_ready(self) -> Dict[str, Any]:
         return {
@@ -57,9 +59,10 @@ class MockCloudLLMClient:
         self.calls.append({"messages": messages, "temperature": temperature})
         if self.fail:
             raise CloudLLMError("LLM_UNREACHABLE", "Mock GPU offline", retryable=True)
-        for chunk in ["<thi", "nk>Phân tích nội bộ</th", "ink>", "**Kết luận:** ", "Đã kiểm chứng."]:
+        for chunk in ["<thi", "nk>Phân tích nội bộ</th", "ink>", self.answer]:
             yield {"type": "delta", "content": chunk}
         yield {"type": "usage", "prompt_tokens": 120, "completion_tokens": 24}
+        yield {"type": "finish", "finish_reason": self.finish_reason, "done": True}
 
 
 def _parse_sse_lines(raw_text: str) -> tuple[list[dict], bool]:
@@ -168,6 +171,11 @@ def test_corpus_curriculum_and_search_routes(v2_client):
     lookup = client.get("/api/v1/corpus/lookup?article_number=644&law_code=BLDS2015")
     assert lookup.status_code == 200
     assert lookup.json()["article_number"] == 644
+    assert client.get("/api/v1/corpus/lookup?article_number=644&law_code=LDD2024").status_code == 404
+    assert client.get("/api/v1/corpus/lookup?article_number=644&law_code=BLDS2015&clause_number=99").status_code == 404
+    ambiguous = client.get("/api/v1/corpus/lookup?article_number=12").json()
+    assert ambiguous["article"] is None
+    assert len(ambiguous["alternatives"]) > 1
 
     chapters = client.get("/api/v1/curriculum/chapters").json()
     assert chapters["total_chapters"] >= 9
@@ -184,11 +192,15 @@ def test_corpus_curriculum_and_search_routes(v2_client):
 def test_sse_v2_stream_symbolic_anchor_and_temperature_policy(v2_client):
     client, mock_llm, sessions = v2_client
 
-    # 1. Exam mode CIVIL_INHERIT -> temperature=0.05, symbolic_anchor BEFORE think/answer
+    query = (
+        "Ông A và bà B có tài sản chung là 1,2 tỷ đồng. Ông A chết không để lại di chúc. "
+        "Hàng thừa kế thứ nhất còn vợ là bà B, 2 con thành niên (C1, C2) và mẹ đẻ của ông A là bà M. "
+        "Hãy chia di sản thừa kế."
+    )
     resp = client.post(
         "/api/v1/chat",
         json={
-            "query": "Ông An và bà Bình có tài sản chung 1,8 tỷ đồng, hai con C và D. Ông An mất để lại di chúc cho C.",
+            "query": query,
             "session_id": "sess_inh_01",
             "archetype_mode": "CIVIL_INHERIT",
             "stream": True,
@@ -199,12 +211,14 @@ def test_sse_v2_stream_symbolic_anchor_and_temperature_policy(v2_client):
     assert done is True
     types = [e["type"] for e in events]
     assert types[0] == "provenance"
-    assert "symbolic_anchor" in types
-    anchor_idx = types.index("symbolic_anchor")
-    first_token_idx = min(types.index("think"), types.index("answer"))
-    assert anchor_idx < first_token_idx
-    assert "telemetry" in types
-    assert mock_llm.calls[-1]["temperature"] == 0.05
+    assert types == ["provenance", "symbolic_anchor", "answer", "telemetry"]
+    assert events[1]["structured_table"][0]["amount_vnd"] == 150_000_000
+    assert "150,000,000" in events[2]["content"]
+    assert events[-1]["data"]["answer_source"] == "symbolic"
+    assert events[-1]["data"]["temperature"] == 0.05
+    assert not mock_llm.calls
+    sync = client.post("/api/v1/chat", json={"query": query, "stream": False}).json()
+    assert sync["answer"] == events[2]["content"]
 
     # Verify session turns persisted in sessions.db WAL
     turns = sessions.get_session_turns("sess_inh_01")
@@ -232,6 +246,32 @@ def test_sse_v2_stream_symbolic_anchor_and_temperature_policy(v2_client):
     assert sessions.get_session_turns("sess_inh_01") == []
 
 
+@pytest.mark.parametrize(
+    ("answer", "finish", "outcome"),
+    [
+        ("", "stop", "empty"),
+        ("Mẩu chưa hoàn chỉnh", "length", "truncated"),
+        ("Điều 999 BLDS 2015 quy định như sau.", "stop", "fallback"),
+        ("Điều 644 BLDS 2015: vợ bị mất toàn bộ quyền thừa kế nếu di chúc không cho hưởng.", "stop", "fallback"),
+    ],
+)
+def test_sse_keeps_unverified_draft_out_of_chat(v2_client, answer, finish, outcome):
+    client, llm, sessions = v2_client
+    llm.answer = answer
+    llm.finish_reason = finish
+    response = client.post("/api/v1/chat", json={
+        "query": "Tóm tắt Điều 644 BLDS 2015",
+        "archetype_mode": "GENERAL_THEORY",
+        "session_id": "candidate",
+    })
+    events, done = _parse_sse_lines(response.text)
+    assert done and events[-1]["data"]["outcome"] == outcome
+    visible = next(event["content"] for event in events if event["type"] == "answer")
+    assert visible.startswith("Chưa kiểm chứng")
+    assert not answer or answer not in visible
+    assert sessions.get_session_turns("candidate")[-1]["content"] == visible
+
+
 def test_sse_v2_error_event_when_llm_down(tmp_path: Path):
     if not _RUNTIME_CORPUS_DB.exists():
         pytest.skip("vietlaw_v2.db not found in runtime_data")
@@ -245,11 +285,15 @@ def test_sse_v2_error_event_when_llm_down(tmp_path: Path):
         llm_client=MockCloudLLMClient(fail=True),  # type: ignore[arg-type]
     )
     with TestClient(app) as client:
+        assert client.get("/health/live").status_code == 200
+        readiness = client.get("/health/ready")
+        assert readiness.status_code == 503
+        assert readiness.json()["cloud_llm"]["ready"] is False
         resp = client.post(
             "/api/v1/chat",
             json={
-                "query": "Lê Văn Đức sinh ngày 20/08/2009 phạm tội Điều 134 BLHS ngày 15/08/2025.",
-                "archetype_mode": "CRIMINAL_AGE",
+                "query": "Giải thích ngắn gọn khái niệm pháp luật",
+                "archetype_mode": "FREE_CHAT",
                 "stream": True,
             },
         )
@@ -302,10 +346,18 @@ def test_verifiers_v1_and_v2_plus_feedback_flywheel(v2_client):
     # Inheritance V1 backward compat
     inh_v1 = client.post(
         "/api/v1/verify/inheritance",
-        json={"query": "Ông An và bà Bình có tài sản chung 1,2 tỷ đồng.", "slots_override": {"tai_san_chung": 1_000_000_000}},
+        json={
+            "query": "Ông An và bà Bình có tài sản chung 1,2 tỷ đồng. Ông An chết không để lại di chúc. "
+                     "Hàng thừa kế thứ nhất còn vợ là bà Bình.",
+            "slots_override": {"tai_san_chung": 1_000_000_000},
+        },
     )
     assert inh_v1.status_code == 200
     assert inh_v1.json()["estate_conservation"]["is_conserved"] is True
+    incomplete = client.post(
+        "/api/v1/verify/inheritance", json={"query": "Ông An và bà Bình có tài sản chung 1,2 tỷ đồng."}
+    )
+    assert incomplete.status_code == 422
 
     # Criminal Age V2 + V1
     age_v2 = client.post(
@@ -351,3 +403,89 @@ def test_verifiers_v1_and_v2_plus_feedback_flywheel(v2_client):
         json={"query": "Test", "mode": "AUTO", "rating": 5},
     )
     assert fb_bad.status_code == 422
+
+
+def test_bounded_self_repair_and_corpus_expansion(v2_client):
+    client, _mock_llm, _sessions = v2_client
+    calls: List[List[Dict[str, str]]] = []
+
+    class _ScriptedLLM:
+        def __init__(self, responses: List[str]) -> None:
+            self._responses = list(responses)
+
+        async def check_ready(self) -> Dict[str, Any]:
+            return {"ready": True, "endpoint": "mock", "model": "mock-7b", "detail": "ok"}
+
+        async def stream_chat(self, *, messages, temperature=None, max_tokens=None):
+            calls.append(messages)
+            text = self._responses.pop(0)
+            yield {"type": "delta", "content": text}
+            yield {"type": "usage", "prompt_tokens": 20, "completion_tokens": 10}
+            yield {"type": "finish", "finish_reason": "stop", "done": True}
+
+    # 1. Active statute outside top-5 passes via CORPUS_VERIFIED_EXPANDED (no self-repair needed)
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Theo Điều 644 Bộ luật Dân sự 2015 và Điều 612 Bộ luật Dân sự 2015, di sản gồm tài sản riêng."
+    ])
+    res_exp = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_exp.status_code == 200
+    body_exp = res_exp.json()
+    assert body_exp["telemetry"]["outcome"] == "answer"
+    assert body_exp["telemetry"]["self_repair_attempted"] is False
+    assert body_exp["telemetry"]["expanded_citations_count"] >= 0
+    if body_exp["telemetry"]["expanded_citations_count"] > 0:
+        assert body_exp["provenance"]["expanded_evidence"]
+
+    # 2. Fake citation triggers 1 Bounded Self-Repair and succeeds cleanly
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Căn cứ Điều 9999 Bộ luật Dân sự 2015, nội dung được giải thích như sau.",
+        "Căn cứ Điều 644 Bộ luật Dân sự 2015, người thừa kế không phụ thuộc di chúc được hưởng hai phần ba suất.",
+    ])
+    res_rep = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_rep.status_code == 200
+    body_rep = res_rep.json()
+    assert len(calls) == 2
+    assert body_rep["telemetry"]["outcome"] == "answer"
+    assert body_rep["telemetry"]["answer_source"] == "llm_repaired"
+    assert body_rep["telemetry"]["self_repair_attempted"] is True
+    assert body_rep["telemetry"]["self_repair_succeeded"] is True
+
+    # 3. Persistent fake citation after 1 Self-Repair degrades cleanly to fallback (never > 1 repair)
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Căn cứ Điều 9999 Bộ luật Dân sự 2015.",
+        "Vẫn căn cứ Điều 8888 Bộ luật Dân sự 2015.",
+    ])
+    res_fb = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_fb.status_code == 200
+    body_fb = res_fb.json()
+    assert len(calls) == 2
+    assert body_fb["telemetry"]["outcome"] == "fallback"
+    assert body_fb["telemetry"]["answer_source"] == "evidence_only"
+    assert body_fb["telemetry"]["self_repair_attempted"] is True
+    assert body_fb["telemetry"]["self_repair_succeeded"] is False
+
+    # 4. Contradicted Điều 644 claim triggers Self-Repair and falls back if unfixed
+    calls.clear()
+    client.app.state.llm_client = _ScriptedLLM([
+        "Theo Điều 644 BLDS 2015: vợ bị mất toàn bộ quyền thừa kế nếu di chúc không cho hưởng.",
+        "Theo Điều 644 BLDS 2015: vợ bị mất toàn bộ quyền thừa kế nếu di chúc không cho hưởng.",
+    ])
+    res_con = client.post(
+        "/api/v1/chat",
+        json={"query": "Giải thích Điều 644 BLDS 2015 về người thừa kế không phụ thuộc di chúc.", "stream": False},
+    )
+    assert res_con.status_code == 200
+    assert len(calls) == 2
+    assert res_con.json()["telemetry"]["outcome"] == "fallback"

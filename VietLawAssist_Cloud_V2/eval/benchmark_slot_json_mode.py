@@ -19,6 +19,7 @@ from fractions import Fraction
 import json
 import os
 from pathlib import Path
+import re
 from statistics import median
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -30,8 +31,11 @@ from VietLawAssist_Cloud_V2.backend.prompts import build_slot_extraction_message
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     CriminalAgeInput,
     HeirRelation,
+    HeirShareAllocation,
     InheritanceCaseState,
+    InheritanceSolverResult,
 )
+from VietLawAssist_Cloud_V2.data.text_norm import normalize_nfc
 from VietLawAssist_Cloud_V2.eval.freeze_holdout import DEFAULT_DB_PATH
 from VietLawAssist_Cloud_V2.symbolic.criminal_age_v2 import solve_criminal_age
 from VietLawAssist_Cloud_V2.symbolic.inheritance_v2 import solve_inheritance
@@ -197,6 +201,8 @@ def _percentile(values: Sequence[float], q: float) -> Optional[float]:
 def _check_inheritance_expected(
     state: InheritanceCaseState,
     exp: Dict[str, Any],
+    *,
+    reference_state: Optional[InheritanceCaseState] = None,
 ) -> Tuple[bool, List[str], Dict[str, Any]]:
     res = solve_inheritance(state)
     reasons: List[str] = []
@@ -256,7 +262,51 @@ def _check_inheritance_expected(
         if forb_cit in res.citations:
             reasons.append(f"Forbidden citation '{forb_cit}' leaked")
 
+    if reference_state is not None:
+        reference = solve_inheritance(reference_state)
+        reasons.extend(_compare_named_allocations(res, reference))
+
     return len(reasons) == 0, reasons, res.model_dump(mode="json")
+
+
+def _compare_named_allocations(
+    result: InheritanceSolverResult, reference: InheritanceSolverResult
+) -> List[str]:
+    """Compare actual people, ignoring model-selected slot IDs and honorifics."""
+    def allocations_by_name(result: InheritanceSolverResult) -> Dict[str, List[HeirShareAllocation]]:
+        by_name: Dict[str, List[HeirShareAllocation]] = {}
+        for allocation in result.allocations:
+            name = " ".join(normalize_nfc(allocation.heir_name).casefold().split())
+            name = re.sub(r"^(?:ông|bà|anh|chị|cháu|em|cô|chú)\s+", "", name)
+            by_name.setdefault(name, []).append(allocation)
+        return by_name
+
+    actual = allocations_by_name(result)
+    expected = allocations_by_name(reference)
+    reasons = []
+    if actual.keys() != expected.keys():
+        reasons.append(f"Allocation names missing={sorted(expected.keys() - actual.keys())} "
+                       f"unexpected={sorted(actual.keys() - expected.keys())}")
+    # Integer amounts may differ by one VND when stable names match but Hamilton
+    # resolves equal remainders using model-specific heir IDs.
+    allow_rounding_tie = (
+        result.conservation_verified
+        and reference.conservation_verified
+        and result.net_estate_vnd == reference.net_estate_vnd
+    )
+    for name in sorted(expected.keys() & actual.keys()):
+        if len(actual[name]) != 1 or len(expected[name]) != 1:
+            reasons.append(f"Ambiguous allocation identity for {name!r}")
+            continue
+        got = actual[name][0]
+        wanted = expected[name][0]
+        if got.relation != wanted.relation:
+            reasons.append(f"{name}: relation={got.relation.value} != {wanted.relation.value}")
+        if Fraction(got.exact_fraction) != Fraction(wanted.exact_fraction):
+            reasons.append(f"{name}: allocation={got.exact_fraction} != {wanted.exact_fraction}")
+        elif abs(got.amount_vnd - wanted.amount_vnd) > int(allow_rounding_tie):
+            reasons.append(f"{name}: amount_vnd={got.amount_vnd} != {wanted.amount_vnd}")
+    return reasons
 
 
 def _check_criminal_age_expected(
@@ -337,7 +387,7 @@ async def run_slot_json_benchmark(
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows: List[Dict[str, Any]] = []
 
-    with outputs_path.open("w", encoding="utf-8", newline="\n") as fh:
+    with outputs_path.open("x", encoding="utf-8", newline="\n") as fh:
         for case in cases:
             cid = case["id"]
             mode = case["mode"]
@@ -383,7 +433,10 @@ async def run_slot_json_benchmark(
                     if target_schema == "InheritanceCaseState":
                         model_obj = InheritanceCaseState.model_validate(extracted_slots)
                         schema_valid = True
-                        exact_match, match_reasons, solver_result = _check_inheritance_expected(model_obj, exp)
+                        reference = InheritanceCaseState.model_validate(case["reference_slots"])
+                        exact_match, match_reasons, solver_result = _check_inheritance_expected(
+                            model_obj, exp, reference_state=reference,
+                        )
                         solver_ok = True
                         reasons.extend(match_reasons)
                     else:
@@ -468,6 +521,7 @@ async def run_slot_json_benchmark(
         "is_mock": is_mock,
         "server_online": server_online,
         "response_format": {"type": "json_object"},
+        "inheritance_comparator": "exact-share-by-normalized-name-and-relation-v2",
         "total_cases": n_total,
         "json_valid_count": json_cnt,
         "json_valid_rate": round(json_cnt / max(1, n_total), 4),
@@ -535,7 +589,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--timeout", type=float, default=120.0)
     args = parser.parse_args(argv)
 
-    out_dir = args.out_dir or (DEFAULT_RUNS_DIR / f"{args.config}_v22_slot_json33")
+    run_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    out_dir = args.out_dir or (DEFAULT_RUNS_DIR / f"{args.config}_v22_slot_json33_{run_stamp}")
     summary = asyncio.run(
         run_slot_json_benchmark(
             config=args.config,

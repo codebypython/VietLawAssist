@@ -1,0 +1,23 @@
+{
+  "localTitle": "VietLawAssist — Trợ lý Pháp lý & Giải đề ĐHBK Đà Nẵng",
+  "localModelBadge": [
+    "3B Local",
+    "7B Cloud",
+    "7B",
+    "MODEL: 7B • AST + GUARDRAIL",
+    "0 ký tự • 7B"
+  ],
+  "inheritedVerifyStatus": 200,
+  "verifyKeys": [
+    "normalized_query",
+    "ast_latency_ms",
+    "case_state",
+    "v2_result",
+    "slots",
+    "computed_vars",
+    "estate_conservation",
+    "solution_text"
+  ],
+  "renderedText": "rem\nPhòng Kiểm chứng\nAlt+4\nGiám sát Hệ thống\nPhiên gần đây (1/15)\nPhiên làm việc #1\n3B Local\n7B Cloud\nCloud V2 Online\n30/30\nPhòng Kiểm chứng Tất định\nTìm nhanh\nCtrl K\n7B CLOUD\nNEURO-SYMBOLIC VERIFIERS V2\nPhòng Kiểm chứng Tất định\n\nĐộng cơ tính toán độc lập không ảo giác: Python AST Thừa kế (Fraction + Hamilton), Tuổi TNHS, Citation Guardrail và OCR.\n\nThừa kế AST\nĐộ tuổi TNHS\nGuardrail\nSửa OCR\nSchema đầu vào\nV2 CaseState + Patch\nV1 Văn bản\nInheritanceCaseState + PatchOperation[]\nFraction + Hamilton\nTài sản chung (VNĐ)\n2,4 tỷ VNĐ\nTài sản riêng (VNĐ)\n400 triệu VNĐ\nNợ chung vợ chồng\n0 VNĐ\nNợ riêng (VNĐ)\n100 triệu VNĐ\nCó vợ/chồng\nCó di chúc hợp pháp\nHàng thừa kế & PatchOperation[] (0 patch)\nBà Lan\nALIVE\nPREDECEASED\nDISINHERITED\nUNWORTHY_621\nDISCLAIMED_620\nAnh Tuấn (24 tuổi)\nALIVE\nPREDECEASED\nDISINHERITED\nUNWORTHY_621\nDISCLAIMED_620\nCháu Hà (13 tuổi)\nALIVE\nPREDECEASED\nDISINHERITED\nUNWORTHY_621\nDISCLAIMED_620\nThực thi Solver V2 (Fraction)\nMô phỏng What-If tham số\nDeterministic Delta\nTài sản chung (VNĐ)\n2,4 tỷ VNĐ\n+100tr\n+500tr\nĐặt 0\nTài sản riêng (VNĐ)\n400 triệu VNĐ\n+100tr\n+500tr\nĐặt 0\nNghĩa vụ nợ (VNĐ)\n100 triệu VNĐ\n+100tr\n+500tr\nĐặt 0\nCó di chúc\nTính lại theo tham số What-If\nBảo toàn di sản 100% (Sai số 0 VNĐ)\n1.718 ms\nĐưa sang Bàn làm việc\nLời giải chuẩn Barem\nBằng chứng Python AST\n\nDi sản ròng: 1,500,000,000 đồng\n\nBước 1 (Xác định di sản ròng): Phần từ tài sản chung [1/2 * (2,400,000,000 - 0) = 1,200,000,000 đ] + Tài sản riêng 400,000,000 đ - Nợ riêng 100,000,000 đ - Chi phí mai táng 0 đ => Di sản ròng E = 1,500,000,000 đ.\nBước 2 (Hàng thừa kế & Thế vị): Hàng thừa kế thứ nhất gồm N = 3 suất (thế vị Điều 652: Không).\nBước 3 (Phân chia theo di chúc): Tổng phần di chúc có hiệu lực = 1,500,000,000 đ; Phần di sản chia theo pháp luật = 0 đ.\nBước 4 (Kỷ phần bắt buộc Điều 644): 1 suất theo luật = 500,000,000 đ => Ngưỡng 2/3 = 333,333,333 đ. Tổng bù trích cho 2 người = 666,666,667 đ.\nBước 5 (Tổng kết & Làm tròn Hamilton): Tổng phân bổ = 1,500,000,000 đ / 1,500,000,000 đ (Bảo toàn di sản: ĐẠT).\n\nBảng phân bổ chi tiết:\n\n•\nBà Lan (SPOUSE): 333,333,333 đ (Tỷ lệ: 2/9)\n•\nAnh Tuấn (24 tuổi) (CHILD): 833,333,334 đ (Tỷ lệ: 5/9)\n•\nCháu Hà (13 tuổi) (CHILD): 333,333,333 đ (Tỷ lệ: 2/9)",
+  "pageErrors": []
+}

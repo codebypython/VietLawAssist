@@ -1,0 +1,453 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 3.55kB 0.1s done
+#1 DONE 0.4s
+
+#2 [internal] load metadata for docker.io/library/python:3.11.11-slim-bookworm
+#2 DONE 2.8s
+
+#3 [internal] load metadata for docker.io/library/node:20.18.1-alpine3.20
+#3 DONE 2.8s
+
+#4 [frontend-builder 1/6] FROM docker.io/library/node:20.18.1-alpine3.20@sha256:9b5af1cc895fe7231c351cc1ea653322742091fb5d1ea8f1eb404c11e2b4da56
+#4 resolve docker.io/library/node:20.18.1-alpine3.20@sha256:9b5af1cc895fe7231c351cc1ea653322742091fb5d1ea8f1eb404c11e2b4da56 0.1s done
+#4 DONE 0.1s
+
+#5 [frontend-builder 2/6] WORKDIR /build/frontend
+#5 CACHED
+
+#6 [backend-runtime  1/13] FROM docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5
+#6 resolve docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5 0.1s done
+#6 CACHED
+
+#7 [internal] load build context
+#7 transferring context:
+#7 transferring context: 912.98kB 0.4s done
+#7 DONE 0.4s
+
+#8 [frontend-builder 3/6] COPY VietLawAssist_Cloud_V2/frontend/package.json VietLawAssist_Cloud_V2/frontend/package-lock.json ./
+#8 DONE 0.1s
+
+#9 [backend-runtime  2/13] RUN apt-get update && apt-get install -y --no-install-recommends     curl     && rm -rf /var/lib/apt/lists/*
+#9 1.455 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#9 1.996 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#9 2.189 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#9 2.384 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#9 4.397 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#9 4.582 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [391 kB]
+#9 6.516 Fetched 9429 kB in 5s (1720 kB/s)
+#9 6.516 Reading package lists...
+#9 8.018 Reading package lists...
+#9 9.278 Building dependency tree...
+#9 9.586 Reading state information...
+#9 10.05 The following additional packages will be installed:
+#9 10.05   libbrotli1 libcurl4 libldap-2.5-0 libnghttp2-14 libpsl5 librtmp1 libsasl2-2
+#9 10.05   libsasl2-modules-db libssh2-1
+#9 10.06 Recommended packages:
+#9 10.06   libldap-common publicsuffix libsasl2-modules
+#9 10.22 The following NEW packages will be installed:
+#9 10.22   curl libbrotli1 libcurl4 libldap-2.5-0 libnghttp2-14 libpsl5 librtmp1
+#9 10.23   libsasl2-2 libsasl2-modules-db libssh2-1
+#9 ...
+
+#10 [frontend-builder 4/6] RUN npm ci --no-audit --no-fund
+#10 ...
+
+#9 [backend-runtime  2/13] RUN apt-get update && apt-get install -y --no-install-recommends     curl     && rm -rf /var/lib/apt/lists/*
+#9 10.72 0 upgraded, 10 newly installed, 0 to remove and 52 not upgraded.
+#9 10.72 Need to get 1614 kB of archives.
+#9 10.72 After this operation, 3813 kB of additional disk space will be used.
+#9 10.72 Get:1 http://deb.debian.org/debian-security bookworm-security/main amd64 libbrotli1 amd64 1.0.9-2+deb12u1 [275 kB]
+#9 11.48 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg-10+deb12u1 [20.5 kB]
+#9 11.49 Get:3 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-2 amd64 2.1.28+dfsg-10+deb12u1 [59.9 kB]
+#9 11.52 Get:4 http://deb.debian.org/debian bookworm/main amd64 libldap-2.5-0 amd64 2.5.13+dfsg-5 [183 kB]
+#9 11.67 Get:5 http://deb.debian.org/debian bookworm/main amd64 libnghttp2-14 amd64 1.52.0-1+deb12u3 [72.4 kB]
+#9 11.70 Get:6 http://deb.debian.org/debian bookworm/main amd64 libpsl5 amd64 0.21.2-1 [58.7 kB]
+#9 11.71 Get:7 http://deb.debian.org/debian bookworm/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2+b2 [60.8 kB]
+#9 11.91 Get:8 http://deb.debian.org/debian-security bookworm-security/main amd64 libssh2-1 amd64 1.10.0-3+deb12u1 [176 kB]
+#9 11.93 Get:9 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10+deb12u15 [392 kB]
+#9 12.04 Get:10 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10+deb12u15 [316 kB]
+#9 12.53 debconf: delaying package configuration, since apt-utils is not installed
+#9 12.60 Fetched 1614 kB in 2s (852 kB/s)
+#9 12.65 Selecting previously unselected package libbrotli1:amd64.
+#9 12.65 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 6688 files and directories currently installed.)
+#9 12.74 Preparing to unpack .../0-libbrotli1_1.0.9-2+deb12u1_amd64.deb ...
+#9 12.77 Unpacking libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#9 12.88 Selecting previously unselected package libsasl2-modules-db:amd64.
+#9 12.88 Preparing to unpack .../1-libsasl2-modules-db_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#9 12.91 Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#9 13.02 Selecting previously unselected package libsasl2-2:amd64.
+#9 13.03 Preparing to unpack .../2-libsasl2-2_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#9 13.04 Unpacking libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#9 13.17 Selecting previously unselected package libldap-2.5-0:amd64.
+#9 13.17 Preparing to unpack .../3-libldap-2.5-0_2.5.13+dfsg-5_amd64.deb ...
+#9 13.19 Unpacking libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#9 13.36 Selecting previously unselected package libnghttp2-14:amd64.
+#9 13.36 Preparing to unpack .../4-libnghttp2-14_1.52.0-1+deb12u3_amd64.deb ...
+#9 13.37 Unpacking libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#9 13.49 Selecting previously unselected package libpsl5:amd64.
+#9 13.50 Preparing to unpack .../5-libpsl5_0.21.2-1_amd64.deb ...
+#9 13.51 Unpacking libpsl5:amd64 (0.21.2-1) ...
+#9 13.61 Selecting previously unselected package librtmp1:amd64.
+#9 13.63 Preparing to unpack .../6-librtmp1_2.4+20151223.gitfa8646d.1-2+b2_amd64.deb ...
+#9 13.63 Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#9 13.73 Selecting previously unselected package libssh2-1:amd64.
+#9 13.73 Preparing to unpack .../7-libssh2-1_1.10.0-3+deb12u1_amd64.deb ...
+#9 13.75 Unpacking libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#9 13.89 Selecting previously unselected package libcurl4:amd64.
+#9 13.89 Preparing to unpack .../8-libcurl4_7.88.1-10+deb12u15_amd64.deb ...
+#9 13.90 Unpacking libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#9 14.07 Selecting previously unselected package curl.
+#9 14.07 Preparing to unpack .../9-curl_7.88.1-10+deb12u15_amd64.deb ...
+#9 14.08 Unpacking curl (7.88.1-10+deb12u15) ...
+#9 14.18 Setting up libpsl5:amd64 (0.21.2-1) ...
+#9 14.21 Setting up libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#9 14.28 Setting up libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#9 14.31 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#9 14.33 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#9 14.38 Setting up libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#9 14.42 Setting up libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#9 14.44 Setting up libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#9 14.45 Setting up libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#9 14.48 Setting up curl (7.88.1-10+deb12u15) ...
+#9 14.50 Processing triggers for libc-bin (2.36-9+deb12u10) ...
+#9 DONE 15.0s
+
+#10 [frontend-builder 4/6] RUN npm ci --no-audit --no-fund
+#10 ...
+
+#11 [backend-runtime  3/13] WORKDIR /app
+#11 DONE 0.1s
+
+#12 [backend-runtime  4/13] COPY VietLawAssist_Cloud_V2/deploy/requirements-backend.txt /tmp/requirements-backend.txt
+#12 DONE 0.0s
+
+#13 [backend-runtime  5/13] RUN pip install --no-cache-dir -r /tmp/requirements-backend.txt     && if [ "0" = "1" ]; then         pip install --no-cache-dir torch==2.5.1 FlagEmbedding==1.3.3 sentence-transformers==3.3.1;     fi     && rm -f /tmp/requirements-backend.txt
+#13 ...
+
+#10 [frontend-builder 4/6] RUN npm ci --no-audit --no-fund
+#10 18.18 
+#10 18.18 added 181 packages in 17s
+#10 18.19 npm notice
+#10 18.19 npm notice New major version of npm available! 10.8.2 -> 12.2.3
+#10 18.19 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#10 18.19 npm notice To update run: npm install -g npm@12.2.3
+#10 18.19 npm notice
+#10 DONE 18.4s
+
+#14 [frontend-builder 5/6] COPY VietLawAssist_Cloud_V2/frontend/ ./
+#14 DONE 0.2s
+
+#13 [backend-runtime  5/13] RUN pip install --no-cache-dir -r /tmp/requirements-backend.txt     && if [ "0" = "1" ]; then         pip install --no-cache-dir torch==2.5.1 FlagEmbedding==1.3.3 sentence-transformers==3.3.1;     fi     && rm -f /tmp/requirements-backend.txt
+#13 5.117 Collecting fastapi==0.115.6 (from -r /tmp/requirements-backend.txt (line 2))
+#13 5.739   Downloading fastapi-0.115.6-py3-none-any.whl.metadata (27 kB)
+#13 6.085 Collecting uvicorn==0.34.0 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 6.274   Downloading uvicorn-0.34.0-py3-none-any.whl.metadata (6.5 kB)
+#13 6.995 Collecting pydantic==2.10.4 (from -r /tmp/requirements-backend.txt (line 4))
+#13 7.185   Downloading pydantic-2.10.4-py3-none-any.whl.metadata (29 kB)
+#13 7.481 Collecting httpx==0.28.1 (from -r /tmp/requirements-backend.txt (line 5))
+#13 7.671   Downloading httpx-0.28.1-py3-none-any.whl.metadata (7.1 kB)
+#13 8.679 Collecting numpy==2.1.3 (from -r /tmp/requirements-backend.txt (line 6))
+#13 8.873   Downloading numpy-2.1.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (62 kB)
+#13 8.960      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 62.0/62.0 kB 803.5 kB/s eta 0:00:00
+#13 9.241 Collecting PyYAML==6.0.2 (from -r /tmp/requirements-backend.txt (line 7))
+#13 9.425   Downloading PyYAML-6.0.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (2.1 kB)
+#13 9.786 Collecting starlette<0.42.0,>=0.40.0 (from fastapi==0.115.6->-r /tmp/requirements-backend.txt (line 2))
+#13 9.975   Downloading starlette-0.41.3-py3-none-any.whl.metadata (6.0 kB)
+#13 10.27 Collecting typing-extensions>=4.8.0 (from fastapi==0.115.6->-r /tmp/requirements-backend.txt (line 2))
+#13 10.45   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#13 10.70 Collecting click>=7.0 (from uvicorn==0.34.0->uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 10.89   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#13 11.08 Collecting h11>=0.8 (from uvicorn==0.34.0->uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 11.26   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#13 11.48 Collecting annotated-types>=0.6.0 (from pydantic==2.10.4->-r /tmp/requirements-backend.txt (line 4))
+#13 11.66   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#13 13.71 Collecting pydantic-core==2.27.2 (from pydantic==2.10.4->-r /tmp/requirements-backend.txt (line 4))
+#13 13.89   Downloading pydantic_core-2.27.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (6.6 kB)
+#13 ...
+
+#15 [frontend-builder 6/6] RUN npm run build
+#15 0.627 
+#15 0.627 > vietlawassist-enterprise-web@4.0.0 build
+#15 0.627 > vite build
+#15 0.627 
+#15 1.225 vite v5.4.21 building for production...
+#15 1.390 transforming...
+#15 9.911 ✓ 2248 modules transformed.
+#15 ...
+
+#13 [backend-runtime  5/13] RUN pip install --no-cache-dir -r /tmp/requirements-backend.txt     && if [ "0" = "1" ]; then         pip install --no-cache-dir torch==2.5.1 FlagEmbedding==1.3.3 sentence-transformers==3.3.1;     fi     && rm -f /tmp/requirements-backend.txt
+#13 14.11 Collecting anyio (from httpx==0.28.1->-r /tmp/requirements-backend.txt (line 5))
+#13 14.30   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#13 14.50 Collecting certifi (from httpx==0.28.1->-r /tmp/requirements-backend.txt (line 5))
+#13 ...
+
+#15 [frontend-builder 6/6] RUN npm run build
+#15 10.25 rendering chunks...
+#15 10.29 computing gzip size...
+#15 10.34 dist/index.html                                                      0.79 kB │ gzip:   0.52 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-400-normal-C190GLew.woff2           4.23 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-500-normal-JpySY46c.woff2           4.28 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-600-normal-H7WoG9Et.woff2           4.31 kB
+#15 10.34 dist/assets/inter-vietnamese-400-normal-DMkecbls.woff2               4.97 kB
+#15 10.34 dist/assets/inter-vietnamese-600-normal-Cc8MFFhd.woff2               5.10 kB
+#15 10.34 dist/assets/inter-vietnamese-700-normal-DlLaEgI2.woff2               5.10 kB
+#15 10.34 dist/assets/inter-vietnamese-500-normal-DOriooB6.woff2               5.11 kB
+#15 10.34 dist/assets/inter-greek-ext-400-normal-DGGRlc-M.woff2                5.26 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2        5.33 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-500-normal-DmUKJPL_.woff2        5.36 kB
+#15 10.34 dist/assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff       5.37 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-600-normal-EVf6-Yzo.woff2        5.38 kB
+#15 10.34 dist/assets/inter-greek-ext-500-normal-C4iEst2y.woff2                5.43 kB
+#15 10.34 dist/assets/inter-greek-ext-600-normal-DRtmH8MT.woff2                5.43 kB
+#15 10.34 dist/assets/inter-greek-ext-700-normal-qfdV9bQt.woff2                5.44 kB
+#15 10.34 dist/assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff       5.48 kB
+#15 10.34 dist/assets/jetbrains-mono-vietnamese-600-normal-OWROknRo.woff       5.48 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-400-normal-B9oWc5Lo.woff            5.66 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-600-normal-mc2nkWzM.woff            5.70 kB
+#15 10.34 dist/assets/jetbrains-mono-greek-500-normal-D7SFKleX.woff            5.72 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-400-normal-DFDfvBrN.woff2      6.30 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-400-italic-B7_QYl3c.woff2      6.36 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-600-normal-B33FcZBi.woff2      6.37 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-700-normal-CAL-i-xy.woff2      6.41 kB
+#15 10.34 dist/assets/inter-vietnamese-400-normal-Bbgyi5SW.woff                6.50 kB
+#15 10.34 dist/assets/inter-vietnamese-500-normal-mJboJaSs.woff                6.60 kB
+#15 10.34 dist/assets/inter-vietnamese-700-normal-BZaoP0fm.woff                6.63 kB
+#15 10.34 dist/assets/inter-vietnamese-600-normal-BuLX-rYi.woff                6.64 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff         6.98 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-600-normal-8K4wrrwR.woff         7.02 kB
+#15 10.34 dist/assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff         7.02 kB
+#15 10.34 dist/assets/inter-greek-ext-400-normal-KugGGMne.woff                 7.06 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-400-normal-CWV284fw.woff2    7.15 kB
+#15 10.34 dist/assets/inter-greek-ext-500-normal-2j5mBUwD.woff                 7.19 kB
+#15 10.34 dist/assets/inter-greek-ext-600-normal-B8X0CLgF.woff                 7.21 kB
+#15 10.34 dist/assets/inter-greek-ext-700-normal-BoQ6DsYi.woff                 7.22 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-400-italic-zoDFlEzN.woff2    7.28 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-600-normal-D_E8FDgP.woff2    7.29 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2       7.34 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-700-normal-B9R79AaY.woff2    7.45 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2       7.51 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2       7.53 kB
+#15 10.34 dist/assets/inter-cyrillic-400-normal-obahsSVq.woff2                 7.71 kB
+#15 10.34 dist/assets/inter-greek-400-normal-B4URO6DV.woff2                    7.78 kB
+#15 10.34 dist/assets/inter-cyrillic-500-normal-BasfLYem.woff2                 7.90 kB
+#15 10.34 dist/assets/inter-cyrillic-700-normal-CjBOestx.woff2                 7.90 kB
+#15 10.34 dist/assets/inter-greek-500-normal-BIZE56-Y.woff2                    7.92 kB
+#15 10.34 dist/assets/inter-greek-700-normal-C3JjAnD8.woff2                    7.92 kB
+#15 10.34 dist/assets/source-serif-4-greek-400-normal-Cw5-AHNN.woff2           7.92 kB
+#15 10.34 dist/assets/inter-greek-600-normal-plRanbMR.woff2                    7.94 kB
+#15 10.34 dist/assets/inter-cyrillic-600-normal-CWCymEST.woff2                 7.97 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-400-normal-9XEw6Pmr.woff       8.10 kB
+#15 10.34 dist/assets/source-serif-4-greek-600-normal-DdRkKr-1.woff2           8.13 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-400-normal-CYkrUebz.woff     8.17 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-600-normal-CKUOBVO_.woff       8.23 kB
+#15 10.34 dist/assets/source-serif-4-greek-400-italic-C7D4Dq0H.woff2           8.24 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-700-normal-DTkW1D86.woff       8.26 kB
+#15 10.34 dist/assets/source-serif-4-vietnamese-400-italic-7zG0SGDK.woff       8.29 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-600-normal-h2VnbV3V.woff     8.32 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-700-normal-K0LivNVE.woff     8.35 kB
+#15 10.34 dist/assets/source-serif-4-greek-700-normal-BzuEQSqJ.woff2           8.41 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-ext-400-italic-Drp6JL_V.woff     8.74 kB
+#15 10.34 dist/assets/source-serif-4-greek-400-normal-D_DO3bho.woff            9.28 kB
+#15 10.34 dist/assets/source-serif-4-greek-600-normal-OkzgCkGB.woff            9.57 kB
+#15 10.34 dist/assets/source-serif-4-greek-700-normal-BrLlvq6D.woff            9.72 kB
+#15 10.34 dist/assets/inter-cyrillic-400-normal-HOLc17fK.woff                  9.78 kB
+#15 10.34 dist/assets/source-serif-4-greek-400-italic-Ce3U_qGW.woff            9.88 kB
+#15 10.34 dist/assets/inter-cyrillic-700-normal-DrXBdSj3.woff                  9.91 kB
+#15 10.34 dist/assets/inter-greek-400-normal-q2sYcFCs.woff                     9.92 kB
+#15 10.34 dist/assets/inter-cyrillic-600-normal-4D_pXhcN.woff                  9.94 kB
+#15 10.34 dist/assets/inter-cyrillic-500-normal-CxZf_p3X.woff                  9.94 kB
+#15 10.34 dist/assets/inter-greek-500-normal-Xzm54t5V.woff                     9.98 kB
+#15 10.34 dist/assets/inter-greek-700-normal-BUv2fZ6O.woff                     9.98 kB
+#15 10.34 dist/assets/inter-greek-600-normal-BZpKdvQh.woff                    10.03 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff       10.13 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-400-normal-BQZuk6qB.woff2            10.23 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff       10.32 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff       10.34 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-500-normal-B0yAr1jD.woff2            10.43 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-600-normal-Dfes3d0z.woff2            10.48 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-700-normal-BjwYoWNd.woff2            10.50 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-400-normal-DQukG94-.woff             13.34 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-700-normal-LO58E6JB.woff             13.41 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-500-normal-BmqWE9Dz.woff             13.45 kB
+#15 10.34 dist/assets/inter-cyrillic-ext-600-normal-Bcila6Z-.woff             13.46 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-400-italic-BLN19cOa.woff2       13.75 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-400-normal-C44pakCn.woff2       14.17 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-600-normal-BDP5YDHD.woff2       14.78 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-700-normal-BmBwwUw2.woff2       14.86 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-400-normal-DEwCKrdL.woff        15.91 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-400-italic-C-sRFhvU.woff        16.38 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-700-normal-BK249n6E.woff        16.43 kB
+#15 10.34 dist/assets/source-serif-4-cyrillic-600-normal-CHh5eQWW.woff        16.49 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-400-normal-B5LksYz5.woff2      17.84 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-600-normal-pa-C5Dkf.woff2      18.33 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-400-italic-Cj8BerOQ.woff2      18.45 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-700-normal-D0Q30MFM.woff2      18.47 kB
+#15 10.34 dist/assets/source-serif-4-latin-400-normal-DJ5YJwmz.woff2          20.09 kB
+#15 10.34 dist/assets/source-serif-4-latin-400-italic-0j97Jm6B.woff2          20.09 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2          21.17 kB
+#15 10.34 dist/assets/source-serif-4-latin-600-normal-DouSKlru.woff2          21.53 kB
+#15 10.34 dist/assets/source-serif-4-latin-700-normal-CGGdTIBe.woff2          21.72 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2          21.83 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-600-normal-C8RAYTDA.woff2          21.86 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-400-normal-DKmgyNre.woff       21.96 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-600-normal-B2fExS53.woff       22.57 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-700-normal-PGcHY9mz.woff       22.62 kB
+#15 10.34 dist/assets/source-serif-4-latin-ext-400-italic-Cttr6ITu.woff       23.32 kB
+#15 10.34 dist/assets/inter-latin-400-normal-C38fXH4l.woff2                   23.66 kB
+#15 10.34 dist/assets/source-serif-4-latin-400-normal-C1O10bxN.woff           24.11 kB
+#15 10.34 dist/assets/inter-latin-500-normal-Cerq10X2.woff2                   24.27 kB
+#15 10.34 dist/assets/inter-latin-700-normal-Yt3aPRUw.woff2                   24.36 kB
+#15 10.34 dist/assets/inter-latin-600-normal-LgqL8muc.woff2                   24.45 kB
+#15 10.34 dist/assets/source-serif-4-latin-400-italic-DZulBB6l.woff           24.70 kB
+#15 10.34 dist/assets/source-serif-4-latin-600-normal-DeJomR3S.woff           25.72 kB
+#15 10.34 dist/assets/source-serif-4-latin-700-normal-C30JPKlG.woff           25.81 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff           27.50 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-600-normal-BfsvjouI.woff           28.18 kB
+#15 10.34 dist/assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff           28.21 kB
+#15 10.34 dist/assets/inter-latin-400-normal-CyCys3Eg.woff                    30.70 kB
+#15 10.34 dist/assets/inter-latin-600-normal-CiBQ2DWP.woff                    31.26 kB
+#15 10.34 dist/assets/inter-latin-500-normal-BL9OpVg8.woff                    31.28 kB
+#15 10.34 dist/assets/inter-latin-700-normal-BLAVimhd.woff                    31.32 kB
+#15 10.34 dist/assets/inter-latin-ext-400-normal-C1nco2VV.woff2               35.00 kB
+#15 10.34 dist/assets/inter-latin-ext-500-normal-CV4jyFjo.woff2               36.02 kB
+#15 10.34 dist/assets/inter-latin-ext-700-normal-Ca8adRJv.woff2               36.24 kB
+#15 10.35 dist/assets/inter-latin-ext-600-normal-D2bJ5OIk.woff2               36.26 kB
+#15 10.35 dist/assets/inter-latin-ext-400-normal-77YHD8bZ.woff                47.56 kB
+#15 10.35 dist/assets/inter-latin-ext-500-normal-BxGbmqWO.woff                48.49 kB
+#15 10.35 dist/assets/inter-latin-ext-700-normal-TidjK2hL.woff                48.63 kB
+#15 10.35 dist/assets/inter-latin-ext-600-normal-CIVaiw4L.woff                48.67 kB
+#15 10.35 dist/assets/index-D4v6JTp6.css                                      98.76 kB │ gzip:  31.60 kB
+#15 10.35 dist/assets/index-CNxMMys4.js                                      506.60 kB │ gzip: 144.13 kB
+#15 10.35 
+#15 10.35 (!) Some chunks are larger than 500 kB after minification. Consider:
+#15 10.35 - Using dynamic import() to code-split the application
+#15 10.35 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+#15 10.35 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#15 10.36 ✓ built in 9.05s
+#15 DONE 10.5s
+
+#13 [backend-runtime  5/13] RUN pip install --no-cache-dir -r /tmp/requirements-backend.txt     && if [ "0" = "1" ]; then         pip install --no-cache-dir torch==2.5.1 FlagEmbedding==1.3.3 sentence-transformers==3.3.1;     fi     && rm -f /tmp/requirements-backend.txt
+#13 14.68   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+#13 14.89 Collecting httpcore==1.* (from httpx==0.28.1->-r /tmp/requirements-backend.txt (line 5))
+#13 15.07   Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+#13 15.28 Collecting idna (from httpx==0.28.1->-r /tmp/requirements-backend.txt (line 5))
+#13 15.46   Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+#13 15.88 Collecting httptools>=0.6.3 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 16.07   Downloading httptools-0.9.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (3.5 kB)
+#13 16.26 Collecting python-dotenv>=0.13 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 16.45   Downloading python_dotenv-1.2.4-py3-none-any.whl.metadata (29 kB)
+#13 16.91 Collecting uvloop!=0.15.0,!=0.15.1,>=0.14.0 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 17.09   Downloading uvloop-0.24.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (4.9 kB)
+#13 17.48 Collecting watchfiles>=0.13 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 17.66   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.9 kB)
+#13 18.10 Collecting websockets>=10.4 (from uvicorn[standard]==0.34.0->-r /tmp/requirements-backend.txt (line 3))
+#13 18.29   Downloading websockets-17.4-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.3 kB)
+#13 18.60 Downloading fastapi-0.115.6-py3-none-any.whl (94 kB)
+#13 18.78    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 94.8/94.8 kB 521.1 kB/s eta 0:00:00
+#13 18.96 Downloading uvicorn-0.34.0-py3-none-any.whl (62 kB)
+#13 19.18    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 62.3/62.3 kB 265.2 kB/s eta 0:00:00
+#13 19.36 Downloading pydantic-2.10.4-py3-none-any.whl (431 kB)
+#13 20.42    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 431.8/431.8 kB 410.3 kB/s eta 0:00:00
+#13 20.61 Downloading httpx-0.28.1-py3-none-any.whl (73 kB)
+#13 20.75    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 73.5/73.5 kB 573.6 kB/s eta 0:00:00
+#13 20.93 Downloading numpy-2.1.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (16.3 MB)
+#13 48.38    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 16.3/16.3 MB 724.3 kB/s eta 0:00:00
+#13 48.57 Downloading PyYAML-6.0.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (762 kB)
+#13 48.97    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 763.0/763.0 kB 1.9 MB/s eta 0:00:00
+#13 49.15 Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+#13 49.18    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 78.8/78.8 kB 2.5 MB/s eta 0:00:00
+#13 49.37 Downloading pydantic_core-2.27.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.0 MB)
+#13 50.26    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 2.2 MB/s eta 0:00:00
+#13 50.44 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#13 50.64 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#13 50.68    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 126.2/126.2 kB 3.3 MB/s eta 0:00:00
+#13 50.86 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#13 51.05 Downloading httptools-0.9.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (499 kB)
+#13 51.24    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 499.1/499.1 kB 2.6 MB/s eta 0:00:00
+#13 51.43 Downloading python_dotenv-1.2.4-py3-none-any.whl (23 kB)
+#13 51.62 Downloading starlette-0.41.3-py3-none-any.whl (73 kB)
+#13 51.64    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 73.2/73.2 kB 3.4 MB/s eta 0:00:00
+#13 51.83 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#13 51.86    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 134.5/134.5 kB 3.5 MB/s eta 0:00:00
+#13 52.05 Downloading idna-3.22-py3-none-any.whl (70 kB)
+#13 52.07    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 70.7/70.7 kB 3.9 MB/s eta 0:00:00
+#13 52.25 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#13 52.27    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 45.6/45.6 kB 3.5 MB/s eta 0:00:00
+#13 52.45 Downloading uvloop-0.24.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (4.0 MB)
+#13 54.23    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.0/4.0 MB 2.2 MB/s eta 0:00:00
+#13 54.41 Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (458 kB)
+#13 54.60    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 458.4/458.4 kB 2.5 MB/s eta 0:00:00
+#13 54.78 Downloading websockets-17.4-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (226 kB)
+#13 54.86    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 226.0/226.0 kB 3.0 MB/s eta 0:00:00
+#13 55.04 Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+#13 55.08    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 127.9/127.9 kB 3.1 MB/s eta 0:00:00
+#13 55.39 Installing collected packages: websockets, uvloop, typing-extensions, PyYAML, python-dotenv, numpy, idna, httptools, h11, click, certifi, annotated-types, uvicorn, pydantic-core, httpcore, anyio, watchfiles, starlette, pydantic, httpx, fastapi
+#13 60.42 Successfully installed PyYAML-6.0.2 annotated-types-0.8.0 anyio-4.16.0 certifi-2026.11.20 click-8.5.1 fastapi-0.115.6 h11-0.16.0 httpcore-1.0.9 httptools-0.9.0 httpx-0.28.1 idna-3.22 numpy-2.1.3 pydantic-2.10.4 pydantic-core-2.27.2 python-dotenv-1.2.4 starlette-0.41.3 typing-extensions-4.16.0 uvicorn-0.34.0 uvloop-0.24.0 watchfiles-1.3.0 websockets-17.4
+#13 60.42 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#13 61.22 
+#13 61.22 [notice] A new release of pip is available: 24.0 -> 26.3.1
+#13 61.22 [notice] To update, run: pip install --upgrade pip
+#13 DONE 62.1s
+
+#16 [backend-runtime  6/13] COPY VietLawAssist_Cloud_V2/__init__.py /app/VietLawAssist_Cloud_V2/__init__.py
+#16 DONE 0.1s
+
+#17 [backend-runtime  7/13] COPY VietLawAssist_Cloud_V2/contracts /app/VietLawAssist_Cloud_V2/contracts
+#17 DONE 0.0s
+
+#18 [backend-runtime  8/13] COPY VietLawAssist_Cloud_V2/data/__init__.py VietLawAssist_Cloud_V2/data/text_norm.py /app/VietLawAssist_Cloud_V2/data/
+#18 DONE 0.0s
+
+#19 [backend-runtime  9/13] COPY VietLawAssist_Cloud_V2/rag /app/VietLawAssist_Cloud_V2/rag
+#19 DONE 0.0s
+
+#20 [backend-runtime 10/13] COPY VietLawAssist_Cloud_V2/symbolic /app/VietLawAssist_Cloud_V2/symbolic
+#20 DONE 0.0s
+
+#21 [backend-runtime 11/13] COPY VietLawAssist_Cloud_V2/backend /app/VietLawAssist_Cloud_V2/backend
+#21 DONE 0.1s
+
+#22 [backend-runtime 12/13] COPY --from=frontend-builder /build/frontend/dist /app/VietLawAssist_Cloud_V2/frontend/dist
+#22 DONE 0.0s
+
+#23 [backend-runtime 13/13] RUN mkdir -p /data/corpus     && install -d -m 0700 -o 10001 -g 10001 /data/sessions
+#23 DONE 0.2s
+
+#24 exporting to image
+#24 exporting layers
+#24 exporting layers 6.0s done
+#24 exporting manifest sha256:4762b55884f0e0e68954c80dc35b929cdd938d79249e0b45d7a101ed9b7d3fa4 0.0s done
+#24 exporting config sha256:e98bf75d332db9ed802eb5e5475a4c76964da1cec6a59453f43d10d39e2df9ba done
+#24 exporting attestation manifest sha256:4f5b7127b4cab40d5ff103ebdf34bd310b09d8bf3cae92c001ea5c31e1c5eee2 0.0s done
+#24 exporting manifest list sha256:5761aca06ecb74923f3a5964da393869ff76033425377a8a2e678e8204e39673 0.0s done
+#24 naming to docker.io/library/vietlaw-p610:opsqa-clean done
+#24 unpacking to docker.io/library/vietlaw-p610:opsqa-clean
+#24 unpacking to docker.io/library/vietlaw-p610:opsqa-clean 1.9s done
+#24 DONE 8.2s
+
+View build details: docker-desktop://dashboard/build/default/default/k17b9jraiajd1oyb52yl86lsp
+exit_code=0

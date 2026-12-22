@@ -1,0 +1,38 @@
+python -m pytest -q -ra --tb=short -p no:cacheprovider --basetemp C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e/pytest-cloud-lf VietLawAssist_Cloud_V2/tests
+........................................................................ [ 50%]
+....F......F............................................................ [100%]
+================================== FAILURES ===================================
+________________ test_real_phase4_artifacts_audit_and_zip_sha _________________
+VietLawAssist_Cloud_V2\tests\test_phase4_data_and_audit.py:48: in test_real_phase4_artifacts_audit_and_zip_sha
+    assert zip_path.exists()
+E   AssertionError: assert False
+E    +  where False = exists()
+E    +    where exists = WindowsPath('C:/Users/kien1/AppData/Local/Temp/pbl6-qa-ecd1136-2bd4103e/candidate-lf/VietLawAssist_Cloud_V2/training/artifacts/vietlaw_cloud_v2_phase4_kaggle.zip').exists
+_____ test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak _____
+VietLawAssist_Cloud_V2\tests\test_phase4_v21_anti_memorization.py:120: in test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak
+    assert summary["clauses_count"] == 1154
+E   assert 1160 == 1154
+============================== warnings summary ===============================
+VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_sft_trainer_v21_config_lora_and_comparison_report
+  D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\.venv\Lib\site-packages\transformers\training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+    warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+
+VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_sft_trainer_v21_config_lora_and_comparison_report
+  D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\.venv\Lib\site-packages\transformers\training_args.py:1541: FutureWarning: `gradient_checkpointing_kwargs` is deprecated and will be removed in v6. Use `activation_checkpointing_kwargs` instead.
+    warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+
+VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_sft_trainer_v21_config_lora_and_comparison_report
+VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_dpo_trainer_v21_prefix_block_middle_trim_and_config
+VietLawAssist_Cloud_V2/tests/test_phase4_v22_post_training.py::test_v22_harvester_scoring_provenance_and_tiny_cpu_peft_rollout
+VietLawAssist_Cloud_V2/tests/test_phase4_v22_post_training.py::test_v22_recast_frozen_vocab_to_fp16_preserves_norms_and_hooks
+VietLawAssist_Cloud_V2/tests/test_phase4_v22_post_training.py::test_v22_chunked_causal_lm_loss_equivalence_and_chunked_ce_trainer
+VietLawAssist_Cloud_V2/tests/test_phase4_v22_post_training.py::test_v22_dpo_t4_safe_trainer_chunked_nll_and_sequential_oom_fallback
+  D:\Development\DUT\ventures\PBL6_VietLawAssist_Unified\.venv\Lib\site-packages\transformers\modeling_utils.py:3303: FutureWarning: `is_gradient_checkpointing` is deprecated and will be removed in v6. Use `is_activation_checkpointing` instead.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_real_phase4_artifacts_audit_and_zip_sha
+FAILED VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_export_corpus_catalog_252_articles_71_chunks_zero_holdout_leak
+2 failed, 142 passed, 8 warnings in 248.39s (0:04:08)
+exit=1

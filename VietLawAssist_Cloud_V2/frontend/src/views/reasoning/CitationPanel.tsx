@@ -1,237 +1,273 @@
-import React from "react";
-import { AlertCircle, BookOpen, CheckCircle2, GraduationCap, ShieldAlert } from "lucide-react";
-import type { ChatMessage, HighlightedEvidence, StatuteRequest } from "@/api/types";
-import { Badge } from "@/components/ui/badge";
+import { byline, cleanSection, locator, reviewLabel } from "@/context/textbook";
+import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
+import { BookOpen, ChevronRight, Landmark } from "lucide-react";
+import type { Citation, Provenance, StatuteRequest } from "@/api/types";
+import {
+  checkedArticle,
+  needsDateReview,
+  sourceReviewDay,
+  courseUrl,
+  lawHit,
+  articleUrl,
+  sourceId,
+  studySection,
+  type Evidence,
+  type Reference,
+} from "@/context/evidence";
 
-const FALLBACK_REASON_LABELS: Record<string, string> = {
-  guardrail_auto_corrected: "Hậu kiểm tự động chuẩn hóa trích dẫn",
-  tier4_non_destructive_patch: "Bổ sung đối soát Tầng 4 không phá hủy",
-  short_response_statutory_override: "Bù nguyên văn pháp điển cho phản hồi ngắn",
-  server_offline: "Chế độ tất định khi Cloud LLM ngoại tuyến",
-  empty_response: "Khôi phục lời giải từ RAG V2 & Bộ giải tất định",
-  partial_subquestion_fallback: "Bù một phần ý phụ từ bộ giải tất định",
-  tier2_missing_required_inputs: "Yêu cầu bổ sung dữ kiện đầu vào còn thiếu",
-};
+export type OpenSource = (req: StatuteRequest) => void;
 
-export interface CitationPanelProps {
-  message: ChatMessage;
-  isInspected: boolean;
-  highlightedEvidence: HighlightedEvidence | null;
-  isDiffOpen: boolean;
-  onToggleDiff: () => void;
-  onClearHighlight: () => void;
-  onSelectEvidence: (ev: HighlightedEvidence, req: StatuteRequest) => void;
-  onOpenStatute: (req: StatuteRequest) => void;
+export function showCitation(e: Evidence, link: Reference, open: OpenSource, asOf?: string) {
+  const hit = e.sources[link.index];
+  if (hit.book) {
+    open({ book: hit.book, fixture: hit.fixture, context: link.text, returnHref: link.href });
+    return;
+  }
+  if (studySection(hit)) {
+    open({ studyNote: hit, context: link.text, returnHref: link.href });
+    return;
+  }
+  open({
+    articleId: sourceId(hit),
+    snapshot: hit,
+    conflictingVersions: e.conflicts[link.index],
+    quote: link.quote,
+    clauses: link.clause ? [link.clause] : [],
+    point: link.point,
+    context: link.text,
+    asOf: hit.as_of ?? asOf,
+  });
+}
+function returnTo(link: Reference) {
+  const el = document.querySelector<HTMLElement>('.answer-body a[href="' + link.href + '"]');
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: "center" });
 }
 
 export function CitationPanel({
-  message,
-  isInspected,
-  highlightedEvidence,
-  isDiffOpen,
-  onToggleDiff,
-  onClearHighlight,
-  onSelectEvidence,
-  onOpenStatute,
-}: CitationPanelProps) {
-  const telem = message.telemetry;
-  const prov = message.provenance || telem?.provenance;
-
-  const statHits = (prov?.retrieval?.statutory_hits || prov?.statutory_hits || []).filter(
-    (h: any) =>
-      !h.is_textbook_corpus && h.doc_type !== "textbook" && Number(h.article_number || 0) > 0
-  );
-  const tbHits = prov?.retrieval?.textbook_hits || prov?.textbook_hits || [];
-
-  const seenVerifiedKeys = new Set<string>();
-  const verifiedCitations = (telem?.guardrail?.citations || []).filter((c: any) => {
-    if (!c.is_verified) return false;
-    const k = c.article_id || `${c.law_code}:${c.article_number}`;
-    if (seenVerifiedKeys.has(k)) return false;
-    seenVerifiedKeys.add(k);
-    return true;
-  });
-
-  const seenUnverifiedKeys = new Set<string>();
-  const unverifiedCitations = (telem?.guardrail?.citations || []).filter((c: any) => {
-    if (c.is_verified) return false;
-    const k = `${c.law_code}:${c.article_number}`;
-    if (seenUnverifiedKeys.has(k)) return false;
-    seenUnverifiedKeys.add(k);
-    return true;
-  });
-
-  const hasContent =
-    verifiedCitations.length > 0 ||
-    unverifiedCitations.length > 0 ||
-    statHits.length > 0 ||
-    tbHits.length > 0 ||
-    Boolean(telem?.guardrail_overwritten && telem?.raw_answer);
-
-  if (!hasContent) return null;
-
-  const precisionPct =
-    telem?.guardrail?.precision != null
-      ? Math.round(Number(telem.guardrail.precision) * 100)
-      : 100;
-  const fallbackReasonCode = telem?.fallback_reason || "guardrail_auto_corrected";
-  const fallbackReasonLabel =
-    FALLBACK_REASON_LABELS[fallbackReasonCode] || String(fallbackReasonCode);
-
+  p,
+  open,
+  clauses = [],
+  evidence,
+}: {
+  p?: Provenance;
+  open: OpenSource;
+  clauses?: Citation[];
+  evidence: Evidence;
+}) {
+  const { sources, links } = evidence;
+  const mentionsBySource = new Map<number, Reference[]>();
+  for (const link of links) {
+    const existing = mentionsBySource.get(link.index);
+    if (existing) existing.push(link);
+    else mentionsBySource.set(link.index, [link]);
+  }
+  const verified = p?.verified_parts?.source_ids ?? [];
+  if (!sources.length && !verified.length)
+    return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
   return (
-    <div className="space-y-2.5">
-      {/* Horizontal Sources Strip (Perplexity style) */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-frost-muted">
-          Nguồn đối chiếu ({verifiedCitations.length || statHits.length} điều luật
-          {tbHits.length > 0 ? ` • ${tbHits.length} giáo trình` : ""})
-        </span>
-        {isInspected && highlightedEvidence && (
-          <button
-            type="button"
-            onClick={onClearHighlight}
-            className="rounded-full px-2.5 py-0.5 text-[11px] font-medium border border-frost-accent/40 bg-frost-accent/10 text-frost-accent cursor-pointer"
-          >
-            Đang đánh dấu: {highlightedEvidence.label || `Điều ${highlightedEvidence.articleNumber}`} ×
-          </button>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {verifiedCitations.map((cit: any, idx: number) => {
-          const isCitHighlighted =
-            isInspected &&
-            highlightedEvidence &&
-            Number(highlightedEvidence.articleNumber) === Number(cit.article_number) &&
-            (!highlightedEvidence.lawCode ||
-              !cit.law_code ||
-              highlightedEvidence.lawCode === cit.law_code);
+    <section className="sources">
+      <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
+      {sources.map((h, i) => {
+        const id = sourceId(h);
+        const study = studySection(h);
+        const article = lawHit(h) && id;
+        const checked = article
+          ? checkedArticle(h, p)
+          : !!id && !!h.content?.trim() && p?.verified_parts?.textbook_ids?.includes(id);
+        const mentions = mentionsBySource.get(i) ?? [];
+        if (h.book && mentions.length) {
+          const u = h.book;
+          const name =
+            (h.fixture ? "Học liệu mô phỏng" : "Giáo trình 2023") +
+            " · Chương " +
+            u.chapter_number +
+            " · " +
+            cleanSection(u) +
+            (h.fixture ? "" : " · " + byline);
           return (
-            <button
-              key={`vc-${idx}`}
-              type="button"
-              onClick={() =>
-                onSelectEvidence(
-                  {
-                    articleId: cit.article_id,
-                    articleNumber: cit.article_number,
-                    lawCode: cit.law_code,
-                    label: `${cit.law_code} • Điều ${cit.article_number}`,
-                  },
-                  {
-                    articleId: cit.article_id,
-                    articleNumber: cit.article_number,
-                    lawCode: cit.law_code,
-                    label: cit.raw_text,
-                  }
-                )
-              }
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer ${
-                isCitHighlighted
-                  ? "border-frost-accent bg-frost-accent/15 text-frost-primary"
-                  : "border-frost-success/35 bg-frost-success/10 text-frost-success hover:border-frost-success"
-              }`}
-            >
-              <CheckCircle2 className="h-3 w-3 stroke-[1.75]" aria-hidden="true" />
-              <span>
-                {cit.law_code} • Điều {cit.article_number}
-              </span>
-            </button>
-          );
-        })}
-
-        {unverifiedCitations.map((cit: any, idx: number) => (
-          <span
-            key={`uvc-${idx}`}
-            title={cit.details || "Trích dẫn không có trong CSDL thực định cục bộ"}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border border-frost-danger/35 bg-frost-danger/10 text-frost-danger"
-          >
-            <AlertCircle className="h-3 w-3 stroke-[1.75]" aria-hidden="true" />
-            <span>Chưa xác thực: {cit.raw_text}</span>
-          </span>
-        ))}
-
-        {verifiedCitations.length === 0 &&
-          statHits.map((h: any) => {
-            const artId = h.article_id || h.doc_id;
-            return (
+            <div className="reference book-reference" key={i}>
+              {mentions.map((link) => (
+                <span
+                  key={link.href}
+                  className="sr-only"
+                  data-export-anchor
+                  id={link.href.slice(1)}
+                />
+              ))}
               <button
-                key={artId}
-                type="button"
-                onClick={() => onOpenStatute({ articleId: artId, label: h.title })}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border border-frost-border bg-frost-surface text-frost-secondary hover:border-frost-accent transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                className="source-row"
+                data-export-citation={
+                  i + 1 + ". " + name + " · " + locator(u) + " · Trang chưa xác minh"
+                }
+                onClick={() => showCitation(evidence, mentions[0], open)}
               >
-                <BookOpen className="h-3 w-3 stroke-[1.5] text-frost-accent" aria-hidden="true" />
-                <span>
-                  {h.law_code} • Điều {h.article_number}
+                <span className="source-icon">
+                  <BookOpen />
                 </span>
+                <span className="source-main">
+                  <strong>
+                    {i + 1}. {name}
+                  </strong>
+                  <span>{locator(u)}</span>
+                  <span className="sub">{reviewLabel(u)} · Trang chưa xác minh</span>
+                </span>
+                <ChevronRight />
               </button>
-            );
-          })}
-
-        {tbHits.map((tb: any, idx: number) => {
-          const tbDocId = tb.article_id || tb.doc_id || (tb.id != null ? `CHUNK_${tb.id}` : "");
-          const tbTitle = tb.section_title || tb.title || "Học liệu Giáo trình";
-          return (
-            <button
-              key={tbDocId || `tb-${idx}`}
-              type="button"
-              disabled={!tbDocId}
-              onClick={() =>
-                tbDocId &&
-                onOpenStatute({
-                  articleId: tbDocId,
-                  label: tbTitle,
-                })
-              }
-              title={tbTitle}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border border-frost-border bg-frost-rail text-frost-secondary hover:border-frost-accent hover:text-frost-primary transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer disabled:opacity-50"
-            >
-              <GraduationCap className="h-3 w-3 stroke-[1.5] text-frost-accent shrink-0" aria-hidden="true" />
-              <span className="max-w-[200px] truncate">
-                {tb.chapter_number ? `Ch.${tb.chapter_number}: ` : "Giáo trình: "}
-                {tbTitle}
-              </span>
-            </button>
+              <div className="backrefs" data-no-export>
+                {mentions.map((link, j) => (
+                  <button key={link.href} onClick={() => returnTo(link)}>
+                    ↩ Về nhận định {j + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
           );
-        })}
-
-        {telem?.guardrail_overwritten && telem?.raw_answer && (
-          <button
-            type="button"
-            onClick={onToggleDiff}
-            className="shrink-0 rounded-full px-3 py-1 text-xs font-medium border border-frost-border bg-frost-elevated text-frost-secondary hover:text-frost-primary transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
-          >
-            {isDiffOpen ? "Ẩn bản thô" : "So sánh trước/sau hậu kiểm"}
-          </button>
-        )}
-      </div>
-
-      {isDiffOpen && telem?.raw_answer && (
-        <div className="fm-glow-card p-3.5 rounded-xl bg-frost-rail border border-frost-border space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-frost-border">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-frost-primary">
-              <ShieldAlert className="h-3.5 w-3.5 stroke-[1.5] text-frost-warning shrink-0" aria-hidden="true" />
-              <span>Phản hồi nguyên bản trước hậu kiểm</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="warning" className="font-mono">
-                {fallbackReasonCode}
-              </Badge>
-              <Badge variant={precisionPct >= 100 ? "success" : "warning"} className="font-mono tabular-nums">
-                PRECISION {precisionPct}%
-              </Badge>
-            </div>
+        }
+        const numbers = [
+          ...new Set(
+            clauses
+              .filter((c) => c.article_id === id && c.clause_number != null)
+              .map((c) => c.clause_number!),
+          ),
+        ];
+        const name = [
+          study && "Học liệu F-LEARNING · Mục " + study,
+          h.law_name || h.law_code,
+          h.article_number && "Điều " + h.article_number,
+          p?.exam && h.as_of && "Đối chiếu ngày " + h.as_of.split("-").reverse().join("/"),
+          checked && numbers.length ? "Khoản " + numbers.join(", ") : "",
+          (h.title && h.article_number
+            ? h.title.replace(new RegExp("^Điều\\s+" + h.article_number + "\\s*[.:]\\s*", "i"), "")
+            : h.title) ||
+            h.chapter ||
+            (!article ? "Học liệu" : "Văn bản"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const note = checked
+          ? article
+            ? "Trích dẫn đã đối soát ở cấp điều luật"
+            : "Đã đối chiếu học liệu"
+          : article && verified.includes(article)
+            ? "Đã khớp số điều, cần kiểm tra văn bản chính thức và hiệu lực"
+            : "Tài liệu tham khảo";
+        const href = article ? articleUrl(h) : courseUrl(h);
+        const content = (
+          <>
+            <span className="source-icon">{article ? <Landmark /> : <BookOpen />}</span>
+            <span className="source-main">
+              <strong>
+                {i + 1}. {name}
+              </strong>
+              <span className={checked ? "good" : "sub"}>{note}</span>
+              {h.deprecation_warning && <span className="caution">{h.deprecation_warning}</span>}
+              {h.applicability_note && <span className="caution">{h.applicability_note}</span>}
+            </span>
+          </>
+        );
+        return (
+          <div className="reference" key={i}>
+            {mentions.map((link) => (
+              <span
+                key={link.href}
+                className="sr-only"
+                data-export-anchor
+                id={link.href.slice(1)}
+              />
+            ))}
+            {study ? (
+              <button
+                className="source-row"
+                data-export-citation={i + 1 + ". " + name + " · " + note}
+                onClick={() => mentions.length
+                  ? showCitation(evidence, mentions[0], open)
+                  : open({ studyNote: h })}
+              >
+                {content}
+                <ChevronRight />
+              </button>
+            ) : article ? (
+              <button
+                className="source-row"
+                data-export-citation={i + 1 + ". " + name + " · " + note}
+                data-export-href={href}
+                onClick={() =>
+                  open({
+                    articleId: article,
+                    snapshot: h,
+                    conflictingVersions: evidence.conflicts[i],
+                    clauses: checked ? numbers : [],
+                    asOf: sourceReviewDay(h, p),
+                  })
+                }
+              >
+                {content}
+                <ChevronRight />
+              </button>
+            ) : (
+              <details>
+                <summary>{content}</summary>
+                <p className="prose-text">{h.content || "Chưa có trích đoạn."}</p>
+                <p className="sub">
+                  {[h.author, h.edition, h.license].filter(Boolean).join(" · ")}
+                </p>
+              </details>
+            )}
+            {p?.claim_links
+              ?.filter((l) => l.source_id === id)
+              .map((l, j) => (
+                <blockquote className="quote" key={j}>
+                  <LegalMarkdownRenderer content={l.claim} />
+                  <p>{l.quote}</p>
+                </blockquote>
+              ))}
+            {article && (h.source_doc || h.document_number || h.effective_date) && (
+              <p className="sub">
+                {[
+                  h.document_number || h.source_doc,
+                  h.effective_date && "Hiệu lực từ " + h.effective_date,
+                  h.as_of_status === "active_in_snapshot" &&
+                  !evidence.conflicts[i] &&
+                  !needsDateReview(h, sourceReviewDay(h, p))
+                    ? "Còn hiệu lực theo kho tại ngày đối chiếu"
+                    : h.as_of_status
+                      ? "Cần kiểm tra hiệu lực"
+                      : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {href && (
+              <a href={href} className="inline-source" rel="noopener noreferrer" target="_blank">
+                {article ? "Mở văn bản chính thức" : "Xem trang " + h.page}
+              </a>
+            )}
+            {mentions.length > 0 && (
+              <div data-no-export className="backrefs">
+                {mentions.map((link, j) => (
+                  <button
+                    type="button"
+                    key={link.href}
+                    onClick={() => returnTo(link)}
+                    title={link.text}
+                  >
+                    ↩ Về nhận định {j + 1}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="text-[11px] text-frost-secondary leading-relaxed">
-            Can thiệp: <strong className="font-medium text-frost-primary">{fallbackReasonLabel}</strong>
-            {telem?.guardrail?.message ? ` — ${telem.guardrail.message}` : ""}
-          </div>
-          <pre className="p-3 rounded-lg bg-frost-canvas border border-frost-border font-mono text-[11.5px] text-frost-secondary whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
-            {telem.raw_answer}
-          </pre>
-        </div>
-      )}
-    </div>
+        );
+      })}
+      {verified
+        .filter((id) => !sources.some((h) => sourceId(h) === id))
+        .map((id) => (
+          <p className="sub" key={id}>
+            Thiếu thông tin để mở văn bản. <span title="Mã nguồn">{id}</span>
+          </p>
+        ))}
+    </section>
   );
 }

@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "HOLD_V2_QPPL_002",
+      "mode": "QPPL_STRUCTURE",
+      "question": "Xác định ba bộ phận giả định, quy định và chế tài của Khoản 1 Điều 173 Bộ luật Hình sự 2015 về tội trộm cắp tài sản.",
+      "expected_citations": [
+        "BLHS2015_D173"
+      ],
+      "expected_key_points": [
+        "Giả định: Người nào trộm cắp tài sản của người khác trị giá từ 2 triệu đến dưới 50 triệu đồng hoặc dưới 2 triệu thuộc trường hợp luật định",
+        "Quy định ngầm: Cấm lén lút chiếm đoạt tài sản của người khác",
+        "Chế tài: Phạt cải tạo không giam giữ đến 03 năm hoặc phạt tù từ 06 tháng đến 03 năm"
+      ],
+      "expect_abstain": false
+    }
+  ]
+}

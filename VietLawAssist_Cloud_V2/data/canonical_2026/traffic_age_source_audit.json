@@ -1,0 +1,52 @@
+{
+  "articles": {
+    "XLVPHC2012_D5": {
+      "source_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/3/90-vbhn-vpqh.pdf",
+      "pdf_sha256": "f60237d37fe965d4b15654747f53cfce60fb3c82cd76c597215882345bd6e20c",
+      "extracted_sha256": "b95b65505afac70fd36fc34f76d59e7339a142c93589a7f2307b2c5ccc71d5aa",
+      "text_sha256": "8a5ce6320ea2bd8297d9c8abf389de964b9b3b2adc72eaed7826d213b56d0e89",
+      "scoped_review": "article transcribed, targeted passages checked, full official verification pending",
+      "pages": [
+        6,
+        7
+      ]
+    },
+    "XLVPHC2012_D11": {
+      "source_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/3/90-vbhn-vpqh.pdf",
+      "pdf_sha256": "f60237d37fe965d4b15654747f53cfce60fb3c82cd76c597215882345bd6e20c",
+      "extracted_sha256": "b95b65505afac70fd36fc34f76d59e7339a142c93589a7f2307b2c5ccc71d5aa",
+      "text_sha256": "55b360377e369f795fe45145bc7a7dde1e424121b9ab40123653d06c061e640d",
+      "scoped_review": "article transcribed, targeted passages checked, full official verification pending",
+      "pages": [
+        10,
+        10
+      ]
+    },
+    "TTATGTDB2024_D33": {
+      "source_url": "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/6/42555/51422-1-2024979-98036-2024-qh15.pdf",
+      "pdf_sha256": "55ba152f3abe925d9a75418c3e61bc0122824db41a0d2352053dbff2c6264f8c",
+      "extracted_sha256": "8a6ba4cc65e35ec7090454b79142f5414cc515ebf9fb56be4de2ac4714bd166d",
+      "text_sha256": "53b3e9118d5256f9095c68a4a9cf92ab774b83d0361af218895dd7a78c5fa126",
+      "scoped_review": "article transcribed, targeted passages checked, full official verification pending",
+      "pages": [
+        6,
+        7
+      ]
+    },
+    "ND1682024_D7": {
+      "source_url": "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/12/43733/54010-1-202575-76168-2024-nd-cp.pdf",
+      "pdf_sha256": "d771ae0ac2c72f03ea5d5e97f5dd463dde73d2a6be8cb0187660873f5232664d",
+      "extracted_sha256": "dbe2cefbe92c2eef6212afb88b8f2c526b9d3fc32a4ae19c3b35ebbcd1f606b2",
+      "text_sha256": "a3ba9b06ed54998d48111b49871a9f96755c209004a0500fe7961f1db7b5275c",
+      "scoped_review": "article transcribed, targeted passages checked, full official verification pending",
+      "pages": [
+        18,
+        25
+      ]
+    }
+  },
+  "parent_seed_sha256": "603aef7d02a84905888dc695b4cf8fe3afc7e4df9f2cf58e0bd1dca4f1757134",
+  "statutes_sha256": "9e690e91debfbbd0dec1273cca33d83d22ba322e95899d404339cf759e53dddc",
+  "corpus_logical_sha256": "2901c6a00c48c4df490bf127bd7cb795c9a568a68eb59160d8ea6d291b475797",
+  "method": "Extracted text of the published provisions. Removed running headers, footnote 8 preceding article 5(b) and the next chapter heading. Checked Art 7(2)(h,i), 33(2), 5(1)(a), 11(5). Retained curated status."
+}

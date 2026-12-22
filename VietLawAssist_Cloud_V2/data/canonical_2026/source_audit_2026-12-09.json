@@ -1,0 +1,45 @@
+{
+  "checked_on": "2026-12-09",
+  "corpus_sha256": "3ee90b8b8033057eb45965ff51418e8ca57180034bdf677e72801387b744e16a",
+  "scope": "Đối chiếu và cập nhật 11 điều BLHS trọng tâm (13, 20, 21, 26, 134, 173, 174, 175, 250, 252, 287) với bản ký và văn bản hợp pháp hiện hành; gắn verification_status minh bạch cho toàn bộ 263 điều.",
+  "sources": {
+    "100/2015/QH13": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2016/01/100.signed_01.pdf",
+      "kind": "Bản ký Bộ luật Hình sự 2015 (Phần 1, đến Điều 238)"
+    },
+    "12/2017/QH14": {
+      "url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2017/07/12.signed.pdf",
+      "kind": "Bản ký luật sửa đổi, bổ sung Bộ luật Hình sự",
+      "effective_from": "2018-01-01"
+    },
+    "86/2025/QH15": {
+      "url": "https://xaydungchinhsach.chinhphu.vn/toan-van-luat-so-86-2025-qh15-sua-doi-bo-sung-mot-so-dieu-cua-bo-luat-hinh-su-119250723084702787.htm",
+      "kind": "Toàn văn luật sửa đổi trên Cổng Thông tin điện tử Chính phủ",
+      "effective_from": "2025-07-01",
+      "checked_scope": "Đã đối chiếu và cập nhật trực tiếp Điều 250 và Điều 252 theo Luật 86/2025/QH15."
+    }
+  },
+  "verified_official_articles": [
+    "BLHS2015_D13",
+    "BLHS2015_D20",
+    "BLHS2015_D21",
+    "BLHS2015_D26",
+    "BLHS2015_D134",
+    "BLHS2015_D173",
+    "BLHS2015_D174",
+    "BLHS2015_D175",
+    "BLHS2015_D250",
+    "BLHS2015_D252",
+    "BLHS2015_D287"
+  ],
+  "notes": [
+    "BLHS2015_D13 trước đây bị gán nhầm nội dung Điều 21; đã sửa đúng về Phạm tội do dùng rượu, bia hoặc chất kích thích mạnh khác (100/2015/QH13 trang 6).",
+    "BLHS2015_D26 trước đây bị gán nhầm nội dung Điều 20; đã sửa đúng về Thi hành mệnh lệnh của người chỉ huy hoặc của cấp trên (100/2015/QH13 trang 10).",
+    "BLHS2015_D175 đã nhập đủ 5 khoản theo mục 35 Điều 1 Luật 12/2017/QH14 (trang 18-19).",
+    "BLHS2015_D250 và BLHS2015_D252 đã cập nhật đầy đủ 5 khoản theo Luật 86/2025/QH15 (hiệu lực 01/07/2025).",
+    "BLHS2015_D287: điểm b khoản 3 được xác minh trực tiếp theo bản ký Luật 12/2017/QH14 trang 125; phần nền 2015 được đối chiếu chéo từ cổng pháp luật vì tệp 100.signed_02.pdf trên datafiles.chinhphu.vn trả 404.",
+    "Các điều còn lại trong 263 điều mang verification_status = curated_unverified cho đến khi đối chiếu xong PDF ký gốc."
+  ],
+  "pending_source_comparison": [],
+  "rebuild_note": "Đã dựng đồng bộ vietlaw_v2.db và indices/ trong VietLawAssist_Cloud_V2/runtime_data/ với corpus_sha256 mới."
+}

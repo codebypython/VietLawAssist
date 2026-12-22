@@ -1,0 +1,35 @@
+{
+  "viewports": {
+    "desktop": {
+      "clientWidth": 1360,
+      "scrollWidth": 1360
+    },
+    "mobile": {
+      "clientWidth": 390,
+      "scrollWidth": 390
+    }
+  },
+  "scenarios": {
+    "D1": {
+      "status": 200,
+      "has150M": true
+    },
+    "D2": {
+      "status": 200,
+      "sameSession": true,
+      "historyMessages": 2
+    },
+    "D3": {
+      "ldd12": 200,
+      "ldd644": 404,
+      "blds644k99": 404,
+      "blhs13Verified": "verified_official",
+      "blhs173Verified": "verified_official"
+    },
+    "D4": {
+      "status": 200,
+      "hasSubjectOrContent": true
+    }
+  },
+  "pageErrors": []
+}

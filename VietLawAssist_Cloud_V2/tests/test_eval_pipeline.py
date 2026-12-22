@@ -53,6 +53,7 @@ class _FakeOnlineLLMClient:
         yield {"type": "delta", "content": "<think>Kiểm tra căn cứ.</think>\n"}
         yield {"type": "delta", "content": f"Bài giải chuẩn Barem (temp={temperature})."}
         yield {"type": "usage", "prompt_tokens": 100, "completion_tokens": 25}
+        yield {"type": "finish", "finish_reason": "stop", "done": True}
 
 
 def test_select_holdout_items_mini_gate_24_and_full_100() -> None:
@@ -249,3 +250,11 @@ def test_full_ablation_export_import_roundtrip_and_compare(tmp_path: Path) -> No
     md_text = (c2_dir / "decision_gate_report.md").read_text(encoding="utf-8")
     assert "C2` vs `C1" in md_text
     assert "Cohen's Kappa" in md_text
+
+
+def test_blind_eval_40_integrity_and_zero_leakage() -> None:
+    from VietLawAssist_Cloud_V2.eval.verify_blind_set import verify_blind_set
+
+    summary = verify_blind_set()
+    assert summary["count"] == 40
+    assert summary["max_5gram_jaccard"] < 0.35
