@@ -147,9 +147,25 @@ def build_self_repair_messages(
     ]
 
 
+_MALFORMED_CITE_ARTIFACT_RE = re.compile(
+    r"(?:\n\s*Căn cứ:\s*(?:\n\s*\[?(?:BLDS|BLHS|BLLĐ|HNGĐ|HP|LHT|XLVPHC|VBQPPL|PCTN)\d{0,4}\s*\|[^\n]*)*\s*$"
+    r"|\n\s*\[?(?:BLDS|BLHS|BLLĐ|HNGĐ|HP|LHT|XLVPHC|VBQPPL|PCTN)\d{0,4}\s*\|[^\n]*)",
+    flags=re.IGNORECASE,
+)
+
+
+def strip_malformed_citation_artifacts(text: str) -> str:
+    """Strip truncated internal citation tokens such as 'BLDS25 | Điều 612' or '[BLDS25 | Điều'."""
+    if not text:
+        return ""
+    cleaned = _MALFORMED_CITE_ARTIFACT_RE.sub("", text)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned
+
+
 def sanitize_unverified_citations(answer: str, store: CorpusStore) -> Tuple[str, List[str]]:
     """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations."""
-    text = answer or ""
+    text = strip_malformed_citation_artifacts(answer or "")
     audit = audit_citations_against_corpus(text, store)
     unverified = list((audit.get("guardrail") or {}).get("unverified_citations") or [])
     if not unverified:

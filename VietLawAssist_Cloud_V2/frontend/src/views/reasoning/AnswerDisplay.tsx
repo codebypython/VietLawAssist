@@ -377,7 +377,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
-        {!references && origin && <p className="answer-origin sub">{origin}</p>}
+        {!references && origin && <p className="answer-origin sub" data-no-export>{origin}</p>}
         {showDetails && legalUpdateNotice && (
           <p className="sub">
             {legalUpdateNotice}
@@ -412,7 +412,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           />
         )}
         {t.state === "done" && t.answer && !scopeOnly && (
-          <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải">
+          <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải" data-no-export>
             <button
               type="button"
               className={"view-mode-pill " + (viewMode === "quick" ? "active" : "")}
@@ -430,7 +430,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           </div>
         )}
         {t.state === "done" && t.provenance?.quick_summary && !scopeOnly && (viewMode === "quick" || Boolean(t.provenance.quick_summary.verdict)) && (
-          <section className={"quick-summary-card " + (viewMode === "quick" ? "focused" : "")} aria-label="Kết luận nhanh">
+          <section className={"quick-summary-card " + (viewMode === "quick" ? "focused" : "")} aria-label="Kết luận nhanh" data-no-export>
             <div className="quick-summary-head">
               <strong>Kết luận nhanh</strong>
               {viewMode === "quick" && (
@@ -480,7 +480,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           </section>
         )}
         {t.state === "done" && t.provenance?.claim_links && t.provenance.claim_links.length > 0 && !scopeOnly && (
-          <AnswerSection title="Luận điểm & Căn cứ (bấm để xem điều luật/giáo trình)" badge={t.provenance.claim_links.length}>
+          <AnswerSection title="Luận điểm & Căn cứ (bấm để xem điều luật/giáo trình)" badge={t.provenance.claim_links.length} noExport>
             <ul className="claim-links-list">
               {t.provenance.claim_links.slice(0, 12).map((cl, idx) => {
                 const tbHit = cl.source_type === "textbook"

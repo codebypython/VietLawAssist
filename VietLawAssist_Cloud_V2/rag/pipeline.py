@@ -93,6 +93,26 @@ def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(targets))
 
 
+def _is_pure_theory_tf(parsed: ParsedQuery) -> bool:
+    """Detect pure legal-theory True/False questions that do not need criminal/admin statute padding."""
+    if parsed.mentioned_laws or parsed.citations:
+        return False
+    t = parsed.normalized_ascii
+    has_theory = any(kw in t for kw in ("quy tac xu su", "dao duc", "tap quan", "ban chat phap luat", "nha nuoc"))
+    has_criminal_admin = any(kw in t for kw in ("toi pham", "hinh su", "xu phat", "vi pham hanh chinh", "giao thong"))
+    return has_theory and not has_criminal_admin
+
+
+def _is_qppl_theory_query(parsed: ParsedQuery) -> bool:
+    t = parsed.normalized_ascii
+    return bool(
+        any(kw in t for kw in ("quy pham phap luat", "qppl"))
+        and any(kw in t for kw in ("la gi", "khai niem", "cau truc", "co cau", "bo phan"))
+        and not parsed.citations
+        and not parsed.has_quoted_provision
+    )
+
+
 def _civil_issue_documents(parsed: ParsedQuery) -> tuple[tuple[str, str], ...]:
     """Keep governing civil provisions together, without manufacturing explicit citations."""
     if (parsed.citations or parsed.historical_laws or parsed.out_of_corpus_law_mentioned
@@ -436,15 +456,18 @@ class RAGPipelineV2:
                         chosen_ids.add(d.doc_id)
                         tb_count += 1
         elif mode == ArchetypeMode.TRUE_FALSE and len(chosen) < top_k:
-            art_target = min(2, max(1, top_k - 1))
-            art_count = sum(1 for d in chosen if d.doc_type == "article")
-            for d in others:
-                if len(chosen) >= top_k or art_count >= art_target:
-                    break
-                if d.doc_type == "article" and d.doc_id not in chosen_ids:
-                    chosen.append(d)
-                    chosen_ids.add(d.doc_id)
-                    art_count += 1
+            if _is_pure_theory_tf(self._last_parsed) if hasattr(self, "_last_parsed") and self._last_parsed is not None else False:
+                pass
+            else:
+                art_target = min(2, max(1, top_k - 1))
+                art_count = sum(1 for d in chosen if d.doc_type == "article")
+                for d in others:
+                    if len(chosen) >= top_k or art_count >= art_target:
+                        break
+                    if d.doc_type == "article" and d.doc_id not in chosen_ids:
+                        chosen.append(d)
+                        chosen_ids.add(d.doc_id)
+                        art_count += 1
         elif len(chosen) < top_k and mode in _TEXTBOOK_HEAVY_MODES:
             tb_in_chosen = sum(1 for d in chosen if d.doc_type == "textbook")
             if tb_in_chosen == 0:
@@ -502,6 +525,7 @@ class RAGPipelineV2:
         # Stage 1: Parse + Exact Article Lookup
         t_stage1 = time.perf_counter()
         parsed: ParsedQuery = parse_legal_query(query, mode=mode)
+        self._last_parsed = parsed
         exact_docs: Dict[str, RetrievedDoc] = {}
         exact_references: Dict[str, List[str]] = {}
         exact_clauses: Dict[str, set[ClauseNumber | None]] = {}
@@ -644,6 +668,26 @@ class RAGPipelineV2:
                 qppl_tb.exact_match = False
                 qppl_tb.fts_score = max_fts + 0.5
                 fts_combined = [qppl_tb, *fts_combined]
+
+        # Block criminal homicide leak into civil inheritance (e.g. "bà B chết" -> BLHS2015_D123)
+        if (
+            mode == ArchetypeMode.CIVIL_INHERIT
+            and "BLHS2015" not in parsed.mentioned_laws
+            and not any(kw in parsed.normalized_ascii for kw in ("toi pham", "hinh su", "giet nguoi", "truy cuu"))
+        ):
+            fts_combined = [d for d in fts_combined if not (d.doc_type == "article" and d.law_code == "BLHS2015")]
+
+        # Ensure QPPL theory queries retrieve Chapter 3/4 QPPL textbook and avoid unrelated sexual/violent crimes
+        if _is_qppl_theory_query(parsed):
+            if not any(kw in parsed.normalized_ascii for kw in ("toi pham", "hinh su", "hiep dam", "cuong dam")):
+                fts_combined = [d for d in fts_combined if not (d.doc_type == "article" and d.law_code == "BLHS2015")]
+            max_fts = max((d.fts_score for d in fts_combined), default=1.0)
+            for idx_tb, tb_id in enumerate(("TH_CH04_SEC01_QPPL_STRUCTURE", "TB_CH03_3.1.1_3.1.2")):
+                tb_doc = self.store.get_doc_by_id(tb_id, doc_type="textbook")
+                if tb_doc is not None and all(d.doc_id != tb_id for d in fts_combined):
+                    tb_doc.exact_match = False
+                    tb_doc.fts_score = max_fts + 1.0 - 0.1 * idx_tb
+                    fts_combined = [tb_doc, *fts_combined]
 
         fts_ms = (time.perf_counter() - t_stage2) * 1000.0
 
@@ -877,6 +921,29 @@ class RAGPipelineV2:
             # neighbour about a remedy for a defect is not a source for the rule.
             authorities = {f"BLDS2015_D{number}" for number, _ in civil_requirements}
             candidates = {key: doc for key, doc in candidates.items() if key in authorities or key in exact_docs}
+        if (
+            mode == ArchetypeMode.CIVIL_INHERIT
+            and "BLHS2015" not in parsed.mentioned_laws
+            and not any(kw in parsed.normalized_ascii for kw in ("toi pham", "hinh su", "giet nguoi", "truy cuu"))
+        ):
+            candidates = {
+                k: v for k, v in candidates.items()
+                if not (v.doc_type == "article" and v.law_code == "BLHS2015")
+            }
+        if _is_qppl_theory_query(parsed):
+            for tb_id in ("TH_CH04_SEC01_QPPL_STRUCTURE", "TB_CH03_3.1.1_3.1.2"):
+                if tb_id in candidates:
+                    rubric_ids.add(tb_id)
+            if not any(kw in parsed.normalized_ascii for kw in ("toi pham", "hinh su", "hiep dam", "cuong dam")):
+                candidates = {
+                    k: v for k, v in candidates.items()
+                    if not (v.doc_type == "article" and v.law_code == "BLHS2015")
+                }
+        if mode == ArchetypeMode.TRUE_FALSE and _is_pure_theory_tf(parsed):
+            candidates = {
+                k: v for k, v in candidates.items()
+                if not (v.doc_type == "article" and v.law_code in {"BLHS2015", "XLVPHC2012"})
+            }
         pool = self._reserve_rerank_pool(list(candidates.values()), mode, rubric_ids)
         reranker_available = self.reranker is not None and len(pool) > 0
         if reranker_available:
