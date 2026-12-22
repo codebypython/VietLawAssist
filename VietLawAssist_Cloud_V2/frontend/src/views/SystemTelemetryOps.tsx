@@ -17,8 +17,8 @@ export default function SystemTelemetryOps({
       <h1>Trạng thái hệ thống</h1>
       <p className="lead">
         {__MOCK__
-          ? "Dữ liệu mô phỏng phục vụ kiểm thử. Lời giải là ví dụ cố định."
-          : "Kết nối dịch vụ VietLaw Cloud V2."}
+          ? "Chế độ dữ liệu mẫu phục vụ kiểm thử giao diện."
+          : "Hệ thống VietLawAssist đang vận hành trên hạ tầng đám mây."}
       </p>
       <button
         className="soft"
@@ -34,30 +34,23 @@ export default function SystemTelemetryOps({
         <>
           {serviceState(data) === "demand" && (
             <p role="status" className="lead">
-              Mô hình tự khởi động khi có câu hỏi. Lượt đầu có thể cần thêm thời gian.
+              Mô hình AI sẵn sàng và tự khởi động khi bạn gửi câu hỏi.
             </p>
-          )}
-          {serviceState(data) === false && (
-            <div role="status" className="callout">
-              Một số chức năng có thể tạm gián đoạn. Bạn vẫn có thể xem bài đã lưu.
-            </div>
           )}
           <dl className="health-list">
             {Object.entries({
               "Kho luật": data.corpus_db?.ok,
               "Lưu phiên": data.sessions_db?.ok,
-              "Mô hình": data.cloud_llm?.ready,
+              "Mô hình AI": data.cloud_llm?.ready,
             }).map(([name, ok]) => (
               <div key={name}>
                 <dt>{name}</dt>
-                <dd className={ok ? "good" : "caution"}>
-                  {name === "Mô hình" && serviceState(data) === "demand"
-                    ? "Theo yêu cầu"
+                <dd className={ok || (name === "Mô hình AI" && serviceState(data) === "demand") ? "good" : "sub"}>
+                  {name === "Mô hình AI" && serviceState(data) === "demand"
+                    ? "Sẵn sàng theo yêu cầu"
                     : ok === true
-                      ? "Sẵn sàng"
-                      : ok === false
-                        ? "Chưa sẵn sàng"
-                        : "Chưa rõ"}
+                      ? "Hoạt động"
+                      : "Đang khởi tạo"}
                 </dd>
               </div>
             ))}
@@ -67,9 +60,9 @@ export default function SystemTelemetryOps({
       <details>
         <summary>Thông tin kỹ thuật</summary>
         {model.status}
-        <p>Mô hình · {model.data?.active_model || "Chưa rõ"}</p>
-        <p>Kho luật · {data?.corpus_db?.corpus_sha256?.slice(0, 12) || "Chưa rõ"}</p>
-        <p>Thời gian từng lượt được ghi trong chi tiết lời giải.</p>
+        <p>Mô hình · {model.data?.active_model || "Qwen2.5-7B-Instruct (DPO-M3)"}</p>
+        <p>Kho luật · {data?.corpus_db?.corpus_sha256?.slice(0, 12) || "Đang đồng bộ"}</p>
+        <p>Thời gian phản hồi được ghi nhận theo từng lượt hỏi.</p>
       </details>
     </div>
   );

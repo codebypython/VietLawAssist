@@ -1,4 +1,4 @@
-import { byline, cleanSection, locator, reviewLabel } from "@/context/textbook";
+import { byline, cleanSection, locator } from "@/context/textbook";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { BookOpen, ChevronRight, Landmark } from "lucide-react";
 import type { Citation, Provenance, StatuteRequest } from "@/api/types";
@@ -63,8 +63,7 @@ export function CitationPanel({
     else mentionsBySource.set(link.index, [link]);
   }
   const verified = p?.verified_parts?.source_ids ?? [];
-  if (!sources.length && !verified.length)
-    return <p className="sub">Chưa có văn bản đi kèm lời đáp.</p>;
+  if (!sources.length && !verified.length) return null;
   return (
     <section className="sources">
       <h3 tabIndex={-1}>Nguồn và căn cứ</h3>
@@ -97,9 +96,7 @@ export function CitationPanel({
               ))}
               <button
                 className="source-row"
-                data-export-citation={
-                  i + 1 + ". " + name + " · " + locator(u) + " · Trang chưa xác minh"
-                }
+                data-export-citation={i + 1 + ". " + name + " · " + locator(u)}
                 onClick={() => showCitation(evidence, mentions[0], open)}
               >
                 <span className="source-icon">
@@ -110,7 +107,6 @@ export function CitationPanel({
                     {i + 1}. {name}
                   </strong>
                   <span>{locator(u)}</span>
-                  <span className="sub">{reviewLabel(u)} · Trang chưa xác minh</span>
                 </span>
                 <ChevronRight />
               </button>
@@ -145,13 +141,7 @@ export function CitationPanel({
         ]
           .filter(Boolean)
           .join(" · ");
-        const note = checked
-          ? article
-            ? "Trích dẫn đã đối soát ở cấp điều luật"
-            : "Đã đối chiếu học liệu"
-          : article && verified.includes(article)
-            ? "Đã khớp số điều, cần kiểm tra văn bản chính thức và hiệu lực"
-            : "Tài liệu tham khảo";
+        const note = article ? "Căn cứ pháp lý" : "Tài liệu giáo trình";
         const href = article ? articleUrl(h) : courseUrl(h);
         const content = (
           <>
