@@ -91,3 +91,6 @@ test-results/
 # Stage 3A generated large training artifacts
 VietLawAssist_Cloud_V2/training/artifacts_v32/
 VietLawAssist_Cloud_V2/training/artifacts_m3/
+
+# Local academic submission package (generated, not tracked in Git)
+Nop_Bai_Final/

@@ -1171,8 +1171,15 @@ def create_app(
                 })})
                 trace.prompt_blocked = "source_not_applicable"
 
-        async def finish_reply():
+        async def finish_reply(progress_queue: Optional[asyncio.Queue] = None):
             nonlocal model_bundle
+            def _emit_progress(stage: str, message: str) -> None:
+                if progress_queue is not None:
+                    progress_queue.put_nowait({
+                        "stage": stage,
+                        "message": message,
+                        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+                    })
             ttft_ms = None
             answer = ""
             prompt_tokens = 0
@@ -1359,6 +1366,7 @@ def create_app(
                                 raw_llm_used = True
                                 if ttft_ms is None:
                                     ttft_ms = round((time.perf_counter() - started) * 1000.0, 2)
+                                    _emit_progress("answering", "Mô hình đang đưa ra câu trả lời...")
                                 delta_count += 1
                                 consume(fsm.feed(item["content"]))
                                 if repeated and delta_count > 1:
@@ -1529,6 +1537,7 @@ def create_app(
                     fallback_reason = trace.prompt_blocked
                     candidate = ""
                 else:
+                    _emit_progress("analyzing", "Mô hình đang phân tích và đối chiếu điều luật...")
                     candidate, error = await _collect_stream(llm_messages)
 
                 if trace and trace.prompt_blocked:
@@ -1582,6 +1591,7 @@ def create_app(
                     if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
                         record_rejection("draft", guardrail)
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
+                        _emit_progress("verifying", "Đang kiểm tra và chuẩn hóa trích dẫn điều luật...")
                         repair_detail = " ".join(filter(None, (bad_refs, guardrail.get("grounding_issue"))))
                         repair_detail = repair_detail or "trích dẫn mâu thuẫn hoặc thiếu căn cứ"
                         allowed_titles = "; ".join(
@@ -2047,12 +2057,33 @@ def create_app(
                 yield _sse_line({"type": "symbolic_anchor", **anchor})
             if cfg.model_first and (compose or source == "llm"):
                 # Keep intermediaries connected without displaying unchecked tokens.
-                task = asyncio.create_task(finish_reply())
+                yield _sse_line({
+                    "type": "progress",
+                    "data": {
+                        "stage": "retrieval",
+                        "message": "Đang truy xuất kho dữ liệu pháp luật...",
+                        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+                    },
+                })
+                p_queue: asyncio.Queue = asyncio.Queue()
+                task = asyncio.create_task(finish_reply(p_queue))
                 try:
                     while not task.done():
-                        done, _ = await asyncio.wait((task,), timeout=SSE_KEEPALIVE_SECONDS)
-                        if not done:
-                            yield ": pending\n\n"
+                        get_task = asyncio.create_task(p_queue.get())
+                        done, pending_tasks = await asyncio.wait(
+                            (task, get_task),
+                            timeout=SSE_KEEPALIVE_SECONDS,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if get_task in done:
+                            yield _sse_line({"type": "progress", "data": get_task.result()})
+                        else:
+                            get_task.cancel()
+                            await asyncio.gather(get_task, return_exceptions=True)
+                            if not done:
+                                yield ": pending\n\n"
+                        while not p_queue.empty():
+                            yield _sse_line({"type": "progress", "data": p_queue.get_nowait()})
                     payload, error = task.result()
                 finally:
                     if not task.done():

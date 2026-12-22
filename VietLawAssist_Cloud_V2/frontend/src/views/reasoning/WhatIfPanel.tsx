@@ -29,10 +29,11 @@ export default function WhatIfPanel({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<WhatIfResponse | null>(null);
   const [showFullAfter, setShowFullAfter] = useState(false);
+  const unchanged = modifiedQuery.trim() === baseQuery.trim();
 
   async function runCompare() {
     const trimmed = modifiedQuery.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || unchanged || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -86,7 +87,12 @@ export default function WhatIfPanel({
       </label>
 
       <div className="whatif-actions">
-        <button type="button" className="primary small" onClick={runCompare} disabled={loading || !modifiedQuery.trim()}>
+        <button
+          type="button"
+          className="primary small"
+          onClick={runCompare}
+          disabled={loading || !modifiedQuery.trim() || unchanged}
+        >
           {loading ? <LoaderCircle size={14} className="spin" /> : <GitCompareArrows size={14} />}
           {loading ? "Đang đối chiếu..." : "So sánh kết luận"}
         </button>
@@ -102,6 +108,9 @@ export default function WhatIfPanel({
           Khôi phục đề gốc
         </button>
       </div>
+      {unchanged && !result && (
+        <p className="sub mt-1 text-xs">Hãy chỉnh sửa ít nhất một dữ kiện trong đề bài trước khi so sánh.</p>
+      )}
 
       {error && <p className="whatif-error" role="alert">{error}</p>}
 

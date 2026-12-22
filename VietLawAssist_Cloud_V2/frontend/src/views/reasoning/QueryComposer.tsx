@@ -1,5 +1,7 @@
-import { ArrowUp, ChevronDown, Sparkles, Square } from "lucide-react";
+import { ArrowUp, ChevronDown, Coins, Lock, LogIn, Sparkles, Square, Wrench } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
+import { opsApi } from "@/api/ops";
+import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { CaseAction } from "@/api/types";
 import { modes } from "./constants";
@@ -7,10 +9,29 @@ import { modes } from "./constants";
 export function QueryComposer() {
   const { active, features, cannotSend, patch, submit, stop, connection, retryConnection, portal, pendingSession, select } =
     useWorkspaceSessions();
+  const { opsState, openAuthModal } = useOpsAuth();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const lastWarmupRef = useRef<number>(0);
   const last = active.turns[active.turns.length - 1];
   const busy = last?.state === "waiting";
   const inheritance = active.mode === "CIVIL_INHERIT" || last?.telemetry?.mode === "CIVIL_INHERIT";
+
+  const opsActive = Boolean(opsState?.ops_enabled);
+  const isMaintenance = Boolean(opsActive && opsState?.maintenance_mode);
+  const needsAuth = Boolean(opsActive && (!opsState?.authenticated || !opsState?.user));
+  const isLocked = Boolean(opsActive && opsState?.authenticated && opsState?.user?.locked);
+  const noCredits = Boolean(opsActive && opsState?.authenticated && opsState?.user && opsState.user.credits <= 0);
+  const opsBlocked = isMaintenance || isLocked || noCredits;
+
+  function handleSend() {
+    if (busy) return;
+    if (needsAuth) {
+      openAuthModal();
+      return;
+    }
+    if (opsBlocked) return;
+    void submit();
+  }
   useLayoutEffect(() => {
     // Older browsers still need an explicit height for multiline input.
     if (CSS.supports("field-sizing: content")) return;
@@ -23,9 +44,40 @@ export function QueryComposer() {
       className="composer"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) void submit();
+        handleSend();
       }}
     >
+      {isMaintenance && (
+        <div className="callout mb-2 flex items-center gap-2 text-sm" role="status">
+          <Wrench size={15} />
+          <span>Hệ thống AI đang tạm bảo trì. Bạn vẫn có thể tra cứu luật và xem lịch sử bài đã lưu.</span>
+        </div>
+      )}
+      {!isMaintenance && needsAuth && (
+        <div className="callout mb-2 flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
+          <span className="flex items-center gap-1.5">
+            <LogIn size={15} />
+            <span>
+              Đăng nhập hoặc đăng ký tài khoản miễn phí (+{opsState?.signup_bonus_credits ?? 5} lượt) để gửi câu hỏi AI.
+            </span>
+          </span>
+          <button type="button" className="soft small" onClick={openAuthModal}>
+            Đăng nhập / Đăng ký
+          </button>
+        </div>
+      )}
+      {!isMaintenance && isLocked && (
+        <div className="callout mb-2 flex items-center gap-2 text-sm" role="alert">
+          <Lock size={15} />
+          <span>Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ hỗ trợ.</span>
+        </div>
+      )}
+      {!isMaintenance && !isLocked && noCredits && (
+        <div className="callout mb-2 flex items-center gap-2 text-sm" role="alert">
+          <Coins size={15} />
+          <span>Ví lượt hỏi của bạn đã hết (0 lượt). Vui lòng liên hệ Quản trị viên để nạp thêm lượt.</span>
+        </div>
+      )}
       {connection === "loading" && (
         <p role="status" className="sub">
           Đang kết nối, bạn có thể soạn đề trước.
@@ -69,6 +121,14 @@ export function QueryComposer() {
             : "Nhập đề bài hoặc câu hỏi pháp luật của bạn…"
         }
         value={active.draft}
+        onFocus={() => {
+          if (!opsState?.authenticated || !opsState?.auto_warmup_on_focus) return;
+          const now = Date.now();
+          if (now - lastWarmupRef.current > 120000) {
+            lastWarmupRef.current = now;
+            void opsApi.warmup();
+          }
+        }}
         onChange={(e) => patch({ draft: e.target.value })}
         onKeyDown={(e) => {
           if (
@@ -78,7 +138,7 @@ export function QueryComposer() {
             !window.matchMedia("(pointer:coarse)").matches
           ) {
             e.preventDefault();
-            if (!busy && !e.repeat) void submit();
+            if (!busy && !e.repeat) handleSend();
           }
         }}
       />
@@ -123,7 +183,7 @@ export function QueryComposer() {
             type="submit"
             key="send"
             className="primary send"
-            disabled={cannotSend || !active.draft.trim()}
+            disabled={cannotSend || opsBlocked || !active.draft.trim()}
           >
             <span>{last ? "Gửi" : "Gửi đề"}</span>
             <ArrowUp size={17} strokeWidth={2.3} />

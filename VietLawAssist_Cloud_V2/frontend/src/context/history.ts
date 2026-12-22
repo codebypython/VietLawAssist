@@ -23,6 +23,7 @@ export type Turn = {
   mode: string;
   action: CaseAction;
   state: "waiting" | "failed" | "done";
+  stage?: string;
   notice?: string;
   startedAt?: number;
   requestId?: string;

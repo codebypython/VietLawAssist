@@ -82,7 +82,7 @@ export default function CorpusExplorer({
         <input
           className="field"
           aria-label="Tìm điều luật"
-          placeholder="Ví dụ, khoản 1 Điều 466 BLDS hoặc thừa kế"
+          placeholder="Nhập số điều, khoản, tên văn bản luật hoặc từ khóa cần tra cứu…"
           value={text}
           onChange={(e) => set(e.target.value)}
         />

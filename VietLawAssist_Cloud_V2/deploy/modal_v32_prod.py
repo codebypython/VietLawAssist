@@ -1,11 +1,13 @@
-"""Production Modal Deployment for VietLawAssist V3.2 (Model-First + DPO-M3 LoRA on kien1152005).
+"""Production Modal Deployment for VietLawAssist V3.3 (AWQ 4-bit + Ops Wallet + /admin).
 
 Deploys:
-  - VietLawV32Worker (L4 GPU, scale-to-zero min_containers=0, scaledown_window=90s):
-      vLLM OpenAI server serving Qwen2.5-7B-Instruct + LoRA adapter /vol/checkpoints/dpo_m3
-  - web (CPU container, min_containers=0, scaledown_window=60s, label="vietlaw-v32-web"):
-      FastAPI Cloud V2 (model_first=True, legacy_evidence_rules=False, hybrid_symbolic_parser=True)
-      + built React frontend (frontend/dist) + CPU Fast-Path for StatuteDrawer/What-If/History.
+  - VietLawV32Worker (L4 GPU, scale-to-zero min_containers=0, scaledown_window=360s):
+      vLLM OpenAI server auto-selecting AWQ 4-bit (/vol/checkpoints/dpo_m3_awq) with awq_marlin
+      (fallback to Qwen2.5-7B-Instruct FP16 + LoRA /vol/checkpoints/dpo_m3 if AWQ missing).
+  - web (CPU container, min_containers=0, scaledown_window=20s, label="vietlaw-v32-web"):
+      FastAPI Cloud V2 + OpsStore (modal.Dict) + User Wallet/Auth + /admin Dashboard + React SPA.
+  - check_demo_mode_expiry (5-min cron):
+      Resets VietLawV32Worker autoscaler back to min_containers=0 when Demo Mode timer expires.
 
 Usage:
   python VietLawAssist_Cloud_V2/deploy/modal_v32_prod.py --dry-run
@@ -14,7 +16,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import subprocess
@@ -25,9 +26,15 @@ from typing import Any, AsyncIterator, Dict, List
 
 APP_NAME = "vietlaw-v32-prod"
 VOL_NAME = "vietlaw-v32-vol"
+ADMIN_SECRET_NAME = "vietlaw-admin-secret"
 BASE_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
 LORA_NAME = "vietlaw-dpo-m3"
 LORA_PATH = "/vol/checkpoints/dpo_m3"
+AWQ_PATH = "/vol/checkpoints/dpo_m3_awq"
+
+CONFIG_DICT_NAME = "vietlaw-v32-admin-config"
+USERS_DICT_NAME = "vietlaw-v32-users"
+STATS_DICT_NAME = "vietlaw-v32-stats"
 
 try:
     import modal
@@ -40,6 +47,9 @@ except ImportError:
 if _MODAL_AVAILABLE:
     app = modal.App(APP_NAME)
     vol = modal.Volume.from_name(VOL_NAME, create_if_missing=True)
+    config_dict = modal.Dict.from_name(CONFIG_DICT_NAME, create_if_missing=True)
+    users_dict = modal.Dict.from_name(USERS_DICT_NAME, create_if_missing=True)
+    stats_dict = modal.Dict.from_name(STATS_DICT_NAME, create_if_missing=True)
 
     gpu_image = (
         modal.Image.debian_slim(python_version="3.11")
@@ -90,7 +100,7 @@ if _MODAL_AVAILABLE:
         min_containers=0,
         max_containers=1,
         buffer_containers=0,
-        scaledown_window=60,
+        scaledown_window=360,
         timeout=300,
         volumes={"/vol": vol},
     )
@@ -99,24 +109,44 @@ if _MODAL_AVAILABLE:
         def start_vllm(self) -> None:
             import httpx
 
-            cmd = [
-                "python3", "-m", "vllm.entrypoints.openai.api_server",
-                "--model", BASE_MODEL_ID,
-                "--served-model-name", BASE_MODEL_ID,
-                "--host", "127.0.0.1",
-                "--port", "8041",
-                "--dtype", "half",
-                "--max-model-len", "8192",
-                "--max-num-seqs", "4",
-                "--gpu-memory-utilization", "0.90",
-                "--enable-prefix-caching",
-                "--enforce-eager",
-                "--enable-lora",
-                "--max-lora-rank", "64",
-                "--lora-modules", f"{LORA_NAME}={LORA_PATH}",
-                "--disable-log-requests",
-                "--disable-log-stats",
-            ]
+            use_awq = Path(AWQ_PATH, "config.json").exists()
+            if use_awq:
+                cmd = [
+                    "python3", "-m", "vllm.entrypoints.openai.api_server",
+                    "--model", AWQ_PATH,
+                    "--served-model-name", LORA_NAME,
+                    "--host", "127.0.0.1",
+                    "--port", "8041",
+                    "--quantization", "awq_marlin",
+                    "--dtype", "half",
+                    "--max-model-len", "8192",
+                    "--max-num-seqs", "12",
+                    "--gpu-memory-utilization", "0.90",
+                    "--enable-prefix-caching",
+                    "--enforce-eager",
+                    "--disable-log-requests",
+                    "--disable-log-stats",
+                ]
+            else:
+                cmd = [
+                    "python3", "-m", "vllm.entrypoints.openai.api_server",
+                    "--model", BASE_MODEL_ID,
+                    "--served-model-name", BASE_MODEL_ID,
+                    "--host", "127.0.0.1",
+                    "--port", "8041",
+                    "--dtype", "half",
+                    "--max-model-len", "8192",
+                    "--max-num-seqs", "4",
+                    "--gpu-memory-utilization", "0.90",
+                    "--enable-prefix-caching",
+                    "--enforce-eager",
+                    "--enable-lora",
+                    "--max-lora-rank", "64",
+                    "--lora-modules", f"{LORA_NAME}={LORA_PATH}",
+                    "--disable-log-requests",
+                    "--disable-log-stats",
+                ]
+
             self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
             deadline = time.time() + 240
             while time.time() < deadline:
@@ -126,13 +156,14 @@ if _MODAL_AVAILABLE:
                     r = httpx.get("http://127.0.0.1:8041/health", timeout=2.0)
                     if r.status_code == 200:
                         try:
+                            stats_dict["gpu_last_ready_ts"] = time.time()
                             vol.commit()
                         except Exception:
                             pass
                         return
                 except Exception:
                     pass
-                time.sleep(2.0)
+                time.sleep(1.5)
             raise RuntimeError("vLLM server startup timed out")
 
         @modal.exit()
@@ -144,6 +175,15 @@ if _MODAL_AVAILABLE:
                     proc.wait(timeout=10)
                 except Exception:
                     proc.kill()
+
+        @modal.method()
+        def ping(self) -> Dict[str, Any]:
+            now = time.time()
+            try:
+                stats_dict["gpu_last_ready_ts"] = now
+            except Exception:
+                pass
+            return {"ready": True, "ts": now}
 
         @modal.method()
         async def stream_chat(
@@ -192,7 +232,7 @@ if _MODAL_AVAILABLE:
                 "ready": True,
                 "model": LORA_NAME,
                 "served_models": [LORA_NAME],
-                "detail": "VietLawV32Worker (DPO-M3 LoRA) ready on demand.",
+                "detail": "VietLawV32Worker (AWQ 4-bit / DPO-M3) ready on demand.",
             }
 
         async def stream_chat(
@@ -224,19 +264,19 @@ if _MODAL_AVAILABLE:
         buffer_containers=0,
         scaledown_window=20,
         timeout=180,
+        secrets=[modal.Secret.from_name(ADMIN_SECRET_NAME)],
     )
     @modal.concurrent(max_inputs=32)
-    @modal.asgi_app(label="vietlaw-v32-web")
+    @modal.asgi_app(label="vietlaw")
     def web():
-        from collections import defaultdict, deque
-        from starlette.middleware.base import BaseHTTPMiddleware
-        from starlette.responses import JSONResponse
-
         sys.path.insert(0, "/app")
         from VietLawAssist_Cloud_V2.backend.app import create_app
         from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
+        from VietLawAssist_Cloud_V2.backend.ops_routes import register_ops_routes
+        from VietLawAssist_Cloud_V2.backend.ops_store import OpsStore
 
-        worker = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")()
+        worker_cls = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")
+        worker = worker_cls()
         settings = CloudV2Settings(
             vllm_model=LORA_NAME,
             model_first=True,
@@ -251,71 +291,76 @@ if _MODAL_AVAILABLE:
         )
         fastapi_app = create_app(settings=settings, llm_client=ModalWorkerLLMClient(worker))
 
-        ip_min_hits: Dict[str, deque] = defaultdict(deque)
-        ip_hr_hits: Dict[str, deque] = defaultdict(deque)
-        global_day_hits: deque = deque()
+        admin_secret = os.environ.get("ADMIN_SECRET", "")
+        ops_store = OpsStore(config_dict, users_dict, stats_dict, admin_secret=admin_secret)
 
-        class _PublicRateLimitMiddleware(BaseHTTPMiddleware):
-            async def dispatch(self, request, call_next):
-                if request.method == "POST" and request.url.path in {"/api/v1/chat", "/api/v1/chat/what-if"}:
-                    now = time.monotonic()
-                    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-                    ip = fwd or (request.client.host if request.client else "unknown")
+        def _trigger_warmup() -> None:
+            try:
+                worker.ping.spawn()
+            except Exception:
+                pass
 
-                    while global_day_hits and now - global_day_hits[0] > 86400.0:
-                        global_day_hits.popleft()
-                    if len(global_day_hits) >= 250:
-                        return JSONResponse(
-                            status_code=429,
-                            headers={"Retry-After": "3600"},
-                            content={"detail": "Hệ thống đã đạt giới hạn lượt hỏi công khai trong ngày (250 lượt/ngày). Vui lòng thử lại sau."},
-                        )
+        def _set_demo_mode(enabled: bool, _minutes: int) -> None:
+            try:
+                cfg = ops_store.get_config(bypass_cache=True)
+                if enabled:
+                    worker_cls.update_autoscaler(
+                        min_containers=1,
+                        scaledown_window=int(cfg.get("demo_scaledown_window", 300)),
+                    )
+                else:
+                    worker_cls.update_autoscaler(
+                        min_containers=0,
+                        scaledown_window=int(cfg.get("default_scaledown_window", 360)),
+                    )
+            except Exception:
+                pass
 
-                    q_min = ip_min_hits[ip]
-                    while q_min and now - q_min[0] > 60.0:
-                        q_min.popleft()
-                    if len(q_min) >= 4:
-                        return JSONResponse(
-                            status_code=429,
-                            headers={"Retry-After": "30"},
-                            content={"detail": "Bạn đang gửi quá nhanh (tối đa 4 câu/phút). Vui lòng đợi vài giây."},
-                        )
-
-                    q_hr = ip_hr_hits[ip]
-                    while q_hr and now - q_hr[0] > 3600.0:
-                        q_hr.popleft()
-                    if len(q_hr) >= 20:
-                        return JSONResponse(
-                            status_code=429,
-                            headers={"Retry-After": "600"},
-                            content={"detail": "Bạn đã đạt giới hạn 20 lượt/giờ cho mỗi địa chỉ IP. Vui lòng quay lại sau."},
-                        )
-
-                    q_min.append(now)
-                    q_hr.append(now)
-                    global_day_hits.append(now)
-                return await call_next(request)
-
-        fastapi_app.add_middleware(_PublicRateLimitMiddleware)
+        register_ops_routes(
+            fastapi_app,
+            ops_store,
+            trigger_warmup=_trigger_warmup,
+            set_demo_mode=_set_demo_mode,
+        )
         return fastapi_app
+
+    @app.function(
+        name="check_demo_mode_expiry",
+        schedule=modal.Period(minutes=5),
+        timeout=60,
+    )
+    def check_demo_mode_expiry() -> Dict[str, Any]:
+        cfg = dict(config_dict.get("settings") or {})
+        until = float(cfg.get("demo_mode_until") or 0.0)
+        if until > 0.0 and time.time() >= until:
+            worker_cls = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")
+            worker_cls.update_autoscaler(
+                min_containers=0,
+                scaledown_window=int(cfg.get("default_scaledown_window", 360)),
+            )
+            cfg["demo_mode_until"] = 0.0
+            config_dict["settings"] = cfg
+            return {"expired_and_reset": True}
+        return {"expired_and_reset": False, "demo_mode_until": until}
 
 
 def main_cli() -> None:
-    parser = argparse.ArgumentParser(description="VietLawAssist V3.2 Production Modal Deploy CLI")
+    parser = argparse.ArgumentParser(description="VietLawAssist V3.3 Production Modal Deploy CLI")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps({
             "app_name": APP_NAME,
             "volume_name": VOL_NAME,
-            "base_model": BASE_MODEL_ID,
-            "lora_name": LORA_NAME,
-            "lora_path": LORA_PATH,
-            "gpu": "L4 (min_containers=0, scaledown_window=60s)",
-            "web_label": "vietlaw-v32-web",
+            "awq_path": AWQ_PATH,
+            "lora_fallback": LORA_PATH,
+            "gpu": "L4 (min_containers=0, scaledown_window=360s, awq_marlin max_num_seqs=12)",
+            "web_label": "vietlaw",
             "model_first": True,
             "hf_cache": "/vol/hf_cache",
-            "rate_limit": "4/min, 20/hr per IP, 250/day global",
+            "rate_limit": "hot-configurable via modal.Dict (default 6/min session, 120/hr IP, 300/day global)",
+            "admin_secret": ADMIN_SECRET_NAME,
+            "dicts": [CONFIG_DICT_NAME, USERS_DICT_NAME, STATS_DICT_NAME],
         }, indent=2, ensure_ascii=False))
 
 

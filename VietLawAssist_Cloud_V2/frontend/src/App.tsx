@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Download, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { ArrowLeft, Coins, Download, LogIn, LogOut, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { OpsAuthProvider, useOpsAuth } from "@/context/OpsAuthContext";
+import AuthWalletModal from "@/components/AuthWalletModal";
 import { LocalBook } from "@/context/LocalBook";
 import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { apiClient, serviceState } from "@/api/client";
@@ -18,8 +20,10 @@ import { Overview, ReviewLoader } from "@/views/Overview";
 import { useExampleSet } from "@/views/reasoning/ExamplePicker";
 import { focusEditor } from "@/views/reasoning/constants";
 const Admin = lazy(() => import("@/views/Admin"));
+const OpsAdmin = lazy(() => import("@/views/OpsAdmin"));
 const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
 function locationPath() {
+  if (location.pathname === "/quan-tri-vl") return "/quan-tri-vl";
   if (location.pathname === "/solve" && document.getElementById("account-strip")) {
     const search = new URLSearchParams(location.search);
     if (search.has("overview") || search.has("admin")) return "/overview";
@@ -56,6 +60,16 @@ function Shell() {
   const [lesson, setLesson] = useState<{ source: StatuteRequest; session: string }>();
   const [statute, open] = useState<StatuteRequest | null>(null);
   const [ready, setReady] = useState<boolean | "demand">();
+  const {
+    opsState,
+    authModalOpen,
+    toast,
+    openAuthModal,
+    closeAuthModal,
+    handleAuthenticated,
+    logoutOps,
+    dismissToast,
+  } = useOpsAuth();
   const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
   const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const dark = appearance === "system" ? night : appearance === "dark";
@@ -79,8 +93,9 @@ function Shell() {
   useEffect(() => {
     if (portal && (connection !== "online" || profile?.role === "admin")) return;
     let live = true;
-    const refresh = () =>
-      apiClient
+    const refresh = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void apiClient
         .getHealthReady()
         .then((r) => {
           if (live) setReady(serviceState(r));
@@ -88,11 +103,17 @@ function Shell() {
         .catch(() => {
           if (live) setReady(false);
         });
+    };
     void refresh();
     const timer = setInterval(refresh, 60000);
+    const onVis = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       live = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [connection, portal, profile]);
   const navigate = useCallback((target: string) => {
@@ -195,6 +216,15 @@ function Shell() {
       </main>
     );
   }
+  if (path === "/quan-tri-vl") {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Đang mở trang quản trị…</p>}>
+          <OpsAdmin onBack={() => go("/")} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
   if (profile?.role === "admin")
     return (
       <ErrorBoundary>
@@ -265,6 +295,33 @@ function Shell() {
                   : routes.find((r) => r.path === path)?.name}
           </strong>
           {__MOCK__ && <span className="mock">Mô phỏng</span>}
+          {opsState?.ops_enabled && (
+            opsState.authenticated && opsState.user ? (
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="soft inline-flex items-center gap-1 px-2 py-1" title="Số dư ví lượt hỏi AI">
+                  <Coins size={13} />
+                  <strong>{opsState.user.username}</strong> · {opsState.user.credits} lượt
+                </span>
+                <button
+                  type="button"
+                  className="icon"
+                  title="Đăng xuất"
+                  aria-label="Đăng xuất"
+                  onClick={() => void logoutOps()}
+                >
+                  <LogOut size={15} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="soft inline-flex items-center gap-1 text-xs"
+                onClick={openAuthModal}
+              >
+                <LogIn size={13} /> Đăng nhập / Đăng ký
+              </button>
+            )
+          )}
           <button
             className="quiet find"
             aria-keyshortcuts="Control+K Meta+K"
@@ -293,6 +350,14 @@ function Shell() {
             {dark ? <Sun /> : <Moon />}
           </button>
         </header>
+        {toast && (
+          <div className="callout flex items-center justify-between gap-2 text-sm" role="status">
+            <span>{toast}</span>
+            <button type="button" className="quiet small" onClick={dismissToast}>
+              Đóng
+            </button>
+          </div>
+        )}
         {warning && (
           <div className="callout" role="alert">
             {warning}{" "}
@@ -390,13 +455,24 @@ function Shell() {
           ask={ask}
         />
       )}
+      {opsState?.ops_enabled && (
+        <AuthWalletModal
+          open={authModalOpen}
+          onOpenChange={(openState) => (openState ? openAuthModal() : closeAuthModal())}
+          allowSelfRegister={opsState.allow_self_register}
+          signupBonusCredits={opsState.signup_bonus_credits}
+          onAuthenticated={handleAuthenticated}
+        />
+      )}
     </div></LocalBook>
   );
 }
 export default function App() {
   return (
-    <WorkspaceSessionProvider>
-      <Shell />
-    </WorkspaceSessionProvider>
+    <OpsAuthProvider>
+      <WorkspaceSessionProvider>
+        <Shell />
+      </WorkspaceSessionProvider>
+    </OpsAuthProvider>
   );
 }
