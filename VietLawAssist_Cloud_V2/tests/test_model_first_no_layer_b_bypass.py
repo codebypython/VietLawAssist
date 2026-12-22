@@ -69,3 +69,40 @@ def test_model_first_abstain_gate_and_why_true_false(monkeypatch):
         assert resp_why.status_code == 200
         # Offline fallback message should reflect the prior context rather than 'chưa có ngữ cảnh'
         assert "Chưa có ngữ cảnh" not in resp_why.text
+
+        # 3. Client-side req.messages fallback when server session_store is empty
+        resp_why_client = client.post(
+            "/api/v1/chat",
+            json={
+                "query": "Tại sao kết luận này đúng hoặc sai?",
+                "archetype_mode": "AUTO",
+                "session_id": "ephemeral-missing-session",
+                "follow_up_mode": "why_true_false",
+                "messages": [
+                    {"role": "user", "content": "Nhận định: Mọi hành vi trái pháp luật đều là vi phạm pháp luật."},
+                    {"role": "assistant", "content": "SAI. Cần đủ 4 dấu hiệu mới cấu thành vi phạm pháp luật."},
+                ],
+                "stream": False,
+            },
+        )
+        assert resp_why_client.status_code == 200
+        assert "Chưa có ngữ cảnh" not in resp_why_client.text
+
+
+def test_modal_v32_prod_dry_run():
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    proc = subprocess.run(
+        [sys.executable, str(root / "VietLawAssist_Cloud_V2" / "deploy" / "modal_v32_prod.py"), "--dry-run"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
+    assert payload["hf_cache"] == "/vol/hf_cache"
+    assert "4/min" in payload["rate_limit"]

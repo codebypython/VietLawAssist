@@ -600,6 +600,15 @@ def create_app(
                         why_prior_turn = turn
                     elif role_t == "user" and why_prior_user is None:
                         why_prior_user = turn
+            if (why_prior_turn is None or why_prior_user is None) and req.messages:
+                for m in reversed(req.messages):
+                    c_m = (m.content or "").strip()
+                    if not c_m:
+                        continue
+                    if m.role == "assistant" and why_prior_turn is None:
+                        why_prior_turn = {"role": "assistant", "content": c_m}
+                    elif m.role == "user" and why_prior_user is None and c_m != req.query.strip():
+                        why_prior_user = {"role": "user", "content": c_m}
             prior_user_excerpt = re.sub(r"\s+", " ", (why_prior_user or {}).get("content") or "").strip()[:400]
             prior_excerpt = re.sub(r"\s+", " ", (why_prior_turn or {}).get("content") or "").strip()[:500]
             solving_query = (
