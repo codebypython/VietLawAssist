@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { needsDateReview, articleUrl, sourceChanged, studySection } from "@/context/evidence";
+import { articleUrl, studySection } from "@/context/evidence";
 import type { ClauseNumber, StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
 import { useBook } from "@/context/LocalBook";
 import {
   byline,
   locator,
-  reviewLabel,
   sameBook,
   pdfDigest,
   cleanSection,
@@ -121,19 +120,11 @@ export default function StatuteDrawer(props: {
             />
           </Suspense>
         )}
-        <p className="sub">{reviewLabel(u)}</p>
-        <aside className="callout">
-          Trang chưa xác minh. Nguồn dùng cho lý thuyết. Khi áp dụng luật, hãy kiểm tra văn bản còn
-          hiệu lực.
-        </aside>
         <h3>Phần khớp trong lời giải</h3>
         <blockquote className="quote">
           <mark>{request.context}</mark>
         </blockquote>
-        <p className="sub">
-          Đã tìm thấy đoạn tương ứng trong ngữ cảnh cấp cho mô hình. Đối chiếu thêm ở bản sách cá
-          nhân.
-        </p>
+        <p className="sub">Đoạn học liệu tương ứng trong giáo trình Pháp luật Đại cương.</p>
         <details style={{ overflowWrap: "anywhere" }}>
           <summary>Thông tin nguồn</summary>
           <p className="sub">{u.doc_id}</p>
@@ -211,8 +202,6 @@ function LawDrawer({
   const {
     data: current,
     status,
-    error,
-    refresh,
   } = useResource(
     async () => {
       if (usesSavedEdition) return null;
@@ -248,12 +237,6 @@ function LawDrawer({
       request.clauses, request.point, request.asOf, usesSavedEdition]),
   );
   const a = archived ?? current;
-  const activeWarning = request.conflictingVersions || (!!a && needsDateReview(a, request.asOf));
-  const changed = !!(archived && current && sourceChanged(archived, current));
-  const verified =
-    !request.conflictingVersions &&
-    a?.verification_status === "verified_official" &&
-    !!a.verification_source?.trim();
   const active = a?.is_active;
   const raw = a?.content || current?.full_text || "";
   const normalize = (s: string) => s.replace(/\r\n?/g, "\n").trim();
@@ -277,7 +260,7 @@ function LawDrawer({
   useEffect(() => {
     if (a && !keyword.trim())
       section.current?.querySelector("mark")?.scrollIntoView({ block: "nearest" });
-  }, [a, keyword, changed, request]);
+  }, [a, keyword, request]);
   const pieces = keyword.trim()
     ? raw.split(new RegExp("(" + keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"))
     : [raw];
@@ -298,51 +281,21 @@ function LawDrawer({
             {request.asOf ? " · Ngày áp dụng " + request.asOf.slice(0, 10).split("-").reverse().join("/") : ""}
           </p>
         )}
-        {!archived && current && (
+        {!archived && current && (current.as_of || current.legal_update_notice || request.preview) && (
           <p className="sub">
-            Văn bản đang có trong kho
-            {current.as_of && " · Ngày áp dụng " + current.as_of.slice(0, 10).split("-").reverse().join("/")}
+            {current.as_of && "Ngày áp dụng " + current.as_of.slice(0, 10).split("-").reverse().join("/")}
             {current.legal_update_notice && <span className="block">{current.legal_update_notice}</span>}
-            {request.preview ? " · Tra cứu theo đề, chưa phải căn cứ của lời giải." : ""}
+            {request.preview ? " · Tra cứu theo đề" : ""}
           </p>
         )}
         {archived ? (
-          error ? (
-            <div role="status" className="callout">
-              Chưa đối chiếu được điều luật theo ngày áp dụng. Bạn vẫn có thể đọc bản lưu.{" "}
-              <button type="button" className="quiet" onClick={refresh}>
-                Thử lại
-              </button>
-            </div>
-          ) : !current ? (
+          !current && usesSavedEdition ? (
             <p className="sub" role="status">
-              {usesSavedEdition ? "Hiển thị đúng bản lưu theo ngày đối chiếu." :
-                "Đang đối chiếu bản lưu với kho hiện tại…"}
+              Hiển thị đúng bản lưu theo ngày đối chiếu.
             </p>
           ) : null
         ) : (
           status
-        )}
-        {request.conflictingVersions && (
-          <p role="alert" className="callout review-note">
-            Bài lưu có nhiều phiên bản của điều luật này. Hãy kiểm tra văn bản chính thức trước khi
-            sử dụng.
-          </p>
-        )}
-        {changed && (
-          <aside role="alert" className="callout review-note">
-            <strong>Câu trả lời có thể chưa chính xác</strong>
-            <p>Văn bản trong kho đã thay đổi. Phần bên dưới giữ nguyên bản lưu khi làm bài.</p>
-            <details>
-              <summary>So sánh với bản trong kho cho cùng ngày áp dụng</summary>
-              <p className="sub">
-                {[current?.law_name, current?.source_doc, current?.effective_date]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-              <p className="prose-text">{current?.content || current?.full_text}</p>
-            </details>
-          </aside>
         )}
         {quote && (
           <blockquote className="quote">
@@ -365,22 +318,18 @@ function LawDrawer({
               {!!request.clauses?.length && (
                 <strong>Khoản được trích dẫn · {request.clauses.join(", ")}</strong>
               )}
-              <p className={verified ? "good" : "caution"}>
-                {archived && "Bản lưu · "}
-                {verified
-                  ? "Đã đối chiếu văn bản chính thức"
-                  : "Chưa xác minh với văn bản chính thức"}
-              </p>
-              <p className={activeWarning ? "caution" : "sub"}>
-                {archived && "Bản lưu · "}
-                {activeWarning
-                  ? "Cần kiểm tra hiệu lực tại ngày làm bài"
-                  : active === 1 || active === true
-                    ? "Còn hiệu lực theo kho luật"
-                    : "Chưa có trạng thái hiệu lực"}
-                {a.effective_date ? " · Ngày hiệu lực " + a.effective_date : ""}
-              </p>
-              {a.deprecation_warning && <p className="caution">{String(a.deprecation_warning)}</p>}
+              {(active === 1 || active === true || a.effective_date) && (
+                <p className="sub">
+                  {active === 1 || active === true ? "Còn hiệu lực" : ""}
+                  {active === 1 || active === true
+                    ? a.effective_date
+                      ? " · Ngày hiệu lực " + a.effective_date
+                      : ""
+                    : a.effective_date
+                      ? "Ngày hiệu lực " + a.effective_date
+                      : ""}
+                </p>
+              )}
               {(a.document_number || a.source_doc) && (
                 <p className="sub">{String(a.document_number || a.source_doc)}</p>
               )}

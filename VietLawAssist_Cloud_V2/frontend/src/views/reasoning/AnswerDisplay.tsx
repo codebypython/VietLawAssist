@@ -19,11 +19,7 @@ import WhatIfPanel from "./WhatIfPanel";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
-  abstain: "Chưa đủ căn cứ hoặc ngoài phạm vi",
-  fallback: "Nội dung dự phòng, cần kiểm tra lại",
-  error: "Lỗi xử lý",
-  truncated: "Lời đáp chưa đầy đủ",
-  empty: "Chưa có lời đáp",
+  error: "Không thể xử lý yêu cầu lúc này",
 };
 function Actions({ turn: t }: { turn: Turn }) {
   const { rate, features } = useWorkspaceSessions();
@@ -298,23 +294,6 @@ function FailedTurn({ turn: t, open, latest }: AnswerProps) {
   );
 }
 
-function EditQuestion({ query }: { query: string }) {
-  const { active, patch } = useWorkspaceSessions();
-  return (
-    <button
-      type="button"
-      className="soft"
-      data-no-export
-      onClick={() => {
-        if (!active.draft) patch({ draft: query });
-        focusEditor();
-      }}
-    >
-      {active.draft ? "Tiếp tục soạn" : "Chỉnh lại câu hỏi"}
-    </button>
-  );
-}
-
 function Clarify({ mode }: { mode: string }) {
   const { patch, features } = useWorkspaceSessions();
   return (
@@ -338,7 +317,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const [viewMode, setViewMode] = useState<"full" | "quick">("full");
   const [whatIfOpen, setWhatIfOpen] = useState(false);
   const evidence = useMemo(() => annotate(t), [t]);
-  const { math, statement, law, articleOnly, reasons, gaps } = useMemo(
+  const { math, statement, law, articleOnly } = useMemo(
     () => assess(t, evidence),
     [t, evidence],
   );
@@ -369,12 +348,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
     );
   const caution = scopeOnly || references
     ? null
-    : outcomes[outcome] ||
-      (t.provenance?.abstain?.should_abstain
-        ? "Chưa đủ căn cứ"
-        : missing.length
-          ? "Cần kiểm tra dữ kiện"
-          : null);
+    : outcomes[outcome] || null;
   const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
   const structured = Boolean(interpretation || coverage);
   const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly;
@@ -413,50 +387,6 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           </p>
         )}
         {t.answer && t.state === "failed" && <p className="caution">{t.notice}</p>}
-        {t.answer && (references || reasons.length > 0) && (
-          <aside className="callout review-note" role="status">
-            {references && (
-              <p>
-                <strong className="answer-origin">{origin}</strong> · Chưa có kết luận
-              </p>
-            )}
-            {!!reasons.length && <p><strong>Câu trả lời có thể chưa chính xác</strong></p>}
-            {[...new Set(reasons)].map((reason) => (
-              <p key={reason}>{reason}</p>
-            ))}
-            {references ? (
-              <>
-                {!!missing.length && <p>{[...new Set(missing.map(displayField))].join(" · ")}</p>}
-                <div className="actions flex-wrap mt-2" data-no-export>
-                  {!!evidence.sources.length && (
-                    <button
-                      type="button"
-                      className="soft"
-                      onClick={() => {
-                        const heading = document
-                          .getElementById(rootId)
-                          ?.querySelector<HTMLElement>(".sources h3");
-                        const section = heading?.closest("details");
-                        if (section) section.open = true;
-                        heading?.focus({ preventScroll: true });
-                        heading?.scrollIntoView({ block: "start" });
-                      }}
-                    >
-                      Xem căn cứ ({evidence.sources.length})
-                    </button>
-                  )}
-                  {latest && t.query && !t.expired && <EditQuestion query={t.query} />}
-                </div>
-              </>
-            ) : gaps.length ? (
-              <QuestionSources turn={t} open={open} missing={gaps} />
-            ) : evidence.sources.length ? (
-              <p>Đối chiếu lại dữ kiện và mở căn cứ cuối bài trước khi sử dụng.</p>
-            ) : (
-              <p>Kiểm tra lại dữ kiện và đối chiếu với văn bản chính thức trước khi sử dụng.</p>
-            )}
-          </aside>
-        )}
         {caution && (
           <div className="callout" role="status">
             <strong>{caution}</strong>
@@ -605,12 +535,12 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         ) : answerBody)}
         {showDetails && (
           <>
-            {!references && (law || math || statement || reasons.length > 0) && (
+            {!references && (law || math || statement) && (
               <div className="scope-line">
                 {law && (
                   <span>
                     {articleOnly
-                      ? "Nguồn đã đối chiếu ở cấp điều luật. Kiểm tra riêng từng khoản và điểm."
+                      ? "Nguồn đã đối chiếu ở cấp điều luật."
                       : "Nguồn đã đối chiếu ở cấp trích dẫn"}
                   </span>
                 )}
@@ -622,7 +552,6 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                       : "Phép tính đã kiểm chứng"}
                   </span>
                 )}
-                <span>Kết luận cần xem xét</span>
                 {!structured && !legalUpdateNotice && asOf && (
                   <span>Ngày đối chiếu {asOf.slice(0, 10)}</span>
                 )}

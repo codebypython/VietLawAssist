@@ -5,8 +5,6 @@ import {
   Calendar,
   Play,
   RefreshCw,
-  ShieldAlert,
-  Sparkles,
 } from "lucide-react";
 import { apiClient, describeError } from "@/api/client";
 import type { HeirStatus, InheritanceCaseState, PatchOperation, StatuteRequest } from "@/api/types";
@@ -53,32 +51,6 @@ const AGE_PRESETS = [
   },
 ];
 
-const GUARDRAIL_PRESETS = [
-  {
-    label: "Điều luật ma + Nghị định ngoài CSDL",
-    query: "Xác định trách nhiệm pháp lý khi vượt đèn đỏ và gây thương tích.",
-    text: "Áp dụng Điều 15 Nghị định 168/2024/NĐ-CP để xử phạt vi phạm giao thông, đồng thời căn cứ Điều 134 Bộ luật Hình sự 2015 và Điều 999 Bộ luật Dân sự 2015 để truy cứu trách nhiệm.",
-  },
-  {
-    label: "Trùng số Điều 32 HP vs BLHS",
-    query: "Quyền bất khả xâm phạm về đời sống riêng tư và các hình phạt chính.",
-    text: "Theo Điều 32 Hiến pháp năm 2013, công dân có quyền bất khả xâm phạm về đời sống riêng tư; đồng thời đối chiếu Điều 32 Bộ luật Hình sự 2015 về hệ thống hình phạt chính.",
-  },
-];
-
-const PREPROCESS_PRESETS = [
-  {
-    label: "Lỗi dính chữ 'đ' + viết tắt",
-    prompt:
-      "Nhậnđ ịnh đúng hay sai (2,0 điểm): Mọi qhxh đều là qhpl và mọi vppl đều phải chịu tnpl theo vbqppl.",
-  },
-  {
-    label: "Đề thi 2 phần Đúng/Sai + Tình huống",
-    prompt:
-      "Câu 1 (2,0 điểm): Nhậnđ ịnh đúng hay sai: Mọi qhxh đều là qhpl do nhà nước bảođ ảm thực hiện.\nCâu 2 (3,0 điểm): Phân biệt nlhvds của người chưa thành niên theo blds.",
-  },
-];
-
 function formatVndCompact(value: number): string {
   const num = Number(value);
   if (!Number.isFinite(num) || num <= 0) return "0 VNĐ";
@@ -110,7 +82,7 @@ export default function SymbolicVerifiersLab({
   onOpenStatute,
   onSendToWorkspace,
 }: SymbolicVerifiersLabProps) {
-  const [activeTool, setActiveTool] = useState<"inheritance" | "age" | "guardrail" | "preprocess">(
+  const [activeTool, setActiveTool] = useState<"inheritance" | "age">(
     "inheritance",
   );
   const [errors, setErrors] = useState<Record<string, string | null>>({});
@@ -182,23 +154,6 @@ export default function SymbolicVerifiersLab({
   > | null>(null);
   const [ageLoading, setAgeLoading] = useState(false);
 
-  const [guardInputText, setGuardInputText] = useState(
-    "Do mâu thuẫn cá nhân, A dùng dao đâm B tử vong tại chỗ với lỗi cố ý trực tiếp. Hành vi của A cấu thành tội phạm theo Điều 128 Bộ luật Hình sự 2015 và đồng thời vi phạm Điều 999 Bộ luật Dân sự 2015.",
-  );
-  const [guardInputQuery, setGuardInputQuery] = useState(
-    "A dùng dao đâm B tử vong tại chỗ. Xác định tội danh và điều luật áp dụng.",
-  );
-  const [guardResult, setGuardResult] = useState<Awaited<
-    ReturnType<typeof apiClient.verifyGuardrail>
-  > | null>(null);
-  const [guardLoading, setGuardLoading] = useState(false);
-
-  const [prepInput, setPrepInput] = useState(PREPROCESS_PRESETS[1].prompt);
-  const [prepResult, setPrepResult] = useState<Awaited<
-    ReturnType<typeof apiClient.verifyPreprocess>
-  > | null>(null);
-  const [prepLoading, setPrepLoading] = useState(false);
-
   const runInheritance = async (
     e?: React.FormEvent,
     slotsOverride?: typeof whatIfSlots,
@@ -261,56 +216,9 @@ export default function SymbolicVerifiersLab({
     }
   };
 
-  const runGuardrail = async (
-    e?: React.FormEvent,
-    queryOverride?: string,
-    textOverride?: string,
-  ) => {
-    if (e) e.preventDefault();
-    if (guardLoading) return;
-    setGuardLoading(true);
-    setGuardResult(null);
-    setLabError(null);
-    const targetQuery = queryOverride !== undefined ? queryOverride : guardInputQuery;
-    const targetText = textOverride !== undefined ? textOverride : guardInputText;
-    try {
-      const res = await apiClient.verifyGuardrail({
-        text: targetText,
-        query: targetQuery,
-        archetype: "SITUATION_VPPL",
-      });
-      if (!res.guardrail) throw Error("Chưa nhận được kết quả kiểm tra nguồn.");
-      setGuardResult(res);
-    } catch (err) {
-      setLabError(describeError(err) || "Không thể thực thi kiểm toán Citation Guardrail.");
-    } finally {
-      setGuardLoading(false);
-    }
-  };
-
-  const runPreprocess = async (e?: React.FormEvent, queryOverride?: string) => {
-    if (e) e.preventDefault();
-    if (prepLoading) return;
-    setPrepLoading(true);
-    setPrepResult(null);
-    setLabError(null);
-    const targetQuery = queryOverride !== undefined ? queryOverride : prepInput;
-    try {
-      const res = await apiClient.verifyPreprocess(targetQuery);
-      if (!Array.isArray(res.sub_questions)) throw Error("Chưa nhận được nội dung đã chuẩn hóa.");
-      setPrepResult(res);
-    } catch (err) {
-      setLabError(describeError(err) || "Không thể thực thi bộ tiền xử lý OCR.");
-    } finally {
-      setPrepLoading(false);
-    }
-  };
-
   const retryActiveTool = () => {
     if (activeTool === "inheritance") runInheritance();
-    else if (activeTool === "age") runAge();
-    else if (activeTool === "guardrail") runGuardrail();
-    else runPreprocess();
+    else runAge();
   };
 
   const handleTextareaShortcut = (
@@ -329,107 +237,11 @@ export default function SymbolicVerifiersLab({
     setWhatIfSlots((p) => (p ? { ...p, [key]: safeVal } : p));
   };
 
-  const renderQuantifierBadges = (flags: Record<string, unknown>) => {
-    if (!flags) return null;
-    const activeFlags: Array<{ label: string; variant: "accent" | "warning" | "muted" }> = [];
-    if (flags.has_universal_quantifier) {
-      activeFlags.push({
-        label: "Lượng từ phổ quát (Mọi / Tất cả / Luôn)",
-        variant: "warning",
-      });
-    }
-    if (flags.has_restrictive_quantifier) {
-      activeFlags.push({
-        label: "Lượng từ hạn định (Chỉ / Duy nhất)",
-        variant: "accent",
-      });
-    }
-    if (flags.has_negation) {
-      activeFlags.push({
-        label: "Phủ định (Không / Chưa / Chẳng)",
-        variant: "warning",
-      });
-    }
-    if (flags.has_universal_negation_trap) {
-      activeFlags.push({
-        label: "Bẫy Phổ quát + Phủ định",
-        variant: "warning",
-      });
-    }
-    if (flags.has_possibility) {
-      activeFlags.push({
-        label: "Khả năng (Có thể / Đôi khi)",
-        variant: "muted",
-      });
-    }
-    const matched: string[] = Array.isArray(flags.matched_quantifiers)
-      ? flags.matched_quantifiers
-      : [];
-
-    if (activeFlags.length === 0 && matched.length === 0) {
-      return (
-        <span className="text-xs text-frost-muted">
-          Không phát hiện lượng từ phổ quát hay phủ định đặc biệt.
-        </span>
-      );
-    }
-
-    return (
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-1.5">
-          {activeFlags.map((item) => (
-            <Badge key={item.label} variant={item.variant}>
-              {item.label}
-            </Badge>
-          ))}
-        </div>
-        {matched.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-frost-secondary">
-            <span className="text-frost-muted">Từ khóa khớp:</span>
-            {matched.map((tok, i) => (
-              <span
-                key={`${tok}_${i}`}
-                className="px-2 py-0.5 rounded bg-frost-rail border border-frost-border"
-              >
-                {tok}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const expandedAbbreviations: Array<{ abbr: string; expansion: string }> = Array.isArray(
-    prepResult?.expanded_abbreviations,
-  )
-    ? prepResult.expanded_abbreviations
-    : [];
-
   const v2Res = inhResult?.v2_result || null;
   const v2Shares = v2Res ? v2Res.allocations || v2Res.shares || [] : [];
   const isEstateConserved = Boolean(
     inhResult?.estate_conservation?.is_conserved ?? v2Res?.conservation_verified,
   );
-
-  const normalizedGuardCitations: import("@/api/types").Citation[] = guardResult
-    ? Array.isArray(guardResult.guardrail?.citations)
-      ? guardResult.guardrail.citations
-      : [
-          ...(guardResult.guardrail?.verified_citations || []).map((raw: string) => ({
-            is_verified: true,
-            raw_text: raw,
-            details: "Đã đối soát tồn tại trong kho luật",
-          })),
-          ...(guardResult.guardrail?.unverified_citations || []).map((raw: string) => ({
-            is_verified: false,
-            raw_text: raw,
-            details: "Không tìm thấy trong kho luật",
-          })),
-        ]
-    : [];
-  const guardStatusLabel = guardResult?.guardrail?.status || "Kết quả đối chiếu tham chiếu";
-  const guardPrecision = guardResult?.guardrail?.precision;
 
   return (
     <div>
@@ -450,7 +262,7 @@ export default function SymbolicVerifiersLab({
                 </div>
                 <h2 className="text-lg font-semibold text-frost-primary">Kiểm chứng dữ kiện</h2>
                 <p className="text-xs text-frost-secondary mt-0.5">
-                  Kiểm tra riêng phép chia, tuổi, trích dẫn hoặc nội dung đề đã quét.
+                  Kiểm tra nhanh bài toán chia thừa kế và điều kiện độ tuổi chịu trách nhiệm hình sự.
                 </p>
               </div>
 
@@ -462,14 +274,6 @@ export default function SymbolicVerifiersLab({
                 <TabsTrigger value="age">
                   <Calendar className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
                   <span>Độ tuổi TNHS</span>
-                </TabsTrigger>
-                <TabsTrigger value="guardrail">
-                  <ShieldAlert className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Trích dẫn</span>
-                </TabsTrigger>
-                <TabsTrigger value="preprocess">
-                  <Sparkles className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                  <span>Sửa OCR</span>
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -1099,327 +903,6 @@ export default function SymbolicVerifiersLab({
             </fieldset>
           </TabsContent>
 
-          {/* TAB 3: CITATION GUARDRAIL */}
-          <TabsContent value="guardrail" className="mt-5">
-            <fieldset className="min-w-0" disabled={guardLoading} aria-busy={guardLoading}>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <form
-                  onChange={() => setGuardResult(null)}
-                  onSubmit={(e) => runGuardrail(e)}
-                  className="lg:col-span-5 frost-card fm-glow-card p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-frost-primary">
-                      Kiểm toán trích dẫn SQLite RO
-                    </span>
-                    <Badge variant="accent">Điều và khoản</Badge>
-                  </div>
-
-                  {/* Preset Edge-Case Chips */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {GUARDRAIL_PRESETS.map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setGuardInputQuery(preset.query);
-                          setGuardInputText(preset.text);
-                          runGuardrail(undefined, preset.query, preset.text);
-                        }}
-                        className="rounded-full px-2.5 py-1 text-[11px] border border-frost-border bg-frost-rail text-frost-secondary hover:border-frost-accent hover:text-frost-primary transition-colors cursor-pointer"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="guard-query"
-                      className="text-[11px] font-medium text-frost-muted"
-                    >
-                      Ngữ cảnh đề bài
-                    </label>
-                    <input
-                      id="guard-query"
-                      type="text"
-                      value={guardInputQuery}
-                      onChange={(e) => setGuardInputQuery(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-frost-canvas border border-frost-border text-xs text-frost-primary"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="guard-text"
-                      className="text-[11px] font-medium text-frost-muted"
-                    >
-                      Văn bản cần kiểm toán
-                    </label>
-                    <textarea
-                      id="guard-text"
-                      rows={5}
-                      value={guardInputText}
-                      onChange={(e) => setGuardInputText(e.target.value)}
-                      onKeyDown={(e) => handleTextareaShortcut(e, () => runGuardrail())}
-                      className="w-full p-3 rounded-xl bg-frost-canvas border border-frost-border focus:border-frost-accent focus:outline-none text-sm text-frost-primary leading-relaxed"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-frost-muted">
-                    <span>Chạy nhanh từ ô nhập</span>
-                    <kbd className="fm-kbd">Ctrl+Enter</kbd>
-                  </div>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={guardLoading}
-                    className="w-full"
-                  >
-                    <Play className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    <span>{guardLoading ? "Đang kiểm toán..." : "Quét trích dẫn"}</span>
-                  </Button>
-                </form>
-
-                <div className="lg:col-span-7">
-                  {guardLoading && <CardSkeleton lines={4} />}
-                  {!guardLoading && !guardResult && !labError && (
-                    <StatePanel
-                      variant="empty"
-                      title="Chưa có báo cáo kiểm toán trích dẫn"
-                      description="Nhấn Quét trích dẫn để đối soát từng điều luật trong văn bản với kho luật."
-                      actionLabel="Chạy kiểm toán mẫu"
-                      onAction={() => runGuardrail()}
-                    />
-                  )}
-                  {!guardLoading && guardResult && (
-                    <div className="frost-card fm-glow-card p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-frost-border">
-                        <Badge
-                          variant={
-                            guardPrecision === 1 &&
-                            guardResult.guardrail?.claim_entailment !== "CONTRADICTED"
-                              ? "success"
-                              : "muted"
-                          }
-                        >
-                          {guardStatusLabel}
-                          {guardPrecision != null &&
-                            ` • ${Math.round(guardPrecision * 100)}% tham chiếu khớp`}
-                        </Badge>
-                        {onSendToWorkspace && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => onSendToWorkspace(guardInputQuery)}
-                          >
-                            <span>Hỏi trong Giải đề</span>
-                            <ArrowUpRight className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                          </Button>
-                        )}
-                      </div>
-                      <p className="text-xs text-frost-muted">
-                        Kết quả đối chiếu điều và khoản trong kho luật. Nội dung lập luận cần được
-                        kiểm bằng văn bản nguồn.
-                      </p>
-                      <div className="space-y-2">
-                        {normalizedGuardCitations.map((c, idx) => (
-                          <div
-                            key={idx}
-                            className="p-3 rounded-xl bg-frost-rail border border-frost-border flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <Badge variant={(c.is_verified ?? c.verified) ? "success" : "danger"}>
-                              {(c.is_verified ?? c.verified)
-                                ? "Tìm thấy tham chiếu"
-                                : "Tham chiếu chưa khớp"}
-                            </Badge>
-                            <span className="font-mono text-xs text-frost-primary">
-                              {c.raw_text || c.raw || c.article_id}
-                            </span>
-                            {c.article_id && (
-                              <button
-                                className="soft"
-                                onClick={() => onOpenStatute({ articleId: c.article_id })}
-                              >
-                                Xem điều luật
-                              </button>
-                            )}
-                            <span className="w-full text-[11px] text-frost-muted break-words">
-                              {c.details}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <LegalMarkdownRenderer content={guardResult.audited_text} />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </fieldset>
-          </TabsContent>
-
-          {/* TAB 4: OCR & PREPROCESS */}
-          <TabsContent value="preprocess" className="mt-5">
-            <fieldset className="min-w-0" disabled={prepLoading} aria-busy={prepLoading}>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <form
-                  onSubmit={(e) => runPreprocess(e)}
-                  className="lg:col-span-5 frost-card fm-glow-card p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="prep-input"
-                      className="text-xs font-semibold text-frost-primary"
-                    >
-                      Khử nhiễu OCR &amp; tách đề đa câu
-                    </label>
-                    <Badge variant="accent">Phonotactic Engine</Badge>
-                  </div>
-
-                  {/* Preset Edge-Case Chips */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {PREPROCESS_PRESETS.map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setPrepInput(preset.prompt);
-                          runPreprocess(undefined, preset.prompt);
-                        }}
-                        className="rounded-full px-2.5 py-1 text-[11px] border border-frost-border bg-frost-rail text-frost-secondary hover:border-frost-accent hover:text-frost-primary transition-colors cursor-pointer"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <textarea
-                    id="prep-input"
-                    rows={5}
-                    value={prepInput}
-                    onChange={(e) => {
-                      setPrepResult(null);
-                      setPrepInput(e.target.value);
-                    }}
-                    onKeyDown={(e) => handleTextareaShortcut(e, () => runPreprocess())}
-                    className="w-full p-3 rounded-xl bg-frost-canvas border border-frost-border focus:border-frost-accent focus:outline-none text-sm text-frost-primary leading-relaxed"
-                  />
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-frost-muted">
-                    <span>Chạy nhanh từ ô nhập</span>
-                    <kbd className="fm-kbd">Ctrl+Enter</kbd>
-                  </div>
-                  <Button type="submit" variant="primary" disabled={prepLoading} className="w-full">
-                    <Play className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    <span>{prepLoading ? "Đang phân tích..." : "Chuẩn hóa & phân rã"}</span>
-                  </Button>
-                </form>
-
-                <div className="lg:col-span-7">
-                  {prepLoading && <CardSkeleton lines={3} />}
-                  {!prepLoading && !prepResult && !labError && (
-                    <StatePanel
-                      variant="empty"
-                      title="Chưa có kết quả tiền xử lý OCR"
-                      description="Nhấn Chuẩn hóa & phân rã để kiểm tra cơ chế sửa dính chữ OCR và tách đề thi đa câu."
-                      actionLabel="Chạy tiền xử lý mẫu"
-                      onAction={() => runPreprocess()}
-                    />
-                  )}
-                  {!prepLoading && prepResult && (
-                    <div className="frost-card fm-glow-card p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-frost-border">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={prepResult.was_modified ? "accent" : "muted"}>
-                            {prepResult.was_modified
-                              ? "Đã sửa lỗi OCR / Chuẩn hóa"
-                              : "Không có thay đổi"}
-                          </Badge>
-                          {prepResult.detected_archetype && (
-                            <Badge>{prepResult.detected_archetype}</Badge>
-                          )}
-                        </div>
-                        {onSendToWorkspace && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() =>
-                              onSendToWorkspace(prepResult.normalized_query || prepInput)
-                            }
-                          >
-                            <span>Hỏi trong Giải đề</span>
-                            <ArrowUpRight className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-frost-muted">
-                          Chuỗi sau khi khử nhiễu
-                        </div>
-                        <div className="p-3.5 rounded-xl bg-frost-rail border border-frost-border font-mono text-xs text-frost-primary break-words">
-                          {prepResult.normalized_query}
-                        </div>
-                      </div>
-
-                      {/* Expanded Abbreviations */}
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-frost-muted">
-                          Mở rộng từ viết tắt pháp lý ({expandedAbbreviations.length})
-                        </div>
-                        {expandedAbbreviations.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {expandedAbbreviations.map((item, idx) => (
-                              <Badge
-                                key={`${item.abbr}_${idx}`}
-                                variant="accent"
-                                className="font-mono"
-                              >
-                                {item.abbr} -&gt; {item.expansion}
-                              </Badge>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-frost-muted">
-                            Không phát hiện từ viết tắt chuyên ngành cần mở rộng.
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Quantifier & Polarity Flags */}
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-medium text-frost-muted">
-                          Cờ lượng từ &amp; phân cực logic
-                        </div>
-                        {renderQuantifierBadges(prepResult.quantifier_polarity_flags)}
-                      </div>
-
-                      <div className="space-y-2 pt-2 border-t border-frost-border/60">
-                        <div className="text-xs font-medium text-frost-muted">
-                          Phân rã đề thi đa câu ({prepResult.sub_questions_count} câu)
-                        </div>
-                        <div className="grid grid-cols-1 gap-2.5">
-                          {prepResult.sub_questions.map((sq) => (
-                            <div
-                              key={sq.index}
-                              className="p-3.5 rounded-xl bg-frost-rail border border-frost-border space-y-1.5"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-semibold text-frost-accent">
-                                  Câu #{sq.index}
-                                </span>
-                                <Badge>{sq.archetype}</Badge>
-                              </div>
-                              <div className="text-xs text-frost-primary break-words">
-                                {sq.question}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </fieldset>
-          </TabsContent>
         </Tabs>
       </div>
     </div>

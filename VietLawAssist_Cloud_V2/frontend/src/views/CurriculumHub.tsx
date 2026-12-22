@@ -8,6 +8,18 @@ import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { useResource } from "./useResource";
 const BookReader = lazy(() => import("./BookReader"));
 const OpenReader = lazy(() => import("./OpenReader"));
+function stripDuplicateHeading(content: string, title?: string): string {
+  if (!title) return content;
+  const norm = (s: string) => s.replace(/^#+\s*/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
+  const target = norm(title);
+  if (!target) return content;
+  const lines = content.split(/\r?\n/);
+  if (lines.length > 0 && norm(lines[0]) === target) {
+    return lines.slice(1).join("\n").replace(/^\s+/, "");
+  }
+  return content;
+}
+
 export default function CurriculumHub({
   ask,
   user,
@@ -145,7 +157,7 @@ export default function CurriculumHub({
             <article key={selected.chunk_id}>
               <div className="eyebrow">{heading}</div>
               <h2>{selected.section_title}</h2>
-              {courseUrl(selected) ? (
+              {courseUrl(selected) && (
                 <p className="sub">
                   {[selected.author, selected.edition, selected.license]
                     .filter(Boolean)
@@ -159,10 +171,8 @@ export default function CurriculumHub({
                     Trang {selected.page} ↗
                   </a>
                 </p>
-              ) : (
-                <p className="sub">Chưa đối chiếu số trang của học liệu này.</p>
               )}
-              <LegalMarkdownRenderer content={selected.content} />
+              <LegalMarkdownRenderer content={stripDuplicateHeading(selected.content, selected.section_title)} />
               <button
                 className="soft mt-5"
                 onClick={() =>
