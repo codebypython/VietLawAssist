@@ -85,7 +85,8 @@ if _MODAL_AVAILABLE:
         gpu="L4",
         min_containers=0,
         max_containers=1,
-        scaledown_window=90,
+        buffer_containers=0,
+        scaledown_window=60,
         timeout=300,
         volumes={"/vol": vol},
     )
@@ -212,7 +213,8 @@ if _MODAL_AVAILABLE:
         memory=(768, 2048),
         min_containers=0,
         max_containers=1,
-        scaledown_window=60,
+        buffer_containers=0,
+        scaledown_window=20,
         timeout=180,
     )
     @modal.concurrent(max_inputs=32)
