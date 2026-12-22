@@ -2015,6 +2015,9 @@ def create_app(
                 error = None
                 answer_source = "why_guided_fallback"
                 final_provenance["claim_links"] = claim_links(answer, list(verified_citations), available_docs)
+            from VietLawAssist_Cloud_V2.backend.guided_repair import strip_malformed_citation_artifacts
+            if answer:
+                answer = strip_malformed_citation_artifacts(answer)
             final_provenance["quick_summary"] = build_quick_summary(
                 answer, resolved_mode.value, final_provenance, anchor or final_provenance.get("symbolic_proof"),
             )

@@ -100,6 +100,14 @@ def detect_archetype_mode(query: str, requested_mode: Optional[str] = "AUTO") ->
         r"\bphan tich (?:quy pham(?: phap luat)?|qppl) (?:tai |o |trong )?(?:khoan \d+ )?dieu \d+\b",
         norm,
     ) and not re.search(r"\b(?:so sanh|phan biet|so voi)\b", norm)
+    is_qppl_theory = bool(
+        re.search(r"\b(?:quy pham phap luat|qppl)\b", norm)
+        and re.search(r"\b(?:la gi|khai niem|ban chat|dac diem|cau truc|co cau|bo phan)\b", norm)
+        and not re.search(r"\bdieu \d+\b", norm)
+        and not re.search(r'[“"‘\'][^”"’\']{20,}[”"’\']', query or "")
+    )
+    if is_qppl_theory:
+        return ArchetypeMode.GENERAL_THEORY
     if cited_rule or re.search(rf"\b{structure} (?:cua )?(?:quy pham|qppl)\b", norm) or (elements and consequences):
         return ArchetypeMode.QPPL_STRUCTURE
     qhpl = re.search(r"\b(?:quan he phap luat|qhpl)\b", norm)

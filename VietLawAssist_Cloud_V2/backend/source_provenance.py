@@ -221,6 +221,16 @@ def build_quick_summary(
                 verdict = line
                 break
     if not verdict and lines:
+        for line in lines:
+            if (
+                re.match(r"^(?:bước|trường hợp|phần|câu|ví dụ|bảng)\s+\d+", line, re.IGNORECASE)
+                or line.endswith((":", "?"))
+                or len(line) < 12
+            ):
+                continue
+            verdict = line
+            break
+    if not verdict and lines:
         verdict = lines[0]
 
     if not key_points:

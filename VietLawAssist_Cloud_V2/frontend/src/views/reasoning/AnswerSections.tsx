@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import type { ChatInterpretation, EvidenceCoverage } from "@/api/types";
 import { modes } from "./constants";
 
-export function AnswerSection({ title, badge, expanded, children }: {
+export function AnswerSection({ title, badge, expanded, noExport, children }: {
   title: string;
   badge?: number;
   expanded?: boolean;
+  noExport?: boolean;
   children: ReactNode;
 }) {
   return (
-    <details className="answer-section" open={expanded}>
+    <details className="answer-section" open={expanded} {...(noExport ? { "data-no-export": "" } : {})}>
       <summary>
         {title}
         {badge !== undefined && <span className="answer-section-count sub">({badge})</span>}

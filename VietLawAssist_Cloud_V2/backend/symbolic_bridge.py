@@ -1091,7 +1091,7 @@ _NO_FUNERAL_COST = re.compile(
 
 _DEBT_SCOPE_FIELD = "khoản nợ là nợ chung hay nghĩa vụ riêng"
 _INHERITANCE_AMOUNT_LABELS = {
-    "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?|ts chung",
+    "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?(?:\s+của\s+[^,.;:\n]{1,40})?|ts chung",
     "tai_san_rieng": r"tài sản riêng|ts riêng",
     "no_chung": r"nợ chung",
     "nghia_vu_tai_san": r"nợ riêng(?:\s+(?:với\s+)?ngân hàng)?|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
@@ -3758,6 +3758,189 @@ def _render_conditional_work_reply(issue: _UnconfirmedWorkAbility, query: str) -
     return SymbolicReply(source="symbolic", answer="\n\n".join(lines), anchor=anchor)
 
 
+def _solve_two_scenario_inheritance(query: str) -> Optional[SymbolicReply]:
+    """Deterministically solve classic 2-scenario (intestate + will) inheritance exams."""
+    clean_q = _expand_legal_text(query or "")
+    low = clean_q.lower()
+    if not (
+        re.search(r"không\s+(?:có|để\s+lại)\s+di\s+chúc", low)
+        and re.search(r"để\s+lại\s+di\s+chúc", low)
+    ):
+        return None
+
+    # Extract death year & deceased name
+    death_m = re.search(
+        r"(?:tháng\s+\d{1,2}\s+)?năm\s+(\d{4})\s*,?\s*(?:ông|bà|anh|chị)?\s*([A-ZÀ-Ỹ][a-zà-ỹ]*(?:\s+[A-ZÀ-Ỹ][a-zà-ỹ]*)?)\s*(?:chết|mất|qua\s+đời)",
+        clean_q,
+        re.IGNORECASE,
+    )
+    if not death_m:
+        return None
+    death_year = int(death_m.group(1))
+    deceased_raw = death_m.group(2).strip()
+    deceased_name = f"Bà {deceased_raw}" if re.search(rf"\bbà\s+{re.escape(deceased_raw)}\b", clean_q, re.IGNORECASE) else (
+        f"Ông {deceased_raw}" if re.search(rf"\bông\s+{re.escape(deceased_raw)}\b", clean_q, re.IGNORECASE) else deceased_raw
+    )
+
+    tai_san_chung = _parse_vnd_amount(clean_q, _INHERITANCE_AMOUNT_LABELS["tai_san_chung"]) or 0
+    tai_san_rieng = _parse_vnd_amount(clean_q, _INHERITANCE_AMOUNT_LABELS["tai_san_rieng"]) or 0
+    if tai_san_chung <= 0 and tai_san_rieng <= 0:
+        return None
+    no_chung = _parse_vnd_amount(clean_q, _INHERITANCE_AMOUNT_LABELS["no_chung"]) or 0
+    no_rieng = _parse_vnd_amount(clean_q, _INHERITANCE_AMOUNT_LABELS["nghia_vu_tai_san"]) or 0
+    mai_tang = _parse_vnd_amount(clean_q, _INHERITANCE_AMOUNT_LABELS["mai_tang"]) or 0
+
+    spouse_name = _spouse_from_query(clean_q)
+    if not spouse_name:
+        marry_m = re.search(
+            r"(?:ông|bà)\s+([A-ZÀ-Ỹ][a-zà-ỹ]*)\s+và\s+(?:ông|bà)\s+([A-ZÀ-Ỹ][a-zà-ỹ]*)\s+kết\s+hôn",
+            clean_q,
+            re.IGNORECASE,
+        )
+        if marry_m:
+            p1, p2 = marry_m.group(1).strip(), marry_m.group(2).strip()
+            if p2.casefold() == deceased_raw.casefold():
+                spouse_name = f"Ông {p1}" if re.search(rf"\bông\s+{re.escape(p1)}\b", clean_q, re.IGNORECASE) else p1
+            elif p1.casefold() == deceased_raw.casefold():
+                spouse_name = f"Bà {p2}" if re.search(rf"\bbà\s+{re.escape(p2)}\b", clean_q, re.IGNORECASE) else p2
+    # Extract children with birth years (both biological and adopted)
+    child_matches = list(
+        re.finditer(
+            r"(?:con\s+nuôi\s+(?:tên\s+là\s+)?)?([A-ZÀ-Ỹ][a-zà-ỹ]*)\s+sinh\s+năm\s+(\d{4})",
+            clean_q,
+        )
+    )
+    if not child_matches:
+        return None
+
+    will_m = re.search(
+        r"(?:chuyển\s+cho|cho|hưởng|tặng\s+cho)\s+([A-ZÀ-Ỹ][a-zà-ỹ]*)\b",
+        clean_q[low.find("để lại di chúc"):],
+    )
+    if not will_m:
+        return None
+    will_ben_name = will_m.group(1).strip()
+
+    base_heirs: List[HeirNode] = []
+    if spouse_name:
+        base_heirs.append(
+            HeirNode(
+                id="spouse",
+                name=spouse_name,
+                relation=HeirRelation.SPOUSE,
+                is_minor=False,
+                is_incapable_of_work=False,
+                status=HeirStatus.ALIVE,
+            )
+        )
+    seen_names = {spouse_name.casefold()} if spouse_name else set()
+    for idx, m in enumerate(child_matches, 1):
+        cname = m.group(1).strip()
+        byear = int(m.group(2))
+        if cname.casefold() in seen_names or cname.casefold() == deceased_raw.casefold():
+            continue
+        seen_names.add(cname.casefold())
+        age = max(0, death_year - byear)
+        base_heirs.append(
+            HeirNode(
+                id=f"child_{idx}",
+                name=f"{cname} ({age} tuổi)",
+                relation=HeirRelation.CHILD,
+                age=age,
+                is_minor=(age < 18),
+                is_incapable_of_work=False,
+                status=HeirStatus.ALIVE,
+            )
+        )
+
+    state_1 = InheritanceCaseState(
+        deceased_name=deceased_name,
+        spouse_name=spouse_name,
+        tai_san_chung_vnd=tai_san_chung,
+        tai_san_rieng_vnd=tai_san_rieng,
+        no_chung_vo_chong_vnd=no_chung,
+        no_rieng_vnd=no_rieng,
+        chi_phi_mai_tang_vnd=mai_tang,
+        has_valid_will=False,
+        heirs=base_heirs,
+    )
+    heirs_2 = [h.model_copy(deep=True) for h in base_heirs]
+    heirs_2.append(
+        HeirNode(
+            id="will_ben_1",
+            name=f"{will_ben_name} (theo di chúc)",
+            relation=HeirRelation.OTHER_WILL_BENEFICIARY,
+            is_minor=False,
+            is_incapable_of_work=False,
+            status=HeirStatus.ALIVE,
+            will_share_fraction="1",
+        )
+    )
+    state_2 = state_1.model_copy(update={"has_valid_will": True, "heirs": heirs_2})
+
+    res_1 = solve_inheritance(state_1)
+    res_2 = solve_inheritance(state_2)
+
+    historical_note = (
+        f"Lưu ý thời điểm mở thừa kế năm {death_year} thuộc hiệu lực Bộ luật Dân sự 2005 "
+        f"(Điều 669, 676); nguyên tắc và tỷ lệ phân chia tương đương Điều 644, 651 Bộ luật Dân sự 2015."
+        if death_year < 2017
+        else ""
+    )
+
+    def _fmt_table(res: InheritanceV2Result) -> str:
+        rows = ["| Người hưởng | Phần thừa kế | Tỷ lệ |", "|---|---:|:---:|"]
+        for a in res.allocations:
+            rows.append(f"| {a.heir_name} | {a.amount_vnd:,} đồng | {a.exact_fraction} |")
+        rows.append(f"| **Tổng di sản ròng** | **{res.net_estate_vnd:,} đồng** | **1** |")
+        return "\n".join(rows)
+
+    lines = [
+        f"### Bước 1. Xác định di sản ròng của {deceased_name}",
+        f"- Tài sản chung: {tai_san_chung:,} đồng $\\to$ Phần của {deceased_name} là {tai_san_chung // 2:,} đồng; cộng tài sản riêng {tai_san_rieng:,} đồng, trừ nghĩa vụ {no_rieng + mai_tang:,} đồng $\\to$ **Di sản ròng = {res_1.net_estate_vnd:,} đồng** (Điều 612 BLDS 2015).",
+    ]
+    if historical_note:
+        lines.append(f"- *{historical_note}*")
+    lines.extend([
+        "",
+        "### Trường hợp 1: Không để lại di chúc (chia theo pháp luật — Điều 651 BLDS 2015)",
+        f"- Hàng thừa kế thứ nhất gồm {len(base_heirs)} người (cùng hàng hưởng phần bằng nhau):",
+        *[f"  - {s}" for s in res_1.steps],
+        "",
+        _fmt_table(res_1),
+        "",
+        f"### Trường hợp 2: Có di chúc cho {will_ben_name} hưởng toàn bộ di sản (Điều 644 BLDS 2015)",
+        *[f"- {s}" for s in res_2.steps],
+        "",
+        _fmt_table(res_2),
+    ])
+
+    citations = list(dict.fromkeys([*res_1.citations, *res_2.citations, "Điều 612 BLDS 2015"]))
+    anchor = {
+        "mode": ArchetypeMode.CIVIL_INHERIT.value,
+        "status": "VERIFIED",
+        "verdict": (
+            f"Di sản ròng của {deceased_name}: {res_1.net_estate_vnd:,} đồng. "
+            f"TH1 (không di chúc): chia đều {len(base_heirs)} suất. "
+            f"TH2 (di chúc cho {will_ben_name}): trích 2/3 suất bắt buộc theo Điều 644 BLDS 2015, phần còn lại chuyển cho {will_ben_name}."
+        ),
+        "assumptions": [historical_note] if historical_note else [],
+        "arithmetic_steps": [*res_1.steps, *res_2.steps],
+        "scenarios": [
+            {
+                "condition": "Trường hợp 1: Không để lại di chúc",
+                "structured_table": [a.model_dump(mode="json") for a in res_1.allocations],
+            },
+            {
+                "condition": "Trường hợp 2: Có di chúc (Điều 644 BLDS 2015)",
+                "structured_table": [a.model_dump(mode="json") for a in res_2.allocations],
+            },
+        ],
+        "citations": citations,
+    }
+    return SymbolicReply(source="symbolic", answer="\n".join(lines), anchor=anchor)
+
+
 def resolve_symbolic_reply(
     mode: ArchetypeMode,
     query: str,
@@ -3781,6 +3964,9 @@ def resolve_symbolic_reply(
                 if settlement is not None:
                     answer, anchor = settlement
                     return SymbolicReply(source="symbolic", answer=answer, anchor=anchor)
+            two_scen = _solve_two_scenario_inheritance(query)
+            if two_scen is not None:
+                return two_scen
             try:
                 state = extract_inheritance_state_from_query(query)
             except _UnconfirmedWorkAbility as issue:
