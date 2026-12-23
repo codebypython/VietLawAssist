@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
+    CrimeSeverity,
     CriminalAgeInput,
     HeirNode,
     HeirRelation,
@@ -23,16 +24,29 @@ class _LLMHeirSlot(BaseModel):
     status: str = "ALIVE"
     is_minor: bool = False
     is_incapacitated: bool = False
+    is_incapable_of_work: bool = False
+    will_share_fraction: Optional[str] = None
+    will_amount_vnd: Optional[int] = None
     children_names: List[str] = Field(default_factory=list)
 
 
 class _LLMInheritanceSlots(BaseModel):
-    decedent_name: str = "Người để lại di sản"
+    decedent_name: Optional[str] = None
+    deceased_name: Optional[str] = None
+    spouse_name: Optional[str] = None
     separate_asset_vnd: Optional[int] = None
+    tai_san_rieng_vnd: Optional[int] = None
     joint_asset_vnd: Optional[int] = None
+    tai_san_chung_vnd: Optional[int] = None
+    no_chung_vo_chong_vnd: int = 0
     personal_debt_vnd: int = 0
+    no_rieng_vnd: int = 0
     funeral_cost_vnd: int = 0
+    chi_phi_mai_tang_vnd: int = 0
+    stated_net_estate_vnd: Optional[int] = None
     has_will: Optional[bool] = None
+    has_valid_will: Optional[bool] = None
+    will_is_invalid: bool = False
     will_beneficiaries: List[str] = Field(default_factory=list)
     heirs: List[_LLMHeirSlot] = Field(default_factory=list)
     missing_facts: List[str] = Field(default_factory=list)
@@ -41,10 +55,15 @@ class _LLMInheritanceSlots(BaseModel):
 class _LLMCriminalAgeSlots(BaseModel):
     subject_name: str = "Chủ thể"
     age_years: Optional[float] = None
+    offense_name: Optional[str] = None
     article_number: Optional[int] = None
+    offense_article_blhs: Optional[int] = None
     clause_number: Optional[int] = None
+    offense_clause_blhs: Optional[int] = None
     max_penalty_years: Optional[float] = None
     is_life_or_death: bool = False
+    severity: Optional[str] = None
+    is_intentional: Optional[bool] = None
     missing_facts: List[str] = Field(default_factory=list)
 
 
@@ -65,17 +84,29 @@ def _map_relation(raw: str) -> HeirRelation:
     mapping = {
         "SPOUSE": HeirRelation.SPOUSE,
         "CHILD": HeirRelation.CHILD,
-        "PARENT": HeirRelation.PARENT,
-        "ADOPTED_CHILD": HeirRelation.ADOPTED_CHILD,
-        "STEP_CHILD": HeirRelation.STEP_CHILD,
-        "GRANDCHILD": HeirRelation.GRANDCHILD,
-        "OUTSIDER": HeirRelation.OUTSIDER,
+        "ADOPTED_CHILD": HeirRelation.CHILD,
+        "STEP_CHILD": HeirRelation.CHILD,
+        "PARENT": HeirRelation.FATHER,
+        "FATHER": HeirRelation.FATHER,
+        "MOTHER": HeirRelation.MOTHER,
+        "SIBLING": HeirRelation.SIBLING,
+        "GRANDCHILD": HeirRelation.GRANDCHILD_REPRESENTATION,
+        "GRANDCHILD_REPRESENTATION": HeirRelation.GRANDCHILD_REPRESENTATION,
+        "OUTSIDER": HeirRelation.OTHER_WILL_BENEFICIARY,
+        "OTHER_WILL_BENEFICIARY": HeirRelation.OTHER_WILL_BENEFICIARY,
     }
-    return mapping.get(key, HeirRelation.OUTSIDER)
+    return mapping.get(key, HeirRelation.OTHER_WILL_BENEFICIARY)
 
 
 def _map_status(raw: str) -> HeirStatus:
     key = (raw or "").strip().upper()
+    aliases = {
+        "REFUSED": HeirStatus.DISCLAIMED_620,
+        "DISCLAIMED": HeirStatus.DISCLAIMED_620,
+        "UNWORTHY": HeirStatus.UNWORTHY_621,
+    }
+    if key in aliases:
+        return aliases[key]
     for st in HeirStatus:
         if st.value == key:
             return st
@@ -91,10 +122,12 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
         "QUY TẮC BẮT BUỘC: Chỉ trích xuất dữ kiện có rõ trong đề bài; trường nào đề KHÔNG nêu phải để null hoặc danh sách rỗng, "
         "TUYỆT ĐỐI KHÔNG tự suy diễn thêm vợ/chồng/con/cha mẹ nếu đề không nhắc. "
         "Trả về DUY NHẤT 1 JSON object theo mẫu:\n"
-        '{"decedent_name": str, "separate_asset_vnd": int|null, "joint_asset_vnd": int|null, '
-        '"personal_debt_vnd": int, "funeral_cost_vnd": int, "has_will": bool|null, '
-        '"will_beneficiaries": [str], "heirs": [{"name": str, "relation": "SPOUSE|CHILD|PARENT|OUTSIDER", '
-        '"status": "ALIVE|PREDECEASED|REFUSED|DISINHERITED", "is_minor": bool, "is_incapacitated": bool, "children_names": [str]}], '
+        '{"deceased_name": str, "spouse_name": str|null, "tai_san_rieng_vnd": int|null, "tai_san_chung_vnd": int|null, '
+        '"no_chung_vo_chong_vnd": int, "no_rieng_vnd": int, "chi_phi_mai_tang_vnd": int, "stated_net_estate_vnd": int|null, '
+        '"has_valid_will": bool|null, "will_beneficiaries": [str], '
+        '"heirs": [{"name": str, "relation": "SPOUSE|CHILD|FATHER|MOTHER|SIBLING|OTHER_WILL_BENEFICIARY", '
+        '"status": "ALIVE|PREDECEASED|DISCLAIMED_620|DISINHERITED|UNWORTHY_621", "is_minor": bool, "is_incapable_of_work": bool, '
+        '"will_share_fraction": str|null, "children_names": [str]}], '
         '"missing_facts": [str]}'
     )
     try:
@@ -107,7 +140,9 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
     except Exception:
         return None
 
-    if parsed.separate_asset_vnd is None and parsed.joint_asset_vnd is None:
+    sep_vnd = parsed.tai_san_rieng_vnd if parsed.tai_san_rieng_vnd is not None else parsed.separate_asset_vnd
+    jnt_vnd = parsed.tai_san_chung_vnd if parsed.tai_san_chung_vnd is not None else parsed.joint_asset_vnd
+    if sep_vnd is None and jnt_vnd is None and parsed.stated_net_estate_vnd is None:
         return {"state": None, "parsed_slots": parsed.model_dump(), "missing_facts": parsed.missing_facts or ["Giá trị di sản"]}
 
     if not parsed.heirs:
@@ -119,34 +154,67 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
             ],
         }
 
+    has_will = bool(parsed.has_valid_will if parsed.has_valid_will is not None else parsed.has_will)
+    beneficiary_names = [b.strip() for b in parsed.will_beneficiaries if b and b.strip()]
+    equal_will_share = f"1/{len(beneficiary_names)}" if (has_will and beneficiary_names) else None
+
     heirs: List[HeirNode] = []
-    for h in parsed.heirs:
+    seen_names: set[str] = set()
+    inferred_spouse: Optional[str] = parsed.spouse_name
+    for idx, h in enumerate(parsed.heirs, start=1):
+        rel = _map_relation(h.relation)
+        if rel == HeirRelation.SPOUSE and inferred_spouse is None:
+            inferred_spouse = h.name
+        w_frac = h.will_share_fraction
+        if w_frac is None and equal_will_share and any(b.lower() == h.name.strip().lower() for b in beneficiary_names):
+            w_frac = equal_will_share
+        seen_names.add(h.name.strip().lower())
         heirs.append(
             HeirNode(
+                id=f"heir_{idx}",
                 name=h.name,
-                relation=_map_relation(h.relation),
+                relation=rel,
                 status=_map_status(h.status),
                 is_minor=h.is_minor,
-                is_incapacitated=h.is_incapacitated,
+                is_incapable_of_work=bool(h.is_incapacitated or h.is_incapable_of_work),
+                will_share_fraction=w_frac,
+                will_amount_vnd=h.will_amount_vnd,
                 children=[
-                    HeirNode(name=cn, relation=HeirRelation.GRANDCHILD, status=HeirStatus.ALIVE)
-                    for cn in h.children_names
+                    HeirNode(
+                        id=f"heir_{idx}_c{j}",
+                        name=cn,
+                        relation=HeirRelation.GRANDCHILD_REPRESENTATION,
+                        status=HeirStatus.ALIVE,
+                    )
+                    for j, cn in enumerate(h.children_names, start=1)
                 ],
             )
         )
-    will_alloc = {}
-    if parsed.has_will and parsed.will_beneficiaries:
-        share = 1.0 / len(parsed.will_beneficiaries)
-        will_alloc = {b: share for b in parsed.will_beneficiaries}
+    if has_will and beneficiary_names:
+        for extra_idx, bname in enumerate(beneficiary_names, start=len(heirs) + 1):
+            if bname.lower() not in seen_names:
+                heirs.append(
+                    HeirNode(
+                        id=f"heir_{extra_idx}",
+                        name=bname,
+                        relation=HeirRelation.OTHER_WILL_BENEFICIARY,
+                        status=HeirStatus.ALIVE,
+                        will_share_fraction=equal_will_share,
+                    )
+                )
 
+    deceased = (parsed.deceased_name or parsed.decedent_name or "Người để lại di sản").strip()
     state = InheritanceCaseState(
-        decedent_name=parsed.decedent_name,
-        separate_asset_vnd=parsed.separate_asset_vnd or 0,
-        joint_asset_vnd=parsed.joint_asset_vnd or 0,
-        personal_debt_vnd=parsed.personal_debt_vnd,
-        funeral_cost_vnd=parsed.funeral_cost_vnd,
-        has_effective_will=bool(parsed.has_will),
-        will_allocations=will_alloc,
+        deceased_name=deceased,
+        spouse_name=inferred_spouse,
+        tai_san_chung_vnd=jnt_vnd or 0,
+        tai_san_rieng_vnd=sep_vnd or 0,
+        no_chung_vo_chong_vnd=parsed.no_chung_vo_chong_vnd,
+        no_rieng_vnd=parsed.no_rieng_vnd or parsed.personal_debt_vnd,
+        chi_phi_mai_tang_vnd=parsed.chi_phi_mai_tang_vnd or parsed.funeral_cost_vnd,
+        stated_net_estate_vnd=parsed.stated_net_estate_vnd,
+        has_valid_will=has_will,
+        will_is_invalid=parsed.will_is_invalid,
         heirs=heirs,
     )
     return {"state": state, "parsed_slots": parsed.model_dump(), "missing_facts": parsed.missing_facts}
@@ -160,8 +228,8 @@ def extract_criminal_age_slots_via_llm(query: str, llm_client: Any) -> Optional[
         "Bạn là bộ trích xuất dữ kiện tuổi chịu trách nhiệm hình sự (JSON). "
         "QUY TẮC BẮT BUỘC: Chỉ trích xuất dữ kiện có rõ trong đề; trường nào đề KHÔNG nêu phải để null. "
         "Trả về DUY NHẤT 1 JSON object theo mẫu:\n"
-        '{"subject_name": str, "age_years": float|null, "article_number": int|null, '
-        '"clause_number": int|null, "max_penalty_years": float|null, "is_life_or_death": bool, "missing_facts": [str]}'
+        '{"subject_name": str, "age_years": float|null, "offense_name": str|null, "offense_article_blhs": int|null, '
+        '"offense_clause_blhs": int|null, "max_penalty_years": int|null, "is_life_or_death": bool, "missing_facts": [str]}'
     )
     try:
         raw = llm_client.chat_sync(
@@ -176,20 +244,35 @@ def extract_criminal_age_slots_via_llm(query: str, llm_client: Any) -> Optional[
     if parsed.age_years is None:
         return {"input": None, "parsed_slots": parsed.model_dump(), "missing_facts": parsed.missing_facts or ["Độ tuổi chính xác tại thời điểm thực hiện hành vi"]}
 
-    if parsed.age_years >= 14.0 and parsed.age_years < 16.0 and parsed.max_penalty_years is None and not parsed.is_life_or_death and parsed.clause_number is None:
+    art = parsed.offense_article_blhs if parsed.offense_article_blhs is not None else parsed.article_number
+    clause = parsed.offense_clause_blhs if parsed.offense_clause_blhs is not None else parsed.clause_number
+    if parsed.age_years >= 14.0 and parsed.age_years < 16.0 and parsed.max_penalty_years is None and not parsed.is_life_or_death and clause is None and parsed.severity is None:
         return {
             "input": None,
             "parsed_slots": parsed.model_dump(),
             "missing_facts": parsed.missing_facts or ["Khoản áp dụng hoặc mức cao nhất của khung hình phạt để phân loại tội phạm theo Điều 9 BLHS 2015"],
         }
 
+    sev: Optional[CrimeSeverity] = None
+    if parsed.severity:
+        try:
+            sev = CrimeSeverity(parsed.severity.strip().upper())
+        except ValueError:
+            sev = None
+    if sev is None and parsed.is_life_or_death:
+        sev = CrimeSeverity.EXTREMELY_SERIOUS
+    max_years = int(round(parsed.max_penalty_years)) if parsed.max_penalty_years is not None else (20 if parsed.is_life_or_death else None)
+    offense_label = (parsed.offense_name or (f"Tội theo Điều {art} BLHS 2015" if art else "Hành vi phạm tội")).strip()
+
     model_input = CriminalAgeInput(
         subject_name=parsed.subject_name,
         age_years=parsed.age_years,
-        article_number=parsed.article_number,
-        clause_number=parsed.clause_number,
-        max_penalty_years=parsed.max_penalty_years,
-        is_life_or_death=parsed.is_life_or_death,
+        offense_name=offense_label,
+        offense_article_blhs=art,
+        offense_clause_blhs=clause,
+        max_penalty_years=max_years,
+        severity=sev,
+        is_intentional=parsed.is_intentional,
     )
     return {"input": model_input, "parsed_slots": parsed.model_dump(), "missing_facts": parsed.missing_facts}
 

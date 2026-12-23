@@ -773,8 +773,8 @@ def create_app(
                 resolved_mode,
                 solving_query,
                 db_path=store.db_path,
-                llm_client=None,
-                allow_llm_extractor=False,
+                llm_client=llm_client,
+                allow_llm_extractor=bool(llm_client is not None and hasattr(llm_client, "chat_sync")),
             )
             if hybrid_res.get("status") == "VERIFIED" and hybrid_res.get("v2_result"):
                 v2_anchor = hybrid_res["v2_result"]
@@ -1815,6 +1815,33 @@ def create_app(
                     elif qppl.outcome == "clarification":
                         status, answer_source, answer = "clarification", "clarification", qppl.answer
                         missing_fields[:] = [qppl.reason]
+
+                if (
+                    not strict
+                    and status == "fallback"
+                    and not compose
+                    and guardrail.get("claim_entailment") != "CONTRADICTED"
+                    and not guardrail.get("grounding_issue")
+                    and guardrail.get("verified_count", 0) < guardrail.get("total_citations", 0)
+                ):
+                    base_text = (repaired_candidate or candidate or "").strip()
+                    if base_text:
+                        from .guided_repair import sanitize_unverified_citations
+
+                        sanitized_text, _removed = sanitize_unverified_citations(base_text, store)
+                        if sanitized_text and len(sanitized_text) >= 120:
+                            sanitized_audit_res = audit_answer(sanitized_text, expand=True)
+                            sanitized_guardrail = sanitized_audit_res["guardrail"]
+                            if (
+                                sanitized_guardrail.get("verified_count", 0) == sanitized_guardrail.get("total_citations", 0)
+                                and sanitized_guardrail.get("claim_entailment") != "CONTRADICTED"
+                                and not sanitized_guardrail.get("grounding_issue")
+                            ):
+                                status = "answer"
+                                answer = sanitized_text
+                                answer_source = "llm_sanitized"
+                                guardrail = sanitized_guardrail
+                                expanded_docs = sanitized_audit_res.get("expanded_docs", [])
 
                 if status not in {"answer", "clarification"}:
                     if status != "error":

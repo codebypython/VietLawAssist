@@ -1091,7 +1091,7 @@ _NO_FUNERAL_COST = re.compile(
 
 _DEBT_SCOPE_FIELD = "khoản nợ là nợ chung hay nghĩa vụ riêng"
 _INHERITANCE_AMOUNT_LABELS = {
-    "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?(?:\s+của\s+[^,.;:\n]{1,40})?|ts chung",
+    "tai_san_chung": r"tài sản chung(?:\s+hợp nhất)?(?:\s+(?:của|với)\s+[^,.;:\n]{1,40})?|ts chung",
     "tai_san_rieng": r"tài sản riêng|ts riêng",
     "no_chung": r"nợ chung",
     "nghia_vu_tai_san": r"nợ riêng(?:\s+(?:với\s+)?ngân hàng)?|nghĩa vụ nợ|nghĩa vụ tài sản|khoản nợ",
@@ -4431,6 +4431,17 @@ def run_hybrid_symbolic_analysis(
                     solved = solve_inheritance(extracted["state"])
                     v2_dict = solved.model_dump(mode="json")
                     v2_dict["status"] = "VERIFIED"
+                    v2_dict["case_state"] = extracted["state"].model_dump(mode="json")
+                    v2_dict["structured_table"] = v2_dict.get("allocations", [])
+                    alloc_lines = "; ".join(
+                        f"{a.heir_name}: {a.amount_vnd:,} đồng ({a.exact_fraction})".replace(",", ".")
+                        for a in solved.allocations
+                    )
+                    v2_dict["verdict"] = (
+                        f"Di sản ròng: {solved.net_estate_vnd:,} đồng. Phân chia: {alloc_lines}".replace(",", ".")
+                        if alloc_lines
+                        else f"Di sản ròng: {solved.net_estate_vnd:,} đồng.".replace(",", ".")
+                    )
                     return {"status": "VERIFIED", "v2_result": v2_dict, "missing_fields": [], "conditional_guidance": None}
                 except Exception:
                     pass
@@ -4450,6 +4461,10 @@ def run_hybrid_symbolic_analysis(
             res = run_criminal_age_verification(query=query, db_path=db_path)
             v2 = res.get("v2_result") or {}
             if v2.get("liable_for_criminal_responsibility") is not None:
+                if not v2.get("verdict"):
+                    subj = v2.get("subject_name") or "Chủ thể"
+                    verdict_str = "PHẢI chịu trách nhiệm hình sự" if v2.get("liable_for_criminal_responsibility") else "KHÔNG phải chịu trách nhiệm hình sự"
+                    v2["verdict"] = f"{subj} {verdict_str}."
                 return {"status": "VERIFIED", "v2_result": v2, "missing_fields": [], "conditional_guidance": None}
         except IncompleteLegalFacts as exc:
             missing = list(exc.fields)
@@ -4463,6 +4478,10 @@ def run_hybrid_symbolic_analysis(
                     solved = solve_criminal_age(extracted["input"], db_path=db_path)
                     v2_dict = solved.model_dump(mode="json")
                     v2_dict["status"] = "VERIFIED"
+                    if not v2_dict.get("verdict"):
+                        subj = extracted["input"].subject_name
+                        verdict_str = "PHẢI chịu trách nhiệm hình sự" if v2_dict.get("liable_for_criminal_responsibility") else "KHÔNG phải chịu trách nhiệm hình sự"
+                        v2_dict["verdict"] = f"{subj} {verdict_str}."
                     return {"status": "VERIFIED", "v2_result": v2_dict, "missing_fields": [], "conditional_guidance": None}
                 except Exception:
                     pass
