@@ -90,6 +90,32 @@ def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
         targets.extend(("BLHS2015_D101", "BLHS2015_D91"))
     if "nang luc hanh vi dan su" in norm_ascii:
         targets.extend(("BLDS2015_D21", "BLDS2015_D19", "BLDS2015_D20"))
+    if any(kw in norm_ascii for kw in ("nhat duoc", "danh roi", "bo quen", "cua roi")):
+        targets.append("BLDS2015_D230")
+    if any(kw in norm_ascii for kw in ("hinh thuc giao dich dan su", "giao dich dan su bang loi noi", "giao dich dan su bang van ban")):
+        targets.append("BLDS2015_D119")
+    if any(kw in norm_ascii for kw in ("ben vay", "tra no", "hop dong vay", "lai suat vay")):
+        targets.append("BLDS2015_D466")
+    if "phong ve chinh dang" in norm_ascii:
+        targets.extend(("BLDS2015_D594", "BLHS2015_D22"))
+    if "phap nhan thuong mai" in norm_ascii and any(kw in norm_ascii for kw in ("trach nhiem hinh su", "pham toi", "dieu kien")):
+        targets.extend(("BLHS2015_D75", "BLHS2015_D76"))
+    if "tron thue" in norm_ascii:
+        targets.append("BLHS2015_D200")
+    if "hop dong lao dong" in norm_ascii and any(kw in norm_ascii for kw in ("loi noi", "bang mieng", "duoi 01 thang", "duoi 1 thang", "hinh thuc", "tham quyen")):
+        targets.extend(("BLLD2019_D14", "BLLD2019_D18"))
+    if any(kw in norm_ascii for kw in ("ky luat lao dong", "sa thai", "khien trach", "cach chuc")):
+        targets.append("BLLD2019_D124")
+    if any(kw in norm_ascii for kw in ("chua du 15 tuoi", "duoi 15 tuoi")) and any(
+        kw in norm_ascii for kw in ("lao dong", "viec lam", "hop dong", "tuyen dung")
+    ):
+        targets.append("BLLD2019_D145")
+    if "giup viec gia dinh" in norm_ascii:
+        targets.append("BLLD2019_D162")
+    if any(kw in norm_ascii for kw in ("huy hoai tai san", "co y lam hu hong")):
+        targets.append("BLHS2015_D178")
+    if any(kw in norm_ascii for kw in ("khong cuu giup", "tinh trang nguy hiem den tinh mang")):
+        targets.append("BLHS2015_D132")
     return tuple(dict.fromkeys(targets))
 
 
@@ -696,13 +722,17 @@ class RAGPipelineV2:
         dense_results: List[Tuple[str, str, float]] = []
         dense_degraded = self.dense_index is None or self.encoder is None
         if not dense_degraded:
-            dense_query = f"{parsed.normalized_nfc}\n{expanded_terms}" if expanded_terms else parsed.normalized_nfc
-            q_vec = self.encoder.encode_query(dense_query)
-            dense_results = self.dense_index.search(
-                q_vec,
-                top_k=30,
-                include_inactive=parsed.include_inactive_laws,
-            )
+            try:
+                dense_query = f"{parsed.normalized_nfc}\n{expanded_terms}" if expanded_terms else parsed.normalized_nfc
+                q_vec = self.encoder.encode_query(dense_query)
+                dense_results = self.dense_index.search(
+                    q_vec,
+                    top_k=30,
+                    include_inactive=parsed.include_inactive_laws,
+                )
+            except Exception:
+                dense_degraded = True
+                dense_results = []
         dense_ms = (time.perf_counter() - t_stage3) * 1000.0
 
         # Stage 4: Mode-Aware RRF Fusion (k=60) + Reranking (bge-reranker-v2-m3)
@@ -944,13 +974,30 @@ class RAGPipelineV2:
                 k: v for k, v in candidates.items()
                 if not (v.doc_type == "article" and v.law_code in {"BLHS2015", "XLVPHC2012"})
             }
+        # Suppress frequent off-topic BLHS FTS noise when query has no matching crime/citation keywords
+        _norm_q = parsed.normalized_ascii
+        _exact_set = set(exact_docs.keys())
+        _noisy_blhs_drop: set[str] = set()
+        if not any(kw in _norm_q for kw in ("hiep dam", "cuong dam", "giao cau", "dam o", "tinh duc")):
+            _noisy_blhs_drop.update({f"BLHS2015_D{n}" for n in range(141, 147)})
+        if not any(kw in _norm_q for kw in ("tham o", "chiem doat", "chuc vu", "quyen han")):
+            _noisy_blhs_drop.add("BLHS2015_D353")
+        if not any(kw in _norm_q for kw in ("thuong tich", "suc khoe", "ton thuong co the", "danh", "chem", "dam")):
+            _noisy_blhs_drop.add("BLHS2015_D134")
+        _noisy_blhs_drop -= _exact_set
+        if _noisy_blhs_drop:
+            candidates = {k: v for k, v in candidates.items() if k not in _noisy_blhs_drop}
+
         pool = self._reserve_rerank_pool(list(candidates.values()), mode, rubric_ids)
         reranker_available = self.reranker is not None and len(pool) > 0
         if reranker_available:
-            passages = [d.passage_text() for d in pool]
-            scores = self.reranker.score_pairs(parsed.normalized_nfc, passages)
-            for doc, sc in zip(pool, scores):
-                doc.rerank_score = float(sc)
+            try:
+                passages = [d.passage_text() for d in pool]
+                scores = self.reranker.score_pairs(parsed.normalized_nfc, passages)
+                for doc, sc in zip(pool, scores):
+                    doc.rerank_score = float(sc)
+            except Exception:
+                reranker_available = False
 
         # For a relationship analysis, keep reciprocal rights and duties alongside
         # the course guide. Explicit search limits and the character budget still apply.

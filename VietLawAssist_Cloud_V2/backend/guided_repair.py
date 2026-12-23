@@ -72,10 +72,13 @@ def inspect_answer_defects(
                     barem_issues.append(f"Kết luận dòng đầu ({predicted}) chưa khớp căn cứ pháp lý.")
 
         elif norm_mode == "CIVIL_INHERIT" and isinstance(symbolic_anchor, dict):
-            if symbolic_anchor.get("conservation_verified") and symbolic_anchor.get("heirs"):
+            rows = symbolic_anchor.get("heirs") or symbolic_anchor.get("structured_table") or []
+            if symbolic_anchor.get("conservation_verified") and rows:
                 missing_amounts = []
-                for heir in symbolic_anchor["heirs"]:
+                for heir in rows:
                     amt = heir.get("total_received")
+                    if amt is None:
+                        amt = heir.get("amount_vnd")
                     if isinstance(amt, (int, float)) and amt > 0:
                         formatted = _format_vnd(amt)
                         if formatted not in text and str(int(round(amt))) not in text:
@@ -87,11 +90,18 @@ def inspect_answer_defects(
 
         elif norm_mode == "CRIMINAL_AGE" and isinstance(symbolic_anchor, dict):
             liable = symbolic_anchor.get("liable")
+            if liable is None:
+                liable = symbolic_anchor.get("liable_for_criminal_responsibility")
             if liable is True:
                 if "không phải chịu" in lower_text and "phải chịu" not in lower_text.replace("không phải chịu", ""):
                     barem_issues.append("Kết luận TNHS mâu thuẫn với bộ giải (đối tượng PHẢI chịu TNHS).")
             elif liable is False:
-                has_neg = ("không phải chịu" in lower_text) or ("không chịu trách nhiệm hình sự" in lower_text) or ("chưa đủ tuổi" in lower_text)
+                has_neg = (
+                    ("không phải chịu" in lower_text)
+                    or ("không chịu trách nhiệm hình sự" in lower_text)
+                    or ("chưa đủ tuổi" in lower_text)
+                    or ("không bị truy cứu" in lower_text)
+                )
                 if not has_neg:
                     barem_issues.append("Kết luận TNHS chưa khớp bộ giải (đối tượng KHÔNG phải chịu TNHS).")
 

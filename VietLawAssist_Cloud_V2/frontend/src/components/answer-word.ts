@@ -82,7 +82,24 @@ function inline(node: Node, context: ExportContext, options: IRunOptions = {}): 
     return node.nodeType === Node.TEXT_NODE ? textRuns(node.textContent ?? "", options) : [];
   if (node.classList.contains("katex")) {
     const math = node.querySelector("math");
-    if (math) return [new WordMath({ children: mathRuns(math) })];
+    if (math) {
+      const mathText = (math.textContent ?? "").replace(/\s+/g, " ").trim();
+      const hasVietnamese = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]/.test(mathText);
+      if (hasVietnamese) {
+        const annot = node.querySelector("annotation");
+        const fallback = (annot?.textContent ?? mathText)
+          .replace(/\\text\{([^}]*)\}/g, "$1")
+          .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "$1/$2")
+          .replace(/\\times/g, "×")
+          .replace(/\\div/g, "÷")
+          .replace(/\\approx/g, "≈")
+          .replace(/[{}]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        return textRuns(fallback || mathText, options);
+      }
+      return [new WordMath({ children: mathRuns(math) })];
+    }
   }
   if (node.tagName === "BR") return [new TextRun({ break: 1 })];
 

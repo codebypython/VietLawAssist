@@ -57,6 +57,8 @@ if _MODAL_AVAILABLE:
             "vllm==0.6.6.post1",
             "transformers==4.47.1",
             "httpx",
+            "sentencepiece",
+            "protobuf",
         )
         .env({
             "HF_HOME": "/vol/hf_cache",
@@ -121,7 +123,7 @@ if _MODAL_AVAILABLE:
                     "--dtype", "half",
                     "--max-model-len", "8192",
                     "--max-num-seqs", "12",
-                    "--gpu-memory-utilization", "0.90",
+                    "--gpu-memory-utilization", "0.72",
                     "--enable-prefix-caching",
                     "--enforce-eager",
                     "--disable-log-requests",
@@ -137,7 +139,7 @@ if _MODAL_AVAILABLE:
                     "--dtype", "half",
                     "--max-model-len", "8192",
                     "--max-num-seqs", "4",
-                    "--gpu-memory-utilization", "0.90",
+                    "--gpu-memory-utilization", "0.72",
                     "--enable-prefix-caching",
                     "--enforce-eager",
                     "--enable-lora",
@@ -174,6 +176,76 @@ if _MODAL_AVAILABLE:
                     proc.wait(timeout=10)
                 except Exception:
                     proc.kill()
+
+        def _ensure_neural_rag(self) -> None:
+            import threading
+
+            lock = getattr(self, "_neural_lock", None)
+            if lock is None:
+                lock = threading.Lock()
+                self._neural_lock = lock
+            if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
+                return
+            with lock:
+                if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
+                    return
+                import torch
+                from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
+
+                self._bge_tok = AutoTokenizer.from_pretrained("BAAI/bge-m3")
+                self._bge_model = AutoModel.from_pretrained(
+                    "BAAI/bge-m3", torch_dtype=torch.float16
+                ).cuda()
+                self._bge_model.eval()
+
+                self._rerank_tok = AutoTokenizer.from_pretrained("BAAI/bge-reranker-v2-m3", use_fast=True)
+                self._rerank_model = AutoModelForSequenceClassification.from_pretrained(
+                    "BAAI/bge-reranker-v2-m3", torch_dtype=torch.float16
+                ).cuda()
+                self._rerank_model.eval()
+
+        @modal.method()
+        def encode_query(self, query: str) -> List[float]:
+            import torch
+
+            self._ensure_neural_rag()
+            with torch.inference_mode():
+                encoded = self._bge_tok(
+                    [query],
+                    padding=True,
+                    truncation=True,
+                    max_length=1024,
+                    return_tensors="pt",
+                ).to("cuda")
+                outputs = self._bge_model(**encoded)
+                vec = outputs.last_hidden_state[:, 0].float()
+                vec = torch.nn.functional.normalize(vec, p=2, dim=-1)
+                return [float(x) for x in vec[0].cpu().tolist()]
+
+        @modal.method()
+        def rerank_passages(self, query: str, passages: List[str]) -> List[float]:
+            import torch
+
+            if not passages:
+                return []
+            self._ensure_neural_rag()
+            scores: List[float] = []
+            batch_size = 16
+            with torch.inference_mode():
+                for start in range(0, len(passages), batch_size):
+                    batch = list(passages[start : start + batch_size])
+                    pairs = [(query, p) for p in batch]
+                    encoded = self._rerank_tok(
+                        pairs,
+                        padding=True,
+                        truncation=True,
+                        max_length=512,
+                        return_tensors="pt",
+                    ).to("cuda")
+                    logits = self._rerank_model(**encoded).logits.view(-1).float()
+                    probs = torch.sigmoid(logits).cpu().tolist()
+                    scores.extend(float(p) for p in probs)
+            return scores
 
         @modal.method()
         def ping(self) -> Dict[str, Any]:
@@ -220,6 +292,31 @@ if _MODAL_AVAILABLE:
                             if delta:
                                 yield delta
 
+        @modal.method()
+        def chat_sync(
+            self,
+            messages: List[Dict[str, str]],
+            temperature: float = 0.05,
+            max_tokens: int = 1400,
+        ) -> str:
+            import httpx
+
+            payload = {
+                "model": LORA_NAME,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "frequency_penalty": 0.15,
+                "stream": False,
+            }
+            r = httpx.post("http://127.0.0.1:8041/v1/chat/completions", json=payload, timeout=180.0)
+            r.raise_for_status()
+            data = r.json()
+            choices = data.get("choices") or []
+            if not choices:
+                return ""
+            return str((choices[0].get("message") or {}).get("content") or "")
+
     class ModalWorkerLLMClient:
         """Adapter exposing CloudLLMClient interface over Modal GPU VietLawV32Worker."""
 
@@ -260,6 +357,64 @@ if _MODAL_AVAILABLE:
                 raise CloudLLMError("LLM_UNREACHABLE", f"Modal GPU worker error: {exc}", retryable=True) from exc
             yield {"type": "finish", "finish_reason": "stop", "done": True}
 
+        def chat_sync(
+            self,
+            messages: List[Dict[str, str]],
+            *,
+            temperature: float = 0.05,
+            max_tokens: int = 1400,
+        ) -> str:
+            from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMError
+
+            try:
+                out = self.worker.chat_sync.remote(
+                    messages, temperature=temperature, max_tokens=max_tokens
+                )
+                try:
+                    stats_dict["gpu_last_ready_ts"] = time.time()
+                except Exception:
+                    pass
+                return str(out or "")
+            except Exception as exc:
+                raise CloudLLMError("LLM_UNREACHABLE", f"Modal GPU worker error: {exc}", retryable=True) from exc
+
+    class ModalWorkerDenseEncoder:
+        """Remote BGE-M3 query encoder backed by VietLawV32Worker GPU."""
+
+        model_name = "BAAI/bge-m3"
+        embedding_dim = 1024
+
+        def __init__(self, worker: Any) -> None:
+            self.worker = worker
+
+        def encode_query(self, query: str):
+            import numpy as np
+
+            vec = self.worker.encode_query.remote(query)
+            arr = np.asarray(vec, dtype=np.float32)
+            norm = float(np.linalg.norm(arr))
+            return arr / norm if norm > 0.0 else arr
+
+        def encode_passages(self, texts: List[str]):
+            import numpy as np
+
+            if not texts:
+                return np.zeros((0, self.embedding_dim), dtype=np.float32)
+            return np.vstack([self.encode_query(t) for t in texts]).astype(np.float32)
+
+    class ModalWorkerReranker:
+        """Remote BGE-Reranker-v2-M3 backed by VietLawV32Worker GPU."""
+
+        model_name = "BAAI/bge-reranker-v2-m3"
+
+        def __init__(self, worker: Any) -> None:
+            self.worker = worker
+
+        def score_pairs(self, query: str, passages: List[str]) -> List[float]:
+            if not passages:
+                return []
+            return [float(x) for x in self.worker.rerank_passages.remote(query, list(passages))]
+
     @app.function(
         name="web",
         image=web_image,
@@ -280,6 +435,9 @@ if _MODAL_AVAILABLE:
         from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
         from VietLawAssist_Cloud_V2.backend.ops_routes import register_ops_routes
         from VietLawAssist_Cloud_V2.backend.ops_store import OpsStore
+        from VietLawAssist_Cloud_V2.rag.dense_index import DenseIndex
+        from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
+        from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
 
         worker_cls = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")
         worker = worker_cls()
@@ -295,7 +453,28 @@ if _MODAL_AVAILABLE:
             dense_index_dir=Path("/app/VietLawAssist_Cloud_V2/runtime_data/indices"),
             frontend_dist_dir=Path("/app/VietLawAssist_Cloud_V2/frontend/dist"),
         )
-        fastapi_app = create_app(settings=settings, llm_client=ModalWorkerLLMClient(worker))
+        store = CorpusStore(settings.corpus_db_path)
+        dense_index = None
+        try:
+            emb_file = settings.dense_index_dir / "embeddings_bge_m3.npy"
+            if emb_file.exists():
+                dense_index = DenseIndex.load(settings.dense_index_dir, store.corpus_sha256)
+        except Exception as exc:
+            print(f"[web] DenseIndex load skipped: {exc}")
+        encoder = ModalWorkerDenseEncoder(worker) if dense_index is not None else None
+        reranker = ModalWorkerReranker(worker)
+        rag_pipeline = RAGPipelineV2(
+            store,
+            dense_index=dense_index,
+            encoder=encoder,
+            reranker=reranker,
+        )
+        fastapi_app = create_app(
+            settings=settings,
+            corpus_store=store,
+            rag_pipeline=rag_pipeline,
+            llm_client=ModalWorkerLLMClient(worker),
+        )
 
         admin_secret = os.environ.get("ADMIN_SECRET", "")
         ops_store = OpsStore(config_dict, users_dict, stats_dict, admin_secret=admin_secret)

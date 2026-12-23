@@ -138,13 +138,20 @@ class AbstainGate:
         )
 
         # 0. Controlled exception for QPPL_STRUCTURE with verbatim quoted provision + QPPL textbook evidence
+        only_unspecified_law_citations = bool(parsed.citations) and all(
+            c.law_code is None for c in parsed.citations
+        )
         if (
             parsed.mode == ArchetypeMode.QPPL_STRUCTURE
             and parsed.has_quoted_provision
             and not exact_hits
             and has_qppl_textbook
             and not parsed.out_of_corpus_law_mentioned
-            and (not parsed.citations or (bool(parsed.historical_laws) and not parsed.mentioned_laws))
+            and (
+                not parsed.citations
+                or only_unspecified_law_citations
+                or (bool(parsed.historical_laws) and not parsed.mentioned_laws)
+            )
         ):
             return AbstainDecision(
                 should_abstain=False,
