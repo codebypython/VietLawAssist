@@ -62,7 +62,13 @@ if _MODAL_AVAILABLE:
             "pyvi",
             "rank-bm25",
             "httpx",
+            "sentencepiece",
+            "protobuf",
         )
+        .env({
+            "HF_HOME": "/vol/hf_cache",
+            "HUGGINGFACE_HUB_CACHE": "/vol/hf_cache/hub",
+        })
         .add_local_dir(
             "VietLawAssist_Cloud_V2",
             remote_path="/app/VietLawAssist_Cloud_V2",
@@ -493,6 +499,15 @@ if _MODAL_AVAILABLE:
 
     @app.local_entrypoint()
     def main(step: str = "ablation4"):
+        if step == "m4":
+            print("Launching M4 Eval in parallel on Modal L4 (sft_m4_v2_full, dpo_m4_full, dpo_m3_p1_full)...")
+            handles = [
+                vllm_eval_140.spawn("/vol/checkpoints/sft_m4_v2", "sft_m4_v2_full", "full"),
+                vllm_eval_140.spawn("/vol/checkpoints/dpo_m4", "dpo_m4_full", "full"),
+                vllm_eval_140.spawn("/vol/checkpoints/dpo_m3", "dpo_m3_p1_full", "full"),
+            ]
+            print(json.dumps([h.get() for h in handles], indent=2, ensure_ascii=False))
+            return
         if step == "m3":
             print("Launching Mốc 3 Eval in parallel on Modal L4 (dpo_m3_pure, sft_m3_full, dpo_m3_full)...")
             handles = [

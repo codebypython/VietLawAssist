@@ -44,12 +44,13 @@ from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
 ROUTER_URL = os.getenv("VLA_JUDGE_ROUTER_URL", "http://127.0.0.1:20128/v1/chat/completions")
 TEACHER_MODELS = (
     "combo-quan-su-strategic",
-    "freemodel/gpt-6.2-astra",
+    "combo-worker-code",
+    "combo-worker-fast",
 )
 JUDGE_MODELS = (
     "combo-red-teamer-audit",
     "combo-quan-su-strategic",
-    "freemodel/gpt-6.2-astra",
+    "combo-worker-code",
 )
 
 CONTRACTS_DIR = ROOT / "VietLawAssist_Cloud_V2" / "contracts"
