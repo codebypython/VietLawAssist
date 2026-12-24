@@ -28,9 +28,9 @@ APP_NAME = "vietlaw-v32-prod"
 VOL_NAME = "vietlaw-v32-vol"
 ADMIN_SECRET_NAME = "vietlaw-admin-secret"
 BASE_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
-LORA_NAME = "vietlaw-dpo-m3"
+LORA_NAME = "vietlaw-m4-v2"
 LORA_PATH = "/vol/checkpoints/dpo_m3"
-AWQ_PATH = "/vol/checkpoints/dpo_m3_awq"
+AWQ_PATH = "/vol/checkpoints/m4_v2_awq"
 
 CONFIG_DICT_NAME = "vietlaw-v32-admin-config"
 USERS_DICT_NAME = "vietlaw-v32-users"
@@ -328,7 +328,7 @@ if _MODAL_AVAILABLE:
                 "ready": True,
                 "model": LORA_NAME,
                 "served_models": [LORA_NAME],
-                "detail": "VietLawV32Worker (AWQ 4-bit / DPO-M3) ready on demand.",
+                "detail": "VietLawV32Worker (AWQ 4-bit / M4-v2) ready on demand.",
             }
 
         async def stream_chat(

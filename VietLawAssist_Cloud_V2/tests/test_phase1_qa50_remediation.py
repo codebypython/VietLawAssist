@@ -171,3 +171,68 @@ def test_modal_worker_llm_client_chat_sync_is_synchronous() -> None:
     import inspect
 
     assert not inspect.iscoroutinefunction(modal_v32_prod.ModalWorkerLLMClient.chat_sync)
+
+
+def test_hybrid_slot_extractor_coerces_explicit_json_nulls() -> None:
+    fake_null_inh = _FakeSyncLLMClient({
+        "deceased_name": "Ông A",
+        "spouse_name": "Bà B",
+        "tai_san_chung_vnd": 1_200_000_000,
+        "tai_san_rieng_vnd": 300_000_000,
+        "no_chung_vo_chong_vnd": None,
+        "no_rieng_vnd": None,
+        "chi_phi_mai_tang_vnd": None,
+        "has_valid_will": None,
+        "will_is_invalid": None,
+        "will_beneficiaries": None,
+        "missing_facts": None,
+        "heirs": [
+            {"name": "Bà B", "relation": "SPOUSE", "status": None, "is_minor": None, "is_incapable_of_work": None, "children_names": None},
+            {"name": "Con C", "relation": "CHILD", "status": "ALIVE", "is_minor": False, "is_incapable_of_work": False, "children_names": []},
+        ],
+    })
+    out_inh = extract_inheritance_slots_via_llm("Ông A...", fake_null_inh)
+    assert out_inh is not None and out_inh["state"] is not None
+    assert out_inh["state"].no_rieng_vnd == 0
+
+    fake_null_age = _FakeSyncLLMClient({
+        "subject_name": None,
+        "age_years": 15.0,
+        "offense_article_blhs": 173,
+        "offense_clause_blhs": 1,
+        "max_penalty_years": 3,
+        "is_life_or_death": None,
+        "missing_facts": None,
+    })
+    out_age = extract_criminal_age_slots_via_llm("B 15 tuổi...", fake_null_age)
+    assert out_age is not None and out_age["input"] is not None
+    assert out_age["input"].subject_name == "Chủ thể"
+
+
+def test_hybrid_slot_extractor_prevents_duplicate_debt_double_counting() -> None:
+    fake_dup = _FakeSyncLLMClient({
+        "deceased_name": "Ông A",
+        "spouse_name": "Bà B",
+        "tai_san_chung_vnd": 1_200_000_000,
+        "tai_san_rieng_vnd": 300_000_000,
+        "no_chung_vo_chong_vnd": 90_000_000,
+        "no_rieng_vnd": 90_000_000,
+        "chi_phi_mai_tang_vnd": 0,
+        "has_valid_will": False,
+        "heirs": [
+            {"name": "Bà B", "relation": "SPOUSE", "status": "ALIVE"},
+            {"name": "C", "relation": "CHILD", "status": "ALIVE"},
+            {"name": "D", "relation": "CHILD", "status": "ALIVE"},
+        ],
+    })
+    res = run_hybrid_symbolic_analysis(
+        ArchetypeMode.CIVIL_INHERIT,
+        "Ông A chết không để lại di chúc. Tài sản chung với vợ B là 1,2 tỷ đồng, mỗi người một nửa. "
+        "A còn 300 triệu đồng tài sản riêng và nợ riêng 90 triệu đồng. Cha mẹ A đã mất, A có hai con C và D.",
+        db_path=DB_PATH,
+        llm_client=fake_dup,
+        allow_llm_extractor=True,
+    )
+    assert res["status"] == "VERIFIED"
+    assert res["v2_result"]["net_estate_vnd"] == 810_000_000
+    assert all(a["amount_vnd"] == 270_000_000 for a in res["v2_result"]["structured_table"])

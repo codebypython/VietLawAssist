@@ -4414,6 +4414,7 @@ def run_hybrid_symbolic_analysis(
     )
 
     if mode == ArchetypeMode.CIVIL_INHERIT:
+        missing: List[str] = []
         try:
             res = run_inheritance_verification(query=query)
             v2 = res.get("v2_result") or {}
@@ -4457,6 +4458,7 @@ def run_hybrid_symbolic_analysis(
         }
 
     if mode == ArchetypeMode.CRIMINAL_AGE:
+        missing: List[str] = []
         try:
             res = run_criminal_age_verification(query=query, db_path=db_path)
             v2 = res.get("v2_result") or {}

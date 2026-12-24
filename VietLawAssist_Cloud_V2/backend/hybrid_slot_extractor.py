@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from VietLawAssist_Cloud_V2.contracts.solver_models import (
     CrimeSeverity,
@@ -28,6 +28,21 @@ class _LLMHeirSlot(BaseModel):
     will_share_fraction: Optional[str] = None
     will_amount_vnd: Optional[int] = None
     children_names: List[str] = Field(default_factory=list)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _coerce_status(cls, v: Any) -> str:
+        return "ALIVE" if v is None else str(v)
+
+    @field_validator("is_minor", "is_incapacitated", "is_incapable_of_work", mode="before")
+    @classmethod
+    def _coerce_bools(cls, v: Any) -> bool:
+        return False if v is None else bool(v)
+
+    @field_validator("children_names", mode="before")
+    @classmethod
+    def _coerce_children(cls, v: Any) -> List[str]:
+        return [] if v is None else list(v)
 
 
 class _LLMInheritanceSlots(BaseModel):
@@ -51,6 +66,28 @@ class _LLMInheritanceSlots(BaseModel):
     heirs: List[_LLMHeirSlot] = Field(default_factory=list)
     missing_facts: List[str] = Field(default_factory=list)
 
+    @field_validator(
+        "no_chung_vo_chong_vnd",
+        "personal_debt_vnd",
+        "no_rieng_vnd",
+        "funeral_cost_vnd",
+        "chi_phi_mai_tang_vnd",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_int_zero(cls, v: Any) -> int:
+        return 0 if v is None else int(v)
+
+    @field_validator("will_is_invalid", mode="before")
+    @classmethod
+    def _coerce_will_invalid(cls, v: Any) -> bool:
+        return False if v is None else bool(v)
+
+    @field_validator("will_beneficiaries", "heirs", "missing_facts", mode="before")
+    @classmethod
+    def _coerce_lists(cls, v: Any) -> list:
+        return [] if v is None else list(v)
+
 
 class _LLMCriminalAgeSlots(BaseModel):
     subject_name: str = "Chủ thể"
@@ -65,6 +102,21 @@ class _LLMCriminalAgeSlots(BaseModel):
     severity: Optional[str] = None
     is_intentional: Optional[bool] = None
     missing_facts: List[str] = Field(default_factory=list)
+
+    @field_validator("subject_name", mode="before")
+    @classmethod
+    def _coerce_subj(cls, v: Any) -> str:
+        return "Chủ thể" if v is None or not str(v).strip() else str(v)
+
+    @field_validator("is_life_or_death", mode="before")
+    @classmethod
+    def _coerce_lod(cls, v: Any) -> bool:
+        return False if v is None else bool(v)
+
+    @field_validator("missing_facts", mode="before")
+    @classmethod
+    def _coerce_missing(cls, v: Any) -> List[str]:
+        return [] if v is None else list(v)
 
 
 def _extract_json_block(text: str) -> Dict[str, Any]:
@@ -204,13 +256,29 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
                 )
 
     deceased = (parsed.deceased_name or parsed.decedent_name or "Người để lại di sản").strip()
+    q_low = (query or "").lower()
+    no_chung = parsed.no_chung_vo_chong_vnd
+    no_rieng = parsed.no_rieng_vnd or parsed.personal_debt_vnd
+    if no_chung > 0 and no_chung == no_rieng:
+        if "nợ chung" not in q_low and "nợ riêng" in q_low:
+            no_chung = 0
+        elif "nợ riêng" not in q_low and "nợ chung" in q_low:
+            no_rieng = 0
+    ts_chung = jnt_vnd or 0
+    ts_rieng = sep_vnd or 0
+    if ts_chung > 0 and ts_chung == ts_rieng:
+        if "tài sản chung" not in q_low and "tài sản riêng" in q_low:
+            ts_chung = 0
+        elif "tài sản riêng" not in q_low and "tài sản chung" in q_low:
+            ts_rieng = 0
+
     state = InheritanceCaseState(
         deceased_name=deceased,
         spouse_name=inferred_spouse,
-        tai_san_chung_vnd=jnt_vnd or 0,
-        tai_san_rieng_vnd=sep_vnd or 0,
-        no_chung_vo_chong_vnd=parsed.no_chung_vo_chong_vnd,
-        no_rieng_vnd=parsed.no_rieng_vnd or parsed.personal_debt_vnd,
+        tai_san_chung_vnd=ts_chung,
+        tai_san_rieng_vnd=ts_rieng,
+        no_chung_vo_chong_vnd=no_chung,
+        no_rieng_vnd=no_rieng,
         chi_phi_mai_tang_vnd=parsed.chi_phi_mai_tang_vnd or parsed.funeral_cost_vnd,
         stated_net_estate_vnd=parsed.stated_net_estate_vnd,
         has_valid_will=has_will,
