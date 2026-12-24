@@ -112,10 +112,10 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     inRange(cfgDraft.signup_bonus_credits, 5, 0, 500) &&
     inRange(cfgDraft.gpu_7b_scaledown_window, 120, 60, 1800) &&
     inRange(cfgDraft.gpu_14b_scaledown_window, 360, 60, 1800) &&
-    inRange(cfgDraft.plus_price_vnd, 49000, 0, 10_000_000) &&
+    inRange(cfgDraft.plus_price_vnd, 30000, 0, 10_000_000) &&
     inRange(cfgDraft.plus_credits, 60, 1, 10000) &&
     inRange(cfgDraft.plus_14b_cost, 2, 1, 20) &&
-    inRange(cfgDraft.pro_price_vnd, 99000, 0, 10_000_000) &&
+    inRange(cfgDraft.pro_price_vnd, 60000, 0, 10_000_000) &&
     inRange(cfgDraft.pro_credits, 200, 1, 10000) &&
     inRange(cfgDraft.pro_14b_cost, 1, 1, 20) &&
     inRange(cfgDraft.pro_ab_cost, 3, 1, 20) &&
@@ -784,7 +784,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
               <input
                 type="number"
                 className="field"
-                value={cfgDraft.plus_price_vnd ?? 49000}
+                value={cfgDraft.plus_price_vnd ?? 30000}
                 onChange={(e) => setCfgDraft((p) => ({ ...p, plus_price_vnd: Number(e.target.value) }))}
               />
             </label>
@@ -811,7 +811,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
               <input
                 type="number"
                 className="field"
-                value={cfgDraft.pro_price_vnd ?? 99000}
+                value={cfgDraft.pro_price_vnd ?? 60000}
                 onChange={(e) => setCfgDraft((p) => ({ ...p, pro_price_vnd: Number(e.target.value) }))}
               />
             </label>

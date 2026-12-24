@@ -273,7 +273,7 @@ def test_upgrade_order_flow_and_business_analytics(saas_env: Dict[str, Any]) -> 
     assert ord_res.status_code == 200
     order = ord_res.json()["order"]
     assert order["status"] == "PENDING"
-    assert order["amount_vnd"] == 99000
+    assert order["amount_vnd"] == 60000
 
     # Duplicate PENDING order for same target_plan -> idempotently returns existing order
     dup_res = client.post("/api/v1/billing/orders", json={"target_plan": "PRO"})
@@ -300,7 +300,7 @@ def test_upgrade_order_flow_and_business_analytics(saas_env: Dict[str, Any]) -> 
 
     dash = client.get("/api/v1/admin/dashboard").json()
     analytics = dash["business_analytics"]
-    assert analytics["total_revenue_vnd"] == 99000
+    assert analytics["total_revenue_vnd"] == 60000
     assert analytics["orders_summary"]["approved"] == 1
     assert analytics["plan_distribution"]["PRO"] >= 2
     assert analytics["plan_distribution"]["PLUS"] >= 1
