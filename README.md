@@ -97,3 +97,12 @@ Khởi động đồng thời Serving AI (cổng 8088), FastAPI Backend (cổng 
 - **Giao diện Sinh viên ôn thi:** `http://localhost:5173`
 - **Giao diện Hội đồng chấm thi (/demo):** `http://localhost:5173/demo`
 - **Tài liệu API Swagger:** `http://localhost:8000/docs`
+
+---
+
+## 4. CẬP NHẬT PHIÊN BẢN CLOUD V2 — M5 (`v5.0-m5-14b`, 2026-12-24)
+- **Kiến trúc Serving (`VietLawAssist_Cloud_V2`):** `Qwen2.5-14B-Instruct` SFT-M5 lượng tử hóa **AWQ 4-bit** (`9.533,1 MB`) chạy qua `vLLM awq_marlin` đồng cư cùng **Hybrid RAG (`BGE-M3` + `BGE-Reranker-v2-M3` + SQLite FTS5 `277` điều luật)** trên 1 GPU L4 24 GB (`min_containers=0`).
+- **Tầng Toán-Logic Tất định (Phase 5A):** Bộ kết xuất 5 bước thừa kế tất định (`render_verified_inheritance_5step`), hỗ trợ thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 + khoản 1 Điều 660), di chúc một phần bằng tiền + bù Điều 644, và xử lý điều luật không chia khoản (Điều 19 BLDS 2015).
+- **Kết quả Blind Judge thực tế:**
+  - **QA-50 (50 câu thực tế):** Điểm TB **`9,45 / 10`**, **`92,0%` (`46/50`)** đạt $\ge 8/10$, **`98,0%`** đúng kết luận & đủ căn cứ, **`0`** bịa điều luật, `CIVIL_INHERIT` **`10,00 / 10` (`10/10`)**.
+  - **140-case (`blind_eval_40` + `holdout_v2`):** Điểm TB **`9,04 / 10`**, **`90,0%` (`126/140`)** đạt $\ge 8/10$, **`100%`** nhận diện đúng dạng bài, **`0`** bịa điều luật sau hậu kiểm, **`0`** sai số thừa kế.

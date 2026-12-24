@@ -92,5 +92,13 @@ test-results/
 VietLawAssist_Cloud_V2/training/artifacts_v32/
 VietLawAssist_Cloud_V2/training/artifacts_m3/
 
+# Phase 2/3 generated training, eval & handover artifacts
+VietLawAssist_Cloud_V2/training/artifacts_m4/
+VietLawAssist_Cloud_V2/training/artifacts_m5/
+VietLawAssist_Cloud_V2/eval/runs/m4_qa50/
+VietLawAssist_Cloud_V2/eval/runs/m5_qa50/
+VietLawAssist_Cloud_V2/eval/runs/v32_modal/*.json
+academic_governance/ban_giao_20261211/
+
 # Local academic submission package (generated, not tracked in Git)
 Nop_Bai_Final/
