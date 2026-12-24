@@ -41,6 +41,7 @@ def inspect_answer_defects(
     symbolic_anchor: Optional[Dict[str, Any]] = None,
     expected_verdict: Optional[str] = None,
     abstained: bool = False,
+    allowed_doc_ids: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Detect citation hallucinations and barem-structure defects in a draft answer."""
     text = (answer or "").strip()
@@ -62,6 +63,15 @@ def inspect_answer_defects(
             if "ý chí" not in lower_text:
                 barem_issues.append("Thiếu phân tích yếu tố Ý chí trong Mặt chủ quan (Phần 2).")
 
+        elif norm_mode == "QHPL_STRUCTURE":
+            for req_kw, label in (
+                ("chủ thể", "Chủ thể"),
+                ("khách thể", "Khách thể"),
+                ("nội dung", "Nội dung (quyền & nghĩa vụ)"),
+            ):
+                if req_kw not in lower_text:
+                    barem_issues.append(f"Thiếu yếu tố {label} trong cấu trúc QHPL.")
+
         elif norm_mode == "TRUE_FALSE":
             predicted = extract_tf_verdict(text)
             if predicted is None:
@@ -71,7 +81,21 @@ def inspect_answer_defects(
                 if predicted != gold:
                     barem_issues.append(f"Kết luận dòng đầu ({predicted}) chưa khớp căn cứ pháp lý.")
 
-        elif norm_mode == "CIVIL_INHERIT" and isinstance(symbolic_anchor, dict):
+        if (
+            allowed_doc_ids
+            and norm_mode in {"TRUE_FALSE", "QHPL_STRUCTURE", "VPPL_ELEMENTS", "GENERAL_THEORY"}
+            and int(guardrail.get("verified_count") or 0) == 0
+        ):
+            has_article_context = any(
+                "_" in doc_id and not doc_id.startswith("TB_")
+                for doc_id in allowed_doc_ids
+            )
+            if has_article_context:
+                barem_issues.append(
+                    "Ngữ cảnh có điều luật xác thực nhưng câu trả lời chưa viện dẫn điều luật nào."
+                )
+
+        if norm_mode == "CIVIL_INHERIT" and isinstance(symbolic_anchor, dict):
             rows = symbolic_anchor.get("heirs") or symbolic_anchor.get("structured_table") or []
             if symbolic_anchor.get("conservation_verified") and rows:
                 missing_amounts = []

@@ -569,7 +569,46 @@ class RAGPipelineV2:
                 include_inactive=parsed.include_inactive_laws,
             )
             if not hits:
-                missing_citations.append(cit.label())
+                # Single-paragraph active articles (e.g. Điều 19 BLDS 2015) have no numbered clauses;
+                # if the user cited Khoản 1 of such an article, retrieve the whole article with a citation note.
+                unnumbered_note_added = False
+                if cit.clause_number is not None and cit.law_code:
+                    whole_hits = self.store.exact_article_lookup(
+                        cit.law_code,
+                        cit.article_number,
+                        clause_number=None,
+                        include_inactive=parsed.include_inactive_laws,
+                    )
+                    if len(whole_hits) == 1 and whole_hits[0].is_active:
+                        wh = whole_hits[0]
+                        has_clauses = bool(
+                            re.search(r"(?:^|\n)\s*1\.\s+", wh.content or "")
+                            or self.store.exact_article_lookup(
+                                cit.law_code,
+                                cit.article_number,
+                                clause_number=2,
+                                include_inactive=parsed.include_inactive_laws,
+                            )
+                        )
+                        if not has_clauses:
+                            hit = bind_edition(wh, revision)
+                            if hit is not None:
+                                note = (
+                                    f"Lưu ý kỹ thuật viện dẫn: Điều {cit.article_number} {hit.law_name} là điều luật "
+                                    f"không chia khoản (chỉ gồm một đoạn duy nhất); cách dẫn đúng là Điều {cit.article_number}, "
+                                    f"không ghi Khoản {cit.clause_number}."
+                                )
+                                existing_cmp = (hit.comparison_content or "").strip()
+                                hit = hit.model_copy(
+                                    update={"comparison_content": f"{note}\n{existing_cmp}".strip()}
+                                )
+                                exact_docs[hit.doc_id] = hit
+                                exact_references.setdefault(hit.doc_id, []).append(cit.label())
+                                if mode == ArchetypeMode.QPPL_STRUCTURE:
+                                    exact_clauses.setdefault(hit.doc_id, set()).add(None)
+                                unnumbered_note_added = True
+                if not unnumbered_note_added:
+                    missing_citations.append(cit.label())
             elif len(hits) != 1:
                 missing_citations.append(f"{cit.label()} (chưa xác định duy nhất văn bản)")
             else:

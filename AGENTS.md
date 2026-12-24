@@ -41,6 +41,11 @@ Khi tiếp nhận yêu cầu từ người dùng:
 * **Đường Dẫn Tự Phục Hồi (Zero Hardcoded Checkpoint Paths):** Tuyệt đối không giả định đường dẫn `/kaggle/working/` bất biến giữa các phiên làm việc tương tác. Mọi thao tác nạp adapter/checkpoint bắt buộc dùng `glob.glob` quét đệ quy đa nguồn (`/kaggle/input/**/adapter_config.json` và `/kaggle/working/**/adapter_config.json`) để loại bỏ hoàn toàn bẫy `HFValidationError`.
 * **Vệ Sinh Hạn Mức Đĩa (Disk Quota Hygiene):** Trong pipeline xuất xưởng mô hình trên Cloud (Kaggle quota 20GB), luôn giải phóng bộ nhớ đệm weights FP16 (`rm -rf`) ngay sau khi chuyển đổi xong sang định dạng trung gian trước khi chạy lượng tử hóa GGUF.
 * **Tự Triển Khai Loss Masking (Zero Dependency):** Thay vì phụ thuộc vào các lớp trừu tượng dễ gãy như `trl.DataCollatorForCompletionOnlyLM`, luôn ưu tiên triển khai Response Loss Masking nguyên bản bằng ChatML PyTorch tokenization (gán nhãn `-100` cho prompt).
+* **Modal Timeout & Incremental Checkpoint Metadata:** Mọi job fine-tuning trên Modal bắt buộc đặt `timeout=14400` (4h), tách rõ `--step sft / awq / verify`, và ghi `train_metrics.json` ngay tại mỗi lần commit checkpoint (không đợi kết thúc toàn bộ job).
+* **FlashAttention-2 + Sequence Packing:** Ưu tiên `attn_implementation="flash_attention_2"` (có fallback `sdpa` an toàn) kết hợp Sequence Packing tới `max_seq_len=4096` để tối ưu tốc độ train 3–4×.
+* **Token-Level Loss Normalization (Chuẩn toán SFT):** Tích lũy tổng cross-entropy trên toàn bộ valid response tokens của cả cửa sổ accumulation (kể cả bước dư cuối epoch khi `accum_count < grad_accum`) rồi chia cho `total_valid_tokens`, tuyệt đối không dùng trung bình mẫu `/ grad_accum`.
+* **Zero Train-Serve Skew & Anti-Template Hygiene:** Dựng ngữ cảnh chưng cất bằng Hybrid RAG (`BgeM3Encoder` + `BgeRerankerV2M3`) đồng nhất với production, siết trần lặp tiền tố câu hỏi (`<= 5`), và giữ tỷ lệ carry-over `<= 40%`.
+* **Canonical Slot JSON Schema:** Loại bỏ toàn bộ khóa alias dư (`decedent_name`, `separate_asset_vnd`, `joint_asset_vnd`, `personal_debt_vnd`, `funeral_cost_vnd`, `has_will`) khi xuất nhãn `SLOT_JSON_INHERIT`, và duy trì tối thiểu `>= 20` mẫu `SLOT_JSON_AGE`.
 
 ---
 

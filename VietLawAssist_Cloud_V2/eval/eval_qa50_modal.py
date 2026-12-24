@@ -77,7 +77,7 @@ def _strip_think(raw: str) -> str:
 
 @app.function(
     image=eval_image,
-    gpu="L4",
+    gpu=["L4", "A10G"],
     timeout=1800,
     volumes={"/vol": vol},
 )
@@ -180,6 +180,22 @@ def run_qa50_remote(questions: List[str], model_path: str, tag: str) -> List[Dic
                 final_ans = bundle.abstain.message_vi
                 repaired = False
                 defects = {"unverified_citations": [], "barem_issues": []}
+            elif (
+                mode == ArchetypeMode.CIVIL_INHERIT
+                and isinstance(symbolic_anchor, dict)
+                and symbolic_anchor.get("status") == "VERIFIED"
+                and symbolic_anchor.get("rendered_5step_answer")
+            ):
+                final_ans = str(symbolic_anchor["rendered_5step_answer"])
+                repaired = False
+                defects = inspect_answer_defects(
+                    final_ans,
+                    mode=mode.value,
+                    store=store,
+                    symbolic_anchor=symbolic_anchor,
+                    abstained=False,
+                    allowed_doc_ids=[d.doc_id for d in bundle.evidence],
+                )
             else:
                 msgs = build_messages(
                     query=q,
@@ -190,8 +206,14 @@ def run_qa50_remote(questions: List[str], model_path: str, tag: str) -> List[Dic
                 )
                 max_toks = 800 if mode == ArchetypeMode.TRUE_FALSE else 1400
                 draft = _strip_think(client.chat_sync(msgs, temperature=0.05, max_tokens=max_toks))
+                allowed_ids = [d.doc_id for d in bundle.evidence]
                 defects = inspect_answer_defects(
-                    draft, mode=mode.value, store=store, symbolic_anchor=symbolic_anchor, abstained=False
+                    draft,
+                    mode=mode.value,
+                    store=store,
+                    symbolic_anchor=symbolic_anchor,
+                    abstained=False,
+                    allowed_doc_ids=allowed_ids,
                 )
                 final_ans = draft
                 repaired = False
@@ -200,11 +222,16 @@ def run_qa50_remote(questions: List[str], model_path: str, tag: str) -> List[Dic
                         msgs,
                         draft,
                         defects,
-                        allowed_doc_ids=[d.doc_id for d in bundle.evidence],
+                        allowed_doc_ids=allowed_ids,
                     )
                     rep = _strip_think(client.chat_sync(rep_msgs, temperature=0.0, max_tokens=max_toks))
                     rep_def = inspect_answer_defects(
-                        rep, mode=mode.value, store=store, symbolic_anchor=symbolic_anchor, abstained=False
+                        rep,
+                        mode=mode.value,
+                        store=store,
+                        symbolic_anchor=symbolic_anchor,
+                        abstained=False,
+                        allowed_doc_ids=allowed_ids,
                     )
                     if len(rep_def["unverified_citations"]) <= len(defects["unverified_citations"]):
                         final_ans = rep
@@ -215,7 +242,12 @@ def run_qa50_remote(questions: List[str], model_path: str, tag: str) -> List[Dic
                     if sanitized and len(sanitized) >= 120:
                         final_ans = sanitized
                         defects = inspect_answer_defects(
-                            final_ans, mode=mode.value, store=store, symbolic_anchor=symbolic_anchor, abstained=False
+                            final_ans,
+                            mode=mode.value,
+                            store=store,
+                            symbolic_anchor=symbolic_anchor,
+                            abstained=False,
+                            allowed_doc_ids=allowed_ids,
                         )
 
             results.append({

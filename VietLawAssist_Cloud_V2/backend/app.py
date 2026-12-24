@@ -1133,6 +1133,28 @@ def create_app(
             and (not anchor or anchor.get("status") not in {"CONDITIONAL", "PARTIAL_EXTRACTION"})
             and (scope_kind != "mixed" or trace is not None)
         )
+        if (
+            resolved_mode == ArchetypeMode.CIVIL_INHERIT
+            and symbolic is not None
+            and symbolic.source == "symbolic"
+            and anchor is not None
+            and anchor.get("status") == "VERIFIED"
+            and anchor.get("rendered_5step_answer")
+            and not abstained
+            and not explicit_missing
+        ):
+            rendered_ans = str(anchor["rendered_5step_answer"])
+            symbolic = SymbolicReply(
+                "symbolic",
+                rendered_ans,
+                anchor=anchor,
+                inheritance_state=symbolic.inheritance_state,
+            )
+            rule_audit = {
+                **audit_citations_against_corpus(rendered_ans, store)["guardrail"],
+                "audit_target": "final_answer",
+            }
+            compose = False
 
         reference_ids = set()
         required_ids = set()

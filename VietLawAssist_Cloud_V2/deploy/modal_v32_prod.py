@@ -89,6 +89,8 @@ if _MODAL_AVAILABLE:
                 "training/artifacts_v22",
                 "training/artifacts_v32",
                 "training/artifacts_m3",
+                "training/artifacts_m4",
+                "training/artifacts_m5",
                 "eval/runs",
                 "runtime_data/sessions.db*",
                 "**/__pycache__",

@@ -62,6 +62,7 @@ class _LLMInheritanceSlots(BaseModel):
     has_will: Optional[bool] = None
     has_valid_will: Optional[bool] = None
     will_is_invalid: bool = False
+    has_unborn_child: bool = False
     will_beneficiaries: List[str] = Field(default_factory=list)
     heirs: List[_LLMHeirSlot] = Field(default_factory=list)
     missing_facts: List[str] = Field(default_factory=list)
@@ -78,7 +79,7 @@ class _LLMInheritanceSlots(BaseModel):
     def _coerce_int_zero(cls, v: Any) -> int:
         return 0 if v is None else int(v)
 
-    @field_validator("will_is_invalid", mode="before")
+    @field_validator("will_is_invalid", "has_unborn_child", mode="before")
     @classmethod
     def _coerce_will_invalid(cls, v: Any) -> bool:
         return False if v is None else bool(v)
@@ -171,15 +172,24 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
         return None
     system_prompt = (
         "Bạn là bộ trích xuất dữ kiện thừa kế JSON. "
-        "QUY TẮC BẮT BUỘC: Chỉ trích xuất dữ kiện có rõ trong đề bài; trường nào đề KHÔNG nêu phải để null hoặc danh sách rỗng, "
-        "TUYỆT ĐỐI KHÔNG tự suy diễn thêm vợ/chồng/con/cha mẹ nếu đề không nhắc. "
+        "QUY TẮC BẮT BUỘC:\n"
+        "1. Chỉ trích xuất dữ kiện có rõ trong đề bài; trường nào đề KHÔNG nêu phải để null hoặc danh sách rỗng, "
+        "TUYỆT ĐỐI KHÔNG tự suy diễn thêm vợ/chồng/con/cha mẹ nếu đề không nhắc.\n"
+        "2. Nếu di chúc cho số tiền cụ thể bằng VNĐ (vd '300 triệu cho bạn X', '100 triệu cho vợ B và 800 triệu cho bạn X'), "
+        "điền `will_amount_vnd` (số nguyên VNĐ) cho đúng người hưởng đó và để `will_share_fraction=null`.\n"
+        "3. Nếu đề đếm người thừa kế không đặt tên (vd 'vợ và hai con', 'cha mẹ đều còn sống', 'một con đẻ và một con nuôi'), "
+        "phải tạo đủ từng phần tử trong `heirs` ('Vợ', 'Con thứ nhất', 'Con thứ hai', 'Cha', 'Mẹ', 'Con đẻ', 'Con nuôi') với đúng `relation` — KHÔNG đưa vào `missing_facts`.\n"
+        "4. Nếu con chết trước/chết cùng và có con ('có hai con là D và E'), đặt `status='PREDECEASED'` và `children_names=['D', 'E']`.\n"
+        "5. Giữ đúng `relation='SIBLING'` cho anh/chị/em ruột và `relation='OTHER_WILL_BENEFICIARY'` cho bạn/người ngoài, KHÔNG gán thành `CHILD` hay `SPOUSE`.\n"
+        "6. Nếu đề cho sẵn di sản ròng ('di sản ròng 900 triệu', '600 triệu sau khi trả nợ'), điền `stated_net_estate_vnd`.\n"
+        "7. Nếu đề nêu đang mang thai / đã thành thai, đặt `has_unborn_child=true` và KHÔNG thêm thai nhi vào `heirs`.\n"
         "Trả về DUY NHẤT 1 JSON object theo mẫu:\n"
         '{"deceased_name": str, "spouse_name": str|null, "tai_san_rieng_vnd": int|null, "tai_san_chung_vnd": int|null, '
         '"no_chung_vo_chong_vnd": int, "no_rieng_vnd": int, "chi_phi_mai_tang_vnd": int, "stated_net_estate_vnd": int|null, '
-        '"has_valid_will": bool|null, "will_beneficiaries": [str], '
+        '"has_valid_will": bool|null, "has_unborn_child": bool, "will_beneficiaries": [str], '
         '"heirs": [{"name": str, "relation": "SPOUSE|CHILD|FATHER|MOTHER|SIBLING|OTHER_WILL_BENEFICIARY", '
         '"status": "ALIVE|PREDECEASED|DISCLAIMED_620|DISINHERITED|UNWORTHY_621", "is_minor": bool, "is_incapable_of_work": bool, '
-        '"will_share_fraction": str|null, "children_names": [str]}], '
+        '"will_share_fraction": str|null, "will_amount_vnd": int|null, "children_names": [str]}], '
         '"missing_facts": [str]}'
     )
     try:
@@ -208,7 +218,15 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
 
     has_will = bool(parsed.has_valid_will if parsed.has_valid_will is not None else parsed.has_will)
     beneficiary_names = [b.strip() for b in parsed.will_beneficiaries if b and b.strip()]
-    equal_will_share = f"1/{len(beneficiary_names)}" if (has_will and beneficiary_names) else None
+    any_explicit_will = any(
+        h.will_amount_vnd is not None or bool(h.will_share_fraction)
+        for h in parsed.heirs
+    )
+    equal_will_share = (
+        f"1/{len(beneficiary_names)}"
+        if (has_will and beneficiary_names and not any_explicit_will)
+        else None
+    )
 
     heirs: List[HeirNode] = []
     seen_names: set[str] = set()
@@ -285,7 +303,16 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
         will_is_invalid=parsed.will_is_invalid,
         heirs=heirs,
     )
-    return {"state": state, "parsed_slots": parsed.model_dump(), "missing_facts": parsed.missing_facts}
+    has_unborn = bool(
+        parsed.has_unborn_child
+        or re.search(r"mang\s+thai|thành\s+thai|thai\s+nhi", query or "", re.IGNORECASE)
+    )
+    return {
+        "state": state,
+        "parsed_slots": parsed.model_dump(),
+        "missing_facts": parsed.missing_facts,
+        "has_unborn_child": has_unborn,
+    }
 
 
 def extract_criminal_age_slots_via_llm(query: str, llm_client: Any) -> Optional[Dict[str, Any]]:
