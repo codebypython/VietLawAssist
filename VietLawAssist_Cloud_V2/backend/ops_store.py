@@ -18,6 +18,15 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 VN_TZ = timezone(timedelta(hours=7))
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
 
+PLAN_FREE = "FREE"
+PLAN_PLUS = "PLUS"
+PLAN_PRO = "PRO"
+VALID_PLANS = (PLAN_FREE, PLAN_PLUS, PLAN_PRO)
+
+MODEL_7B = "vietlaw-7b"
+MODEL_14B = "vietlaw-14b"
+MODEL_COMPARE = "compare"
+
 DEFAULT_CONFIG: Dict[str, Any] = {
     "per_min_session": 6,
     "per_hour_session": 30,
@@ -31,6 +40,32 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "demo_started_ts": 0.0,
     "demo_scaledown_window": 300,
     "default_scaledown_window": 360,
+    # SaaS Worker & Feature Toggles
+    "enable_7b_worker": True,
+    "enable_14b_worker": True,
+    "enable_ab_compare": True,
+    "demo_warm_14b": True,
+    "demo_warm_7b": False,
+    "gpu_7b_scaledown_window": 120,
+    "gpu_14b_scaledown_window": 360,
+    # SaaS Pricing, Credits & Costs
+    "plus_price_vnd": 30000,
+    "plus_credits": 60,
+    "plus_14b_cost": 2,
+    "pro_price_vnd": 60000,
+    "pro_credits": 200,
+    "pro_14b_cost": 1,
+    "pro_ab_cost": 3,
+    "usd_to_vnd_rate": 25500,
+    # Tier Rate Limits & History Caps
+    "free_min_limit": 3,
+    "free_hr_limit": 15,
+    "free_max_sessions": 10,
+    "plus_min_limit": 8,
+    "plus_hr_limit": 60,
+    "plus_max_sessions": 50,
+    "pro_min_limit": 15,
+    "pro_hr_limit": 150,
 }
 
 CONFIG_INT_BOUNDS = {
@@ -41,6 +76,24 @@ CONFIG_INT_BOUNDS = {
     "signup_bonus_credits": (0, 500),
     "demo_scaledown_window": (60, 1800),
     "default_scaledown_window": (60, 1800),
+    "gpu_7b_scaledown_window": (60, 1800),
+    "gpu_14b_scaledown_window": (60, 1800),
+    "plus_price_vnd": (0, 10_000_000),
+    "plus_credits": (1, 10000),
+    "plus_14b_cost": (1, 20),
+    "pro_price_vnd": (0, 10_000_000),
+    "pro_credits": (1, 10000),
+    "pro_14b_cost": (1, 20),
+    "pro_ab_cost": (1, 20),
+    "usd_to_vnd_rate": (15000, 40000),
+    "free_min_limit": (1, 120),
+    "free_hr_limit": (1, 1000),
+    "free_max_sessions": (1, 1000),
+    "plus_min_limit": (1, 120),
+    "plus_hr_limit": (1, 1000),
+    "plus_max_sessions": (1, 5000),
+    "pro_min_limit": (1, 240),
+    "pro_hr_limit": (1, 5000),
 }
 
 
@@ -119,7 +172,7 @@ class OpsStore:
     # ------------------------------------------------------------------
     def get_config(self, bypass_cache: bool = False) -> Dict[str, Any]:
         now = time.monotonic()
-        if not bypass_cache and self._cfg_cache is not None and (now - self._cfg_cache_ts) < 5.0:
+        if not bypass_cache and self._cfg_cache is not None and (now - self._cfg_cache_ts) < 2.0:
             return dict(self._cfg_cache)
         stored = self._get(self._config, "settings", None)
         merged = dict(DEFAULT_CONFIG)
@@ -188,17 +241,120 @@ class OpsStore:
             return None
 
     # ------------------------------------------------------------------
-    # User Accounts & Wallet ("Quán Net")
+    # SaaS Plan Catalog, User Accounts & Wallet
     # ------------------------------------------------------------------
-    def _public_user(self, record: Dict[str, Any]) -> Dict[str, Any]:
+    def get_plan_catalog(self, cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
+        c = cfg or self.get_config()
         return {
-            "username": record["username"],
-            "credits": int(record.get("credits", 0)),
-            "total_used": int(record.get("total_used", 0)),
-            "locked": bool(record.get("locked", False)),
-            "created_at": record.get("created_at"),
-            "last_active_at": record.get("last_active_at"),
-            "transactions": list(record.get("transactions") or [])[-20:],
+            PLAN_FREE: {
+                "id": PLAN_FREE,
+                "name": "Free — Trải nghiệm",
+                "badge": "Miễn phí",
+                "price_vnd": 0,
+                "cycle_days": 0,
+                "cycle_credits": int(c.get("signup_bonus_credits", 5)),
+                "allowed_models": [MODEL_7B],
+                "default_model": MODEL_7B,
+                "allow_compare": False,
+                "cost_7b": 1,
+                "cost_14b": None,
+                "cost_compare": None,
+                "min_limit": int(c.get("free_min_limit", 3)),
+                "hr_limit": int(c.get("free_hr_limit", 15)),
+                "max_sessions": int(c.get("free_max_sessions", 10)),
+                "export_word_pdf": True,
+                "export_ab_report": False,
+            },
+            PLAN_PLUS: {
+                "id": PLAN_PLUS,
+                "name": "Plus — Ôn thi",
+                "badge": "Phổ biến",
+                "price_vnd": int(c.get("plus_price_vnd", 30000)),
+                "cycle_days": 30,
+                "cycle_credits": int(c.get("plus_credits", 60)),
+                "allowed_models": [MODEL_7B, MODEL_14B],
+                "default_model": MODEL_7B,
+                "allow_compare": False,
+                "cost_7b": 1,
+                "cost_14b": int(c.get("plus_14b_cost", 2)),
+                "cost_compare": None,
+                "min_limit": int(c.get("plus_min_limit", 8)),
+                "hr_limit": int(c.get("plus_hr_limit", 60)),
+                "max_sessions": int(c.get("plus_max_sessions", 50)),
+                "export_word_pdf": True,
+                "export_ab_report": False,
+            },
+            PLAN_PRO: {
+                "id": PLAN_PRO,
+                "name": "Pro — Chuyên sâu",
+                "badge": "Hội đồng / Pro",
+                "price_vnd": int(c.get("pro_price_vnd", 60000)),
+                "cycle_days": 30,
+                "cycle_credits": int(c.get("pro_credits", 200)),
+                "allowed_models": [MODEL_7B, MODEL_14B],
+                "default_model": MODEL_14B,
+                "allow_compare": True,
+                "cost_7b": 1,
+                "cost_14b": int(c.get("pro_14b_cost", 1)),
+                "cost_compare": int(c.get("pro_ab_cost", 3)),
+                "min_limit": int(c.get("pro_min_limit", 15)),
+                "hr_limit": int(c.get("pro_hr_limit", 150)),
+                "max_sessions": None,
+                "export_word_pdf": True,
+                "export_ab_report": True,
+            },
+        }
+
+    def _normalize_and_check_expiry(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        plan = str(record.get("plan") or PLAN_FREE).upper()
+        if plan not in VALID_PLANS:
+            plan = PLAN_FREE
+        exp = float(record.get("plan_expires_at") or 0.0)
+        changed = False
+        if record.get("plan") != plan:
+            record["plan"] = plan
+            changed = True
+        if plan in (PLAN_PLUS, PLAN_PRO) and exp > 0.0 and time.time() >= exp:
+            now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+            record["plan"] = PLAN_FREE
+            record["plan_expires_at"] = 0.0
+            txns = list(record.get("transactions") or [])
+            txns.append({
+                "ts": now_iso,
+                "delta": 0,
+                "balance_after": int(record.get("credits", 0)),
+                "actor": "system",
+                "note": "Hết hạn gói — tự động chuyển về FREE (giữ nguyên lượt dư và lịch sử)",
+            })
+            record["transactions"] = txns[-30:]
+            changed = True
+        if changed and record.get("username"):
+            self._set(self._users, str(record["username"]).lower(), record)
+        return record
+
+    def _public_user(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        rec = self._normalize_and_check_expiry(record)
+        plan = str(rec.get("plan") or PLAN_FREE)
+        exp = float(rec.get("plan_expires_at") or 0.0)
+        exp_iso = (
+            datetime.fromtimestamp(exp, tz=VN_TZ).isoformat(timespec="seconds")
+            if exp > 0.0
+            else None
+        )
+        caps = self.get_plan_catalog().get(plan, self.get_plan_catalog()[PLAN_FREE])
+        return {
+            "username": rec["username"],
+            "plan": plan,
+            "plan_expires_at": exp,
+            "plan_expires_iso": exp_iso,
+            "plan_capabilities": caps,
+            "credits": int(rec.get("credits", 0)),
+            "total_used": int(rec.get("total_used", 0)),
+            "locked": bool(rec.get("locked", False)),
+            "created_at": rec.get("created_at"),
+            "last_active_at": rec.get("last_active_at"),
+            "transactions": list(rec.get("transactions") or [])[-20:],
+            "invoices": list(rec.get("invoices") or [])[-20:],
         }
 
     def _validate_credentials(self, username: str, password: str) -> str:
@@ -234,12 +390,15 @@ class OpsStore:
         record = {
             "username": uname,
             "password_hash": hash_password(password),
+            "plan": PLAN_FREE,
+            "plan_expires_at": 0.0,
             "credits": bonus,
             "total_used": 0,
             "locked": False,
             "created_at": now_iso,
             "last_active_at": now_iso,
             "transactions": txns,
+            "invoices": [],
         }
         self._set(self._users, uname, record)
         return self._public_user(record)
@@ -262,12 +421,15 @@ class OpsStore:
         record = {
             "username": uname,
             "password_hash": hash_password(password),
+            "plan": PLAN_FREE,
+            "plan_expires_at": 0.0,
             "credits": credits,
             "total_used": 0,
             "locked": False,
             "created_at": now_iso,
             "last_active_at": None,
             "transactions": txns,
+            "invoices": [],
         }
         self._set(self._users, uname, record)
         return self._public_user(record)
@@ -326,41 +488,112 @@ class OpsStore:
         self._set(self._stats, "recent_txns", ledger[-200:])
         return self._public_user(record)
 
-    def consume_credit(self, username: str) -> Dict[str, Any]:
+    def resolve_action_cost(self, username: str, requested_action: Optional[str]) -> Tuple[str, int, str]:
         uname = (username or "").strip().lower()
         record = self._get(self._users, uname, None)
         if record is None:
             raise OpsError(401, "auth_required", "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.")
         if record.get("locked"):
             raise OpsError(403, "account_locked", "Tài khoản của bạn đã bị khóa.")
+
+        rec = self._normalize_and_check_expiry(record)
+        plan = str(rec.get("plan") or PLAN_FREE)
+        cfg = self.get_config()
+        catalog = self.get_plan_catalog(cfg)
+        caps = catalog[plan]
+
+        raw = (requested_action or "").strip().lower()
+        if raw in ("", "auto", "cloud-v2", "default"):
+            action = str(caps["default_model"])
+            # Fallback if default model disabled by admin
+            if action == MODEL_14B and not cfg.get("enable_14b_worker", True) and cfg.get("enable_7b_worker", True):
+                action = MODEL_7B
+        elif raw in ("7b", "vietlaw-7b", "vietlaw-m4-v2", "m4"):
+            action = MODEL_7B
+        elif raw in ("14b", "vietlaw-14b", "vietlaw-m5-14b", "m5"):
+            action = MODEL_14B
+        elif raw in ("compare", "ab", "a/b"):
+            action = MODEL_COMPARE
+        else:
+            raise OpsError(422, "invalid_model_type", f"Chế độ mô hình '{requested_action}' không hợp lệ.")
+
+        if action == MODEL_7B and not cfg.get("enable_7b_worker", True):
+            raise OpsError(503, "model_disabled", "Mô hình 7B Tiêu chuẩn đang tạm tắt bởi quản trị viên.")
+        if action == MODEL_14B and not cfg.get("enable_14b_worker", True):
+            raise OpsError(503, "model_disabled", "Mô hình 14B Chuyên sâu đang tạm tắt bởi quản trị viên.")
+        if action == MODEL_COMPARE:
+            if not cfg.get("enable_ab_compare", True) or not cfg.get("enable_7b_worker", True) or not cfg.get("enable_14b_worker", True):
+                raise OpsError(503, "model_disabled", "Tính năng So sánh A/B 7B vs 14B đang tạm tắt bởi quản trị viên.")
+
+        if action == MODEL_14B and MODEL_14B not in caps["allowed_models"]:
+            raise OpsError(
+                403,
+                "plan_upgrade_required",
+                "Gói FREE chỉ hỗ trợ VietLaw 7B Tiêu chuẩn. Vui lòng nâng cấp PLUS hoặc PRO để dùng VietLaw 14B Chuyên sâu.",
+            )
+        if action == MODEL_COMPARE and not caps["allow_compare"]:
+            raise OpsError(
+                403,
+                "plan_upgrade_required",
+                f"Gói {plan} chưa mở khóa tính năng So sánh A/B 7B vs 14B. Vui lòng nâng cấp gói PRO.",
+            )
+
+        if action == MODEL_7B:
+            cost = int(caps["cost_7b"])
+        elif action == MODEL_14B:
+            cost = int(caps["cost_14b"] or 1)
+        else:
+            cost = int(caps["cost_compare"] or 3)
+        return plan, max(1, cost), action
+
+    def consume_credit(self, username: str, cost: int = 1, note: str = "") -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        record = self._get(self._users, uname, None)
+        if record is None:
+            raise OpsError(401, "auth_required", "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.")
+        if record.get("locked"):
+            raise OpsError(403, "account_locked", "Tài khoản của bạn đã bị khóa.")
+        record = self._normalize_and_check_expiry(record)
+        cost_int = max(1, int(cost))
         bal = int(record.get("credits", 0))
-        if bal < 1:
+        if bal < cost_int:
             raise OpsError(
                 402,
                 "insufficient_credits",
-                "Ví lượt hỏi đã hết (0 lượt). Vui lòng liên hệ Admin để nạp thêm lượt.",
+                f"Số dư lượt hỏi không đủ (cần {cost_int} lượt, hiện còn {bal} lượt). Vui lòng nâng cấp gói hoặc liên hệ Admin.",
             )
         now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
-        record["credits"] = bal - 1
-        record["total_used"] = int(record.get("total_used", 0)) + 1
+        record["credits"] = bal - cost_int
+        record["total_used"] = int(record.get("total_used", 0)) + cost_int
         record["last_active_at"] = now_iso
+        if note:
+            txns = list(record.get("transactions") or [])
+            txns.append({
+                "ts": now_iso,
+                "delta": -cost_int,
+                "balance_after": record["credits"],
+                "actor": "system",
+                "note": note[:120],
+            })
+            record["transactions"] = txns[-30:]
         self._set(self._users, uname, record)
         return self._public_user(record)
 
-    def refund_credit(self, username: str, note: str = "Hoàn lượt do lỗi hệ thống") -> None:
+    def refund_credit(self, username: str, cost: int = 1, note: str = "Hoàn lượt do lỗi hệ thống") -> None:
         uname = (username or "").strip().lower()
         record = self._get(self._users, uname, None)
         if record is None:
             return
-        record["credits"] = int(record.get("credits", 0)) + 1
-        record["total_used"] = max(0, int(record.get("total_used", 0)) - 1)
+        cost_int = max(1, int(cost))
+        record["credits"] = int(record.get("credits", 0)) + cost_int
+        record["total_used"] = max(0, int(record.get("total_used", 0)) - cost_int)
         txns = list(record.get("transactions") or [])
         txns.append({
             "ts": datetime.now(tz=VN_TZ).isoformat(timespec="seconds"),
-            "delta": 1,
+            "delta": cost_int,
             "balance_after": record["credits"],
             "actor": "system",
-            "note": note,
+            "note": note[:120],
         })
         record["transactions"] = txns[-30:]
         self._set(self._users, uname, record)
@@ -382,9 +615,244 @@ class OpsStore:
         return self._public_user(record)
 
     # ------------------------------------------------------------------
-    # Rate Limiting (NAT-friendly + persisted global daily cap)
+    # Upgrade Orders, Invoices & Demo Seeding
     # ------------------------------------------------------------------
-    def check_and_hit_rate_limit(self, ip: str, session_key: str) -> None:
+    def create_upgrade_order(
+        self,
+        username: str,
+        target_plan: str,
+        payment_method: str = "vietqr_demo",
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        record = self._get(self._users, uname, None)
+        if record is None:
+            raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+        self._normalize_and_check_expiry(record)
+
+        plan_upper = (target_plan or "").strip().upper()
+        if plan_upper not in (PLAN_PLUS, PLAN_PRO):
+            raise OpsError(422, "invalid_target_plan", "Chỉ hỗ trợ nâng cấp lên gói PLUS hoặc PRO.")
+
+        cfg = self.get_config(bypass_cache=True)
+        catalog = self.get_plan_catalog(cfg)
+        plan_info = catalog[plan_upper]
+
+        orders = list(self._get(self._stats, "upgrade_orders", []))
+        for existing in orders:
+            if (
+                existing.get("username") == uname
+                and existing.get("target_plan") == plan_upper
+                and existing.get("status") == "PENDING"
+            ):
+                return dict(existing)
+
+        now_ts = time.time()
+        now_dt = datetime.fromtimestamp(now_ts, tz=VN_TZ)
+        order_id = f"VLA-{now_dt.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+        amount_vnd = int(plan_info["price_vnd"])
+        credits_grant = int(plan_info["cycle_credits"])
+        order = {
+            "order_id": order_id,
+            "username": uname,
+            "from_plan": str(record.get("plan") or PLAN_FREE),
+            "target_plan": plan_upper,
+            "amount_vnd": amount_vnd,
+            "credits_grant": credits_grant,
+            "duration_days": 30,
+            "payment_method": (payment_method or "vietqr_demo").strip()[:40],
+            "transfer_note": f"{order_id} {uname} {plan_upper}",
+            "status": "PENDING",
+            "created_at": now_dt.isoformat(timespec="seconds"),
+            "created_ts": now_ts,
+            "reviewed_at": None,
+            "reviewed_ts": 0.0,
+            "admin_note": "",
+        }
+        orders.append(order)
+        self._set(self._stats, "upgrade_orders", orders[-300:])
+        return dict(order)
+
+    def list_orders(
+        self,
+        *,
+        username: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        orders = list(self._get(self._stats, "upgrade_orders", []))
+        u_filter = (username or "").strip().lower()
+        s_filter = (status or "").strip().upper()
+        out = [
+            dict(o)
+            for o in orders
+            if (not u_filter or o.get("username") == u_filter)
+            and (not s_filter or str(o.get("status") or "").upper() == s_filter)
+        ]
+        out.sort(key=lambda o: float(o.get("created_ts") or 0.0), reverse=True)
+        return out
+
+    def review_order(self, order_id: str, action: str, admin_note: str = "") -> Dict[str, Any]:
+        act = (action or "").strip().lower()
+        if act not in ("approve", "reject"):
+            raise OpsError(422, "invalid_order_action", "Hành động duyệt đơn phải là 'approve' hoặc 'reject'.")
+        orders = list(self._get(self._stats, "upgrade_orders", []))
+        target_idx = next((i for i, o in enumerate(orders) if o.get("order_id") == order_id), -1)
+        if target_idx < 0:
+            raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
+        order = dict(orders[target_idx])
+        if order.get("status") != "PENDING":
+            raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({order.get('status')}).")
+
+        now_ts = time.time()
+        now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
+        order["reviewed_at"] = now_iso
+        order["reviewed_ts"] = now_ts
+        order["admin_note"] = (admin_note or "").strip()[:160]
+
+        updated_user = None
+        if act == "approve":
+            uname = str(order["username"]).lower()
+            record = self._get(self._users, uname, None)
+            if record is None:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            self._normalize_and_check_expiry(record)
+            new_plan = str(order["target_plan"])
+            grant = int(order["credits_grant"])
+            days = int(order.get("duration_days") or 30)
+            old_exp = float(record.get("plan_expires_at") or 0.0)
+            base_ts = old_exp if (record.get("plan") == new_plan and old_exp > now_ts) else now_ts
+            record["plan"] = new_plan
+            record["plan_expires_at"] = base_ts + days * 86400.0
+            record["credits"] = int(record.get("credits", 0)) + grant
+
+            txn = {
+                "ts": now_iso,
+                "username": uname,
+                "delta": grant,
+                "balance_after": record["credits"],
+                "actor": "admin",
+                "note": f"Duyệt đơn {order_id} -> gói {new_plan} (+{grant} lượt)",
+            }
+            txns = list(record.get("transactions") or [])
+            txns.append(txn)
+            record["transactions"] = txns[-30:]
+
+            invoices = list(record.get("invoices") or [])
+            invoices.append({
+                "order_id": order_id,
+                "plan": new_plan,
+                "amount_vnd": int(order["amount_vnd"]),
+                "credits_grant": grant,
+                "issued_at": now_iso,
+                "expires_at": datetime.fromtimestamp(record["plan_expires_at"], tz=VN_TZ).isoformat(timespec="seconds"),
+            })
+            record["invoices"] = invoices[-20:]
+            self._set(self._users, uname, record)
+
+            ledger = list(self._get(self._stats, "recent_txns", []))
+            ledger.append(txn)
+            self._set(self._stats, "recent_txns", ledger[-200:])
+            order["status"] = "APPROVED"
+            updated_user = self._public_user(record)
+        else:
+            order["status"] = "REJECTED"
+
+        orders[target_idx] = order
+        self._set(self._stats, "upgrade_orders", orders[-300:])
+        return {"order": order, "user": updated_user}
+
+    def set_user_plan(
+        self,
+        username: str,
+        plan: str,
+        *,
+        grant_cycle_credits: bool = True,
+        duration_days: int = 30,
+        note: str = "Admin đổi gói",
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        record = self._get(self._users, uname, None)
+        if record is None:
+            raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+        plan_upper = (plan or "").strip().upper()
+        if plan_upper not in VALID_PLANS:
+            raise OpsError(422, "invalid_plan", "Gói tài khoản phải là FREE, PLUS hoặc PRO.")
+
+        now_ts = time.time()
+        now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
+        record["plan"] = plan_upper
+        if plan_upper == PLAN_FREE:
+            record["plan_expires_at"] = 0.0
+            delta = 0
+        else:
+            record["plan_expires_at"] = now_ts + max(1, int(duration_days)) * 86400.0
+            catalog = self.get_plan_catalog()
+            delta = int(catalog[plan_upper]["cycle_credits"]) if grant_cycle_credits else 0
+            if delta > 0:
+                record["credits"] = int(record.get("credits", 0)) + delta
+
+        txn = {
+            "ts": now_iso,
+            "username": uname,
+            "delta": delta,
+            "balance_after": int(record.get("credits", 0)),
+            "actor": "admin",
+            "note": f"{note}: {plan_upper}"[:120],
+        }
+        txns = list(record.get("transactions") or [])
+        txns.append(txn)
+        record["transactions"] = txns[-30:]
+        self._set(self._users, uname, record)
+        ledger = list(self._get(self._stats, "recent_txns", []))
+        ledger.append(txn)
+        self._set(self._stats, "recent_txns", ledger[-200:])
+        return self._public_user(record)
+
+    def seed_demo_accounts(self) -> List[Dict[str, Any]]:
+        cfg = self.get_config(bypass_cache=True)
+        catalog = self.get_plan_catalog(cfg)
+        specs = [
+            ("demo_free", "DemoFree#2026", PLAN_FREE, int(cfg.get("signup_bonus_credits", 5)), 0.0),
+            ("demo_plus", "DemoPlus#2026", PLAN_PLUS, int(catalog[PLAN_PLUS]["cycle_credits"]), time.time() + 30 * 86400.0),
+            ("demo_pro", "DemoPro#2026", PLAN_PRO, int(catalog[PLAN_PRO]["cycle_credits"]), time.time() + 30 * 86400.0),
+        ]
+        now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+        seeded: List[Dict[str, Any]] = []
+        for uname, pwd, plan, credits, exp_ts in specs:
+            rec = self._get(self._users, uname, None)
+            if rec is None:
+                rec = {
+                    "username": uname,
+                    "password_hash": hash_password(pwd),
+                    "plan": plan,
+                    "plan_expires_at": exp_ts,
+                    "credits": credits,
+                    "total_used": 0,
+                    "locked": False,
+                    "created_at": now_iso,
+                    "last_active_at": now_iso,
+                    "transactions": [{
+                        "ts": now_iso,
+                        "delta": credits,
+                        "balance_after": credits,
+                        "actor": "admin",
+                        "note": f"Tài khoản Demo Hội đồng ({plan})",
+                    }],
+                    "invoices": [],
+                }
+            else:
+                rec["password_hash"] = hash_password(pwd)
+                rec["plan"] = plan
+                rec["plan_expires_at"] = exp_ts
+                rec["credits"] = max(int(rec.get("credits", 0)), credits)
+                rec["locked"] = False
+            self._set(self._users, uname, rec)
+            seeded.append({**self._public_user(rec), "demo_password": pwd})
+        return seeded
+
+    # ------------------------------------------------------------------
+    # Rate Limiting (Tier-aware + NAT-friendly + persisted global daily cap)
+    # ------------------------------------------------------------------
+    def check_and_hit_rate_limit(self, ip: str, session_key: str, *, plan: Optional[str] = None) -> None:
         cfg = self.get_config()
         today = vn_today_str()
         day_key = f"day:{today}"
@@ -396,25 +864,33 @@ class OpsStore:
                 f"Hệ thống đã đạt trần {cfg['global_day_limit']} lượt/ngày. Vui lòng quay lại vào ngày mai.",
             )
 
+        if plan in VALID_PLANS:
+            caps = self.get_plan_catalog(cfg)[plan]
+            min_limit = int(caps["min_limit"])
+            hr_limit = int(caps["hr_limit"])
+        else:
+            min_limit = int(cfg["per_min_session"])
+            hr_limit = int(cfg["per_hour_session"])
+
         now = time.monotonic()
         s_min = self._session_min_hits[session_key]
         while s_min and now - s_min[0] > 60.0:
             s_min.popleft()
-        if len(s_min) >= int(cfg["per_min_session"]):
+        if len(s_min) >= min_limit:
             raise OpsError(
                 429,
                 "rate_limit_minute",
-                f"Bạn đang gửi quá nhanh (tối đa {cfg['per_min_session']} câu/phút). Vui lòng đợi vài giây.",
+                f"Bạn đang gửi quá nhanh (tối đa {min_limit} câu/phút ở gói {plan or 'hiện tại'}). Vui lòng đợi vài giây.",
             )
 
         s_hr = self._session_hr_hits[session_key]
         while s_hr and now - s_hr[0] > 3600.0:
             s_hr.popleft()
-        if len(s_hr) >= int(cfg["per_hour_session"]):
+        if len(s_hr) >= hr_limit:
             raise OpsError(
                 429,
                 "rate_limit_session_hour",
-                f"Phiên của bạn đã đạt giới hạn {cfg['per_hour_session']} lượt/giờ.",
+                f"Phiên của bạn đã đạt giới hạn {hr_limit} lượt/giờ.",
             )
 
         ip_hr = self._ip_hr_hits[ip]
@@ -432,13 +908,18 @@ class OpsStore:
         ip_hr.append(now)
 
     # ------------------------------------------------------------------
-    # Telemetry, Daily Stats & Error Ring Buffer
+    # Telemetry, Daily Stats & Business Analytics
     # ------------------------------------------------------------------
-    def record_query(self, username: Optional[str], ip: str) -> None:
+    def record_query(self, username: Optional[str], ip: str, model_bucket: str = "14b") -> None:
         today = vn_today_str()
         day_key = f"day:{today}"
-        day = dict(self._get(self._stats, day_key, None) or {"queries": 0, "errors_429": 0, "errors_500": 0, "ips": [], "users": []})
+        day = dict(
+            self._get(self._stats, day_key, None)
+            or {"queries": 0, "queries_7b": 0, "queries_14b": 0, "queries_compare": 0, "errors_429": 0, "errors_500": 0, "ips": [], "users": []}
+        )
         day["queries"] = int(day.get("queries", 0)) + 1
+        bucket = model_bucket if model_bucket in ("7b", "14b", "compare") else "14b"
+        day[f"queries_{bucket}"] = int(day.get(f"queries_{bucket}", 0)) + 1
         ips = list(day.get("ips") or [])
         if ip and ip not in ips and len(ips) < 500:
             ips.append(ip)
@@ -448,6 +929,10 @@ class OpsStore:
         day["ips"] = ips
         day["users"] = users
         self._set(self._stats, day_key, day)
+
+        usage = dict(self._get(self._stats, "model_usage", None) or {"7b": 0, "14b": 0, "compare": 0})
+        usage[bucket] = int(usage.get(bucket, 0)) + 1
+        self._set(self._stats, "model_usage", usage)
 
     def record_error(self, status_code: int, path: str, ip: str, username: Optional[str], detail: str) -> None:
         today = vn_today_str()
@@ -470,21 +955,26 @@ class OpsStore:
         })
         self._set(self._stats, "recent_errors", errors[-100:])
 
-    def mark_gpu_warmup(self) -> None:
-        self._set(self._stats, "gpu_last_warmup_ts", time.time())
-
-    def mark_gpu_ready(self) -> None:
-        self._set(self._stats, "gpu_last_ready_ts", time.time())
-
-    def get_gpu_status(self) -> Dict[str, Any]:
-        cfg = self.get_config()
+    def mark_gpu_warmup(self, worker: str = "14b") -> None:
         now = time.time()
-        demo_until = float(cfg.get("demo_mode_until") or 0.0)
-        demo_started = float(cfg.get("demo_started_ts") or 0.0)
-        demo_active = demo_until > now
-        window = int(cfg.get("demo_scaledown_window", 300)) if demo_active else int(cfg.get("default_scaledown_window", 360))
-        last_ready = float(self._get(self._stats, "gpu_last_ready_ts", 0.0) or 0.0)
-        last_warm = float(self._get(self._stats, "gpu_last_warmup_ts", 0.0) or 0.0)
+        self._set(self._stats, "gpu_last_warmup_ts", now)
+        if worker in ("7b", "both"):
+            self._set(self._stats, "gpu_last_warmup_7b_ts", now)
+        if worker in ("14b", "both"):
+            self._set(self._stats, "gpu_last_warmup_14b_ts", now)
+
+    def mark_gpu_ready(self, worker: str = "14b") -> None:
+        now = time.time()
+        self._set(self._stats, "gpu_last_ready_ts", now)
+        if worker in ("7b", "both"):
+            self._set(self._stats, "gpu_last_ready_7b_ts", now)
+        if worker in ("14b", "both"):
+            self._set(self._stats, "gpu_last_ready_14b_ts", now)
+
+    def _worker_state(self, ready_key: str, warm_key: str, window: int, demo_active: bool, demo_started: float) -> Dict[str, Any]:
+        now = time.time()
+        last_ready = float(self._get(self._stats, ready_key, 0.0) or 0.0)
+        last_warm = float(self._get(self._stats, warm_key, 0.0) or 0.0)
         warm_window_ok = last_ready > 0 and (now - last_ready) <= window
         demo_booted_ok = demo_active and last_ready > 0 and (last_ready >= demo_started or warm_window_ok)
         if warm_window_ok or demo_booted_ok:
@@ -495,10 +985,37 @@ class OpsStore:
             state = "sleeping"
         return {
             "state": state,
-            "demo_active": demo_active,
-            "demo_remaining_sec": max(0, int(demo_until - now)) if demo_active else 0,
             "warming_elapsed_sec": max(0, int(now - last_warm)) if state == "warming" else 0,
             "last_ready_ts": last_ready,
+            "scaledown_window": window,
+        }
+
+    def get_gpu_status(self) -> Dict[str, Any]:
+        cfg = self.get_config()
+        now = time.time()
+        demo_until = float(cfg.get("demo_mode_until") or 0.0)
+        demo_started = float(cfg.get("demo_started_ts") or 0.0)
+        demo_active = demo_until > now
+        win_14b = int(cfg.get("demo_scaledown_window", 300)) if (demo_active and cfg.get("demo_warm_14b", True)) else int(cfg.get("gpu_14b_scaledown_window", 360))
+        win_7b = int(cfg.get("demo_scaledown_window", 300)) if (demo_active and cfg.get("demo_warm_7b", False)) else int(cfg.get("gpu_7b_scaledown_window", 120))
+        w14 = self._worker_state("gpu_last_ready_14b_ts", "gpu_last_warmup_14b_ts", win_14b, demo_active and bool(cfg.get("demo_warm_14b", True)), demo_started)
+        if w14["state"] == "sleeping":
+            # Backward compatibility with legacy key gpu_last_ready_ts
+            legacy_14 = self._worker_state("gpu_last_ready_ts", "gpu_last_warmup_ts", win_14b, demo_active, demo_started)
+            if legacy_14["state"] != "sleeping":
+                w14 = legacy_14
+        w7 = self._worker_state("gpu_last_ready_7b_ts", "gpu_last_warmup_7b_ts", win_7b, demo_active and bool(cfg.get("demo_warm_7b", False)), demo_started)
+        overall_state = "ready" if ("ready" in (w14["state"], w7["state"])) else ("warming" if "warming" in (w14["state"], w7["state"]) else "sleeping")
+        return {
+            "state": overall_state,
+            "demo_active": demo_active,
+            "demo_remaining_sec": max(0, int(demo_until - now)) if demo_active else 0,
+            "warming_elapsed_sec": max(w14["warming_elapsed_sec"], w7["warming_elapsed_sec"]),
+            "last_ready_ts": max(w14["last_ready_ts"], w7["last_ready_ts"]),
+            "workers": {
+                "14b": w14,
+                "7b": w7,
+            },
         }
 
     def get_daily_series(self, days: int = 14) -> List[Dict[str, Any]]:
@@ -508,10 +1025,19 @@ class OpsStore:
             d_str = (now - timedelta(days=offset)).strftime("%Y-%m-%d")
             day = self._get(self._stats, f"day:{d_str}", None) or {}
             q = int(day.get("queries", 0))
+            q7 = int(day.get("queries_7b", 0))
+            q14 = int(day.get("queries_14b", 0))
+            qc = int(day.get("queries_compare", 0))
+            if q > 0 and (q7 + q14 + qc) == 0:
+                q14 = q
+            gpu_usd = round(q7 * 0.0010 + q14 * 0.0016 + qc * 0.0026, 4)
             series.append({
                 "date": d_str,
                 "queries": q,
-                "estimated_gpu_usd": round(q * 0.0012, 4),
+                "queries_7b": q7,
+                "queries_14b": q14,
+                "queries_compare": qc,
+                "estimated_gpu_usd": gpu_usd,
                 "unique_ips": len(day.get("ips") or []),
                 "unique_users": len(day.get("users") or []),
                 "errors_429": int(day.get("errors_429", 0)),
@@ -524,6 +1050,34 @@ class OpsStore:
         series = self.get_daily_series(14)
         today = series[-1]
         users = self.list_users()
+        orders = self.list_orders()
+
+        plan_dist = {PLAN_FREE: 0, PLAN_PLUS: 0, PLAN_PRO: 0}
+        for u in users:
+            p = str(u.get("plan") or PLAN_FREE)
+            plan_dist[p] = plan_dist.get(p, 0) + 1
+
+        usage = dict(self._get(self._stats, "model_usage", None) or {"7b": 0, "14b": 0, "compare": 0})
+        u7 = int(usage.get("7b", 0))
+        u14 = int(usage.get("14b", 0))
+        uc = int(usage.get("compare", 0))
+        u_total = max(1, u7 + u14 + uc)
+
+        now_ts = time.time()
+        approved_orders = [o for o in orders if o.get("status") == "APPROVED"]
+        mrr_vnd = sum(
+            int(o.get("amount_vnd") or 0)
+            for o in approved_orders
+            if (now_ts - float(o.get("reviewed_ts") or o.get("created_ts") or 0.0)) <= 30 * 86400.0
+        )
+        total_revenue_vnd = sum(int(o.get("amount_vnd") or 0) for o in approved_orders)
+        total_gpu_usd = round(u7 * 0.0010 + u14 * 0.0016 + uc * 0.0026, 4)
+        usd_rate = int(cfg.get("usd_to_vnd_rate", 25500))
+        estimated_gpu_vnd = int(round(total_gpu_usd * usd_rate))
+        gross_profit_vnd = total_revenue_vnd - estimated_gpu_vnd
+        gross_margin_pct = round(100.0 * gross_profit_vnd / total_revenue_vnd, 1) if total_revenue_vnd > 0 else 0.0
+        paying_users = plan_dist[PLAN_PLUS] + plan_dist[PLAN_PRO]
+
         return {
             "config": cfg,
             "gpu": self.get_gpu_status(),
@@ -531,10 +1085,37 @@ class OpsStore:
             "daily_series": series,
             "recent_errors": list(reversed(self._get(self._stats, "recent_errors", [])))[:40],
             "recent_txns": list(reversed(self._get(self._stats, "recent_txns", [])))[:40],
+            "plans": self.get_plan_catalog(cfg),
+            "orders": orders[:60],
             "user_summary": {
                 "total_users": len(users),
                 "active_users": sum(1 for u in users if not u["locked"]),
                 "total_credits_remaining": sum(u["credits"] for u in users),
+            },
+            "business_analytics": {
+                "plan_distribution": plan_dist,
+                "paying_users": paying_users,
+                "model_usage": {
+                    "7b": u7,
+                    "14b": u14,
+                    "compare": uc,
+                    "total": u7 + u14 + uc,
+                    "pct_7b": round(100.0 * u7 / u_total, 1),
+                    "pct_14b": round(100.0 * u14 / u_total, 1),
+                    "pct_compare": round(100.0 * uc / u_total, 1),
+                },
+                "orders_summary": {
+                    "pending": sum(1 for o in orders if o.get("status") == "PENDING"),
+                    "approved": len(approved_orders),
+                    "rejected": sum(1 for o in orders if o.get("status") == "REJECTED"),
+                },
+                "mrr_vnd": mrr_vnd,
+                "total_revenue_vnd": total_revenue_vnd,
+                "estimated_gpu_usd": total_gpu_usd,
+                "estimated_gpu_vnd": estimated_gpu_vnd,
+                "gross_profit_vnd": gross_profit_vnd,
+                "gross_margin_pct": gross_margin_pct,
+                "arpu_vnd": int(round(mrr_vnd / paying_users)) if paying_users > 0 else 0,
             },
         }
 

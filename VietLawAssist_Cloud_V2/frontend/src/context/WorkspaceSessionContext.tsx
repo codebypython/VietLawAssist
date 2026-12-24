@@ -397,7 +397,7 @@ function useNotebook() {
   }
   async function submit(
     retry?: Turn,
-    override?: { query: string; mode?: string; followUpMode?: import("../api/types").FollowUpMode },
+    override?: { query: string; mode?: string; followUpMode?: import("../api/types").FollowUpMode; modelType?: string; clearDraft?: boolean },
   ) {
     const { id, serverId, mode, action, draft } = active;
     const query = (override?.query ?? retry?.query ?? draft).trim();
@@ -415,6 +415,7 @@ function useNotebook() {
       return;
     const ctrl = new AbortController();
     requests.current.set(id, ctrl);
+    const chosenModel = override?.modelType ?? retry?.modelType;
     const turn: Turn = {
       id: localId(),
       query,
@@ -422,6 +423,7 @@ function useNotebook() {
       state: "waiting",
       mode: override?.mode ?? retry?.mode ?? mode,
       action: retry?.action ?? action,
+      modelType: chosenModel,
       notice: coordinate && studyWrites.writing ? "Đang lưu giáo trình trước khi gửi" : "Đang gửi đề",
       startedAt: Date.now(),
     };
@@ -431,7 +433,7 @@ function useNotebook() {
         s.turns[s.turns.length - 1]?.id === last.id
         ? [...s.turns.slice(0, -1), turn]
         : [...s.turns, turn],
-      draft: override ? s.draft : retry && s.draft !== query ? s.draft : "",
+      draft: (override && !override.clearDraft) ? s.draft : retry && s.draft !== query ? s.draft : "",
       action: "auto",
       title: s.turns.length || s.custom ? s.title : titleFrom(query),
     }));
@@ -452,6 +454,26 @@ function useNotebook() {
       if (sid && portal && features.account_history) submitted = { ...active, serverId: sid };
       const previous = submitted;
       started = true;
+      if (chosenModel === "compare") {
+        changeTurn(id, turn.id, { notice: "Đang chạy song song VietLaw 7B & VietLaw 14B..." });
+        const cmp = await apiClient.compareModels({
+          query,
+          archetypeMode: turn.mode,
+          sessionId: sid ?? null,
+          signal: ctrl.signal,
+        });
+        changeTurn(id, turn.id, {
+          state: "done",
+          notice: undefined,
+          modelType: "compare",
+          compareResult: cmp,
+          answer: cmp.right_14b.answer,
+        });
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("vietlaw:ops-refresh"));
+        }
+        return;
+      }
       const result = await withSavedReply(
         ctrl.signal,
         (signal) =>
@@ -460,6 +482,7 @@ function useNotebook() {
             requestId: turn.requestId,
             sessionId: sid ?? null,
             messages: priorHistory(active),
+            modelType: chosenModel,
             archetypeMode: turn.mode,
             inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
             followUpMode: override?.followUpMode ?? "none",

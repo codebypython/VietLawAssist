@@ -2,6 +2,7 @@ import { legalUpdate } from "./legal-update.ts";
 import type {
   CaseAction,
   ChatResult,
+  CompareResult,
   Hit,
   SymbolicAnchor,
   Provenance,
@@ -29,6 +30,8 @@ export type Turn = {
   requestId?: string;
   expired?: boolean;
   answer?: string;
+  compareResult?: CompareResult;
+  modelType?: string;
   anchor?: SymbolicAnchor;
   provenance?: Provenance;
   telemetry?: Telemetry;

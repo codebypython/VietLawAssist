@@ -1,5 +1,48 @@
+export type PlanId = "FREE" | "PLUS" | "PRO";
+export type ModelMode = "vietlaw-7b" | "vietlaw-14b" | "compare";
+
+export interface PlanCapabilities {
+  id: PlanId;
+  name: string;
+  badge: string;
+  price_vnd: number;
+  cycle_days: number;
+  cycle_credits: number;
+  allowed_models: string[];
+  default_model: string;
+  allow_compare: boolean;
+  cost_7b: number;
+  cost_14b: number | null;
+  cost_compare: number | null;
+  min_limit: number;
+  hr_limit: number;
+  max_sessions: number | null;
+  export_word_pdf: boolean;
+  export_ab_report: boolean;
+}
+
+export interface UpgradeOrder {
+  order_id: string;
+  username: string;
+  from_plan: PlanId;
+  target_plan: "PLUS" | "PRO";
+  amount_vnd: number;
+  credits_grant: number;
+  duration_days: number;
+  payment_method: string;
+  transfer_note: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  created_at: string;
+  reviewed_at?: string | null;
+  admin_note?: string;
+}
+
 export interface OpsUser {
   username: string;
+  plan?: PlanId;
+  plan_expires_at?: number;
+  plan_expires_iso?: string | null;
+  plan_capabilities?: PlanCapabilities;
   credits: number;
   total_used: number;
   locked: boolean;
@@ -13,12 +56,27 @@ export interface OpsUser {
     actor: string;
     note: string;
   }>;
+  invoices?: Array<{
+    order_id: string;
+    plan: string;
+    amount_vnd: number;
+    credits_grant: number;
+    issued_at: string;
+    expires_at: string;
+  }>;
 }
 
 export interface AuthMeResponse {
   ops_enabled: boolean;
   authenticated: boolean;
   user: OpsUser | null;
+  plans?: Record<PlanId, PlanCapabilities>;
+  features?: {
+    enable_7b_worker: boolean;
+    enable_14b_worker: boolean;
+    enable_ab_compare: boolean;
+  };
+  pending_orders_count?: number;
   allow_self_register: boolean;
   signup_bonus_credits: number;
   auto_warmup_on_focus: boolean;
@@ -38,6 +96,36 @@ export interface OpsConfig {
   demo_mode_until: number;
   demo_scaledown_window: number;
   default_scaledown_window: number;
+  enable_7b_worker?: boolean;
+  enable_14b_worker?: boolean;
+  enable_ab_compare?: boolean;
+  demo_warm_14b?: boolean;
+  demo_warm_7b?: boolean;
+  gpu_7b_scaledown_window?: number;
+  gpu_14b_scaledown_window?: number;
+  plus_price_vnd?: number;
+  plus_credits?: number;
+  plus_14b_cost?: number;
+  pro_price_vnd?: number;
+  pro_credits?: number;
+  pro_14b_cost?: number;
+  pro_ab_cost?: number;
+  usd_to_vnd_rate?: number;
+  free_min_limit?: number;
+  free_hr_limit?: number;
+  free_max_sessions?: number;
+  plus_min_limit?: number;
+  plus_hr_limit?: number;
+  plus_max_sessions?: number;
+  pro_min_limit?: number;
+  pro_hr_limit?: number;
+}
+
+export interface WorkerGpuState {
+  state: "sleeping" | "warming" | "ready";
+  warming_elapsed_sec: number;
+  last_ready_ts: number;
+  scaledown_window: number;
 }
 
 export interface GpuStatus {
@@ -46,6 +134,10 @@ export interface GpuStatus {
   demo_remaining_sec: number;
   warming_elapsed_sec?: number;
   last_ready_ts: number;
+  workers?: {
+    "14b": WorkerGpuState;
+    "7b": WorkerGpuState;
+  };
 }
 
 export interface DailyStat {
@@ -58,11 +150,40 @@ export interface DailyStat {
   errors_500: number;
 }
 
+export interface BusinessAnalytics {
+  plan_distribution: Record<PlanId, number>;
+  paying_users: number;
+  model_usage: {
+    "7b": number;
+    "14b": number;
+    compare: number;
+    total: number;
+    pct_7b: number;
+    pct_14b: number;
+    pct_compare: number;
+  };
+  orders_summary: {
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  mrr_vnd: number;
+  total_revenue_vnd: number;
+  estimated_gpu_usd: number;
+  estimated_gpu_vnd: number;
+  gross_profit_vnd: number;
+  gross_margin_pct: number;
+  arpu_vnd: number;
+}
+
 export interface AdminDashboardData {
   config: OpsConfig;
   gpu: GpuStatus;
   today: DailyStat;
   daily_series: DailyStat[];
+  plans?: Record<PlanId, PlanCapabilities>;
+  orders?: UpgradeOrder[];
+  business_analytics?: BusinessAnalytics;
   recent_errors: Array<{
     ts: string;
     status: number;
@@ -138,10 +259,31 @@ export const opsApi = {
   logout() {
     return opsFetch<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
   },
-  warmup() {
-    return opsFetch<{ triggered: boolean }>("/api/v1/warmup", { method: "POST" }).catch(() => ({
+  warmup(modelType?: string) {
+    return opsFetch<{ triggered: boolean }>("/api/v1/warmup", {
+      method: "POST",
+      body: JSON.stringify(modelType ? { model_type: modelType } : {}),
+    }).catch(() => ({
       triggered: false,
     }));
+  },
+  getPlans() {
+    return opsFetch<{
+      plans: Record<PlanId, PlanCapabilities>;
+      benchmark: {
+        "7b": { label: string; qa50_mean: number; qa50_pass_pct: number; eval140_pass_pct: number };
+        "14b": { label: string; qa50_mean: number; qa50_pass_pct: number; eval140_pass_pct: number };
+      };
+    }>("/api/v1/billing/plans");
+  },
+  listMyOrders() {
+    return opsFetch<{ orders: UpgradeOrder[]; invoices: NonNullable<OpsUser["invoices"]> }>("/api/v1/billing/orders");
+  },
+  createOrder(target_plan: "PLUS" | "PRO", payment_method = "vietqr_demo") {
+    return opsFetch<{ ok: boolean; order: UpgradeOrder }>("/api/v1/billing/orders", {
+      method: "POST",
+      body: JSON.stringify({ target_plan, payment_method }),
+    });
   },
   adminLogin(password: string) {
     return opsFetch<{ ok: boolean }>("/api/v1/admin/login", {
@@ -161,16 +303,47 @@ export const opsApi = {
       body: JSON.stringify(patch),
     });
   },
-  adminSetDemoMode(enabled: boolean, duration_minutes = 60) {
+  adminSetDemoMode(enabled: boolean, duration_minutes = 60, warm_14b?: boolean, warm_7b?: boolean) {
     return opsFetch<{ ok: boolean; config: OpsConfig; gpu: GpuStatus }>("/api/v1/admin/demo-mode", {
       method: "POST",
-      body: JSON.stringify({ enabled, duration_minutes }),
+      body: JSON.stringify({ enabled, duration_minutes, warm_14b, warm_7b }),
     });
   },
-  adminWarmup() {
-    return opsFetch<{ ok: boolean; triggered: boolean; gpu: GpuStatus }>("/api/v1/admin/warmup", {
+  adminWarmup(target: "14b" | "7b" | "both" = "14b") {
+    return opsFetch<{ ok: boolean; triggered: boolean; target?: string; gpu: GpuStatus }>("/api/v1/admin/warmup", {
       method: "POST",
+      body: JSON.stringify({ target }),
     });
+  },
+  adminListOrders(status = "") {
+    return opsFetch<{ orders: UpgradeOrder[] }>(`/api/v1/admin/orders?status=${encodeURIComponent(status)}`);
+  },
+  adminReviewOrder(orderId: string, action: "approve" | "reject", note = "") {
+    return opsFetch<{ ok: boolean; order: UpgradeOrder; user: OpsUser | null }>(
+      `/api/v1/admin/orders/${encodeURIComponent(orderId)}/review`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action, note }),
+      },
+    );
+  },
+  adminSetUserPlan(
+    username: string,
+    payload: { plan: PlanId; grant_cycle_credits: boolean; duration_days: number; note: string },
+  ) {
+    return opsFetch<{ ok: boolean; user: OpsUser }>(
+      `/api/v1/admin/users/${encodeURIComponent(username)}/plan`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  adminSeedDemoAccounts() {
+    return opsFetch<{ ok: boolean; accounts: Array<OpsUser & { demo_password: string }> }>(
+      "/api/v1/admin/seed-demo-accounts",
+      { method: "POST" },
+    );
   },
   adminListUsers(q = "") {
     return opsFetch<{ users: OpsUser[] }>(`/api/v1/admin/users?q=${encodeURIComponent(q)}`);
