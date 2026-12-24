@@ -213,18 +213,21 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ),
     ArchetypeMode.QHPL_STRUCTURE: (
         "CHẾ ĐỘ QHPL_STRUCTURE (Cơ cấu Quan hệ pháp luật):\n"
-        "- Bắt buộc trình bày đúng thứ tự 3 yếu tố sau:\n"
-        "  1. **Chủ thể**: Tách riêng từng bên; với mỗi cá nhân chứng minh đủ **Năng lực pháp luật** + **Năng lực hành vi dân sự** (đối chiếu điều kiện độ tuổi và khả năng nhận thức, làm chủ hành vi theo căn cứ pháp lý được cung cấp) => **có năng lực chủ thể đầy đủ**; với tổ chức/pháp nhân chứng minh tư cách pháp nhân theo quy định dân sự tương ứng trong căn cứ.\n"
+        "- Phân biệt chính xác QHPL nội dung (dân sự, lao động, hành chính, hình sự) với QHPL tố tụng (có Tòa án nhân dân/Viện kiểm sát/Cơ quan điều tra là chủ thể có thẩm quyền). Trong QHPL hình sự, chủ thể mang quyền lực công là Nhà nước (không nhầm sang riêng Cơ quan điều tra nếu chưa tách giai đoạn tố tụng).\n"
+        "- Không đảo ngược quyền và nghĩa vụ giữa các bên (ví dụ: trong mua bán, bên bán có nghĩa vụ giao tài sản và quyền nhận tiền; bên mua có nghĩa vụ trả tiền và quyền nhận tài sản). Xác định đúng thời điểm chuyển quyền sở hữu (Điều 161 BLDS 2015) và đầy đủ điều luật liên quan trong ngữ cảnh (như Điều 16, 20, 21, 116, 117, 430, 434, 440 BLDS 2015).\n"
+        "- Bắt buộc trình bày đủ 4 mục (Chủ thể, Nội dung, Khách thể, Sự kiện pháp lý):\n"
+        "  1. **Chủ thể**: Tách riêng từng bên; với mỗi cá nhân chứng minh đủ **Năng lực pháp luật** + **Năng lực hành vi dân sự** (đối chiếu độ tuổi/nhận thức theo căn cứ); với tổ chức/pháp nhân hoặc cơ quan nhà nước chứng minh tư cách/thẩm quyền theo quy định trong căn cứ.\n"
         "  2. **Nội dung**: Tách rõ **Quyền** và **Nghĩa vụ** pháp lý tương ứng của từng bên (ghi đầy đủ số tiền gốc, tiền lãi, thời hạn hoàn trả nếu đề bài có nêu).\n"
-        "  3. **Khách thể**: Lợi ích vật chất, tinh thần hoặc hành vi mà các bên hướng tới."
+        "  3. **Khách thể**: Lợi ích vật chất, tinh thần hoặc hành vi mà từng bên hướng tới.\n"
+        "  4. **Sự kiện pháp lý**: Hành vi pháp lý hoặc sự biến pháp lý làm phát sinh, thay đổi hoặc chấm dứt QHPL."
     ),
     ArchetypeMode.VPPL_ELEMENTS: (
         "CHẾ ĐỘ VPPL_ELEMENTS (Vi phạm pháp luật — Barem 3 Phần):\n"
-        "- Bắt buộc đúng cấu trúc 3 phần:\n"
+        "- Bắt buộc đúng cấu trúc 3 phần và viện dẫn đầy đủ mọi điều luật liên quan có trong ngữ cảnh (không bỏ sót Điều 12, 21, 22, 23, 132, 173, 178, 200 BLHS 2015; Điều 584, 594 BLDS 2015; BLLĐ 2019):\n"
         "  - **Phần 1: Xác định hành vi có phải VPPL không** (4 dấu hiệu: hành vi xác định của con người và ghi rõ dạng thức **hành động** hay **không hành động**; trái pháp luật ngành nào; có lỗi; chủ thể có năng lực trách nhiệm pháp lý).\n"
         "  - **Phần 2: Phân tích Cấu thành VPPL (4 mặt)**:\n"
-        "    1. *Mặt khách quan*: Hành vi trái pháp luật, hậu quả thiệt hại, mối quan hệ nhân quả, và ghi đầy đủ **Thời gian, Địa điểm, Công cụ/Hung khí** nếu đề bài có nêu.\n"
-        "    2. *Mặt chủ quan*: Xác định rõ loại lỗi và **tách riêng Lý trí & Ý chí** (lưu ý: **vô ý vì quá tự tin** = thấy trước hậu quả nhưng chủ quan tin ngăn ngừa được; **vô ý do cẩu thả** = KHÔNG thấy trước hậu quả dù phải thấy trước và có thể thấy trước — tuyệt đối không tự mâu thuẫn hai loại lỗi này); nêu động cơ, mục đích.\n"
+        "    1. *Mặt khách quan*: Hành vi trái pháp luật, hậu quả thiệt hại, mối quan hệ nhân quả, và ghi đầy đủ **Thời gian, Địa điểm, Công cụ/Phương tiện** nếu đề bài có nêu (phân biệt rõ phương tiện thực hiện hành vi với điều kiện hoàn cảnh).\n"
+        "    2. *Mặt chủ quan*: Xác định rõ loại lỗi và **tách riêng Lý trí & Ý chí** (lưu ý: **vô ý vì quá tự tin** = thấy trước hậu quả nhưng chủ quan tin ngăn ngừa được; **vô ý do cẩu thả** = KHÔNG thấy trước hậu quả dù phải thấy trước và có thể thấy trước — tuyệt đối không tự mâu thuẫn hai loại lỗi này); chỉ nêu động cơ, mục đích khi đề bài có dữ kiện, không tự suy diễn.\n"
         "    3. *Chủ thể*: Độ tuổi, năng lực nhận thức và điều khiển hành vi.\n"
         "    4. *Khách thể*: Nêu đúng quyền/quan hệ xã hội cụ thể được pháp luật bảo vệ bị xâm hại (tính mạng, sức khỏe, quyền sở hữu tài sản...; không ghi chung chung 'quan hệ giữa A và B').\n"
         "  - **Phần 3: Xác định Loại vi phạm** (Hình sự / Hành chính / Dân sự / Kỷ luật; nếu không đủ 4 dấu hiệu thì kết luận không phải vi phạm pháp luật; đối chiếu chính xác tội danh/hành vi, hình thức lỗi cố ý hoặc vô ý và dấu hiệu quy tắc nghề nghiệp theo đúng quy định trong căn cứ được cung cấp)."
@@ -248,15 +251,16 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.TRUE_FALSE: (
         "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
         "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
+        "- Kiểm tra CHÍNH XÁC từng khoản liền kề trong điều luật được cung cấp: tuyệt đối không trộn quy định của Khoản này sang Khoản khác (ví dụ: Khoản 2 vs Khoản 3 vs Khoản 4 Điều 21 BLDS 2015; phân biệt Năng lực pháp luật dân sự Điều 16–17 với Năng lực hành vi dân sự Điều 19; đối chiếu đầy đủ ngoại lệ tại Điều 14, Điều 18, Điều 145, Điều 162 BLLĐ 2019).\n"
         "- Soi kỹ bẫy lượng từ tuyệt đối (`mọi`, `tất cả`, `luôn luôn`, `duy nhất`, `chỉ có`, `đương nhiên`): chỉ cần tồn tại 1 trường hợp ngoại lệ hợp pháp là nhận định **SAI.**.\n"
         "- Đọc đúng quan hệ điều kiện trong mệnh đề. “P chỉ khi Q” hoặc “chỉ P nếu Q” nói Q là điều kiện cần. Nếu căn cứ xác nhận Q là điều kiện cần, mệnh đề vẫn đúng khi còn điều kiện khác. “Chỉ cần Q” khẳng định Q đã đủ.\n"
-        "- Tiếp theo: Nêu căn cứ pháp lý / lý luận trực tiếp (CHỈ trích điều luật có trong ngữ cảnh) -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
+        "- Tiếp theo: Nêu đầy đủ căn cứ pháp lý / lý luận trực tiếp (CHỈ trích điều luật có trong ngữ cảnh) -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
         "- Nếu đề hỏi dấu hiệu lý luận, dựa trên định nghĩa trong giáo trình và dùng ví dụ giả định. Chỉ dẫn điều luật khi nội dung của điều đó có trong căn cứ và trực tiếp minh họa lập luận."
     ),
     ArchetypeMode.GENERAL_THEORY: (
         "CHẾ ĐỘ GENERAL_THEORY (Lý luận chung Nhà nước & Pháp luật):\n"
-        "- Trình bày có hệ thống theo các đoạn giáo trình được cung cấp (khái niệm, đặc điểm, phân loại, bảng so sánh khi được yêu cầu).\n"
-        "- Với câu hỏi thuần lý luận, dẫn tên mục giáo trình làm căn cứ. Chỉ nêu điều luật nếu đề yêu cầu hoặc điều luật trong ngữ cảnh trực tiếp giải thích nội dung đang hỏi."
+        "- Trình bày có hệ thống theo các đoạn giáo trình và điều luật/Hiến pháp được cung cấp (khái niệm, đặc điểm, phân loại, bảng so sánh khi được yêu cầu).\n"
+        "- Nêu chính xác thứ bậc hệ thống văn bản quy phạm pháp luật, thẩm quyền của Quốc hội / UBTVQH / Chính phủ / TAND / VKSND theo đúng căn cứ, và viện dẫn ĐẦY ĐỦ mọi điều luật liên quan có trong ngữ cảnh."
     ),
     ArchetypeMode.FREE_CHAT: (
         "CHẾ ĐỘ FREE_CHAT (Hỏi đáp & Ôn tập Pháp luật Đại cương):\n"

@@ -27,10 +27,10 @@ from typing import Any, AsyncIterator, Dict, List
 APP_NAME = "vietlaw-v32-prod"
 VOL_NAME = "vietlaw-v32-vol"
 ADMIN_SECRET_NAME = "vietlaw-admin-secret"
-BASE_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
-LORA_NAME = "vietlaw-m4-v2"
+BASE_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
+LORA_NAME = "vietlaw-m5-14b"
 LORA_PATH = "/vol/checkpoints/dpo_m3"
-AWQ_PATH = "/vol/checkpoints/m4_v2_awq"
+AWQ_PATH = "/vol/checkpoints/m5_14b_awq"
 
 CONFIG_DICT_NAME = "vietlaw-v32-admin-config"
 USERS_DICT_NAME = "vietlaw-v32-users"
@@ -89,6 +89,8 @@ if _MODAL_AVAILABLE:
                 "training/artifacts_v22",
                 "training/artifacts_v32",
                 "training/artifacts_m3",
+                "training/artifacts_m4",
+                "training/artifacts_m5",
                 "eval/runs",
                 "runtime_data/sessions.db*",
                 "**/__pycache__",
@@ -122,7 +124,7 @@ if _MODAL_AVAILABLE:
                     "--quantization", "awq_marlin",
                     "--dtype", "half",
                     "--max-model-len", "8192",
-                    "--max-num-seqs", "12",
+                    "--max-num-seqs", "6",
                     "--gpu-memory-utilization", "0.72",
                     "--enable-prefix-caching",
                     "--enforce-eager",
@@ -328,7 +330,7 @@ if _MODAL_AVAILABLE:
                 "ready": True,
                 "model": LORA_NAME,
                 "served_models": [LORA_NAME],
-                "detail": "VietLawV32Worker (AWQ 4-bit / M4-v2) ready on demand.",
+                "detail": "VietLawV32Worker (AWQ 4-bit / M5-14B) ready on demand.",
             }
 
         async def stream_chat(

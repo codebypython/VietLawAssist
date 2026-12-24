@@ -90,7 +90,7 @@ if _MODAL_AVAILABLE:
     @app.function(
         name="vllm_eval_140",
         image=vllm_eval_image,
-        gpu="L4",
+        gpu=["L4", "A10G"],
         timeout=1800,
         volumes={"/vol": vol},
         secrets=[modal.Secret.from_name("huggingface-secret")] if os.getenv("USE_HF_SECRET") == "1" else [],
@@ -99,6 +99,7 @@ if _MODAL_AVAILABLE:
         adapter_path: Optional[str],
         tag: str,
         eval_mode: str = "full",
+        awq_model_path: Optional[str] = None,
     ) -> Dict[str, Any]:
         sys.path.insert(0, "/app")
         import torch
@@ -117,6 +118,7 @@ if _MODAL_AVAILABLE:
         from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
             IncompleteLegalFacts,
             run_criminal_age_verification,
+            run_hybrid_symbolic_analysis,
             run_inheritance_verification,
         )
         from VietLawAssist_Cloud_V2.rag.dense_index import BgeM3Encoder, CorpusSyncError, DenseIndex
@@ -165,7 +167,8 @@ if _MODAL_AVAILABLE:
             for item in data["items"]:
                 cases.append({**item, "source_set": fname})
 
-        tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL_ID, trust_remote_code=True)
+        tok_source = awq_model_path if (awq_model_path and Path(awq_model_path).exists()) else BASE_MODEL_ID
+        tokenizer = AutoTokenizer.from_pretrained(tok_source, trust_remote_code=True)
 
         # Phase 1: Hybrid RAG + Symbolic Anchors (full) or Raw Prompt (pure)
         prepared: List[Dict[str, Any]] = []
@@ -179,12 +182,17 @@ if _MODAL_AVAILABLE:
                 symbolic_anchor = None
                 if not bundle.abstain.should_abstain:
                     if resolved_mode.value == "CIVIL_INHERIT":
-                        try:
-                            symbolic_anchor = run_inheritance_verification(query=q).get("v2_result")
-                        except IncompleteLegalFacts as exc:
-                            conditional_guidance = build_conditional_guidance("CIVIL_INHERIT", q, missing_fields=list(exc.fields))
-                        except Exception:
-                            conditional_guidance = build_conditional_guidance("CIVIL_INHERIT", q)
+                        hyb = run_hybrid_symbolic_analysis(
+                            resolved_mode,
+                            q,
+                            db_path=db_path,
+                            llm_client=None,
+                            allow_llm_extractor=False,
+                        )
+                        if hyb.get("status") == "VERIFIED" and hyb.get("v2_result"):
+                            symbolic_anchor = hyb["v2_result"]
+                        elif hyb.get("conditional_guidance"):
+                            conditional_guidance = hyb["conditional_guidance"]
                     elif resolved_mode.value == "CRIMINAL_AGE":
                         try:
                             symbolic_anchor = run_criminal_age_verification(query=q, db_path=db_path).get("v2_result")
@@ -236,30 +244,54 @@ if _MODAL_AVAILABLE:
                 torch.cuda.empty_cache()
 
         # Phase 2: vLLM Batched Pass-1 Generation
-        use_lora = bool(adapter_path and Path(adapter_path).exists())
-        llm = LLM(
-            model=BASE_MODEL_ID,
-            dtype="half",
-            max_model_len=MAX_MODEL_LEN,
-            gpu_memory_utilization=0.90,
-            enforce_eager=True,
-            enable_lora=use_lora,
-            max_lora_rank=64,
-        )
-        lora_req = LoRARequest("vietlaw_v32", 1, adapter_path) if use_lora else None
+        use_awq = bool(awq_model_path and Path(awq_model_path).exists())
+        use_lora = (not use_awq) and bool(adapter_path and Path(adapter_path).exists())
+        if use_awq:
+            llm = LLM(
+                model=awq_model_path,
+                quantization="awq_marlin",
+                dtype="half",
+                max_model_len=MAX_MODEL_LEN,
+                max_num_seqs=6,
+                gpu_memory_utilization=0.85,
+                enable_prefix_caching=True,
+                enforce_eager=True,
+            )
+            lora_req = None
+        else:
+            llm = LLM(
+                model=BASE_MODEL_ID,
+                dtype="half",
+                max_model_len=MAX_MODEL_LEN,
+                gpu_memory_utilization=0.90,
+                enforce_eager=True,
+                enable_lora=use_lora,
+                max_lora_rank=64,
+            )
+            lora_req = LoRARequest("vietlaw_v32", 1, adapter_path) if use_lora else None
         sampling = SamplingParams(temperature=0.0, max_tokens=1100)
 
         prompts_to_run: List[str] = []
         prompt_indices: List[int] = []
         abstain_texts: Dict[int, str] = {}
+        deterministic_texts: Dict[int, str] = {}
         for idx, p in enumerate(prepared):
             bundle = p["bundle"]
+            sym_anc = p["symbolic_anchor"]
             if eval_mode == "full" and bundle is not None and bundle.abstain.should_abstain:
                 abstain_texts[idx] = (
                     "**[TỪ CHỐI TRẢ LỜI — NGOÀI PHẠM VI CĂN CỨ XÁC THỰC]**\n\n"
                     f"- **Lý do ({bundle.abstain.reason}):** {bundle.abstain.message_vi}\n"
                     "- Hệ thống từ chối suy đoán để tránh bịa điều luật ngoài kho dữ liệu đã xác minh."
                 )
+            elif (
+                eval_mode == "full"
+                and p["resolved_mode"].value == "CIVIL_INHERIT"
+                and isinstance(sym_anc, dict)
+                and sym_anc.get("status") == "VERIFIED"
+                and sym_anc.get("rendered_5step_answer")
+            ):
+                deterministic_texts[idx] = str(sym_anc["rendered_5step_answer"])
             else:
                 prompt_indices.append(idx)
                 prompts_to_run.append(p["prompt_text"])
@@ -278,11 +310,15 @@ if _MODAL_AVAILABLE:
         for idx, prep in enumerate(prepared):
             if idx in abstain_texts:
                 visible = abstain_texts[idx]
+            elif idx in deterministic_texts:
+                visible = deterministic_texts[idx]
             else:
                 visible = _strip_think_safely(pass1_raw_by_idx.get(idx, ""))
             pass1_visibles.append(visible)
             item = prep["item"]
             abstained = idx in abstain_texts
+            is_det = idx in deterministic_texts
+            allowed_ids = [d.doc_id for d in prep["bundle"].evidence] if prep["bundle"] is not None else []
             defects = inspect_answer_defects(
                 visible,
                 mode=prep["resolved_mode"].value,
@@ -290,10 +326,10 @@ if _MODAL_AVAILABLE:
                 symbolic_anchor=prep["symbolic_anchor"],
                 expected_verdict=gold_tf_verdicts.get(item["id"]),
                 abstained=abstained,
+                allowed_doc_ids=allowed_ids,
             )
             prep["pass1_defects"] = defects
-            if eval_mode == "full" and defects["needs_repair"] and not abstained:
-                allowed_ids = [d.doc_id for d in prep["bundle"].evidence] if prep["bundle"] is not None else []
+            if eval_mode == "full" and defects["needs_repair"] and not abstained and not is_det:
                 repair_msgs = build_self_repair_messages(
                     prep["msgs"],
                     visible,
@@ -498,7 +534,11 @@ if _MODAL_AVAILABLE:
         }
 
     @app.local_entrypoint()
-    def main(step: str = "ablation4"):
+    def main(step: str = "ablation4", awq_path: str = "/vol/checkpoints/m5_14b_awq", tag: str = "sft_m5_14b_full"):
+        if step == "m5":
+            print(f"Running M5 14B AWQ Eval on Modal L4 ({awq_path}, tag={tag})...")
+            print(json.dumps(vllm_eval_140.remote(None, tag, "full", awq_path), indent=2, ensure_ascii=False))
+            return
         if step == "m4":
             print("Launching M4 Eval in parallel on Modal L4 (sft_m4_v2_full, dpo_m4_full, dpo_m3_p1_full)...")
             handles = [

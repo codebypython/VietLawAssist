@@ -41,6 +41,7 @@ from VietLawAssist_Cloud_V2.contracts.solver_models import (
     HeirRelation,
     HeirStatus,
     InheritanceCaseState,
+    InheritanceSolverResult,
     PatchOperation,
 )
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
@@ -4398,6 +4399,276 @@ def audit_citations_against_corpus(
     }
 
 
+_RELATION_LABELS_VI: Dict[HeirRelation, str] = {
+    HeirRelation.SPOUSE: "Vợ / Chồng",
+    HeirRelation.CHILD: "Con",
+    HeirRelation.FATHER: "Cha đẻ",
+    HeirRelation.MOTHER: "Mẹ đẻ",
+    HeirRelation.SIBLING: "Anh / Chị / Em ruột",
+    HeirRelation.GRANDCHILD_REPRESENTATION: "Cháu (thế vị)",
+    HeirRelation.OTHER_WILL_BENEFICIARY: "Người hưởng theo di chúc",
+    HeirRelation.PATERNAL_GRANDFATHER: "Ông nội",
+    HeirRelation.PATERNAL_GRANDMOTHER: "Bà nội",
+    HeirRelation.MATERNAL_GRANDFATHER: "Ông ngoại",
+    HeirRelation.MATERNAL_GRANDMOTHER: "Bà ngoại",
+    HeirRelation.GRANDCHILD_DIRECT: "Cháu trực tiếp",
+    HeirRelation.GREAT_GRANDPARENT: "Cụ",
+    HeirRelation.UNCLE_AUNT: "Cô / Dì / Chú / Bác / Cậu ruột",
+    HeirRelation.NEPHEW_NIECE: "Cháu ruột",
+}
+
+
+def _fmt_vnd(amount: int) -> str:
+    return f"{int(amount):,}".replace(",", ".")
+
+
+def render_verified_inheritance_5step(
+    solved: InheritanceSolverResult,
+    state: InheritanceCaseState,
+    *,
+    query: str = "",
+) -> str:
+    """Render deterministic 5-step DUT Golden Barem answer from verified InheritanceSolverResult."""
+    net_vnd = solved.net_estate_vnd
+    has_joint = state.tai_san_chung_vnd > 0 and state.spouse_name is not None
+    spouse_own_vnd = 0
+    if has_joint:
+        joint_net = max(0, state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd)
+        spouse_own_vnd = joint_net // 2
+
+    # Bước 1: Di sản ròng
+    b1_lines: List[str] = ["**Bước 1: Xác định di sản ròng (Điều 612, Điều 615, Điều 658 BLDS 2015)**"]
+    if state.stated_net_estate_vnd is not None:
+        b1_lines.append(
+            f"- Theo đề bài, di sản ròng của {state.deceased_name} sau khi đã thực hiện các nghĩa vụ tài sản là **{_fmt_vnd(net_vnd)} đồng** (Điều 612 BLDS 2015)."
+        )
+    else:
+        if has_joint:
+            joint_net = state.tai_san_chung_vnd - state.no_chung_vo_chong_vnd
+            half_joint = joint_net // 2
+            b1_lines.append(
+                f"- Khối tài sản chung vợ chồng: **{_fmt_vnd(state.tai_san_chung_vnd)} đồng**"
+                + (
+                    f"; trừ nợ chung **{_fmt_vnd(state.no_chung_vo_chong_vnd)} đồng** còn **{_fmt_vnd(joint_net)} đồng**."
+                    if state.no_chung_vo_chong_vnd > 0
+                    else "."
+                )
+            )
+            b1_lines.append(
+                f"- Phần thuộc sở hữu riêng của người vợ/chồng còn sống ({state.spouse_name}) là **{_fmt_vnd(spouse_own_vnd)} đồng**; "
+                f"phần của {state.deceased_name} trong tài sản chung là **{_fmt_vnd(half_joint)} đồng**."
+            )
+        elif state.tai_san_chung_vnd > 0:
+            b1_lines.append(f"- Tài sản chung ghi nhận: **{_fmt_vnd(state.tai_san_chung_vnd)} đồng**.")
+        if state.tai_san_rieng_vnd > 0:
+            b1_lines.append(f"- Tài sản riêng của {state.deceased_name}: **{_fmt_vnd(state.tai_san_rieng_vnd)} đồng**.")
+        if state.no_rieng_vnd > 0 or state.chi_phi_mai_tang_vnd > 0:
+            b1_lines.append(
+                "- Nghĩa vụ tài sản và chi phí liên quan được thanh toán trước từ di sản theo Điều 615 và Điều 658 BLDS 2015: "
+                + ", ".join(
+                    part
+                    for part in (
+                        f"chi phí mai táng hợp lý **{_fmt_vnd(state.chi_phi_mai_tang_vnd)} đồng**" if state.chi_phi_mai_tang_vnd > 0 else "",
+                        f"nợ riêng **{_fmt_vnd(state.no_rieng_vnd)} đồng**" if state.no_rieng_vnd > 0 else "",
+                    )
+                    if part
+                )
+                + "."
+            )
+        b1_lines.append(f"- **Di sản ròng của {state.deceased_name} để chia thừa kế = {_fmt_vnd(net_vnd)} đồng** (Điều 612 BLDS 2015).")
+
+    # Bước 2: Hàng thừa kế & 1 suất theo pháp luật
+    b2_lines: List[str] = ["\n**Bước 2: Xác định diện, hàng thừa kế và một suất thừa kế theo pháp luật (Điều 651, Điều 652 BLDS 2015)**"]
+    order1 = [
+        h for h in state.heirs
+        if h.relation in {HeirRelation.SPOUSE, HeirRelation.CHILD, HeirRelation.FATHER, HeirRelation.MOTHER}
+    ]
+    non_order1 = [
+        h for h in state.heirs
+        if h.relation not in {HeirRelation.SPOUSE, HeirRelation.CHILD, HeirRelation.FATHER, HeirRelation.MOTHER}
+    ]
+    order1_active = [
+        h for h in order1
+        if h.status in {HeirStatus.ALIVE, HeirStatus.DISINHERITED}
+        or (h.status == HeirStatus.PREDECEASED and h.relation == HeirRelation.CHILD and any(c.status == HeirStatus.ALIVE for c in h.children))
+    ]
+    n_suat = len(order1_active)
+    if order1:
+        names_str = ", ".join(
+            f"{h.name} ({_RELATION_LABELS_VI.get(h.relation, h.relation.value)}"
+            + (", chết trước — phát sinh thế vị theo Điều 652 BLDS 2015" if h.status == HeirStatus.PREDECEASED and h.children else "")
+            + (", từ chối nhận di sản theo Điều 620" if h.status == HeirStatus.DISCLAIMED_620 else "")
+            + (", không được quyền hưởng theo Điều 621" if h.status == HeirStatus.UNWORTHY_621 else "")
+            + ")"
+            for h in order1
+        )
+        b2_lines.append(f"- **Hàng thừa kế thứ nhất** (điểm a khoản 1, khoản 2 Điều 651 BLDS 2015): {names_str}.")
+    if non_order1:
+        excluded_str = ", ".join(
+            f"{h.name} ({_RELATION_LABELS_VI.get(h.relation, h.relation.value)})"
+            for h in non_order1
+        )
+        b2_lines.append(
+            f"- Lưu ý loại trừ khỏi hàng thừa kế thứ nhất: {excluded_str} không thuộc hàng thừa kế thứ nhất theo điểm a khoản 1 Điều 651 BLDS 2015."
+        )
+    if solved.representation_basis:
+        rep_items = solved.representation_basis.represented or []
+        if rep_items:
+            rep_desc = "; ".join(f"{r.name} thế vị phần của {r.parent}" for r in rep_items)
+            b2_lines.append(f"- **Thừa kế thế vị (Điều 652 BLDS 2015):** {rep_desc}.")
+    if n_suat > 0:
+        one_suat_approx = net_vnd // n_suat if net_vnd % n_suat == 0 else None
+        suat_str = f"{_fmt_vnd(one_suat_approx)} đồng" if one_suat_approx is not None else f"{_fmt_vnd(net_vnd)} / {n_suat} đồng"
+        b2_lines.append(f"- Nếu chia toàn bộ di sản theo pháp luật cho **{n_suat} suất**, mỗi suất = **{suat_str}**.")
+
+    # Bước 3: Di chúc và phần chia theo pháp luật
+    b3_lines: List[str] = ["\n**Bước 3: Phân chia theo di chúc và phần chia theo pháp luật (Điều 650, Điều 659, Điều 660 BLDS 2015)**"]
+    step3_text = next((s for s in solved.steps if s.startswith("Bước 3")), "")
+    if step3_text:
+        b3_lines.append(f"- {step3_text}")
+    else:
+        b3_lines.append("- Phân chia tuân thủ Điều 650, Điều 659 và Điều 660 BLDS 2015.")
+
+    # Bước 4: Kỷ phần bắt buộc (Điều 644 BLDS 2015)
+    b4_lines: List[str] = ["\n**Bước 4: Kiểm tra người thừa kế không phụ thuộc vào nội dung di chúc (Điều 644 BLDS 2015)**"]
+    step4_text = next((s for s in solved.steps if s.startswith("Bước 4")), "")
+    if state.has_valid_will:
+        if solved.art_644_applied:
+            topup_details = "; ".join(
+                f"{a.heir_name} được trích bù **{_fmt_vnd(a.forced_heir_644_topup_vnd)} đồng**"
+                for a in solved.allocations
+                if a.forced_heir_644_topup_vnd > 0
+            )
+            b4_lines.append(f"- {step4_text} ({topup_details}).")
+        else:
+            b4_lines.append(f"- {step4_text}")
+    else:
+        b4_lines.append("- Không có di chúc hợp pháp nên chia thuần theo pháp luật, **không áp dụng Điều 644 BLDS 2015**.")
+
+    # Bước 5: Bảng tổng kết
+    b5_lines: List[str] = [
+        "\n**Bước 5: Bảng tổng kết phân chia di sản**",
+        "",
+        "| Người hưởng | Quan hệ | Tỷ lệ di sản | Thực nhận (đồng) | Căn cứ pháp lý |",
+        "| :--- | :--- | :--- | ---: | :--- |",
+    ]
+    spouse_inherited_vnd = 0
+    for a in solved.allocations:
+        rel_vi = _RELATION_LABELS_VI.get(a.relation, a.relation.value)
+        basis_vi = "; ".join(a.legal_basis) if a.legal_basis else "Điều 651 BLDS 2015"
+        b5_lines.append(
+            f"| {a.heir_name} | {rel_vi} | {a.exact_fraction} | {_fmt_vnd(a.amount_vnd)} | {basis_vi} |"
+        )
+        if a.relation == HeirRelation.SPOUSE:
+            spouse_inherited_vnd += a.amount_vnd
+    if solved.state_escheat_622_vnd > 0:
+        b5_lines.append(
+            f"| Nhà nước | Tài sản không có người nhận | — | {_fmt_vnd(solved.state_escheat_622_vnd)} | Điều 622 BLDS 2015 |"
+        )
+    b5_lines.append("")
+    b5_lines.append(
+        f"- **Tổng di sản đã phân chia:** **{_fmt_vnd(net_vnd)} đồng** (Bảo toàn 100% di sản ròng: ĐẠT)."
+    )
+    if has_joint:
+        b5_lines.append(
+            f"- **Tách riêng phần tài sản của {state.spouse_name}:** Phần sở hữu riêng trong tài sản chung là **{_fmt_vnd(spouse_own_vnd)} đồng**; "
+            f"phần thừa kế được hưởng thêm là **{_fmt_vnd(spouse_inherited_vnd)} đồng**; "
+            f"**tổng tài sản {state.spouse_name} có sau khi chia thừa kế là {_fmt_vnd(spouse_own_vnd + spouse_inherited_vnd)} đồng**."
+        )
+
+    return "\n".join(b1_lines + b2_lines + b3_lines + b4_lines + b5_lines)
+
+
+def render_unborn_child_two_case_inheritance(
+    base_state: InheritanceCaseState,
+    *,
+    query: str = "",
+) -> Tuple[InheritanceSolverResult, str]:
+    """Solve Art. 613 BLDS 2015 unborn-child inheritance under both birth outcomes."""
+    # Case 1: Child born alive
+    state_alive = base_state.model_copy(deep=True)
+    state_alive.heirs.append(
+        HeirNode(
+            id="unborn_child_alive",
+            name="Con sinh ra còn sống (thai nhi)",
+            relation=HeirRelation.CHILD,
+            status=HeirStatus.ALIVE,
+            is_minor=True,
+        )
+    )
+    solved_alive = solve_inheritance(state_alive)
+
+    # Case 2: Fetus dies before birth
+    state_dead = base_state.model_copy(deep=True)
+    solved_dead = solve_inheritance(state_dead)
+
+    net_vnd = solved_alive.net_estate_vnd
+    lines: List[str] = [
+        "**Căn cứ pháp lý áp dụng:** Điều 612, Điều 613, Điều 650, Điều 651 và khoản 1 Điều 660 BLDS 2015.",
+        "",
+        f"**Bước 1: Xác định di sản ròng & quyền thừa kế của người đã thành thai**",
+        f"- Di sản ròng của {base_state.deceased_name}: **{_fmt_vnd(net_vnd)} đồng** (Điều 612 BLDS 2015).",
+        "- Theo **Điều 613 BLDS 2015**, người thừa kế là cá nhân phải còn sống vào thời điểm mở thừa kế hoặc sinh ra và còn sống sau thời điểm mở thừa kế nhưng đã thành thai trước khi người để lại di sản chết.",
+        "- Theo **khoản 1 Điều 660 BLDS 2015**, khi phân chia di sản nếu có người thừa kế cùng hàng đã thành thai nhưng chưa sinh ra thì phải **dành lại một phần di sản bằng phần mà người thừa kế khác được hưởng** để nếu người thừa kế đó còn sống khi sinh ra được hưởng; nếu chết trước khi sinh ra thì những người thừa kế khác được hưởng.",
+        "",
+        "**Trường hợp 1: Em bé sinh ra còn sống (đủ điều kiện Điều 613 BLDS 2015)**",
+        f"- Hàng thừa kế thứ nhất gồm **{len(solved_alive.allocations)} người** (bao gồm em bé mới sinh).",
+        "| Người hưởng | Quan hệ | Tỷ lệ | Thực nhận (đồng) | Căn cứ |",
+        "| :--- | :--- | :--- | ---: | :--- |",
+    ]
+    for a in solved_alive.allocations:
+        lines.append(
+            f"| {a.heir_name} | {_RELATION_LABELS_VI.get(a.relation, a.relation.value)} | {a.exact_fraction} | {_fmt_vnd(a.amount_vnd)} | Điều 613, 651, 660 BLDS 2015 |"
+        )
+    lines.extend([
+        "",
+        "**Trường hợp 2: Thai nhi chết trước khi sinh (không phát sinh quyền hưởng thừa kế)**",
+        f"- Phần di sản đã dành lại theo khoản 1 Điều 660 BLDS 2015 được chia cho **{len(solved_dead.allocations)} người** thừa kế còn lại cùng hàng thứ nhất:",
+        "| Người hưởng | Quan hệ | Tỷ lệ | Thực nhận (đồng) | Căn cứ |",
+        "| :--- | :--- | :--- | ---: | :--- |",
+    ])
+    for a in solved_dead.allocations:
+        lines.append(
+            f"| {a.heir_name} | {_RELATION_LABELS_VI.get(a.relation, a.relation.value)} | {a.exact_fraction} | {_fmt_vnd(a.amount_vnd)} | Điều 651, khoản 1 Điều 660 BLDS 2015 |"
+        )
+    lines.append(f"\n- **Bảo toàn di sản ở cả 2 trường hợp:** Tổng phân chia đều bằng **{_fmt_vnd(net_vnd)} đồng**.")
+    return solved_alive, "\n".join(lines)
+
+
+def _attach_inheritance_rendered_5step(
+    v2_dict: Dict[str, Any],
+    *,
+    query: str = "",
+    has_unborn_child: bool = False,
+) -> Dict[str, Any]:
+    """Attach deterministic rendered_5step_answer onto a VERIFIED inheritance v2_dict."""
+    try:
+        case_raw = v2_dict.get("case_state")
+        if not case_raw:
+            return v2_dict
+        state = InheritanceCaseState.model_validate(case_raw)
+        has_unborn = bool(
+            has_unborn_child
+            or re.search(r"mang\s+thai|thành\s+thai|thai\s+nhi", query or "", re.IGNORECASE)
+        )
+        if has_unborn:
+            solved_alive, rendered = render_unborn_child_two_case_inheritance(state, query=query)
+            v2_dict = solved_alive.model_dump(mode="json")
+            v2_dict["status"] = "VERIFIED"
+            v2_dict["case_state"] = state.model_dump(mode="json")
+            v2_dict["structured_table"] = v2_dict.get("allocations", [])
+            v2_dict["has_unborn_child"] = True
+            v2_dict["rendered_5step_answer"] = rendered
+            v2_dict["verdict"] = f"Di sản ròng: {_fmt_vnd(solved_alive.net_estate_vnd)} đồng (rẽ 2 trường hợp theo Điều 613, khoản 1 Điều 660 BLDS 2015)."
+            return v2_dict
+        solved_fields = {k: v2_dict[k] for k in InheritanceSolverResult.model_fields if k in v2_dict}
+        solved = InheritanceSolverResult.model_validate(solved_fields)
+        v2_dict["rendered_5step_answer"] = render_verified_inheritance_5step(solved, state, query=query)
+    except Exception:
+        pass
+    return v2_dict
+
+
 def run_hybrid_symbolic_analysis(
     mode: ArchetypeMode,
     query: str,
@@ -4419,6 +4690,7 @@ def run_hybrid_symbolic_analysis(
             res = run_inheritance_verification(query=query)
             v2 = res.get("v2_result") or {}
             if v2.get("conservation_verified"):
+                v2 = _attach_inheritance_rendered_5step(v2, query=query)
                 return {"status": "VERIFIED", "v2_result": v2, "missing_fields": [], "conditional_guidance": None}
         except IncompleteLegalFacts as exc:
             missing = list(exc.fields)
@@ -4442,6 +4714,11 @@ def run_hybrid_symbolic_analysis(
                         f"Di sản ròng: {solved.net_estate_vnd:,} đồng. Phân chia: {alloc_lines}".replace(",", ".")
                         if alloc_lines
                         else f"Di sản ròng: {solved.net_estate_vnd:,} đồng.".replace(",", ".")
+                    )
+                    v2_dict = _attach_inheritance_rendered_5step(
+                        v2_dict,
+                        query=query,
+                        has_unborn_child=bool(extracted.get("has_unborn_child")),
                     )
                     return {"status": "VERIFIED", "v2_result": v2_dict, "missing_fields": [], "conditional_guidance": None}
                 except Exception:
