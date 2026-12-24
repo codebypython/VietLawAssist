@@ -44,7 +44,9 @@ const replayErrors = new Map([
   ["request_storage_unconfirmed", {status: 503, message: "Máy chủ chưa xác nhận lưu lượt. Hãy kiểm tra lại lịch sử."}],
   ["chat_interrupted", {status: 500, message: "Máy chủ chưa hoàn tất lượt này. Hãy kiểm tra lịch sử."}],
   ["auth_required", {status: 401, message: "Vui lòng đăng nhập hoặc đăng ký tài khoản để gửi câu hỏi AI."}],
-  ["insufficient_credits", {status: 402, message: "Ví lượt hỏi đã hết (0 lượt). Vui lòng liên hệ Admin để nạp thêm lượt."}],
+  ["insufficient_credits", {status: 402, message: "Ví lượt hỏi không đủ. Vui lòng nâng cấp gói hoặc nạp thêm lượt."}],
+  ["plan_upgrade_required", {status: 403, message: "Gói tài khoản hiện tại chưa mở khóa tính năng này. Vui lòng nâng cấp gói."}],
+  ["model_disabled", {status: 503, message: "Mô hình hoặc tính năng này đang tạm tắt bởi quản trị viên."}],
   ["account_locked", {status: 403, message: "Tài khoản của bạn đã bị khóa bởi quản trị viên."}],
   ["maintenance_mode", {status: 503, message: "Hệ thống AI đang tạm bảo trì. Vui lòng thử lại sau."}],
 ]);
@@ -108,13 +110,16 @@ async function request<T>(
       err.retryAfter = res.headers.get("Retry-After");
       if (url === "/health/ready" && res.status === 503)
         err.payload = await res.json().catch(() => null);
-      if (url === "/api/v1/chat" && [401, 402, 403, 409, 410, 429, 503].includes(res.status)
+      if ((url === "/api/v1/chat" || url === "/api/v1/chat/compare") && [401, 402, 403, 409, 410, 429, 503].includes(res.status)
           && res.headers.get("Content-Type")?.startsWith("application/json")) {
         const error: unknown = await res.json().catch(() => null);
         if (object(error)) {
           if (typeof error.code === "string") err.code = error.code;
           if (typeof error.detail === "string") err.message = error.detail;
         }
+      }
+      if (err.code === "plan_upgrade_required" && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("vietlaw:plan-upgrade"));
       }
       if (res.status === 401 && err.code !== "auth_required" && typeof window !== "undefined") {
         window.dispatchEvent(new Event("vietlaw:expired"));
@@ -531,4 +536,30 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({ text, query, archetype }),
     }),
+
+  compareModels: ({
+    query,
+    archetypeMode = "AUTO",
+    sessionId = null,
+    signal,
+  }: {
+    query: string;
+    archetypeMode?: string;
+    sessionId?: string | null;
+    signal?: AbortSignal;
+  }) =>
+    request(
+      "/api/v1/chat/compare",
+      {
+        method: "POST",
+        signal,
+        body: JSON.stringify({
+          query,
+          archetype_mode: archetypeMode,
+          session_id: sessionId,
+        }),
+      },
+      async (res) => (await res.json()) as import("./types").CompareResult,
+      180000,
+    ),
 };

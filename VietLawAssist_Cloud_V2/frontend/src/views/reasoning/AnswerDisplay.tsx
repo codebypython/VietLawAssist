@@ -19,6 +19,7 @@ import { readAhead, locationLabel } from "@/context/article-lookup";
 import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
 import { ExamOverview } from "./ExamOverview";
 import WhatIfPanel from "./WhatIfPanel";
+import CompareDisplay from "./CompareDisplay";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -425,7 +426,9 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
         <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
-        {t.state === "done" && t.answer && !scopeOnly ? (
+        {t.state === "done" && t.compareResult ? (
+          <CompareDisplay compare={t.compareResult} />
+        ) : t.state === "done" && t.answer && !scopeOnly ? (
           <div className="answer-toolbar" data-no-export>
             <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải">
               <button

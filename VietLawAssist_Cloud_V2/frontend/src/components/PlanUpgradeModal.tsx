@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useState } from "react";
+import { Check, Copy, Crown, QrCode, RefreshCw, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { opsApi, type PlanCapabilities, type PlanId, type UpgradeOrder } from "@/api/ops";
+import { useOpsAuth } from "@/context/OpsAuthContext";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
+function formatVnd(amount: number): string {
+  return amount === 0 ? "0đ" : `${amount.toLocaleString("vi-VN")}đ`;
+}
+
+function SimulatedQrSvg({ code }: { code: string }) {
+  // Deterministic decorative QR matrix for academic demo preview
+  let seed = 0;
+  for (let i = 0; i < code.length; i++) seed = (seed * 31 + code.charCodeAt(i)) >>> 0;
+  const cells: JSX.Element[] = [];
+  for (let r = 0; r < 13; r++) {
+    for (let c = 0; c < 13; c++) {
+      const inFinder = (r < 4 && c < 4) || (r < 4 && c > 8) || (r > 8 && c < 4);
+      const on = inFinder
+        ? r === 0 || r === 3 || c === 0 || c === 3 || (r === 1 && c === 1) || (r === 1 && c === 11) || (r === 11 && c === 1) || (r >= 1 && r <= 2 && c >= 1 && c <= 2) || (r >= 1 && r <= 2 && c >= 10 && c <= 11) || (r >= 10 && r <= 11 && c >= 1 && c <= 2)
+        : ((seed + r * 17 + c * 31) % 3 === 0);
+      if (on) {
+        cells.push(<rect key={`${r}-${c}`} x={10 + c * 10} y={10 + r * 10} width={9} height={9} rx={1.2} fill="#0f172a" />);
+      }
+    }
+  }
+  return (
+    <svg viewBox="0 0 150 150" className="h-32 w-32 rounded-lg bg-white p-1.5 shadow-sm" role="img" aria-label={`Mã VietQR mô phỏng ${code}`}>
+      <rect width="150" height="150" fill="#ffffff" rx="8" />
+      {cells}
+    </svg>
+  );
+}
+
+export default function PlanUpgradeModal() {
+  const { opsState, upgradeModalOpen, upgradeHighlightPlan, closeUpgradeModal, refreshOps, openAuthModal } =
+    useOpsAuth();
+  const [tab, setTab] = useState<"plans" | "orders">("plans");
+  const [orders, setOrders] = useState<UpgradeOrder[]>([]);
+  const [activeOrder, setActiveOrder] = useState<UpgradeOrder | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [copiedRef, setCopiedRef] = useState(false);
+
+  const plans = opsState?.plans;
+  const user = opsState?.user;
+  const currentPlan: PlanId = (user?.plan as PlanId) || "FREE";
+
+  const loadOrders = useCallback(async () => {
+    if (!opsState?.authenticated) return;
+    try {
+      const res = await opsApi.listMyOrders();
+      setOrders(res.orders);
+      const pending = res.orders.find((o) => o.status === "PENDING") ?? null;
+      if (pending) setActiveOrder(pending);
+    } catch {
+      // Ignore transient errors
+    }
+  }, [opsState?.authenticated]);
+
+  useEffect(() => {
+    if (upgradeModalOpen) {
+      setNotice("");
+      void loadOrders();
+    }
+  }, [upgradeModalOpen, loadOrders]);
+
+  async function handleOrder(target: "PLUS" | "PRO") {
+    if (!opsState?.authenticated) {
+      closeUpgradeModal();
+      openAuthModal();
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await opsApi.createOrder(target, "vietqr_demo");
+      setActiveOrder(res.order);
+      await loadOrders();
+      setNotice(`Đã tạo đơn nâng cấp ${target} (${res.order.order_id}). Chờ Admin duyệt tại /quan-tri-vl.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Không thể tạo đơn nâng cấp.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function copyText(txt: string) {
+    void navigator.clipboard?.writeText(txt).then(() => {
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 1800);
+    });
+  }
+
+  const planList: PlanCapabilities[] = plans
+    ? [plans.FREE, plans.PLUS, plans.PRO].filter(Boolean)
+    : [];
+
+  return (
+    <Dialog open={upgradeModalOpen} onOpenChange={(v) => (!v ? closeUpgradeModal() : undefined)}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
+              <Crown size={18} />
+              Gói dịch vụ & Nâng cấp VietLawAssist
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-sm opacity-80">
+              Chọn gói phù hợp để mở khóa <strong>VietLaw 14B Chuyên sâu</strong> và <strong>So sánh song song 7B vs 14B</strong>.
+            </DialogDescription>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className={tab === "plans" ? "primary small" : "soft small"} onClick={() => setTab("plans")}>
+              Bảng gói dịch vụ
+            </button>
+            <button type="button" className={tab === "orders" ? "primary small" : "soft small"} onClick={() => setTab("orders")}>
+              Đơn hàng & Hóa đơn ({orders.length})
+            </button>
+          </div>
+        </div>
+
+        {/* Real Benchmark Proof Bar */}
+        <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold flex items-center gap-1.5">
+              <Sparkles size={14} /> Đối chiếu năng lực thực nghiệm (Blind Judge trên 50 đề thật QA-50 & 140 đề chuẩn):
+            </span>
+            <span className="opacity-80">
+              <Zap size={12} className="inline mr-1" />
+              <strong>7B Tiêu chuẩn (M4-v2):</strong> 7,41/10 (50% ≥8đ) ·{" "}
+              <strong>14B Chuyên sâu (M5):</strong> 9,45/10 (92% ≥8đ · 0 bịa luật)
+            </span>
+          </div>
+        </div>
+
+        {notice && (
+          <div className="callout mt-3 text-xs" role="status">
+            {notice}
+          </div>
+        )}
+
+        {tab === "plans" ? (
+          <>
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              {planList.map((p) => {
+                const isCurrent = currentPlan === p.id;
+                const isHighlighted = upgradeHighlightPlan === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex flex-col justify-between rounded-xl border p-4 ${
+                      isHighlighted ? "border-amber-400/70 bg-amber-500/5" : "border-white/15 bg-black/15"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-base">{p.name}</span>
+                        <span className="rounded px-2 py-0.5 text-[11px] bg-white/10">
+                          {isCurrent ? "Đang dùng" : p.badge}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-2xl font-bold">
+                        {formatVnd(p.price_vnd)}
+                        {p.cycle_days > 0 && <span className="text-xs font-normal opacity-70"> / {p.cycle_days} ngày</span>}
+                      </div>
+                      <ul className="mt-3 space-y-1.5 text-xs opacity-90">
+                        <li className="flex items-center gap-1.5"><Check size={13} /> {p.cycle_credits} lượt hỏi / chu kỳ</li>
+                        <li className="flex items-center gap-1.5"><Check size={13} /> VietLaw 7B Tiêu chuẩn ({p.cost_7b} lượt/câu)</li>
+                        <li className="flex items-center gap-1.5">
+                          <Check size={13} />{" "}
+                          {p.cost_14b != null ? `VietLaw 14B Chuyên sâu (${p.cost_14b} lượt/câu)` : "Khóa VietLaw 14B Chuyên sâu"}
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <Check size={13} />{" "}
+                          {p.allow_compare ? `So sánh A/B 7B vs 14B (${p.cost_compare} lượt/lần)` : "Không có So sánh A/B"}
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <Check size={13} /> Lưu lịch sử: {p.max_sessions ? `tối đa ${p.max_sessions} phiên` : "Không giới hạn"}
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <Check size={13} /> Tốc độ: {p.min_limit}/phút · {p.hr_limit}/giờ
+                        </li>
+                        <li className="flex items-center gap-1.5"><Check size={13} /> Xuất Word (.docx) & PDF</li>
+                      </ul>
+                    </div>
+                    <div className="mt-4">
+                      {p.id === "FREE" ? (
+                        <button type="button" className="soft w-full" disabled>
+                          {isCurrent ? "Gói hiện tại" : "Mặc định miễn phí"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={isHighlighted || p.id === "PRO" ? "primary w-full" : "soft w-full"}
+                          disabled={busy}
+                          onClick={() => void handleOrder(p.id as "PLUS" | "PRO")}
+                        >
+                          {isCurrent ? `Gia hạn ${p.id}` : `Nâng cấp ${p.id}`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {activeOrder && activeOrder.status === "PENDING" && (
+              <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <QrCode size={16} />
+                      Đơn nâng cấp đang chờ duyệt: <code>{activeOrder.order_id}</code>
+                    </div>
+                    <p>Gói nâng cấp: <strong>{activeOrder.target_plan}</strong> · Số tiền: <strong>{formatVnd(activeOrder.amount_vnd)}</strong> · Cộng: <strong>+{activeOrder.credits_grant} lượt</strong></p>
+                    <p className="flex items-center gap-2">
+                      Nội dung chuyển khoản: <code>{activeOrder.transfer_note}</code>
+                      <button type="button" className="quiet small" onClick={() => copyText(activeOrder.transfer_note)}>
+                        <Copy size={12} /> {copiedRef ? "Đã chép" : "Chép"}
+                      </button>
+                    </p>
+                    <p className="opacity-80">
+                      <em>Thanh toán VietQR mô phỏng học thuật — Quản trị viên duyệt 1-click tại <code>/quan-tri-vl</code>.</em>
+                    </p>
+                    <button
+                      type="button"
+                      className="soft small mt-2"
+                      onClick={() => {
+                        refreshOps();
+                        void loadOrders();
+                      }}
+                    >
+                      <RefreshCw size={12} /> Kiểm tra lại trạng thái đơn
+                    </button>
+                  </div>
+                  <SimulatedQrSvg code={activeOrder.order_id} />
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="mt-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">Lịch sử đơn nâng cấp & hóa đơn ({user?.username ?? "Khách"})</span>
+              <button type="button" className="soft small" onClick={() => { refreshOps(); void loadOrders(); }}>
+                <RefreshCw size={12} /> Làm mới
+              </button>
+            </div>
+            {orders.length === 0 ? (
+              <p className="sub">Chưa có đơn nâng cấp nào.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/10 opacity-75">
+                      <th className="py-1.5 pr-2">Mã đơn</th>
+                      <th className="py-1.5 pr-2">Gói</th>
+                      <th className="py-1.5 pr-2">Số tiền</th>
+                      <th className="py-1.5 pr-2">Lượt cộng</th>
+                      <th className="py-1.5 pr-2">Trạng thái</th>
+                      <th className="py-1.5">Thời gian</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.map((o) => (
+                      <tr key={o.order_id} className="border-b border-white/5">
+                        <td className="py-1.5 pr-2 font-mono">{o.order_id}</td>
+                        <td className="py-1.5 pr-2">{o.target_plan}</td>
+                        <td className="py-1.5 pr-2">{formatVnd(o.amount_vnd)}</td>
+                        <td className="py-1.5 pr-2">+{o.credits_grant}</td>
+                        <td className="py-1.5 pr-2">
+                          <span className="rounded px-1.5 py-0.5 bg-white/10">{o.status}</span>
+                        </td>
+                        <td className="py-1.5">{o.created_at}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {user?.invoices && user.invoices.length > 0 && (
+              <div className="pt-2">
+                <div className="font-semibold flex items-center gap-1 mb-1">
+                  <ShieldCheck size={14} /> Hóa đơn đã kích hoạt
+                </div>
+                <ul className="space-y-1 opacity-85">
+                  {user.invoices.map((inv) => (
+                    <li key={inv.order_id}>
+                      <code>{inv.order_id}</code> · {inv.plan} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Hết hạn: {inv.expires_at}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

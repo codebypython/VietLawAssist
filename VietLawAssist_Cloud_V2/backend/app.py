@@ -147,6 +147,12 @@ class ChatRequest(BaseModel):
     follow_up_mode: Literal["none", "why_true_false", "what_if"] = "none"
 
 
+class CompareRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    archetype_mode: Optional[str] = "AUTO"
+    session_id: Optional[str] = None
+
+
 class WhatIfRequest(BaseModel):
     session_id: Optional[str] = None
     base_query: str
@@ -358,6 +364,7 @@ def create_app(
     session_store: Optional[SessionStore] = None,
     rag_pipeline: Optional[RAGPipelineV2] = None,
     llm_client: Optional[CloudLLMClient] = None,
+    model_backends: Optional[Dict[str, Dict[str, Any]]] = None,
     textbook298=None,
 ) -> FastAPI:
     """Application factory for VietLawAssist Cloud V2 (--workers 1)."""
@@ -409,6 +416,7 @@ def create_app(
             app_instance.state.session_store = s_store
             app_instance.state.rag_pipeline = rag
             app_instance.state.llm_client = llm
+            app_instance.state.model_backends = model_backends or {}
             app_instance.state.metrics = TelemetryTracker()
             if cfg.v3_enabled:
                 asset_times = tuple(
@@ -512,6 +520,132 @@ def create_app(
     # Chat & Session Routes (3)
     # -----------------------------------------------------------------------
 
+    @app.post("/api/v1/chat/compare", tags=["Chat"])
+    async def chat_compare(req: CompareRequest, request: Request) -> Dict[str, Any]:
+        store: CorpusStore = app.state.corpus_store
+        backends: Dict[str, Dict[str, Any]] = getattr(app.state, "model_backends", {}) or {}
+        from VietLawAssist_Cloud_V2.backend.guided_repair import (
+            build_self_repair_messages,
+            inspect_answer_defects,
+            sanitize_unverified_citations,
+        )
+        from VietLawAssist_Cloud_V2.backend.symbolic_bridge import run_hybrid_symbolic_analysis
+
+        async def _run_branch(branch_key: str, default_label: str) -> Dict[str, Any]:
+            t0 = time.perf_counter()
+            b = backends.get(branch_key) or {}
+            b_rag: RAGPipelineV2 = b.get("rag_pipeline") or app.state.rag_pipeline
+            b_llm: Any = b.get("llm_client") or app.state.llm_client
+            b_model_name = str(b.get("model_name") or branch_key)
+            b_label = str(b.get("label") or default_label)
+
+            mode = detect_archetype_mode(req.query, req.archetype_mode)
+            bundle = await _run_blocking(b_rag.retrieve, req.query, mode=mode, top_k=6)
+            symbolic_anchor = None
+            conditional_guidance = None
+            symbolic_status = "NOT_APPLICABLE"
+
+            if not bundle.abstain.should_abstain and mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}:
+                hyb = await _run_blocking(
+                    run_hybrid_symbolic_analysis,
+                    mode,
+                    req.query,
+                    db_path=store.db_path,
+                    llm_client=b_llm,
+                    allow_llm_extractor=bool(b_llm is not None and hasattr(b_llm, "chat_sync")),
+                )
+                symbolic_status = str(hyb.get("status") or "NOT_APPLICABLE")
+                if symbolic_status == "VERIFIED":
+                    symbolic_anchor = hyb.get("v2_result")
+                elif symbolic_status == "CONDITIONAL":
+                    conditional_guidance = hyb.get("conditional_guidance")
+
+            repaired = False
+            if bundle.abstain.should_abstain:
+                final_ans = bundle.abstain.message_vi
+                status = "abstain"
+            elif (
+                mode == ArchetypeMode.CIVIL_INHERIT
+                and isinstance(symbolic_anchor, dict)
+                and symbolic_anchor.get("status") == "VERIFIED"
+                and symbolic_anchor.get("rendered_5step_answer")
+            ):
+                final_ans = str(symbolic_anchor["rendered_5step_answer"])
+                status = "answer"
+            else:
+                msgs = build_messages(
+                    query=req.query,
+                    mode=mode,
+                    evidence_bundle=bundle,
+                    symbolic_anchor=symbolic_anchor,
+                    conditional_guidance=conditional_guidance,
+                )
+                temp = resolve_temperature(mode)
+                max_toks = 800 if mode == ArchetypeMode.TRUE_FALSE else 1400
+                draft = await _run_blocking(b_llm.chat_sync, msgs, temperature=temp, max_tokens=max_toks)
+                draft = re.sub(r"<think>.*?</think>", "", str(draft or ""), flags=re.DOTALL).strip()
+                allowed_ids = [d.doc_id for d in bundle.evidence]
+                defects = inspect_answer_defects(
+                    draft,
+                    mode=mode.value,
+                    store=store,
+                    symbolic_anchor=symbolic_anchor,
+                    abstained=False,
+                    allowed_doc_ids=allowed_ids,
+                )
+                final_ans = draft
+                if defects["unverified_citations"] or defects["barem_issues"]:
+                    rep_msgs = build_self_repair_messages(msgs, draft, defects, allowed_doc_ids=allowed_ids)
+                    rep = await _run_blocking(b_llm.chat_sync, rep_msgs, temperature=0.0, max_tokens=max_toks)
+                    rep = re.sub(r"<think>.*?</think>", "", str(rep or ""), flags=re.DOTALL).strip()
+                    rep_def = inspect_answer_defects(
+                        rep,
+                        mode=mode.value,
+                        store=store,
+                        symbolic_anchor=symbolic_anchor,
+                        abstained=False,
+                        allowed_doc_ids=allowed_ids,
+                    )
+                    if len(rep_def["unverified_citations"]) <= len(defects["unverified_citations"]) and len(rep) >= 80:
+                        final_ans = rep
+                        repaired = True
+                sanitized, _ = sanitize_unverified_citations(final_ans, store)
+                if sanitized and len(sanitized) >= 80:
+                    final_ans = sanitized
+                status = "answer"
+
+            audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
+            return {
+                "model_key": branch_key,
+                "model_name": b_model_name,
+                "model_label": b_label,
+                "mode": mode.value,
+                "status": status,
+                "symbolic_status": symbolic_status,
+                "repaired": repaired,
+                "answer": final_ans,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                "verified_citations_count": int(audit.get("verified_count") or 0),
+                "total_citations_count": int(audit.get("total_citations") or 0),
+                "unverified_citations": list(audit.get("unverified_citations") or []),
+                "citations": list(audit.get("citations") or []),
+            }
+
+        try:
+            res_7b, res_14b = await asyncio.gather(
+                _run_branch("vietlaw-7b", "VietLaw 7B Tiêu chuẩn (M4-v2)"),
+                _run_branch("vietlaw-14b", "VietLaw 14B Chuyên sâu (M5)"),
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"So sánh A/B tạm thời gián đoạn: {exc}") from exc
+
+        return {
+            "query": req.query,
+            "mode": res_14b["mode"],
+            "left_7b": res_7b,
+            "right_14b": res_14b,
+        }
+
     @app.post("/api/v1/chat", tags=["Chat"])
     async def chat_v2(req: ChatRequest, response: Response, request: Request):
         if cfg.v3_enabled:
@@ -521,8 +655,12 @@ def create_app(
     async def _answer(req, response, request, trace=None, *, exam_part=None):
         store: CorpusStore = app.state.corpus_store
         s_store: SessionStore = app.state.session_store
-        rag: RAGPipelineV2 = app.state.rag_pipeline
-        llm: CloudLLMClient = app.state.llm_client
+        backends: Dict[str, Dict[str, Any]] = getattr(app.state, "model_backends", {}) or {}
+        req_model = getattr(getattr(request, "state", None), "resolved_model_type", None) or getattr(req, "model_type", None)
+        selected_backend = backends.get(req_model) if req_model else None
+        rag: RAGPipelineV2 = (selected_backend or {}).get("rag_pipeline") or app.state.rag_pipeline
+        llm: CloudLLMClient = (selected_backend or {}).get("llm_client") or app.state.llm_client
+        served_model_label = str((selected_backend or {}).get("model_name") or cfg.vllm_model)
         tracker: TelemetryTracker = app.state.metrics
         started = time.perf_counter()
 
@@ -773,8 +911,8 @@ def create_app(
                 resolved_mode,
                 solving_query,
                 db_path=store.db_path,
-                llm_client=llm_client,
-                allow_llm_extractor=bool(llm_client is not None and hasattr(llm_client, "chat_sync")),
+                llm_client=llm,
+                allow_llm_extractor=bool(llm is not None and hasattr(llm, "chat_sync")),
             )
             if hybrid_res.get("status") == "VERIFIED" and hybrid_res.get("v2_result"):
                 v2_anchor = hybrid_res["v2_result"]
@@ -1092,6 +1230,7 @@ def create_app(
             "textbook_hits": textbook_hits,
             "retrieval_telemetry": bundle.telemetry,
             "answer_source": source,
+            "served_model": served_model_label,
             "extraction_missing_fields": missing_fields,
         }
 

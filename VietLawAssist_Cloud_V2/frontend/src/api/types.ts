@@ -62,6 +62,35 @@ export interface HealthReadyResponse {
 }
 
 export type CaseAction = "auto" | "continue" | "new";
+
+export interface CompareCitation {
+  label: string;
+  verified: boolean;
+  article_id?: string | null;
+}
+
+export interface CompareSide {
+  model_key: string;
+  model_name: string;
+  model_label: string;
+  mode: string;
+  status: string;
+  symbolic_status: string;
+  repaired: boolean;
+  answer: string;
+  latency_ms: number;
+  verified_citations_count: number;
+  total_citations_count: number;
+  unverified_citations: string[];
+  citations: CompareCitation[];
+}
+
+export interface CompareResult {
+  query: string;
+  mode: string;
+  left_7b: CompareSide;
+  right_14b: CompareSide;
+}
 export interface SymbolicAnchor {
   status?: string;
   mode?: string;

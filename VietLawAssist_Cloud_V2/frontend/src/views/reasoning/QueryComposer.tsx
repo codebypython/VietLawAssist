@@ -1,6 +1,6 @@
-import { ArrowUp, ChevronDown, Coins, Lock, LogIn, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, ChevronDown, Coins, Crown, Lock, LogIn, Scale, Sparkles, Square, Wrench, Zap } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { opsApi } from "@/api/ops";
+import { opsApi, type ModelMode } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { CaseAction } from "@/api/types";
@@ -9,7 +9,7 @@ import { modes } from "./constants";
 export function QueryComposer() {
   const { active, features, cannotSend, patch, submit, stop, connection, retryConnection, portal, pendingSession, select } =
     useWorkspaceSessions();
-  const { opsState, openAuthModal } = useOpsAuth();
+  const { opsState, modelMode, setModelMode, openAuthModal, openUpgradeModal } = useOpsAuth();
   const ref = useRef<HTMLTextAreaElement>(null);
   const lastWarmupRef = useRef<number>(0);
   const last = active.turns[active.turns.length - 1];
@@ -20,8 +20,34 @@ export function QueryComposer() {
   const isMaintenance = Boolean(opsActive && opsState?.maintenance_mode);
   const needsAuth = Boolean(opsActive && (!opsState?.authenticated || !opsState?.user));
   const isLocked = Boolean(opsActive && opsState?.authenticated && opsState?.user?.locked);
-  const noCredits = Boolean(opsActive && opsState?.authenticated && opsState?.user && opsState.user.credits <= 0);
+
+  const userCaps = opsState?.user?.plan_capabilities;
+  const allow14B = !opsActive || !opsState?.authenticated || Boolean(userCaps?.allowed_models?.includes("vietlaw-14b"));
+  const allowCompare = !opsActive || !opsState?.authenticated || Boolean(userCaps?.allow_compare);
+  const enable7B = opsState?.features?.enable_7b_worker !== false;
+  const enable14B = opsState?.features?.enable_14b_worker !== false;
+  const enableCompare = opsState?.features?.enable_ab_compare !== false && enable7B && enable14B;
+
+  const cost14B = userCaps?.cost_14b ?? 2;
+  const costCompare = userCaps?.cost_compare ?? 3;
+  const activeCost = modelMode === "compare" ? costCompare : modelMode === "vietlaw-14b" ? cost14B : 1;
+
+  const noCredits = Boolean(
+    opsActive && opsState?.authenticated && opsState?.user && opsState.user.credits < activeCost,
+  );
   const opsBlocked = isMaintenance || isLocked || noCredits;
+
+  function selectModel(next: ModelMode) {
+    if (next === "vietlaw-14b" && !allow14B) {
+      openUpgradeModal("PLUS");
+      return;
+    }
+    if (next === "compare" && !allowCompare) {
+      openUpgradeModal("PRO");
+      return;
+    }
+    setModelMode(next);
+  }
 
   function handleSend() {
     if (busy) return;
@@ -29,8 +55,16 @@ export function QueryComposer() {
       openAuthModal();
       return;
     }
+    if (modelMode === "vietlaw-14b" && !allow14B) {
+      openUpgradeModal("PLUS");
+      return;
+    }
+    if (modelMode === "compare" && !allowCompare) {
+      openUpgradeModal("PRO");
+      return;
+    }
     if (opsBlocked) return;
-    void submit();
+    void submit(undefined, { query: active.draft, modelType: modelMode, clearDraft: true });
   }
   useLayoutEffect(() => {
     // Older browsers still need an explicit height for multiline input.
@@ -73,9 +107,16 @@ export function QueryComposer() {
         </div>
       )}
       {!isMaintenance && !isLocked && noCredits && (
-        <div className="callout mb-2 flex items-center gap-2 text-sm" role="alert">
-          <Coins size={15} />
-          <span>Ví lượt hỏi của bạn đã hết (0 lượt). Vui lòng liên hệ Quản trị viên để nạp thêm lượt.</span>
+        <div className="callout mb-2 flex flex-wrap items-center justify-between gap-2 text-sm" role="alert">
+          <span className="flex items-center gap-1.5">
+            <Coins size={15} />
+            <span>
+              Ví lượt hỏi không đủ (cần {activeCost} lượt, hiện còn {opsState?.user?.credits ?? 0} lượt).
+            </span>
+          </span>
+          <button type="button" className="soft small" onClick={() => openUpgradeModal("PLUS")}>
+            <Crown size={13} /> Nâng cấp gói
+          </button>
         </div>
       )}
       {connection === "loading" && (
@@ -110,6 +151,39 @@ export function QueryComposer() {
       ) : portal && active.draft.trim() && (
         <p className="sub">Nháp chỉ giữ trong tab này. Gửi đề trước khi tải lại hoặc đăng xuất.</p>
       )}
+      {opsActive && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Chọn mô hình AI">
+          {enable7B && (
+            <button
+              type="button"
+              className={modelMode === "vietlaw-7b" ? "primary small" : "soft small"}
+              onClick={() => selectModel("vietlaw-7b")}
+            >
+              <Zap size={13} /> 7B Tiêu chuẩn (1 lượt)
+            </button>
+          )}
+          {enable14B && (
+            <button
+              type="button"
+              className={modelMode === "vietlaw-14b" ? "primary small" : "soft small"}
+              onClick={() => selectModel("vietlaw-14b")}
+              title={!allow14B ? "Nâng cấp gói PLUS hoặc PRO để dùng 14B Chuyên sâu" : undefined}
+            >
+              {!allow14B ? <Lock size={12} /> : <Sparkles size={13} />} 14B Chuyên sâu ({userCaps?.cost_14b ?? 2} lượt)
+            </button>
+          )}
+          {enableCompare && (
+            <button
+              type="button"
+              className={modelMode === "compare" ? "primary small" : "soft small"}
+              onClick={() => selectModel("compare")}
+              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh 7B vs 14B" : undefined}
+            >
+              {!allowCompare ? <Lock size={12} /> : <Scale size={13} />} So sánh 7B vs 14B ({costCompare} lượt)
+            </button>
+          )}
+        </div>
+      )}
       <textarea
         aria-label="Đề bài hoặc câu hỏi"
         ref={ref}
@@ -126,7 +200,8 @@ export function QueryComposer() {
           const now = Date.now();
           if (now - lastWarmupRef.current > 120000) {
             lastWarmupRef.current = now;
-            void opsApi.warmup();
+            const target = modelMode === "vietlaw-14b" && allow14B ? "vietlaw-14b" : "vietlaw-7b";
+            void opsApi.warmup(target);
           }
         }}
         onChange={(e) => patch({ draft: e.target.value })}
@@ -185,7 +260,15 @@ export function QueryComposer() {
             className="primary send"
             disabled={cannotSend || opsBlocked || !active.draft.trim()}
           >
-            <span>{last ? "Gửi" : "Gửi đề"}</span>
+            <span>
+              {modelMode === "compare"
+                ? `So sánh A/B · ${activeCost} lượt`
+                : opsActive
+                  ? `${last ? "Gửi" : "Gửi đề"} · ${activeCost} lượt`
+                  : last
+                    ? "Gửi"
+                    : "Gửi đề"}
+            </span>
             <ArrowUp size={17} strokeWidth={2.3} />
           </button>
         )}

@@ -28,9 +28,13 @@ APP_NAME = "vietlaw-v32-prod"
 VOL_NAME = "vietlaw-v32-vol"
 ADMIN_SECRET_NAME = "vietlaw-admin-secret"
 BASE_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
-LORA_NAME = "vietlaw-m5-14b"
+MODEL_14B_NAME = "vietlaw-m5-14b"
+AWQ_14B_PATH = "/vol/checkpoints/m5_14b_awq"
+MODEL_7B_NAME = "vietlaw-m4-v2"
+AWQ_7B_PATH = "/vol/checkpoints/m4_v2_awq"
+LORA_NAME = MODEL_14B_NAME
 LORA_PATH = "/vol/checkpoints/dpo_m3"
-AWQ_PATH = "/vol/checkpoints/m5_14b_awq"
+AWQ_PATH = AWQ_14B_PATH
 
 CONFIG_DICT_NAME = "vietlaw-v32-admin-config"
 USERS_DICT_NAME = "vietlaw-v32-users"
@@ -98,6 +102,218 @@ if _MODAL_AVAILABLE:
         )
     )
 
+    def _build_worker_base(
+        *,
+        awq_path: str,
+        served_name: str,
+        max_num_seqs: int,
+        ready_stat_keys: tuple[str, ...],
+    ):
+        class _BaseWorker:
+            @modal.enter()
+            def start_vllm(self) -> None:
+                import httpx
+
+                if Path(awq_path, "config.json").exists():
+                    cmd = [
+                        "python3", "-m", "vllm.entrypoints.openai.api_server",
+                        "--model", awq_path,
+                        "--served-model-name", served_name,
+                        "--host", "127.0.0.1",
+                        "--port", "8041",
+                        "--quantization", "awq_marlin",
+                        "--dtype", "half",
+                        "--max-model-len", "8192",
+                        "--max-num-seqs", str(max_num_seqs),
+                        "--gpu-memory-utilization", "0.72",
+                        "--enable-prefix-caching",
+                        "--enforce-eager",
+                        "--disable-log-requests",
+                        "--disable-log-stats",
+                    ]
+                else:
+                    cmd = [
+                        "python3", "-m", "vllm.entrypoints.openai.api_server",
+                        "--model", BASE_MODEL_ID,
+                        "--served-model-name", BASE_MODEL_ID,
+                        "--host", "127.0.0.1",
+                        "--port", "8041",
+                        "--dtype", "half",
+                        "--max-model-len", "8192",
+                        "--max-num-seqs", "4",
+                        "--gpu-memory-utilization", "0.72",
+                        "--enable-prefix-caching",
+                        "--enforce-eager",
+                        "--enable-lora",
+                        "--max-lora-rank", "64",
+                        "--lora-modules", f"{served_name}={LORA_PATH}",
+                        "--disable-log-requests",
+                        "--disable-log-stats",
+                    ]
+
+                self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                deadline = time.time() + 240
+                while time.time() < deadline:
+                    if self._proc.poll() is not None:
+                        raise RuntimeError(f"vLLM exited early with code {self._proc.returncode}")
+                    try:
+                        r = httpx.get("http://127.0.0.1:8041/health", timeout=2.0)
+                        if r.status_code == 200:
+                            now = time.time()
+                            for k in ready_stat_keys:
+                                try:
+                                    stats_dict[k] = now
+                                except Exception:
+                                    pass
+                            return
+                    except Exception:
+                        pass
+                    time.sleep(1.5)
+                raise RuntimeError("vLLM server startup timed out")
+
+            @modal.exit()
+            def stop_vllm(self) -> None:
+                proc = getattr(self, "_proc", None)
+                if proc is not None and proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except Exception:
+                        proc.kill()
+
+            def _ensure_neural_rag(self) -> None:
+                import threading
+
+                lock = getattr(self, "_neural_lock", None)
+                if lock is None:
+                    lock = threading.Lock()
+                    self._neural_lock = lock
+                if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
+                    return
+                with lock:
+                    if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
+                        return
+                    import torch
+                    from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
+
+                    self._bge_tok = AutoTokenizer.from_pretrained("BAAI/bge-m3")
+                    self._bge_model = AutoModel.from_pretrained("BAAI/bge-m3", torch_dtype=torch.float16).cuda()
+                    self._bge_model.eval()
+
+                    self._rerank_tok = AutoTokenizer.from_pretrained("BAAI/bge-reranker-v2-m3", use_fast=True)
+                    self._rerank_model = AutoModelForSequenceClassification.from_pretrained(
+                        "BAAI/bge-reranker-v2-m3", torch_dtype=torch.float16
+                    ).cuda()
+                    self._rerank_model.eval()
+
+            @modal.method()
+            def encode_query(self, query: str) -> List[float]:
+                import torch
+
+                self._ensure_neural_rag()
+                with torch.inference_mode():
+                    encoded = self._bge_tok(
+                        [query], padding=True, truncation=True, max_length=1024, return_tensors="pt"
+                    ).to("cuda")
+                    outputs = self._bge_model(**encoded)
+                    vec = outputs.last_hidden_state[:, 0].float()
+                    vec = torch.nn.functional.normalize(vec, p=2, dim=-1)
+                    return [float(x) for x in vec[0].cpu().tolist()]
+
+            @modal.method()
+            def rerank_passages(self, query: str, passages: List[str]) -> List[float]:
+                import torch
+
+                if not passages:
+                    return []
+                self._ensure_neural_rag()
+                scores: List[float] = []
+                batch_size = 16
+                with torch.inference_mode():
+                    for start in range(0, len(passages), batch_size):
+                        batch = list(passages[start : start + batch_size])
+                        pairs = [(query, p) for p in batch]
+                        encoded = self._rerank_tok(
+                            pairs, padding=True, truncation=True, max_length=512, return_tensors="pt"
+                        ).to("cuda")
+                        logits = self._rerank_model(**encoded).logits.view(-1).float()
+                        probs = torch.sigmoid(logits).cpu().tolist()
+                        scores.extend(float(p) for p in probs)
+                return scores
+
+            @modal.method()
+            def ping(self) -> Dict[str, Any]:
+                now = time.time()
+                for k in ready_stat_keys:
+                    try:
+                        stats_dict[k] = now
+                    except Exception:
+                        pass
+                return {"ready": True, "model": served_name, "ts": now}
+
+            @modal.method()
+            async def stream_chat(
+                self,
+                messages: List[Dict[str, str]],
+                temperature: float = 0.05,
+                max_tokens: int = 1400,
+            ):
+                import httpx
+
+                payload = {
+                    "model": served_name,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "frequency_penalty": 0.15,
+                    "stream": True,
+                }
+                async with httpx.AsyncClient(timeout=180.0) as client:
+                    async with client.stream("POST", "http://127.0.0.1:8041/v1/chat/completions", json=payload) as resp:
+                        resp.raise_for_status()
+                        async for line in resp.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            raw = line[5:].strip()
+                            if raw == "[DONE]":
+                                break
+                            try:
+                                obj = json.loads(raw)
+                            except Exception:
+                                continue
+                            choices = obj.get("choices") or []
+                            if choices:
+                                delta = (choices[0].get("delta") or {}).get("content")
+                                if delta:
+                                    yield delta
+
+            @modal.method()
+            def chat_sync(
+                self,
+                messages: List[Dict[str, str]],
+                temperature: float = 0.05,
+                max_tokens: int = 1400,
+            ) -> str:
+                import httpx
+
+                payload = {
+                    "model": served_name,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "frequency_penalty": 0.15,
+                    "stream": False,
+                }
+                r = httpx.post("http://127.0.0.1:8041/v1/chat/completions", json=payload, timeout=180.0)
+                r.raise_for_status()
+                data = r.json()
+                choices = data.get("choices") or []
+                if not choices:
+                    return ""
+                return str((choices[0].get("message") or {}).get("content") or "")
+
+        return _BaseWorker
+
     @app.cls(
         image=gpu_image,
         gpu="L4",
@@ -108,229 +324,50 @@ if _MODAL_AVAILABLE:
         timeout=300,
         volumes={"/vol": vol},
     )
-    class VietLawV32Worker:
-        @modal.enter()
-        def start_vllm(self) -> None:
-            import httpx
+    class VietLaw14BWorker(
+        _build_worker_base(
+            awq_path=AWQ_14B_PATH,
+            served_name=MODEL_14B_NAME,
+            max_num_seqs=6,
+            ready_stat_keys=("gpu_last_ready_14b_ts", "gpu_last_ready_ts"),
+        )
+    ):
+        pass
 
-            use_awq = Path(AWQ_PATH, "config.json").exists()
-            if use_awq:
-                cmd = [
-                    "python3", "-m", "vllm.entrypoints.openai.api_server",
-                    "--model", AWQ_PATH,
-                    "--served-model-name", LORA_NAME,
-                    "--host", "127.0.0.1",
-                    "--port", "8041",
-                    "--quantization", "awq_marlin",
-                    "--dtype", "half",
-                    "--max-model-len", "8192",
-                    "--max-num-seqs", "6",
-                    "--gpu-memory-utilization", "0.72",
-                    "--enable-prefix-caching",
-                    "--enforce-eager",
-                    "--disable-log-requests",
-                    "--disable-log-stats",
-                ]
-            else:
-                cmd = [
-                    "python3", "-m", "vllm.entrypoints.openai.api_server",
-                    "--model", BASE_MODEL_ID,
-                    "--served-model-name", BASE_MODEL_ID,
-                    "--host", "127.0.0.1",
-                    "--port", "8041",
-                    "--dtype", "half",
-                    "--max-model-len", "8192",
-                    "--max-num-seqs", "4",
-                    "--gpu-memory-utilization", "0.72",
-                    "--enable-prefix-caching",
-                    "--enforce-eager",
-                    "--enable-lora",
-                    "--max-lora-rank", "64",
-                    "--lora-modules", f"{LORA_NAME}={LORA_PATH}",
-                    "--disable-log-requests",
-                    "--disable-log-stats",
-                ]
-
-            self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-            deadline = time.time() + 240
-            while time.time() < deadline:
-                if self._proc.poll() is not None:
-                    raise RuntimeError(f"vLLM exited early with code {self._proc.returncode}")
-                try:
-                    r = httpx.get("http://127.0.0.1:8041/health", timeout=2.0)
-                    if r.status_code == 200:
-                        try:
-                            stats_dict["gpu_last_ready_ts"] = time.time()
-                        except Exception:
-                            pass
-                        return
-                except Exception:
-                    pass
-                time.sleep(1.5)
-            raise RuntimeError("vLLM server startup timed out")
-
-        @modal.exit()
-        def stop_vllm(self) -> None:
-            proc = getattr(self, "_proc", None)
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=10)
-                except Exception:
-                    proc.kill()
-
-        def _ensure_neural_rag(self) -> None:
-            import threading
-
-            lock = getattr(self, "_neural_lock", None)
-            if lock is None:
-                lock = threading.Lock()
-                self._neural_lock = lock
-            if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
-                return
-            with lock:
-                if getattr(self, "_bge_model", None) is not None and getattr(self, "_rerank_model", None) is not None:
-                    return
-                import torch
-                from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
-
-                self._bge_tok = AutoTokenizer.from_pretrained("BAAI/bge-m3")
-                self._bge_model = AutoModel.from_pretrained(
-                    "BAAI/bge-m3", torch_dtype=torch.float16
-                ).cuda()
-                self._bge_model.eval()
-
-                self._rerank_tok = AutoTokenizer.from_pretrained("BAAI/bge-reranker-v2-m3", use_fast=True)
-                self._rerank_model = AutoModelForSequenceClassification.from_pretrained(
-                    "BAAI/bge-reranker-v2-m3", torch_dtype=torch.float16
-                ).cuda()
-                self._rerank_model.eval()
-
-        @modal.method()
-        def encode_query(self, query: str) -> List[float]:
-            import torch
-
-            self._ensure_neural_rag()
-            with torch.inference_mode():
-                encoded = self._bge_tok(
-                    [query],
-                    padding=True,
-                    truncation=True,
-                    max_length=1024,
-                    return_tensors="pt",
-                ).to("cuda")
-                outputs = self._bge_model(**encoded)
-                vec = outputs.last_hidden_state[:, 0].float()
-                vec = torch.nn.functional.normalize(vec, p=2, dim=-1)
-                return [float(x) for x in vec[0].cpu().tolist()]
-
-        @modal.method()
-        def rerank_passages(self, query: str, passages: List[str]) -> List[float]:
-            import torch
-
-            if not passages:
-                return []
-            self._ensure_neural_rag()
-            scores: List[float] = []
-            batch_size = 16
-            with torch.inference_mode():
-                for start in range(0, len(passages), batch_size):
-                    batch = list(passages[start : start + batch_size])
-                    pairs = [(query, p) for p in batch]
-                    encoded = self._rerank_tok(
-                        pairs,
-                        padding=True,
-                        truncation=True,
-                        max_length=512,
-                        return_tensors="pt",
-                    ).to("cuda")
-                    logits = self._rerank_model(**encoded).logits.view(-1).float()
-                    probs = torch.sigmoid(logits).cpu().tolist()
-                    scores.extend(float(p) for p in probs)
-            return scores
-
-        @modal.method()
-        def ping(self) -> Dict[str, Any]:
-            now = time.time()
-            try:
-                stats_dict["gpu_last_ready_ts"] = now
-            except Exception:
-                pass
-            return {"ready": True, "ts": now}
-
-        @modal.method()
-        async def stream_chat(
-            self,
-            messages: List[Dict[str, str]],
-            temperature: float = 0.05,
-            max_tokens: int = 1400,
-        ):
-            import httpx
-
-            payload = {
-                "model": LORA_NAME,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-                "frequency_penalty": 0.15,
-                "stream": True,
-            }
-            async with httpx.AsyncClient(timeout=180.0) as client:
-                async with client.stream("POST", "http://127.0.0.1:8041/v1/chat/completions", json=payload) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw = line[5:].strip()
-                        if raw == "[DONE]":
-                            break
-                        try:
-                            obj = json.loads(raw)
-                        except Exception:
-                            continue
-                        choices = obj.get("choices") or []
-                        if choices:
-                            delta = (choices[0].get("delta") or {}).get("content")
-                            if delta:
-                                yield delta
-
-        @modal.method()
-        def chat_sync(
-            self,
-            messages: List[Dict[str, str]],
-            temperature: float = 0.05,
-            max_tokens: int = 1400,
-        ) -> str:
-            import httpx
-
-            payload = {
-                "model": LORA_NAME,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-                "frequency_penalty": 0.15,
-                "stream": False,
-            }
-            r = httpx.post("http://127.0.0.1:8041/v1/chat/completions", json=payload, timeout=180.0)
-            r.raise_for_status()
-            data = r.json()
-            choices = data.get("choices") or []
-            if not choices:
-                return ""
-            return str((choices[0].get("message") or {}).get("content") or "")
+    @app.cls(
+        image=gpu_image,
+        gpu="L4",
+        min_containers=0,
+        max_containers=1,
+        buffer_containers=0,
+        scaledown_window=120,
+        timeout=300,
+        volumes={"/vol": vol},
+    )
+    class VietLaw7BWorker(
+        _build_worker_base(
+            awq_path=AWQ_7B_PATH,
+            served_name=MODEL_7B_NAME,
+            max_num_seqs=10,
+            ready_stat_keys=("gpu_last_ready_7b_ts",),
+        )
+    ):
+        pass
 
     class ModalWorkerLLMClient:
-        """Adapter exposing CloudLLMClient interface over Modal GPU VietLawV32Worker."""
+        """Adapter exposing CloudLLMClient interface over a specific Modal GPU worker."""
 
-        def __init__(self, worker: Any) -> None:
+        def __init__(self, worker: Any, model_name: str = MODEL_14B_NAME, stat_keys: tuple[str, ...] = ("gpu_last_ready_14b_ts", "gpu_last_ready_ts")) -> None:
             self.worker = worker
+            self.model_name = model_name
+            self.stat_keys = stat_keys
 
         async def check_ready(self) -> Dict[str, Any]:
             return {
                 "ready": True,
-                "model": LORA_NAME,
-                "served_models": [LORA_NAME],
-                "detail": "VietLawV32Worker (AWQ 4-bit / M5-14B) ready on demand.",
+                "model": self.model_name,
+                "served_models": [self.model_name],
+                "detail": f"{self.model_name} (AWQ 4-bit) ready on demand.",
             }
 
         async def stream_chat(
@@ -350,10 +387,12 @@ if _MODAL_AVAILABLE:
                     if isinstance(chunk, str) and chunk:
                         if not marked_ready:
                             marked_ready = True
-                            try:
-                                stats_dict["gpu_last_ready_ts"] = time.time()
-                            except Exception:
-                                pass
+                            now = time.time()
+                            for k in self.stat_keys:
+                                try:
+                                    stats_dict[k] = now
+                                except Exception:
+                                    pass
                         yield {"type": "delta", "content": chunk}
             except Exception as exc:
                 raise CloudLLMError("LLM_UNREACHABLE", f"Modal GPU worker error: {exc}", retryable=True) from exc
@@ -372,10 +411,12 @@ if _MODAL_AVAILABLE:
                 out = self.worker.chat_sync.remote(
                     messages, temperature=temperature, max_tokens=max_tokens
                 )
-                try:
-                    stats_dict["gpu_last_ready_ts"] = time.time()
-                except Exception:
-                    pass
+                now = time.time()
+                for k in self.stat_keys:
+                    try:
+                        stats_dict[k] = now
+                    except Exception:
+                        pass
                 return str(out or "")
             except Exception as exc:
                 raise CloudLLMError("LLM_UNREACHABLE", f"Modal GPU worker error: {exc}", retryable=True) from exc
@@ -441,10 +482,12 @@ if _MODAL_AVAILABLE:
         from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
         from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
 
-        worker_cls = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")
-        worker = worker_cls()
+        worker_14b_cls = modal.Cls.from_name(APP_NAME, "VietLaw14BWorker")
+        worker_7b_cls = modal.Cls.from_name(APP_NAME, "VietLaw7BWorker")
+        worker_14b = worker_14b_cls()
+        worker_7b = worker_7b_cls()
         settings = CloudV2Settings(
-            vllm_model=LORA_NAME,
+            vllm_model=MODEL_14B_NAME,
             model_first=True,
             legacy_evidence_rules=False,
             hybrid_symbolic_parser=True,
@@ -463,43 +506,78 @@ if _MODAL_AVAILABLE:
                 dense_index = DenseIndex.load(settings.dense_index_dir, store.corpus_sha256)
         except Exception as exc:
             print(f"[web] DenseIndex load skipped: {exc}")
-        encoder = ModalWorkerDenseEncoder(worker) if dense_index is not None else None
-        reranker = ModalWorkerReranker(worker)
-        rag_pipeline = RAGPipelineV2(
+
+        rag_14b = RAGPipelineV2(
             store,
             dense_index=dense_index,
-            encoder=encoder,
-            reranker=reranker,
+            encoder=ModalWorkerDenseEncoder(worker_14b) if dense_index is not None else None,
+            reranker=ModalWorkerReranker(worker_14b),
         )
+        rag_7b = RAGPipelineV2(
+            store,
+            dense_index=dense_index,
+            encoder=ModalWorkerDenseEncoder(worker_7b) if dense_index is not None else None,
+            reranker=ModalWorkerReranker(worker_7b),
+        )
+        llm_14b = ModalWorkerLLMClient(worker_14b, MODEL_14B_NAME, ("gpu_last_ready_14b_ts", "gpu_last_ready_ts"))
+        llm_7b = ModalWorkerLLMClient(worker_7b, MODEL_7B_NAME, ("gpu_last_ready_7b_ts",))
+
         fastapi_app = create_app(
             settings=settings,
             corpus_store=store,
-            rag_pipeline=rag_pipeline,
-            llm_client=ModalWorkerLLMClient(worker),
+            rag_pipeline=rag_14b,
+            llm_client=llm_14b,
+            model_backends={
+                "vietlaw-14b": {
+                    "rag_pipeline": rag_14b,
+                    "llm_client": llm_14b,
+                    "model_name": MODEL_14B_NAME,
+                    "label": "VietLaw 14B Chuyên sâu (M5)",
+                },
+                "vietlaw-7b": {
+                    "rag_pipeline": rag_7b,
+                    "llm_client": llm_7b,
+                    "model_name": MODEL_7B_NAME,
+                    "label": "VietLaw 7B Tiêu chuẩn (M4-v2)",
+                },
+            },
         )
 
         admin_secret = os.environ.get("ADMIN_SECRET", "")
         ops_store = OpsStore(config_dict, users_dict, stats_dict, admin_secret=admin_secret)
 
-        def _trigger_warmup() -> None:
+        def _trigger_warmup(target: str = "14b") -> None:
             try:
-                worker.ping.spawn()
+                if target in ("14b", "both"):
+                    worker_14b.ping.spawn()
+                if target in ("7b", "both"):
+                    worker_7b.ping.spawn()
             except Exception:
                 pass
 
-        def _set_demo_mode(enabled: bool, _minutes: int) -> None:
+        def _set_demo_mode(
+            enabled: bool,
+            _minutes: int,
+            warm_14b: bool = True,
+            warm_7b: bool = False,
+        ) -> None:
             try:
                 cfg = ops_store.get_config(bypass_cache=True)
+                demo_win = int(cfg.get("demo_scaledown_window", 300))
+                win_14b = int(cfg.get("gpu_14b_scaledown_window", 360))
+                win_7b = int(cfg.get("gpu_7b_scaledown_window", 120))
                 if enabled:
-                    worker_cls.update_autoscaler(
-                        min_containers=1,
-                        scaledown_window=int(cfg.get("demo_scaledown_window", 300)),
+                    worker_14b_cls.update_autoscaler(
+                        min_containers=1 if warm_14b else 0,
+                        scaledown_window=demo_win if warm_14b else win_14b,
+                    )
+                    worker_7b_cls.update_autoscaler(
+                        min_containers=1 if warm_7b else 0,
+                        scaledown_window=demo_win if warm_7b else win_7b,
                     )
                 else:
-                    worker_cls.update_autoscaler(
-                        min_containers=0,
-                        scaledown_window=int(cfg.get("default_scaledown_window", 360)),
-                    )
+                    worker_14b_cls.update_autoscaler(min_containers=0, scaledown_window=win_14b)
+                    worker_7b_cls.update_autoscaler(min_containers=0, scaledown_window=win_7b)
             except Exception:
                 pass
 
@@ -520,11 +598,18 @@ if _MODAL_AVAILABLE:
         cfg = dict(config_dict.get("settings") or {})
         until = float(cfg.get("demo_mode_until") or 0.0)
         if until > 0.0 and time.time() >= until:
-            worker_cls = modal.Cls.from_name(APP_NAME, "VietLawV32Worker")
-            worker_cls.update_autoscaler(
-                min_containers=0,
-                scaledown_window=int(cfg.get("default_scaledown_window", 360)),
-            )
+            for cls_name, win_key, default_win in (
+                ("VietLaw14BWorker", "gpu_14b_scaledown_window", 360),
+                ("VietLaw7BWorker", "gpu_7b_scaledown_window", 120),
+            ):
+                try:
+                    w_cls = modal.Cls.from_name(APP_NAME, cls_name)
+                    w_cls.update_autoscaler(
+                        min_containers=0,
+                        scaledown_window=int(cfg.get(win_key, default_win)),
+                    )
+                except Exception:
+                    pass
             cfg["demo_mode_until"] = 0.0
             config_dict["settings"] = cfg
             return {"expired_and_reset": True}
