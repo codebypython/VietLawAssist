@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vietlawassist-unified"
-version = "3.0.0"
+version = "5.1.0"
 description = "Hệ thống Trợ lý AI Hỗ trợ Học tập & Giải đề Pháp luật Đại cương Chuẩn Barem DUT"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -38,11 +38,11 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["engine*"]
+include = ["VietLawAssist_Cloud_V2*"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-testpaths = ["engine/tests"]
+testpaths = ["VietLawAssist_Cloud_V2/tests"]
 pythonpath = ["."]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]

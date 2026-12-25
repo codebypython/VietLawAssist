@@ -1,6 +1,0 @@
-VietLawAssist_Cloud_V2.backend.app.__file__=C:\Users\kien1\.codex\worktrees\vietlaw-inheritance-20261211\PBL6_VietLawAssist_Unified\VietLawAssist_Cloud_V2\backend\app.py
-VietLawAssist_Cloud_V2.backend.qppl_rules.__file__=C:\Users\kien1\.codex\worktrees\vietlaw-inheritance-20261211\PBL6_VietLawAssist_Unified\VietLawAssist_Cloud_V2\backend\qppl_rules.py
-........................................................................ [ 52%]
-.................................................................        [100%]
-137 passed, 1 deselected in 25.94s
-exit=0

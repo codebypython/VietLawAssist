@@ -1,5 +1,0 @@
-fixture_zip_sha256=891BA68EDC25636955B5BEBF26954DBEED0F1A8B8917C6BF2508C22C43CF745A
-python -m pytest -q --tb=short -p no:cacheprovider --basetemp <scratch>/pytest-zip-fixture VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_real_phase4_artifacts_audit_and_zip_sha
-.                                                                        [100%]
-1 passed in 0.15s
-exit=0

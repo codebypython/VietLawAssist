@@ -1,5 +1,0 @@
-python -m pytest -q -ra --tb=short -p no:cacheprovider --basetemp C:\Users\kien1\AppData\Local\Temp\pbl6-qa-ecd1136-2bd4103e/pytest-engine-fixtures engine/tests/test_cloud_v2_curated_statutes.py engine/tests/test_cloud_v2_delivery_quality.py engine/tests/test_cloud_v2_inheritance_coverage.py engine/tests/test_cloud_v2_legal_reliability.py engine/tests/test_cloud_v2_p605_legal_grounding.py engine/tests/test_cloud_v2_rag_narrative_context.py engine/tests/test_citation_guardrail.py
-........................................................................ [ 60%]
-...............................................                          [100%]
-119 passed in 25.61s
-exit=0

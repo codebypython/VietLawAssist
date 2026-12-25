@@ -1,4 +1,0 @@
-python -m pytest -q -ra --tb=short -p no:cacheprovider --basetemp C:\Users\kien1\AppData\Local\Temp\pbl6-opsqa-85c28f0d/new-targeted VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_real_phase4_artifacts_audit_and_zip_sha VietLawAssist_Cloud_V2/tests/test_phase4_data_and_audit.py::test_phase4_archive_guard_rejects_tampered_bytes_even_when_zip_reads VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_export_corpus_catalog_matches_p605_snapshot_without_holdout_leaks VietLawAssist_Cloud_V2/tests/test_phase4_v21_anti_memorization.py::test_p605_clause_guard_rejects_content_change_with_same_row_count
-....                                                                     [100%]
-4 passed in 23.66s
-exit_code=0
