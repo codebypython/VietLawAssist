@@ -1,5 +1,0 @@
-{
-  "d4-xray-desktop": "Locator.click: Timeout 4000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Xem X-Ray\", exact=True).last\n",
-  "d1-xray-desktop": "Locator.click: Timeout 4000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Xem X-Ray\", exact=True).last\n",
-  "d1-xray-mobile": "Locator.click: Timeout 4000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Xem X-Ray\", exact=True).last\n"
-}

@@ -1,108 +1,122 @@
-# 🏛️ VietLawAssist Unified: Hệ Thống AI Suy Luận Pháp Lý & Ôn Thi Chuẩn Barem DUT
-### *Đồ án Chuyên ngành PBL6 — Khoa Công nghệ Thông tin — Trường ĐH Bách Khoa (ĐH Đà Nẵng)*
+# VietLawAssist — Trợ lý AI Ôn thi & Giải đề Pháp luật Đại cương Chuẩn Barem DUT
 
-[![DUT Capstone](https://img.shields.io/badge/DUT-PBL6%20Capstone-0052cc.svg)](https://dut.udn.vn)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI%200.110+-009688.svg)](https://fastapi.tiangolo.com)
-[![React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![GGUF CPU](https://img.shields.io/badge/Inference-GGUF%20C%2B%2B%20AVX2%20(22%20tok%2Fs)-ff6f00.svg)](https://github.com/ggerganov/llama.cpp)
-[![PyTest](https://img.shields.io/badge/TDD-54%20Tests%20Passed-brightgreen.svg)](https://pytest.org)
+**Đồ án Chuyên ngành PBL6 — Khoa Công nghệ Thông tin — Trường ĐH Bách Khoa (ĐH Đà Nẵng)**
 
----
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Modal%20Cloud-059669.svg)](https://kien1152005--vietlaw.us-east.modal.run)
+[![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
+[![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
+[![Tests](https://img.shields.io/badge/Tests-42%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#5-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
-## 1. TỔNG QUAN ĐỀ TÀI (EXECUTIVE SUMMARY)
-Môn học **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa đòi hỏi sinh viên giải quyết các bài tập tình huống tuân thủ chặt chẽ theo **barem chấm thi từng bước** của Bộ môn. Các mô hình AI tổng quát thương mại thường gặp 3 lỗi nghiêm trọng:
-1. **Ảo giác số hiệu điều luật (Statutory Hallucination):** Bịa đặt số điều luật hoặc viện dẫn luật hết hiệu lực.
-2. **Sai lệch số học chia thừa kế:** LLM tính nhầm phân số $2/3$ suất thừa kế theo luật (Điều 644 BLDS 2015).
-3. **Mơ hồ trong cấu thành vi phạm pháp luật:** Bỏ quên việc bóc tách bắt buộc 2 thành tố **Lý trí** và **Ý chí** trong Mặt chủ quan, dẫn đến mất 50% điểm số barem.
-
-**VietLawAssist Unified** là giải pháp kết hợp giữa **Suy luận Ngôn ngữ Sâu (DeepSeek-style `<think>` CoT)** và **Động cơ Toán Tất định (Deterministic AST Math Sandbox)**:
-- **Two-Pass Hybrid Engine:** Pass 1 trích xuất dữ kiện ra JSON và chạy giải thuật thừa kế 6 bước trong Python AST Sandbox an toàn ($< 0.5\text{ms}$) $\to$ Pass 2 nạp kết quả chuẩn vào Prompt sinh lời giải.
-- **Offline-First C++ Serving:** Phục vụ mô hình nén GGUF `Qwen2.5-3B-Q4_K_M` bằng `llama-server.exe` trên CPU (~22 tokens/s, 0 VRAM, không cần Internet).
-- **Citation Guardrail:** Quét Regex đối soát trực tiếp CSDL SQLite WAL mode, đảm bảo **100% Citation Precision**.
-- **Dual-Presentation UI:** Giao diện kép gồm Chatbot người dùng (Accordion tự động gom khối `<think>`) và Route `/demo` Split-Screen giám sát vi mô 4 tầng phục vụ Hội đồng chấm thi.
+> **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
+> Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
 
 ---
 
-## 2. KIẾN TRÚC PHÂN TẦNG HỆ THỐNG (4-TIER ARCHITECTURE)
+## 1. Tổng quan & Điểm đột phá kỹ thuật
+
+Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng yêu cầu lời giải tuân thủ chặt chẽ **barem chấm thi từng bước**, trích dẫn chính xác điều luật còn hiệu lực và tính toán đúng phân số thừa kế. **VietLawAssist (Cloud V2)** giải quyết triệt để các điểm yếu của LLM tổng quát bằng 4 lớp kỹ thuật cốt lõi:
+
+1. **Hybrid RAG Pháp lý chuyên sâu (`277` điều luật + Giáo trình):**
+   - Kết hợp **SQLite FTS5** (từ khóa chính xác điều/khoản) + **Dense Retrieval (`BAAI/bge-m3`)** + **Cross-Encoder Reranker (`BAAI/bge-reranker-v2-m3`)**, giúp kéo đúng căn cứ pháp lý quyết định vào ngữ cảnh.
+2. **Tầng Toán-Logic Tất định (Deterministic Symbolic Engine):**
+   - **Thừa kế (`CIVIL_INHERIT`, BLDS 2015):** Bộ giải 5 bước tất định (`render_verified_inheritance_5step`) hỗ trợ thừa kế thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 & Khoản 1 Điều 660), di chúc một phần bằng tiền và trích bắt buộc $2/3$ suất (Điều 644) — **0% sai số số học**.
+   - **Tuổi chịu TNHS (`CRIMINAL_AGE`, BLHS 2015):** Đối chiếu tự động Điều 9 (Phân loại tội phạm) & Điều 12 (Độ tuổi & danh mục tội phạm).
+3. **True Token Streaming (Pure ASGI) + Hậu kiểm Chống bịa luật:**
+   - Middleware `OpsGateMiddleware` thuần ASGI giải phóng từng token SSE ngay khi vLLM sinh (**TTFT ~2,9s khi warm**), tự động lọc khối `<think>...</think>`, sau đó chạy `Citation Guardrail` đối soát CSDL SQLite và `Guided Self-Repair` 1 bước ở cuối luồng để khóa cứng **0 bịa điều luật**.
+4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập:**
+   - Tách riêng `VietLaw14BWorker` (`m5_14b_awq`, `min_containers=0`) và `VietLaw7BWorker` (`m4_v2_awq`, `min_containers=0`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
+   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, **So sánh song song 7B vs 14B**, và bảng điều khiển `/quan-tri-vl` phản hồi `< 1–2s` với thống kê **MRR / GPU Unit Economics**.
+
+---
+
+## 2. Kiến trúc Hệ thống
+
+```mermaid
+flowchart LR
+    U["Người dùng / Hội đồng<br/>(React 18 + Vite SPA)"] -->|SSE Stream / REST| W["FastAPI Web Container<br/>(Pure ASGI OpsGateMiddleware)"]
+    W -->|"FREE / 7B"| W7["VietLaw7BWorker (Modal L4)<br/>M4-v2 AWQ + BGE-M3 + Reranker"]
+    W -->|"PLUS / PRO / 14B"| W14["VietLaw14BWorker (Modal L4)<br/>M5 14B AWQ + BGE-M3 + Reranker"]
+    W -->|"Thừa kế / Tuổi TNHS"| SYM["Symbolic Sandbox<br/>(AST + BLDS/BLHS Rules)"]
+    W -->|"Truy xuất & Đối soát"| DB[("SQLite FTS5 + Dense Index<br/>277 Điều luật & Giáo trình")]
+    W -->|"Ví lượt / Đơn hàng / Analytics"| OPS[("OpsStore<br/>Modal Dict (Parallel RPC)")]
+```
+
+---
+
+## 3. Kết quả Đánh giá Thực nghiệm (Blind Judge: 7B vs 14B)
+
+| Bộ đánh giá | Chỉ số | VietLaw 7B (`M4-v2 AWQ`) | VietLaw 14B (`M5 AWQ`) | Ghi chú |
+| :--- | :--- | :---: | :---: | :--- |
+| **QA-50** (50 câu thực tế) | Điểm trung bình | `7,41 / 10` | **`9,45 / 10`** | Tăng `+2,04` điểm |
+| **QA-50** | Tỷ lệ bài đạt $\ge 8/10$ | `50,0%` | **`92,0%` (`46/50`)** | Vượt ngưỡng $\ge 90\%$ |
+| **QA-50** | Đúng kết luận & đủ căn cứ | — | **`98,0%`** | `10/10` bài Thừa kế đạt `10,00/10` |
+| **140-case** (`blind_eval_40` + `holdout_v2`) | Điểm trung bình | — | **`9,04 / 10`** | — |
+| **140-case** | Tỷ lệ bài đạt $\ge 8/10$ | `57,9%` | **`90,0%` (`126/140`)** | Nhận diện đúng dạng bài **`100%`** |
+| **An toàn pháp lý & Số học** | Bịa điều luật / Sai số thừa kế | `0` (sau hậu kiểm) | **`0` / `0`** | Khóa cứng bởi Guardrail + Symbolic |
+
+---
+
+## 4. Minh họa Giao diện Sản phẩm
+
+### Giải đề chuẩn Barem, Token Streaming & Căn cứ bấm được
+![Giao diện giải đề chuẩn barem và căn cứ bấm được](docs/screenshots/01_chat_streaming_barem.png)
+
+### So sánh song song VietLaw 7B vs VietLaw 14B (Chế độ A/B Compare)
+![Giao diện so sánh song song 7B và 14B](docs/screenshots/02_ab_compare_7b_vs_14b.png)
+
+### Phân tầng Gói dịch vụ SaaS & Tạo đơn nâng cấp
+![Modal gói dịch vụ SaaS FREE PLUS PRO](docs/screenshots/03_saas_pricing_modal.png)
+
+### Bảng quản trị `/quan-tri-vl` (Unit Economics, Duyệt đơn & Điều khiển 2 Worker L4)
+![Bảng quản trị OpsAdmin và Business Analytics](docs/screenshots/04_admin_analytics_ops.png)
+
+---
+
+## 5. Cấu trúc Thư mục Dự án
 
 ```text
-┌────────────────────────────────────────────────────────────────────────┐
-│               VIETLAWASSIST UNIFIED SYSTEM ARCHITECTURE                │
-├────────────────────────────────────────────────────────────────────────┤
-│ TẦNG 4: CITATION GUARDRAIL & DUAL-PRESENTATION                         │
-│   ├── Client App: React 18 + Vite (Accordion <think> Stream Demuxing)   │
-│   ├── Defense Dashboard: Route /demo Split-Screen (Telemetry 4 Tầng)   │
-│   └── Citation Guardrail: Regex bóc tách + SQL đối soát thực thể CSDL  │
-├────────────────────────────────────────────────────────────────────────┤
-│ TẦNG 3: TWO-PASS REASONING & MODEL REGISTRY                            │
-│   ├── Pass 1: Entity & Slot Extractor (InheritanceSlots JSON)          │
-│   ├── AST Symbolic Sandbox: Giải thuật 6 bước Điều 644/651 BLDS 2015   │
-│   ├── Pass 2: Ground-Truth Prompt Assembly                             │
-│   └── Model Registry: C++ llama-server.exe (GGUF CPU) / Cloud API      │
-├────────────────────────────────────────────────────────────────────────┤
-│ TẦNG 2: HYBRID RETRIEVAL (SPARSE & DENSE)                              │
-│   ├── Sparse Search: BM25 Okapi trên trường content_tokenized (PyVi)   │
-│   ├── Dense Search: PhoBERT-base-v2 FAISS FlatIP (Vector Cosine)       │
-│   └── Reciprocal Rank Fusion: Hợp nhất thứ hạng RRF (k = 60)           │
-├────────────────────────────────────────────────────────────────────────┤
-│ TẦNG 1: DUAL-CORPUS DATA ENGINEERING & STORAGE                         │
-│   ├── Statutory Corpus: 5 Bộ luật cốt lõi (BLDS, BLHS, XLVPHC, PCTN, HP│
-│   ├── Theory Corpus: Giáo trình Lý luận Nhà nước & Pháp luật           │
-│   └── SQLite Engine: Chế độ WAL Mode, FTS5 tokenizer unicode61         │
-└────────────────────────────────────────────────────────────────────────┘
+VietLawAssist/
+├── VietLawAssist_Cloud_V2/
+│   ├── backend/          # FastAPI, Pure ASGI OpsGateMiddleware, OpsStore, Symbolic Bridge, Guardrail
+│   ├── contracts/        # Pydantic schemas chuẩn cho bài toán & kết quả
+│   ├── data/             # Bộ điều luật chuẩn hóa canonical_2026
+│   ├── deploy/           # Script triển khai Modal Serverless (modal_v32_prod.py)
+│   ├── eval/             # Bộ đánh giá acceptance, Blind Judge & benchmark
+│   ├── frontend/         # React 18 + TypeScript + Vite SPA + Xuất Word (.docx) / PDF
+│   ├── rag/              # SQLite FTS5 + BGE-M3 Dense Index + BGE-Reranker
+│   ├── symbolic/         # Bộ giải tất định Thừa kế (BLDS 2015) & Tuổi TNHS (BLHS 2015)
+│   ├── tests/            # Bộ kiểm thử Pytest (Backend, Symbolic, SaaS Tiering, Streaming)
+│   └── training/         # Pipeline huấn luyện QLoRA SFT / On-Policy DPO / AWQ
+├── docs/screenshots/     # Ảnh minh họa giao diện sản phẩm
+├── pyproject.toml        # Cấu hình gói & Pytest
+└── README.md
 ```
 
----
-
-## 3. CẤU TRÚC THƯ MỤC DỰ ÁN
-
-* **`engine/` (Mã nguồn Thực thi):**
-  - `app/`: FastAPI Backend (Routers, Core Config, Guardrail, Services, AST Sandbox).
-  - `serving/`: Binary `llama-server.exe` và mô hình GGUF nén 4-bit.
-  - `data/`: CSDL SQLite `law_corpus.db` và các chỉ mục BM25 / FAISS.
-  - `frontend/`: Giao diện React 18 SPA.
-  - `tests/`: Bộ kiểm thử tự động 54 PyTests (Pass 100%).
-  - `load_tests/`: Kịch bản kiểm thử chịu tải Artillery.
-* **`academic_governance/` (Quản trị Báo cáo Học thuật):**
-  - `notebooks/`: Chuỗi 4 Kaggle Notebooks khoa học (EDA, Baseline, QLoRA, GGUF Eval).
-  - `dataset_gold/`: Tập 880 mẫu SFT Vàng (Leakage = 0%, có `<think>` Lý trí/Ý chí).
-  - `figures/`: Kho biểu đồ vector độ phân giải cao 300 DPI.
-  - `reports/`: Bản thảo Markdown và file Word `.docx` tự động biên dịch chuẩn Bách Khoa.
-  - `slides/`: Slide thuyết trình bảo vệ 16:9 Marp Markdown.
-  - `scripts/`: Script tự động Docs-as-Code (`build_report_docx.py`).
-  - `defense_playbook/`: Bộ 50 câu hỏi phản biện & đáp án mẫu chuẩn kỹ sư.
+> *Lưu ý:* Toàn bộ mã nguồn phiên bản V1 (GGUF CPU `engine/`, tài liệu nghiên cứu `research/`, `academic_governance/`) được lưu trữ nguyên vẹn tại Git tag `v1-legacy-archive`.
 
 ---
 
-## 4. HƯỚNG DẪN KHỞI CHẠY 1-CLICK (QUICKSTART)
+## 6. Hướng dẫn Cài đặt, Kiểm thử & Triển khai
 
-### Yêu cầu Tiên quyết:
-- Hệ điều hành: Windows 10/11 64-bit.
-- Python 3.10 trở lên.
-- Node.js 18+ (nếu cần build lại frontend).
+### Yêu cầu môi trường
+- Python `>= 3.10`, Node.js `>= 18`
+- Tài khoản Modal (nếu triển khai GPU Serverless)
 
-### Bước 1: Thiết lập môi trường tự động
-Chạy tệp batch khởi tạo:
+### Chạy kiểm thử tự động (Backend + Frontend)
 ```powershell
-.\setup_system.bat
+# Backend Pytest
+python -m pytest VietLawAssist_Cloud_V2/tests/test_saas_tiering_and_ab_compare.py VietLawAssist_Cloud_V2/tests/test_backend_v2.py VietLawAssist_Cloud_V2/tests/test_phase1_qa50_remediation.py VietLawAssist_Cloud_V2/tests/test_hybrid_slot_extractor_conditional.py VietLawAssist_Cloud_V2/tests/test_phase3_m5_symbolic_and_rag.py -q
+
+# Frontend Typecheck, Unit Tests & Production Build
+cd VietLawAssist_Cloud_V2/frontend
+npm install
+npx tsc --noEmit
+npm run test
+npm run build
 ```
 
-### Bước 2: Chạy toàn bộ hệ thống
-Khởi động đồng thời Serving AI (cổng 8088), FastAPI Backend (cổng 8000), và Frontend (cổng 5173):
+### Triển khai lên Modal Cloud
 ```powershell
-.\run_all.bat
+modal deploy VietLawAssist_Cloud_V2/deploy/modal_v32_prod.py
 ```
-
-### Bước 3: Truy cập ứng dụng
-- **Giao diện Sinh viên ôn thi:** `http://localhost:5173`
-- **Giao diện Hội đồng chấm thi (/demo):** `http://localhost:5173/demo`
-- **Tài liệu API Swagger:** `http://localhost:8000/docs`
-
----
-
-## 4. CẬP NHẬT PHIÊN BẢN CLOUD V2 — M5 (`v5.0-m5-14b`, 2026-12-24)
-- **Kiến trúc Serving (`VietLawAssist_Cloud_V2`):** `Qwen2.5-14B-Instruct` SFT-M5 lượng tử hóa **AWQ 4-bit** (`9.533,1 MB`) chạy qua `vLLM awq_marlin` đồng cư cùng **Hybrid RAG (`BGE-M3` + `BGE-Reranker-v2-M3` + SQLite FTS5 `277` điều luật)** trên 1 GPU L4 24 GB (`min_containers=0`).
-- **Tầng Toán-Logic Tất định (Phase 5A):** Bộ kết xuất 5 bước thừa kế tất định (`render_verified_inheritance_5step`), hỗ trợ thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 + khoản 1 Điều 660), di chúc một phần bằng tiền + bù Điều 644, và xử lý điều luật không chia khoản (Điều 19 BLDS 2015).
-- **Kết quả Blind Judge thực tế:**
-  - **QA-50 (50 câu thực tế):** Điểm TB **`9,45 / 10`**, **`92,0%` (`46/50`)** đạt $\ge 8/10$, **`98,0%`** đúng kết luận & đủ căn cứ, **`0`** bịa điều luật, `CIVIL_INHERIT` **`10,00 / 10` (`10/10`)**.
-  - **140-case (`blind_eval_40` + `holdout_v2`):** Điểm TB **`9,04 / 10`**, **`90,0%` (`126/140`)** đạt $\ge 8/10$, **`100%`** nhận diện đúng dạng bài, **`0`** bịa điều luật sau hậu kiểm, **`0`** sai số thừa kế.

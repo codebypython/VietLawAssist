@@ -1,2 +1,0 @@
-node.exe ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
-exit_code=0
