@@ -57,7 +57,7 @@ def test_12_core_articles_and_dense_index_sha_match() -> None:
         assert doc.is_active is True
 
     dense_idx = DenseIndex.load(INDEX_DIR, store.corpus_sha256)
-    assert dense_idx.doc_count == 348
+    assert dense_idx.doc_count == 990
     assert dense_idx.embedding_dim == 1024
 
 

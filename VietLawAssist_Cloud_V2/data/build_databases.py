@@ -90,6 +90,13 @@ CANONICAL_LAWS: Dict[str, CanonicalLawSpec] = {
         is_active=1,
         source_doc="Bộ luật Tố tụng hình sự số 101/2015/QH13",
     ),
+    "BLTTDS2015": CanonicalLawSpec(
+        law_code="BLTTDS2015",
+        law_name="Bộ luật Tố tụng dân sự năm 2015",
+        effective_date="2016-07-01",
+        is_active=1,
+        source_doc="Bộ luật Tố tụng dân sự số 92/2015/QH13",
+    ),
     "BLLD2019": CanonicalLawSpec(
         law_code="BLLD2019",
         law_name="Bộ luật Lao động năm 2019",

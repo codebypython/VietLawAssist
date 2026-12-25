@@ -275,8 +275,15 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
 
     deceased = (parsed.deceased_name or parsed.decedent_name or "Người để lại di sản").strip()
     q_low = (query or "").lower()
-    no_chung = parsed.no_chung_vo_chong_vnd
-    no_rieng = parsed.no_rieng_vnd or parsed.personal_debt_vnd
+    has_debt_cue = bool(
+        re.search(r"\b(?:nợ|vay|nghĩa\s+vụ\s+tài\s+sản|trả\s+nợ|chủ\s+nợ|tiền\s+nợ)\b", q_low)
+    )
+    has_funeral_cue = bool(
+        re.search(r"\b(?:mai\s+táng|tang\s+lễ|chôn\s+cất|đám\s+tang)\b", q_low)
+    )
+
+    no_chung = parsed.no_chung_vo_chong_vnd if has_debt_cue else 0
+    no_rieng = (parsed.no_rieng_vnd or parsed.personal_debt_vnd) if has_debt_cue else 0
     if no_chung > 0 and no_chung == no_rieng:
         if "nợ chung" not in q_low and "nợ riêng" in q_low:
             no_chung = 0
@@ -284,11 +291,31 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
             no_rieng = 0
     ts_chung = jnt_vnd or 0
     ts_rieng = sep_vnd or 0
+    if no_chung > 0 and no_chung == ts_chung and not re.search(r"nợ\s+chung", q_low):
+        no_chung = 0
     if ts_chung > 0 and ts_chung == ts_rieng:
         if "tài sản chung" not in q_low and "tài sản riêng" in q_low:
             ts_chung = 0
         elif "tài sản riêng" not in q_low and "tài sản chung" in q_low:
             ts_rieng = 0
+
+    # Deterministic birth-year vs death-year minor check (e.g., D born 1999, E born 2001, B died 2014 -> ages 15, 13)
+    death_m = re.search(r"năm\s+(\d{4})[^.\n]{0,40}\b(?:chết|qua\s+đời|mất)\b", q_low)
+    if not death_m:
+        death_m = re.search(r"\b(?:chết|qua\s+đời|mất)\b[^.\n]{0,30}năm\s+(\d{4})", q_low)
+    if death_m:
+        death_year = int(death_m.group(1))
+        for heir in heirs:
+            h_name_esc = re.escape(heir.name.strip().lower())
+            bm = re.search(rf"\b{h_name_esc}\b\s*\([^)]*(?:sinh\s+năm|sn)\s*(\d{{4}})", q_low)
+            if not bm:
+                bm = re.search(rf"\b{h_name_esc}\b[^,.;\n]{{0,20}}(?:sinh\s+năm|sn)\s*(\d{{4}})", q_low)
+            if bm:
+                age_at_death = death_year - int(bm.group(1))
+                if 0 <= age_at_death < 18:
+                    heir.is_minor = True
+
+    chi_phi_mai_tang = (parsed.chi_phi_mai_tang_vnd or parsed.funeral_cost_vnd) if has_funeral_cue else 0
 
     state = InheritanceCaseState(
         deceased_name=deceased,
@@ -297,7 +324,7 @@ def extract_inheritance_slots_via_llm(query: str, llm_client: Any) -> Optional[D
         tai_san_rieng_vnd=ts_rieng,
         no_chung_vo_chong_vnd=no_chung,
         no_rieng_vnd=no_rieng,
-        chi_phi_mai_tang_vnd=parsed.chi_phi_mai_tang_vnd or parsed.funeral_cost_vnd,
+        chi_phi_mai_tang_vnd=chi_phi_mai_tang,
         stated_net_estate_vnd=parsed.stated_net_estate_vnd,
         has_valid_will=has_will,
         will_is_invalid=parsed.will_is_invalid,

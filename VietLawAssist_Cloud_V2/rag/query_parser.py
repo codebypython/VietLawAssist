@@ -20,6 +20,11 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
         "to tung hinh su",
         "bltths",
     ),
+    "BLTTDS2015": (
+        "bo luat to tung dan su",
+        "to tung dan su",
+        "blttds",
+    ),
     "BLDS2015": (
         "bo luat dan su",
         "bl dan su",
@@ -111,6 +116,11 @@ LAW_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {
     "TTATGTDB2024": (
         "luat trat tu an toan giao thong duong bo",
         "trat tu an toan giao thong duong bo",
+        "luat trat tu an toan giao thong",
+        "luat ttatgtdb",
+        "ttatgtdb 2024",
+        "ttatgtdb",
+        "ttatgt2024",
         "36 2024 qh15",
     ),
     "ND1682024": (
@@ -143,10 +153,22 @@ OUT_OF_CORPUS_LAW_ALIASES: Tuple[Tuple[str, str], ...] = (
     ("luat vien chuc", "Luật Viên chức"),
     ("luat nha o", "Luật Nhà ở"),
     ("luat kinh doanh bat dong san", "Luật Kinh doanh bất động sản"),
-    ("bo luat to tung dan su", "Bộ luật Tố tụng dân sự"),
     ("luat to tung hanh chinh", "Luật Tố tụng hành chính"),
     ("luat an ninh mang", "Luật An ninh mạng"),
     ("luat so huu tri tue", "Luật Sở hữu trí tuệ"),
+    ("hop chung quoc hoa ky", "Pháp luật Hợp chủng quốc Hoa Kỳ"),
+    ("hien phap hoa ky", "Hiến pháp Hoa Kỳ"),
+    ("hien phap my", "Hiến pháp Hoa Kỳ"),
+    ("second amendment", "Tu chính án thứ hai Hoa Kỳ"),
+    ("tu chinh an thu hai", "Tu chính án thứ hai Hoa Kỳ"),
+    ("phap luat nuoc ngoai", "Pháp luật nước ngoài"),
+)
+
+_FOREIGN_LAW_MASK_RE = re.compile(
+    r"\b(?:hien phap|luat|phap luat|tu chinh an[^.;\n]{0,40})\s+"
+    r"(?:cua\s+)?(?:hop chung quoc hoa ky|hoa ky|my|trung quoc|nhat ban|han quoc|anh|phap|duc|nga|nuoc ngoai)\b"
+    r"|\bsecond amendment\b",
+    flags=re.IGNORECASE,
 )
 
 _ALIAS_PAIRS: List[Tuple[str, str]] = sorted(
@@ -289,10 +311,39 @@ class ParsedQuery(BaseModel):
     mentioned_laws: List[str] = Field(default_factory=list)
     historical_laws: List[str] = Field(default_factory=list)
     has_quoted_provision: bool = False
+    has_pasted_legal_document: bool = False
     include_inactive_laws: bool = False
     out_of_corpus_law_mentioned: Optional[str] = None
     mode: ArchetypeMode = ArchetypeMode.AUTO
     is_explicit_citation_query: bool = False
+
+
+def _detect_pasted_legal_document(nfc: str, ascii_norm: str) -> bool:
+    """Detect user-pasted full administrative/legal documents (>=250 chars + >=2 structural markers)."""
+    if len(nfc.strip()) < 250:
+        return False
+    markers = 0
+    if re.search(
+        r"(?:^|\n)\s*(?:QUYẾT\s+ĐỊNH|NGHỊ\s+QUYẾT|NGHỊ\s+ĐỊNH|THÔNG\s+TƯ)\b",
+        nfc,
+    ):
+        markers += 1
+    if re.search(
+        r"\b(?:uy ban nhan dan|hoi dong nhan dan|hoi dong bo truong|chinh phu|bo truong|tong cuc truong)\b",
+        ascii_norm,
+    ):
+        markers += 1
+    if "cong hoa xa hoi chu nghia viet nam" in ascii_norm:
+        markers += 1
+    if re.search(r"(?:^|\n)\s*can cu\s+", ascii_norm):
+        markers += 1
+    if re.search(r"(?:^|\n)\s*dieu\s+1\b", ascii_norm):
+        markers += 1
+    if re.search(r"\bso\s*:\s*\d+[/-]", ascii_norm):
+        markers += 1
+    if re.search(r"(?:^|\n)\s*ve viec\b", ascii_norm):
+        markers += 1
+    return markers >= 2
 
 
 def _extract_historical_laws(ascii_text: str) -> Tuple[List[str], str]:
@@ -308,6 +359,7 @@ def _extract_historical_laws(ascii_text: str) -> Tuple[List[str], str]:
 
 def _find_laws_in_text(ascii_text: str) -> List[str]:
     _, masked = _extract_historical_laws(ascii_text)
+    masked = _FOREIGN_LAW_MASK_RE.sub(" ", masked)
     masked = re.sub(r"\b(?:ban hanh van ban quy pham phap luat|(?:ban hanh )?vbqppl) (?:nam )?2026\b", " ", masked)
     found: List[str] = []
     padded = f" {masked} "
@@ -360,6 +412,22 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     seg_ascii = normalize_for_search(segment_nfc)
     seg_hist, _ = _extract_historical_laws(seg_ascii)
     seg_laws = _find_laws_in_text(seg_ascii)
+
+    # Locate all law mentions with character spans in seg_ascii when multiple laws co-occur.
+    law_spans: List[Tuple[int, int, str]] = []
+    if len(seg_laws) + len(seg_hist) > 1:
+        padded_ascii = f" {seg_ascii} "
+        for pattern, code in _ALIAS_PATTERNS:
+            for lm in pattern.finditer(padded_ascii):
+                s_idx, e_idx = max(0, lm.start() - 1), max(0, lm.end() - 1)
+                if not any(s_idx < pe and e_idx > ps for ps, pe, _ in law_spans):
+                    law_spans.append((s_idx, e_idx, code))
+        for pat, code in HISTORICAL_LAW_PATTERNS:
+            for lm in pat.finditer(seg_ascii):
+                if not any(lm.start() < pe and lm.end() > ps for ps, pe, _ in law_spans):
+                    law_spans.append((lm.start(), lm.end(), code))
+        law_spans.sort(key=lambda x: x[0])
+
     if _find_out_of_corpus_law(seg_ascii) or len(seg_laws) + len(seg_hist) > 1:
         scoped_law: Optional[str] = None
     elif seg_laws:
@@ -369,6 +437,28 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     else:
         scoped_law = default_law
 
+    def _resolve_law_for_match(m_start: int, m_end: int) -> Optional[str]:
+        if scoped_law is not None or not law_spans:
+            return scoped_law
+        a_start = len(normalize_for_search(segment_nfc[:m_start]))
+        a_end = len(normalize_for_search(segment_nfc[:m_end]))
+        # 1) Parenthesized citation right after a law name: "Luật X (Điều Y)"
+        if m_start > 0 and segment_nfc[m_start - 1] in ("(", "[", " "):
+            for ls, le, code in reversed(law_spans):
+                if le <= a_start and a_start - le <= 6:
+                    return code
+        # 2) Nearest law alias immediately following the citation without crossing a conjunction/punctuation
+        for ls, le, code in law_spans:
+            if ls >= a_end and ls - a_end <= 100:
+                between = seg_ascii[a_end:ls]
+                if not re.search(r"(?:^|\s)(?:va|voi|cung|nhung|con)(?:\s|$)|[.;!?]", between):
+                    return code
+        # 3) Fallback: nearest law alias immediately preceding the citation
+        for ls, le, code in reversed(law_spans):
+            if le <= a_start and a_start - le <= 80:
+                return code
+        return None
+
     refs: List[CitationRef] = []
     seen_pairs: set[Tuple[Optional[str], int, ClauseNumber | None]] = set()
 
@@ -376,15 +466,16 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
     consumed_spans: List[Tuple[int, int]] = []
     for m in _CLAUSE_BEFORE_ART_RE.finditer(segment_nfc):
         consumed_spans.append(m.span())
+        ref_law = _resolve_law_for_match(*m.span())
         clause_nums = clause_numbers(m[1])
         for art_num in _article_numbers(m, 2):
             for clause_num in clause_nums:
-                key = (scoped_law, art_num, clause_num)
+                key = (ref_law, art_num, clause_num)
                 if key not in seen_pairs:
                     seen_pairs.add(key)
                     refs.append(
                         CitationRef(
-                            law_code=scoped_law,
+                            law_code=ref_law,
                             article_number=art_num,
                             clause_number=clause_num,
                             raw_match=m.group(0),
@@ -395,15 +486,16 @@ def _extract_citations_in_segment(segment_nfc: str, default_law: Optional[str]) 
         start, end = m.span()
         if any(cs <= start and end <= ce or (cs <= start < ce) for cs, ce in consumed_spans):
             continue
+        ref_law = _resolve_law_for_match(start, end)
         clause_nums = clause_numbers(m[2]) if m[2] else [None]
         for art_num in _article_numbers(m, 1):
             for clause_num in clause_nums:
-                key = (scoped_law, art_num, clause_num)
+                key = (ref_law, art_num, clause_num)
                 if key not in seen_pairs:
                     seen_pairs.add(key)
                     refs.append(
                         CitationRef(
-                            law_code=scoped_law,
+                            law_code=ref_law,
                             article_number=art_num,
                             clause_number=clause_num,
                             raw_match=m.group(0),
@@ -434,6 +526,7 @@ def parse_legal_query(query: str, mode: ArchetypeMode = ArchetypeMode.AUTO) -> P
     )
     out_of_corpus = _find_out_of_corpus_law(ascii_norm)
     has_quoted_provision = bool(_QUOTED_PROVISION_RE.search(nfc))
+    has_pasted_legal_document = _detect_pasted_legal_document(nfc, ascii_norm)
 
     # Split into clauses only when multiple laws appear, so multi-article lists like
     # "Điều 644, 651 và 652 BLDS" keep all 3 articles together with BLDS2015.
@@ -466,6 +559,7 @@ def parse_legal_query(query: str, mode: ArchetypeMode = ArchetypeMode.AUTO) -> P
         mentioned_laws=mentioned_laws,
         historical_laws=historical_laws,
         has_quoted_provision=has_quoted_provision,
+        has_pasted_legal_document=has_pasted_legal_document,
         include_inactive_laws=include_inactive,
         out_of_corpus_law_mentioned=out_of_corpus,
         mode=mode,

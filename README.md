@@ -6,7 +6,7 @@
 [![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![Tests](https://img.shields.io/badge/Tests-42%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#5-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
+[![Tests](https://img.shields.io/badge/Tests-221%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#5-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
 > **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
 > Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
@@ -17,7 +17,7 @@
 
 Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng yêu cầu lời giải tuân thủ chặt chẽ **barem chấm thi từng bước**, trích dẫn chính xác điều luật còn hiệu lực và tính toán đúng phân số thừa kế. **VietLawAssist (Cloud V2)** giải quyết triệt để các điểm yếu của LLM tổng quát bằng 4 lớp kỹ thuật cốt lõi:
 
-1. **Hybrid RAG Pháp lý chuyên sâu (`277` điều luật + Giáo trình):**
+1. **Hybrid RAG Pháp lý chuyên sâu (`913` điều luật + `77` mục giáo trình):**
    - Kết hợp **SQLite FTS5** (từ khóa chính xác điều/khoản) + **Dense Retrieval (`BAAI/bge-m3`)** + **Cross-Encoder Reranker (`BAAI/bge-reranker-v2-m3`)**, giúp kéo đúng căn cứ pháp lý quyết định vào ngữ cảnh.
 2. **Tầng Toán-Logic Tất định (Deterministic Symbolic Engine):**
    - **Thừa kế (`CIVIL_INHERIT`, BLDS 2015):** Bộ giải 5 bước tất định (`render_verified_inheritance_5step`) hỗ trợ thừa kế thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 & Khoản 1 Điều 660), di chúc một phần bằng tiền và trích bắt buộc $2/3$ suất (Điều 644) — **0% sai số số học**.
@@ -38,7 +38,7 @@ flowchart LR
     W -->|"FREE / 7B"| W7["VietLaw7BWorker (Modal L4)<br/>M4-v2 AWQ + BGE-M3 + Reranker"]
     W -->|"PLUS / PRO / 14B"| W14["VietLaw14BWorker (Modal L4)<br/>M5 14B AWQ + BGE-M3 + Reranker"]
     W -->|"Thừa kế / Tuổi TNHS"| SYM["Symbolic Sandbox<br/>(AST + BLDS/BLHS Rules)"]
-    W -->|"Truy xuất & Đối soát"| DB[("SQLite FTS5 + Dense Index<br/>277 Điều luật & Giáo trình")]
+    W -->|"Truy xuất & Đối soát"| DB[("SQLite FTS5 + Dense Index<br/>913 Điều luật & 77 Mục giáo trình")]
     W -->|"Ví lượt / Đơn hàng / Analytics"| OPS[("OpsStore<br/>Modal Dict (Parallel RPC)")]
 ```
 
@@ -54,6 +54,10 @@ flowchart LR
 | **140-case** (`blind_eval_40` + `holdout_v2`) | Điểm trung bình | — | **`9,04 / 10`** | — |
 | **140-case** | Tỷ lệ bài đạt $\ge 8/10$ | `57,9%` | **`90,0%` (`126/140`)** | Nhận diện đúng dạng bài **`100%`** |
 | **An toàn pháp lý & Số học** | Bịa điều luật / Sai số thừa kế | `0` (sau hậu kiểm) | **`0` / `0`** | Khóa cứng bởi Guardrail + Symbolic |
+
+> **Đánh giá Phase 2.1 trên bộ kiểm thử mở rộng (`150` Retrieval + `145` LLM E2E, `2026-12-25`):**  
+> - **Retrieval (`hybrid_rerank`, 150 câu):** `Hit@5 = 96,30%` · `EXACT_STATUTE_LOOKUP = 100%` · `Abstain F1 = 1,000` (`15/15` OOS, `0` False Abstain) · `0` thiếu hụt KB.  
+> - **LLM E2E (`14B`, 145 mẫu):** Điểm Blind Judge **`8,132 / 10`** (tăng `+1,01` so với Baseline `7,12`), **`90,3%`** đúng kết luận, **`0`** bịa luật (Guardrail), **`0`** rò rỉ CJK, **`0`** False Abstain.
 
 ---
 

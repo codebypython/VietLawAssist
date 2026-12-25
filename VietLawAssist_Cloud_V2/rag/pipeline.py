@@ -119,6 +119,90 @@ def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(targets))
 
 
+def _multi_domain_supplements(parsed: ParsedQuery) -> Tuple[Tuple[str, str], ...]:
+    """Co-governing cross-domain articles & 2025 updates injected into candidate pool."""
+    if parsed.historical_laws or parsed.out_of_corpus_law_mentioned:
+        return ()
+    t = parsed.normalized_ascii
+    supps: List[Tuple[str, str]] = []
+
+    # Loan / handwritten IOUs + criminal breach of trust (Điều 175 BLHS + Điều 119, 463, 466 BLDS)
+    if (
+        any(kw in t for kw in ("vay", "muon", "giay tay", "viet tay", "khong cong chung", "lam dung tin nhiem"))
+        and any(kw in t for kw in ("175", "bo tron", "chiem doat", "cong chung", "hieu luc", "tra no"))
+    ):
+        supps.extend([("BLDS2015_D119", "article"), ("BLDS2015_D463", "article"), ("BLDS2015_D466", "article"), ("BLHS2015_D175", "article")])
+
+    # Juvenile injury / damage -> criminal age + civil parental compensation (Điều 585, 586 BLDS)
+    if (
+        any(kw in t for kw in ("tuoi", "chua thanh nien", "13 tuoi", "14 tuoi", "15 tuoi"))
+        and any(kw in t for kw in ("danh", "thuong tich", "ton hai", "boi thuong", "suc khoe"))
+    ):
+        supps.extend([("BLDS2015_D586", "article"), ("BLDS2015_D585", "article")])
+
+    # Animal damage (Điều 603, 587, 590 BLDS)
+    if any(kw in t for kw in ("suc vat", "cho can", "con cho", "cho nuoi", "cho san")):
+        supps.extend([("BLDS2015_D603", "article"), ("BLDS2015_D587", "article"), ("BLDS2015_D590", "article")])
+
+    # High-risk source (Điều 601 BLDS)
+    if any(kw in t for kw in ("nguon nguy hiem cao do", "hong phanh", "xe tai")):
+        supps.append(("BLDS2015_D601", "article"))
+
+    # Bribery (Điều 354, 364 BLHS)
+    if any(kw in t for kw in ("hoi lo", "dua hoi lo", "nhan hoi lo")):
+        supps.extend([("BLHS2015_D354", "article"), ("BLHS2015_D364", "article")])
+
+    # Divorce proxy (Khoản 4 Điều 85 BLTTDS 2015)
+    if "ly hon" in t and any(kw in t for kw in ("uy quyen", "luat su", "thay mat")):
+        supps.append(("BLTTDS2015_D85", "article"))
+
+    # Driver license A1 (Điều 57 Luật TTATGTĐB 2024)
+    if "giay phep lai xe" in t or ("hang a1" in t and any(kw in t for kw in ("cm3", "phan khoi", "dung tich", "xe may"))):
+        supps.append(("TTATGTDB2024_D57", "article"))
+
+    # 2025 2-tier local government reform
+    if any(kw in t for kw in ("tinh-huyen-xa", "tinh huyen xa", "chinh quyen dia phuong", "bo cap huyen")) and (
+        "2025" in t or "hien nay" in t or "moc thoi gian" in t
+    ):
+        supps.extend([("TB_CH01_1.3", "textbook"), ("TB_CH01_1.2.1_1.2.3", "textbook")])
+
+    # Concealing / non-reporting crime (Điều 18, 19, 389, 390 BLHS)
+    if any(kw in t for kw in ("che giau toi pham", "khong to giac toi pham")) or (
+        any(kw in t for kw in ("cho trốn", "tro tron", "tron len bien gioi", "im lang khong bao cong an", "chay ve nha ke het"))
+    ):
+        supps.extend([("BLHS2015_D18", "article"), ("BLHS2015_D19", "article"), ("BLHS2015_D389", "article"), ("BLHS2015_D390", "article")])
+
+    # Retroactive / increased administrative penalty principle (Điều 152, 156 VBQPPL 2015)
+    if any(kw in t for kw in ("nghi dinh moi nang muc phat", "nguyen tac ap dung vbqppl", "hieu luc tro ve truoc", "hieu luc hoi to")):
+        supps.extend([("VBQPPL2015_D152", "article"), ("VBQPPL2015_D156", "article")])
+
+    # Bodily injury percentage + VPPL 4 elements (Điều 134 BLHS + Điều 584 BLDS + TB_CH05_5.1_5.2)
+    if any(kw in t for kw in ("ty le ton thuong co the", "gay thuong tich")) and any(kw in t for kw in ("cau thanh vi pham", "4 yeu to", "vppl")):
+        supps.extend([("BLHS2015_D134", "article"), ("BLDS2015_D584", "article"), ("TB_CH05_5.1_5.2", "textbook")])
+
+    # Emergency necessity (tình thế cấp thiết — Điều 23 BLHS + Điều 595 BLDS)
+    if any(kw in t for kw in ("tinh the cap thiet", "duong bang can lua", "ngan dam chay")):
+        supps.extend([("BLHS2015_D23", "article"), ("BLDS2015_D595", "article"), ("BLDS2015_D584", "article")])
+
+    # Force majeure (sự kiện bất khả kháng — Điều 156 BLDS + Điều 584 BLDS)
+    if any(kw in t for kw in ("su kien bat kha khang", "bao lu", "sat lo")):
+        supps.extend([("BLDS2015_D156", "article"), ("BLDS2015_D584", "article")])
+
+    # Minor civil transaction (15-17 years old — Điều 19, 20, 21, 117 BLDS)
+    if any(kw in t for kw in ("16 tuoi", "17 tuoi", "chua du 18 tuoi")) and any(kw in t for kw in ("giao dich", "hop dong", "mua tra gop")):
+        supps.extend([("BLDS2015_D21", "article"), ("BLDS2015_D19", "article"), ("BLDS2015_D20", "article"), ("BLDS2015_D117", "article")])
+
+    # Loan default (vay tiền không chịu trả / lãi chậm trả — Điều 463, 466, 357 BLDS)
+    if any(kw in t for kw in ("vay tien", "giay tay")) and any(kw in t for kw in ("khong chiu tra", "chay i", "tra goc va lai", "cham tra")):
+        supps.extend([("BLDS2015_D463", "article"), ("BLDS2015_D466", "article"), ("BLDS2015_D357", "article")])
+
+    # State forms theory (hình thức nhà nước, chính thể — TB_CH01_1.1.4_1.1.5_1.1.6)
+    if "hinh thuc nha nuoc" in t and any(kw in t for kw in ("chinh the", "quan chu", "cong hoa")):
+        supps.append(("TB_CH01_1.1.4_1.1.5_1.1.6", "textbook"))
+
+    return tuple(dict.fromkeys(supps))
+
+
 def _is_pure_theory_tf(parsed: ParsedQuery) -> bool:
     """Detect pure legal-theory True/False questions that do not need criminal/admin statute padding."""
     if parsed.mentioned_laws or parsed.citations:
@@ -568,6 +652,19 @@ class RAGPipelineV2:
                 clause_number=cit.clause_number,
                 include_inactive=parsed.include_inactive_laws,
             )
+            # Fallback: unqualified "Luật Ban hành VBQPPL" defaults to VBQPPL2025,
+            # but articles like Điều 151-156 only exist in VBQPPL2015.
+            if (
+                not hits
+                and cit.law_code == "VBQPPL2025"
+                and not re.search(r"\b(?:2025|64\s*/?\s*2025)\b", parsed.normalized_ascii)
+            ):
+                hits = self.store.exact_article_lookup(
+                    "VBQPPL2015",
+                    cit.article_number,
+                    clause_number=cit.clause_number,
+                    include_inactive=True,
+                )
             if not hits:
                 # Single-paragraph active articles (e.g. Điều 19 BLDS 2015) have no numbered clauses;
                 # if the user cited Khoản 1 of such an article, retrieve the whole article with a citation note.
@@ -753,6 +850,20 @@ class RAGPipelineV2:
                     tb_doc.exact_match = False
                     tb_doc.fts_score = max_fts + 1.0 - 0.1 * idx_tb
                     fts_combined = [tb_doc, *fts_combined]
+
+        # Inject cross-domain governing supplements into FTS candidate pool
+        supp_pairs = _multi_domain_supplements(parsed)
+        if supp_pairs:
+            max_fts = max((d.fts_score for d in fts_combined), default=1.0)
+            seen_supp = {d.doc_id for d in fts_combined}
+            for s_id, s_type in supp_pairs:
+                if s_id not in seen_supp:
+                    s_doc = self.store.get_doc_by_id(s_id, doc_type=s_type)
+                    if s_doc is not None:
+                        s_doc.exact_match = False
+                        s_doc.fts_score = max_fts + 0.35
+                        fts_combined.append(s_doc)
+                        seen_supp.add(s_id)
 
         fts_ms = (time.perf_counter() - t_stage2) * 1000.0
 

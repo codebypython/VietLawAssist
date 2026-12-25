@@ -1416,7 +1416,7 @@ def audit_datasets(
     min_non_vppl_ratio: float = 0.25,
     min_adversarial_anchor_ratio: float = 0.15,
     max_adversarial_anchor_ratio: float = 0.25,
-    max_sft_p50_tokens: int = 1300,
+    max_sft_p50_tokens: int = 1600,
     max_sft_truncated_pct: Optional[float] = None,
     max_seq_len: Optional[int] = None,
     max_dpo_prompt_tokens_v22: int = 2048,

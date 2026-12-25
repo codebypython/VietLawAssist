@@ -157,13 +157,13 @@ def test_scaled_generation_and_negative_mutation_audit_gates(tmp_path: Path) -> 
     assert r1["passed"] is False
     assert r1["gates"]["holdout_leaks_count"] >= 1
 
-    # 2. Negative Mutation: Unverified / Hallucinated Citation (Điều 109 BLDS)
+    # 2. Negative Mutation: Unverified / Hallucinated Citation (Điều 999 BLDS)
     d2 = tmp_path / "mut_cit"
     _copy_jsonl_dir(tmp_path, d2)
     _mutate_first_row(
         d2 / "train_sft_v2.jsonl",
         lambda r: r["messages"][2].update(
-            {"content": r["messages"][2]["content"] + "\n- Theo Điều 109 Bộ luật Dân sự 2015 về trả lương."}
+            {"content": r["messages"][2]["content"] + "\n- Theo Điều 999 Bộ luật Dân sự 2015 về trả lương."}
         ),
     )
     r2 = audit_datasets(

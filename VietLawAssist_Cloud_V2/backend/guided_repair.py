@@ -12,6 +12,33 @@ _VERDICT_PREFIX_RE = re.compile(
     r"^\s*(?:[#>*_\-\s]*)(?:(?:kết\s*luận|nhận\s*định(?:\s*trên|\s*này)?(?:\s*là)?)\s*[:\-]?\s*[*_\s]*)?(đúng|sai)\b",
     re.IGNORECASE,
 )
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+_REPETITION_LOOP_RE = re.compile(r"(\b\w{2,}(?:\s+\w{2,}){2,6}\b)(?:\s*[,.;]?\s*\1){3,}", re.IGNORECASE)
+
+
+def _filter_user_doc_citations(
+    unverified_citations: List[str],
+    user_provided_text: Optional[str],
+) -> List[str]:
+    """Allow citations to article numbers that appear verbatim in user-provided documents."""
+    if not unverified_citations or not user_provided_text:
+        return unverified_citations
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+    allowed_nums: set[str] = {
+        str(c.article_number) for c in parse_legal_query(user_provided_text).citations
+    }
+    for m in re.finditer(r"\bđiều\s+(\d+(?:\s*(?:,|;|và)\s*\d+)*)", user_provided_text, flags=re.IGNORECASE):
+        for num in re.findall(r"\d+", m.group(1)):
+            allowed_nums.add(num)
+
+    kept: List[str] = []
+    for raw in unverified_citations:
+        art_m = re.search(r"điều\s+(\d+)[a-z]?", raw, flags=re.IGNORECASE)
+        if art_m and art_m.group(1) in allowed_nums:
+            continue
+        kept.append(raw)
+    return kept
 
 
 def _format_vnd(amount: int | float) -> str:
@@ -42,17 +69,27 @@ def inspect_answer_defects(
     expected_verdict: Optional[str] = None,
     abstained: bool = False,
     allowed_doc_ids: Optional[List[str]] = None,
+    is_user_provided_doc: bool = False,
+    user_provided_text: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Detect citation hallucinations and barem-structure defects in a draft answer."""
+    """Detect citation hallucinations, CJK/repetition leaks, and barem-structure defects in a draft answer."""
     text = (answer or "").strip()
     audit = audit_citations_against_corpus(text, store)
     guardrail = audit.get("guardrail") or {}
-    unverified_citations: List[str] = list(guardrail.get("unverified_citations") or [])
+    unverified_citations: List[str] = _filter_user_doc_citations(
+        list(guardrail.get("unverified_citations") or []),
+        user_provided_text,
+    )
 
     barem_issues: List[str] = []
     if not abstained:
         if len(text) < 120:
             barem_issues.append("Câu trả lời quá ngắn (< 120 ký tự), thiếu lập luận căn cứ.")
+
+        if _CJK_CHAR_RE.search(text) or _REPETITION_LOOP_RE.search(text):
+            barem_issues.append(
+                "Câu trả lời chứa ký tự tiếng Trung hoặc lỗi lặp bất thường — phải viết lại hoàn toàn bằng tiếng Việt chuẩn mực."
+            )
 
         norm_mode = (mode or "").strip().upper()
         lower_text = text.lower()
@@ -82,15 +119,17 @@ def inspect_answer_defects(
                     barem_issues.append(f"Kết luận dòng đầu ({predicted}) chưa khớp căn cứ pháp lý.")
 
         if (
-            allowed_doc_ids
+            not is_user_provided_doc
+            and allowed_doc_ids
             and norm_mode in {"TRUE_FALSE", "QHPL_STRUCTURE", "VPPL_ELEMENTS", "GENERAL_THEORY"}
             and int(guardrail.get("verified_count") or 0) == 0
         ):
+            top_is_textbook = allowed_doc_ids[0].startswith(("TB_", "TH_", "PR_"))
             has_article_context = any(
-                "_" in doc_id and not doc_id.startswith("TB_")
+                "_" in doc_id and not doc_id.startswith(("TB_", "TH_", "PR_"))
                 for doc_id in allowed_doc_ids
             )
-            if has_article_context:
+            if has_article_context and not (norm_mode == "GENERAL_THEORY" and top_is_textbook):
                 barem_issues.append(
                     "Ngữ cảnh có điều luật xác thực nhưng câu trả lời chưa viện dẫn điều luật nào."
                 )
@@ -197,11 +236,22 @@ def strip_malformed_citation_artifacts(text: str) -> str:
     return cleaned
 
 
-def sanitize_unverified_citations(answer: str, store: CorpusStore) -> Tuple[str, List[str]]:
-    """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations."""
+def sanitize_unverified_citations(
+    answer: str,
+    store: CorpusStore,
+    *,
+    user_provided_text: Optional[str] = None,
+) -> Tuple[str, List[str]]:
+    """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations & stray CJK."""
     text = strip_malformed_citation_artifacts(answer or "")
+    if _CJK_CHAR_RE.search(text):
+        text = _CJK_CHAR_RE.sub("", text)
+        text = re.sub(r"[ \t]{2,}", " ", text).strip()
     audit = audit_citations_against_corpus(text, store)
-    unverified = list((audit.get("guardrail") or {}).get("unverified_citations") or [])
+    unverified = _filter_user_doc_citations(
+        list((audit.get("guardrail") or {}).get("unverified_citations") or []),
+        user_provided_text,
+    )
     if not unverified:
         return text, []
 

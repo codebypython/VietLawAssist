@@ -9,9 +9,11 @@ from typing import Any, Dict, List, Optional
 from VietLawAssist_Cloud_V2.backend.study_scope import has_implicit_violation_elements
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
 from VietLawAssist_Cloud_V2.data.text_norm import normalize_for_search, normalize_nfc
+from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainReason
 from VietLawAssist_Cloud_V2.rag.query_parser import split_independent_questions
 from VietLawAssist_Cloud_V2.qhpl_roles import role_context, sale_roles
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle
+from VietLawAssist_Cloud_V2.symbolic.property_crime_brackets import build_property_crime_bracket_anchor
 
 EXAM_MODES = frozenset(
     {
@@ -214,7 +216,7 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.QHPL_STRUCTURE: (
         "CHẾ ĐỘ QHPL_STRUCTURE (Cơ cấu Quan hệ pháp luật):\n"
         "- Phân biệt chính xác QHPL nội dung (dân sự, lao động, hành chính, hình sự) với QHPL tố tụng (có Tòa án nhân dân/Viện kiểm sát/Cơ quan điều tra là chủ thể có thẩm quyền). Trong QHPL hình sự, chủ thể mang quyền lực công là Nhà nước (không nhầm sang riêng Cơ quan điều tra nếu chưa tách giai đoạn tố tụng).\n"
-        "- Không đảo ngược quyền và nghĩa vụ giữa các bên (ví dụ: trong mua bán, bên bán có nghĩa vụ giao tài sản và quyền nhận tiền; bên mua có nghĩa vụ trả tiền và quyền nhận tài sản). Xác định đúng thời điểm chuyển quyền sở hữu (Điều 161 BLDS 2015) và đầy đủ điều luật liên quan trong ngữ cảnh (như Điều 16, 20, 21, 116, 117, 430, 434, 440 BLDS 2015).\n"
+        "- Không đảo ngược quyền và nghĩa vụ giữa các bên (ví dụ: trong mua bán, bên bán có nghĩa vụ giao tài sản và quyền nhận tiền; bên mua có nghĩa vụ trả tiền và quyền nhận tài sản). Xác định đúng thời điểm chuyển quyền sở hữu và đầy đủ điều luật liên quan có trong ngữ cảnh.\n"
         "- Bắt buộc trình bày đủ 4 mục (Chủ thể, Nội dung, Khách thể, Sự kiện pháp lý):\n"
         "  1. **Chủ thể**: Tách riêng từng bên; với mỗi cá nhân chứng minh đủ **Năng lực pháp luật** + **Năng lực hành vi dân sự** (đối chiếu độ tuổi/nhận thức theo căn cứ); với tổ chức/pháp nhân hoặc cơ quan nhà nước chứng minh tư cách/thẩm quyền theo quy định trong căn cứ.\n"
         "  2. **Nội dung**: Tách rõ **Quyền** và **Nghĩa vụ** pháp lý tương ứng của từng bên (ghi đầy đủ số tiền gốc, tiền lãi, thời hạn hoàn trả nếu đề bài có nêu).\n"
@@ -223,7 +225,7 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ),
     ArchetypeMode.VPPL_ELEMENTS: (
         "CHẾ ĐỘ VPPL_ELEMENTS (Vi phạm pháp luật — Barem 3 Phần):\n"
-        "- Bắt buộc đúng cấu trúc 3 phần và viện dẫn đầy đủ mọi điều luật liên quan có trong ngữ cảnh (không bỏ sót Điều 12, 21, 22, 23, 132, 173, 178, 200 BLHS 2015; Điều 584, 594 BLDS 2015; BLLĐ 2019):\n"
+        "- Bắt buộc đúng cấu trúc 3 phần và viện dẫn đầy đủ mọi điều luật liên quan có trong ngữ cảnh:\n"
         "  - **Phần 1: Xác định hành vi có phải VPPL không** (4 dấu hiệu: hành vi xác định của con người và ghi rõ dạng thức **hành động** hay **không hành động**; trái pháp luật ngành nào; có lỗi; chủ thể có năng lực trách nhiệm pháp lý).\n"
         "  - **Phần 2: Phân tích Cấu thành VPPL (4 mặt)**:\n"
         "    1. *Mặt khách quan*: Hành vi trái pháp luật, hậu quả thiệt hại, mối quan hệ nhân quả, và ghi đầy đủ **Thời gian, Địa điểm, Công cụ/Phương tiện** nếu đề bài có nêu (phân biệt rõ phương tiện thực hiện hành vi với điều kiện hoàn cảnh).\n"
@@ -251,7 +253,7 @@ _MODE_RUBRICS: Dict[ArchetypeMode, str] = {
     ArchetypeMode.TRUE_FALSE: (
         "CHẾ ĐỘ TRUE_FALSE (Nhận định Đúng / Sai):\n"
         "- Dòng đầu tiên phải kết luận dứt khoát **ĐÚNG.** hoặc **SAI.** (khớp `SYMBOLIC_ANCHOR` nếu có).\n"
-        "- Kiểm tra CHÍNH XÁC từng khoản liền kề trong điều luật được cung cấp: tuyệt đối không trộn quy định của Khoản này sang Khoản khác (ví dụ: Khoản 2 vs Khoản 3 vs Khoản 4 Điều 21 BLDS 2015; phân biệt Năng lực pháp luật dân sự Điều 16–17 với Năng lực hành vi dân sự Điều 19; đối chiếu đầy đủ ngoại lệ tại Điều 14, Điều 18, Điều 145, Điều 162 BLLĐ 2019).\n"
+        "- Kiểm tra CHÍNH XÁC từng khoản liền kề trong điều luật được cung cấp: tuyệt đối không trộn quy định của Khoản này sang Khoản khác; đối chiếu đầy đủ ngoại lệ và phân biệt rạch ròi năng lực pháp luật với năng lực hành vi.\n"
         "- Soi kỹ bẫy lượng từ tuyệt đối (`mọi`, `tất cả`, `luôn luôn`, `duy nhất`, `chỉ có`, `đương nhiên`): chỉ cần tồn tại 1 trường hợp ngoại lệ hợp pháp là nhận định **SAI.**.\n"
         "- Đọc đúng quan hệ điều kiện trong mệnh đề. “P chỉ khi Q” hoặc “chỉ P nếu Q” nói Q là điều kiện cần. Nếu căn cứ xác nhận Q là điều kiện cần, mệnh đề vẫn đúng khi còn điều kiện khác. “Chỉ cần Q” khẳng định Q đã đủ.\n"
         "- Tiếp theo: Nêu đầy đủ căn cứ pháp lý / lý luận trực tiếp (CHỈ trích điều luật có trong ngữ cảnh) -> Giải thích bản chất -> Đưa ra phản ví dụ cụ thể (nếu SAI) hoặc trường hợp ngoại lệ.\n"
@@ -374,11 +376,27 @@ def build_messages(
             f"Lý do: {evidence_bundle.abstain.reason}\n"
             "Hãy thông báo trung thực rằng cơ sở dữ liệu hiện tại không đủ căn cứ điều luật liên quan để kết luận chắc chắn, không tự bịa điều luật."
         )
+    elif evidence_bundle.abstain.reason == AbstainReason.PASS_USER_PROVIDED_DOCUMENT:
+        rag_section = (
+            "\n\n[PHÂN TÍCH VĂN BẢN DO NGƯỜI DÙNG CUNG CẤP]\n"
+            "- Người dùng đã dán trực tiếp toàn văn văn bản pháp lý vào đề bài. Hãy giải thích rõ nội dung, đối tượng áp dụng, "
+            "phạm vi hiệu lực và trách nhiệm/nghĩa vụ các chủ thể BÁM CHẶT nguyên văn văn bản được cung cấp.\n"
+            "- Tuyệt đối KHÔNG suy đoán hoặc bịa thêm điều luật bên ngoài không có trong văn bản người dùng dán hoặc trong căn cứ dưới đây; "
+            "nêu rõ 1 câu ngắn rằng nội dung phân tích dựa trên văn bản do người dùng cung cấp.\n\n"
+            f"[CĂN CỨ BỔ TRỢ TRONG KHO DỮ LIỆU]\n{evidence_bundle.formatted_context or '(Chỉ sử dụng văn bản người dùng cung cấp)'}"
+        )
     else:
         rag_section = (
             "\n\n[CĂN CỨ PHÁP LÝ & GIÁO TRÌNH TRUY XUẤT]\n"
-            f"{evidence_bundle.formatted_context or '(Không có trích đoạn bổ sung)'}"
+            f"{evidence_bundle.formatted_context or '(Không có trích đoạn bổ sung)'}\n"
+            "[NHẮC NHỞ VIỆN DẪN VÒNG 1]: Khi ngữ cảnh có điều luật (ví dụ Điều 117 Bộ luật Dân sự 2015), BẮT BUỘC nêu rõ số Điều và Tên luật ngay trong câu trả lời."
         )
+        bracket_anchor = build_property_crime_bracket_anchor(
+            query,
+            [d.doc_id for d in evidence_bundle.evidence],
+        )
+        if bracket_anchor:
+            rag_section += f"\n\n[NEO ĐỊNH KHUNG & HIỆU LỰC HỢP ĐỒNG TẤT ĐỊNH — TUÂN THỦ 100%]\n{bracket_anchor}"
 
     scope = evidence_bundle.telemetry.get("property_damage_scope")
     scope_note = ""

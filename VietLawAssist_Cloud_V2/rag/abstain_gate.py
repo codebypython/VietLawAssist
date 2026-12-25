@@ -16,6 +16,7 @@ from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery
 class AbstainReason(str, Enum):
     PASS_EXACT = "PASS_EXACT"
     PASS_QUOTED_TEXT = "PASS_QUOTED_TEXT"
+    PASS_USER_PROVIDED_DOCUMENT = "PASS_USER_PROVIDED_DOCUMENT"
     PASS_EVIDENCE = "PASS_EVIDENCE"
     PASS_LOCAL_SCOPE = "PASS_LOCAL_SCOPE"
     ABSTAIN_EVENT_DATE = "ABSTAIN_EVENT_DATE"
@@ -163,6 +164,20 @@ class AbstainGate:
                 message_vi=(
                     "Đề bài đã trích dẫn nguyên văn quy phạm pháp luật kèm tài liệu giáo trình QPPL "
                     "nên đủ căn cứ phân tích cơ cấu 3 bộ phận."
+                ),
+            )
+
+        # 0b. Controlled exception for user-pasted full legal/administrative documents
+        if parsed.has_pasted_legal_document:
+            return AbstainDecision(
+                should_abstain=False,
+                reason=AbstainReason.PASS_USER_PROVIDED_DOCUMENT,
+                top_rerank_score=top_rerank,
+                top_dense_score=top_dense,
+                has_exact_hit=bool(exact_hits),
+                missing_citations=list(missing_citations),
+                message_vi=(
+                    "Phân tích trực tiếp trên toàn văn văn bản pháp lý do người dùng cung cấp trong câu hỏi."
                 ),
             )
 

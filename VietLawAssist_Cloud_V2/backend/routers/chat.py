@@ -222,6 +222,8 @@ def build_chat_router(
                 draft = await run_blocking(b_llm.chat_sync, msgs, temperature=temp, max_tokens=max_toks)
                 draft = re.sub(r"<think>.*?</think>", "", str(draft or ""), flags=re.DOTALL).strip()
                 allowed_ids = [d.doc_id for d in bundle.evidence]
+                is_user_doc = bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
+                user_doc_text = req.query if is_user_doc else None
                 defects = inspect_answer_defects(
                     draft,
                     mode=mode.value,
@@ -229,6 +231,8 @@ def build_chat_router(
                     symbolic_anchor=symbolic_anchor,
                     abstained=False,
                     allowed_doc_ids=allowed_ids,
+                    is_user_provided_doc=is_user_doc,
+                    user_provided_text=user_doc_text,
                 )
                 final_ans = draft
                 if defects["unverified_citations"] or defects["barem_issues"]:
@@ -242,11 +246,17 @@ def build_chat_router(
                         symbolic_anchor=symbolic_anchor,
                         abstained=False,
                         allowed_doc_ids=allowed_ids,
+                        is_user_provided_doc=is_user_doc,
+                        user_provided_text=user_doc_text,
                     )
                     if len(rep_def["unverified_citations"]) <= len(defects["unverified_citations"]) and len(rep) >= 80:
                         final_ans = rep
                         repaired = True
-                sanitized, _ = sanitize_unverified_citations(final_ans, store)
+                sanitized, _ = sanitize_unverified_citations(
+                    final_ans,
+                    store,
+                    user_provided_text=user_doc_text,
+                )
                 if sanitized and len(sanitized) >= 80:
                     final_ans = sanitized
                 status = "answer"
@@ -1403,6 +1413,8 @@ def build_chat_router(
                     invalid_reference = guardrail["verified_count"] < guardrail["total_citations"]
                     missing_reference = bundle.abstain.has_exact_hit and not guardrail["total_citations"]
                     contradicted = guardrail.get("claim_entailment") == "CONTRADICTED"
+                    is_user_doc = bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
+                    user_doc_text = req.message if is_user_doc else None
                     if cfg.model_first and not guardrail.get("grounding_issue"):
                         from VietLawAssist_Cloud_V2.backend.guided_repair import inspect_answer_defects
                         m1_check = inspect_answer_defects(
@@ -1411,12 +1423,20 @@ def build_chat_router(
                             store=store,
                             symbolic_anchor=anchor,
                             abstained=abstained,
+                            is_user_provided_doc=is_user_doc,
+                            user_provided_text=user_doc_text,
                         )
                         if m1_check["barem_issues"]:
                             guardrail["grounding_issue"] = " ".join(m1_check["barem_issues"])
                     elif review_mode == ArchetypeMode.VPPL_ELEMENTS and not guardrail.get("grounding_issue"):
                         from VietLawAssist_Cloud_V2.backend.guided_repair import inspect_answer_defects
-                        vppl_check = inspect_answer_defects(candidate, mode=review_mode.value, store=store)
+                        vppl_check = inspect_answer_defects(
+                            candidate,
+                            mode=review_mode.value,
+                            store=store,
+                            is_user_provided_doc=is_user_doc,
+                            user_provided_text=user_doc_text,
+                        )
                         if vppl_check["barem_issues"]:
                             guardrail["grounding_issue"] = " ".join(vppl_check["barem_issues"])
 
@@ -1644,7 +1664,11 @@ def build_chat_router(
                     if base_text:
                         from ..guided_repair import sanitize_unverified_citations
 
-                        sanitized_text, _removed = sanitize_unverified_citations(base_text, store)
+                        sanitized_text, _removed = sanitize_unverified_citations(
+                            base_text,
+                            store,
+                            user_provided_text=(req.message if bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT" else None),
+                        )
                         if sanitized_text and len(sanitized_text) >= 120:
                             sanitized_audit_res = audit_answer(sanitized_text, expand=True)
                             sanitized_guardrail = sanitized_audit_res["guardrail"]
