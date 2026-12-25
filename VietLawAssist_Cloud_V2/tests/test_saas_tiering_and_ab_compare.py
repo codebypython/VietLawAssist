@@ -296,6 +296,9 @@ def test_upgrade_order_flow_and_business_analytics(saas_env: Dict[str, Any]) -> 
     )
     assert rev_again.status_code == 409
 
+    seed_blocked = client.post("/api/v1/admin/seed-demo-accounts")
+    assert seed_blocked.status_code == 403
+    assert client.patch("/api/v1/admin/config", json={"allow_demo_seed": True}).status_code == 200
     seed_res = client.post("/api/v1/admin/seed-demo-accounts")
     assert seed_res.status_code == 200
     assert {a["username"] for a in seed_res.json()["accounts"]} == {"demo_free", "demo_plus", "demo_pro"}

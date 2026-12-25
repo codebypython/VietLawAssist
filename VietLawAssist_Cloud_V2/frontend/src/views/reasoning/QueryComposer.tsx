@@ -9,7 +9,7 @@ import { modes } from "./constants";
 export function QueryComposer() {
   const { active, features, cannotSend, patch, submit, stop, connection, retryConnection, portal, pendingSession, select } =
     useWorkspaceSessions();
-  const { opsState, modelMode, setModelMode, openAuthModal, openUpgradeModal } = useOpsAuth();
+  const { opsState, modelMode, setModelMode, compareModelKeys, setCompareModelKeys, openAuthModal, openUpgradeModal } = useOpsAuth();
   const ref = useRef<HTMLTextAreaElement>(null);
   const lastWarmupRef = useRef<number>(0);
   const last = active.turns[active.turns.length - 1];
@@ -28,9 +28,20 @@ export function QueryComposer() {
   const enable14B = opsState?.features?.enable_14b_worker !== false;
   const enableCompare = opsState?.features?.enable_ab_compare !== false && enable7B && enable14B;
 
+  const availableModels = opsState?.available_models ?? [];
+  const customModels = availableModels.filter((m) => m.is_custom);
+  const activeCustom = customModels.find((m) => m.id === modelMode);
+
   const cost14B = userCaps?.cost_14b ?? 2;
   const costCompare = userCaps?.cost_compare ?? 3;
-  const activeCost = modelMode === "compare" ? costCompare : modelMode === "vietlaw-14b" ? cost14B : 1;
+  const activeCost =
+    modelMode === "compare"
+      ? costCompare
+      : modelMode === "vietlaw-14b"
+        ? cost14B
+        : activeCustom
+          ? activeCustom.credit_cost
+          : 1;
 
   const noCredits = Boolean(
     opsActive && opsState?.authenticated && opsState?.user && opsState.user.credits < activeCost,
@@ -49,6 +60,17 @@ export function QueryComposer() {
     setModelMode(next);
   }
 
+  function toggleCompareKey(key: string) {
+    const exists = compareModelKeys.includes(key);
+    if (exists) {
+      if (compareModelKeys.length <= 2) return;
+      setCompareModelKeys(compareModelKeys.filter((k) => k !== key));
+      return;
+    }
+    if (compareModelKeys.length >= 4) return;
+    setCompareModelKeys([...compareModelKeys, key]);
+  }
+
   function handleSend() {
     if (busy) return;
     if (needsAuth) {
@@ -64,7 +86,12 @@ export function QueryComposer() {
       return;
     }
     if (opsBlocked) return;
-    void submit(undefined, { query: active.draft, modelType: modelMode, clearDraft: true });
+    void submit(undefined, {
+      query: active.draft,
+      modelType: modelMode,
+      compareModelKeys: modelMode === "compare" ? compareModelKeys : undefined,
+      clearDraft: true,
+    });
   }
   useLayoutEffect(() => {
     // Older browsers still need an explicit height for multiline input.
@@ -177,11 +204,43 @@ export function QueryComposer() {
               type="button"
               className={modelMode === "compare" ? "primary small" : "soft small"}
               onClick={() => selectModel("compare")}
-              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh 7B vs 14B" : undefined}
+              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh A/B" : undefined}
             >
-              {!allowCompare ? <Lock size={12} /> : <Scale size={13} />} So sánh 7B vs 14B ({costCompare} lượt)
+              {!allowCompare ? <Lock size={12} /> : <Scale size={13} />}{" "}
+              {customModels.length > 0 ? `So sánh (${compareModelKeys.length}M)` : "So sánh 7B vs 14B"} ({costCompare} lượt)
             </button>
           )}
+          {customModels.map((cm) => (
+            <button
+              key={cm.id}
+              type="button"
+              className={modelMode === cm.id ? "primary small" : "soft small"}
+              onClick={() => selectModel(cm.id)}
+              title={`${cm.label}${cm.author ? ` · ${cm.author}` : ""} (${cm.prompt_format || "vietlaw_barem"})`}
+            >
+              <Zap size={12} /> {cm.label} ({cm.credit_cost} lượt)
+            </button>
+          ))}
+        </div>
+      )}
+      {opsActive && modelMode === "compare" && allowCompare && availableModels.length >= 3 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-black/15 px-2.5 py-1.5 text-xs">
+          <span className="sub mr-1">Chọn 2–4 mô hình so sánh:</span>
+          {availableModels.map((m) => {
+            const checked = compareModelKeys.includes(m.id);
+            const disabled = (!checked && compareModelKeys.length >= 4) || (checked && compareModelKeys.length <= 2);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                disabled={disabled}
+                className={checked ? "primary small" : "soft small"}
+                onClick={() => toggleCompareKey(m.id)}
+              >
+                {checked ? "✓ " : ""}{m.label}
+              </button>
+            );
+          })}
         </div>
       )}
       <textarea

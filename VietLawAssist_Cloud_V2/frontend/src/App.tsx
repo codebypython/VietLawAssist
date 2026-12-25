@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Coins, Crown, Download, LogIn, LogOut, Menu, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { ArrowLeft, Coins, Crown, Download, LogIn, LogOut, Menu, Moon, PanelLeft, Search, ShieldCheck, Sun } from "lucide-react";
 import { OpsAuthProvider, useOpsAuth } from "@/context/OpsAuthContext";
+import AccountSecurityModal from "@/components/AccountSecurityModal";
 import AuthWalletModal from "@/components/AuthWalletModal";
 import PlanUpgradeModal from "@/components/PlanUpgradeModal";
 import { LocalBook } from "@/context/LocalBook";
@@ -69,9 +70,11 @@ function Shell() {
     closeAuthModal,
     openUpgradeModal,
     handleAuthenticated,
+    refreshOps,
     logoutOps,
     dismissToast,
   } = useOpsAuth();
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
   const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const dark = appearance === "system" ? night : appearance === "dark";
@@ -321,6 +324,14 @@ function Shell() {
                 </button>
                 <button
                   type="button"
+                  className="soft small inline-flex items-center gap-1"
+                  title="Đổi mật khẩu & thu hồi phiên"
+                  onClick={() => setSecurityOpen(true)}
+                >
+                  <ShieldCheck size={12} /> Bảo mật
+                </button>
+                <button
+                  type="button"
                   className="icon"
                   title="Đăng xuất"
                   aria-label="Đăng xuất"
@@ -489,6 +500,14 @@ function Shell() {
             allowSelfRegister={opsState.allow_self_register}
             signupBonusCredits={opsState.signup_bonus_credits}
             onAuthenticated={handleAuthenticated}
+          />
+          <AccountSecurityModal
+            open={securityOpen}
+            user={opsState.user ?? null}
+            onClose={() => setSecurityOpen(false)}
+            onPasswordChanged={(u) => handleAuthenticated(u, "login")}
+            onLoggedOutAll={() => refreshOps()}
+            onOpenPortal={() => go("/quan-tri-vl")}
           />
           <PlanUpgradeModal />
         </>

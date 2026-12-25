@@ -73,11 +73,13 @@ export interface CompareSide {
   model_key: string;
   model_name: string;
   model_label: string;
+  prompt_format?: string;
   mode: string;
   status: string;
   symbolic_status: string;
   repaired: boolean;
   answer: string;
+  error_detail?: string;
   latency_ms: number;
   verified_citations_count: number;
   total_citations_count: number;
@@ -88,8 +90,57 @@ export interface CompareSide {
 export interface CompareResult {
   query: string;
   mode: string;
+  results?: CompareSide[];
   left_7b: CompareSide;
   right_14b: CompareSide;
+}
+
+export interface ModelProfileConfig {
+  prompt_format: "vietlaw_barem" | "xml_context_4part" | "custom_system" | "raw";
+  custom_system_prompt: string;
+  use_rag: boolean;
+  rag_top_k: number;
+  rag_max_context_chars: number;
+  max_history_turns: number;
+  max_tokens: number;
+  temperature_override: number | null;
+  slot_extractor: "self" | "shared_primary" | "regex_only" | "disabled";
+  use_symbolic_override: boolean;
+  enable_guided_repair: boolean;
+  enable_citation_sanitize: boolean;
+  abstain_on_missing_rag: boolean;
+  think_open_tag: string | null;
+  think_close_tag: string | null;
+}
+
+export interface CatalogModel {
+  id: string;
+  label: string;
+  author?: string;
+  base_model?: string;
+  is_custom: boolean;
+  visibility: string;
+  credit_cost: number;
+  prompt_format?: string;
+}
+
+export interface RegisteredModelSpec {
+  id: string;
+  label: string;
+  author: string;
+  owner_username?: string;
+  base_model: string;
+  transport: "openai_http" | "modal_worker";
+  base_url: string;
+  served_model_name: string;
+  has_api_key?: boolean;
+  api_key?: string;
+  clear_api_key?: boolean;
+  visibility: "pro_admin" | "admin_only" | "all";
+  enabled: boolean;
+  credit_cost: number;
+  profile: ModelProfileConfig;
+  notes: string;
 }
 export interface SymbolicAnchor {
   status?: string;

@@ -397,7 +397,14 @@ function useNotebook() {
   }
   async function submit(
     retry?: Turn,
-    override?: { query: string; mode?: string; followUpMode?: import("../api/types").FollowUpMode; modelType?: string; clearDraft?: boolean },
+    override?: {
+      query: string;
+      mode?: string;
+      followUpMode?: import("../api/types").FollowUpMode;
+      modelType?: string;
+      compareModelKeys?: string[];
+      clearDraft?: boolean;
+    },
   ) {
     const { id, serverId, mode, action, draft } = active;
     const query = (override?.query ?? retry?.query ?? draft).trim();
@@ -455,11 +462,13 @@ function useNotebook() {
       const previous = submitted;
       started = true;
       if (chosenModel === "compare") {
-        changeTurn(id, turn.id, { notice: "Đang chạy song song VietLaw 7B & VietLaw 14B..." });
+        const cmpKeys = override?.compareModelKeys?.length ? override.compareModelKeys : ["vietlaw-7b", "vietlaw-14b"];
+        changeTurn(id, turn.id, { notice: `Đang chạy song song ${cmpKeys.length} mô hình...` });
         const cmp = await apiClient.compareModels({
           query,
           archetypeMode: turn.mode,
           sessionId: sid ?? null,
+          modelKeys: cmpKeys,
           signal: ctrl.signal,
         });
         changeTurn(id, turn.id, {
@@ -467,7 +476,7 @@ function useNotebook() {
           notice: undefined,
           modelType: "compare",
           compareResult: cmp,
-          answer: cmp.right_14b.answer,
+          answer: cmp.results?.[0]?.answer ?? cmp.right_14b.answer,
         });
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("vietlaw:ops-refresh"));

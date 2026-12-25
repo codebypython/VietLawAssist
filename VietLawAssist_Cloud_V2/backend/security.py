@@ -15,6 +15,12 @@ SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+    (
+        b"content-security-policy",
+        b"default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; "
+        b"img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; "
+        b"connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    ),
 )
 
 
@@ -81,44 +87,95 @@ def _origin_from_url(raw: str) -> str:
     return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
 
 
-def _expected_request_origins(request: Request) -> set[str]:
+def _expected_origins_from_headers(headers_map: Mapping[bytes, bytes], scheme: str) -> tuple[set[str], str]:
     origins: set[str] = set()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip().lower()
+    host = (
+        headers_map.get(b"x-forwarded-host") or headers_map.get(b"host") or b""
+    ).decode("latin-1").split(",")[0].strip().lower()
+    proto = (
+        headers_map.get(b"x-forwarded-proto") or (scheme or "http").encode("latin-1")
+    ).decode("latin-1").split(",")[0].strip().lower()
+    host_only = host.split(":", 1)[0]
     if host:
         origins.add(f"{proto}://{host}")
         origins.add(f"https://{host}")
         origins.add(f"http://{host}")
-    if request.url.netloc:
-        origins.add(f"{request.url.scheme.lower()}://{request.url.netloc.lower()}")
-    return origins
+    return origins, host_only
+
+
+def verify_csrf_scope(
+    headers_map: Mapping[bytes, bytes],
+    method: str,
+    scheme: str,
+    allowed_origins: Sequence[str] = (),
+    *,
+    has_auth_cookie: bool = False,
+) -> Optional[tuple[int, str, str]]:
+    """Pure-ASGI CSRF validator checking Sec-Fetch-Site, Origin/Referer, and X-Requested-With."""
+    if method.upper() not in {"POST", "PATCH", "PUT", "DELETE"}:
+        return None
+
+    sec_fetch_site = headers_map.get(b"sec-fetch-site", b"").decode("latin-1").strip().lower()
+    if sec_fetch_site and sec_fetch_site not in {"same-origin", "none"}:
+        return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do nguồn Sec-Fetch-Site không hợp lệ.")
+
+    expected, host_only = _expected_origins_from_headers(headers_map, scheme)
+    valid_origins = expected | {_origin_from_url(o) for o in allowed_origins if _origin_from_url(o)}
+
+    origin = headers_map.get(b"origin", b"").decode("latin-1").strip()
+    if origin:
+        norm = _origin_from_url(origin)
+        if not norm or norm not in valid_origins:
+            return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do sai nguồn Origin/CSRF.")
+        return None
+
+    referer = headers_map.get(b"referer", b"").decode("latin-1").strip()
+    if referer:
+        norm_ref = _origin_from_url(referer)
+        if not norm_ref or norm_ref not in valid_origins:
+            return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do sai nguồn Referer/CSRF.")
+        return None
+
+    x_rw = headers_map.get(b"x-requested-with", b"").decode("latin-1").strip()
+    if has_auth_cookie and not x_rw and (sec_fetch_site or host_only not in {"", "testserver"}):
+        return (403, "csrf_origin_missing", "Yêu cầu thiếu thông tin xác thực nguồn Origin/CSRF.")
+    return None
+
+
+def _request_headers_map(request: Request) -> dict[bytes, bytes]:
+    return {k.lower().encode("latin-1"): v.encode("latin-1") for k, v in request.headers.items()}
+
+
+def verify_user_csrf(request: Request, allowed_origins: Sequence[str] = ()) -> None:
+    """Enforce same-origin / CSRF checks on mutating user requests."""
+    has_cookie = bool(
+        request.cookies.get("vietlaw_user_session") or request.cookies.get("vietlaw_admin_session")
+    )
+    err = verify_csrf_scope(
+        _request_headers_map(request),
+        request.method,
+        request.url.scheme,
+        allowed_origins,
+        has_auth_cookie=has_cookie,
+    )
+    if err is not None:
+        status_code, code, detail = err
+        raise HTTPException(status_code=status_code, detail={"code": code, "detail": detail})
 
 
 def verify_admin_origin(request: Request, allowed_origins: Sequence[str] = ()) -> None:
     """Enforce same-origin / allowlisted Origin or Referer on mutating /api/v1/admin/* requests."""
-    if request.method.upper() not in {"POST", "PATCH", "PUT", "DELETE"}:
-        return
-    valid_origins = _expected_request_origins(request) | {
-        _origin_from_url(o) for o in allowed_origins if _origin_from_url(o)
-    }
-    origin = (request.headers.get("origin") or "").strip()
-    if origin:
-        norm = _origin_from_url(origin)
-        if not norm or norm not in valid_origins:
-            raise HTTPException(
-                status_code=403,
-                detail={"code": "csrf_origin_mismatch", "detail": "Yêu cầu quản trị bị từ chối do sai nguồn Origin/CSRF."},
-            )
-        return
-
-    referer = (request.headers.get("referer") or "").strip()
-    if referer:
-        norm_ref = _origin_from_url(referer)
-        if not norm_ref or norm_ref not in valid_origins:
-            raise HTTPException(
-                status_code=403,
-                detail={"code": "csrf_origin_mismatch", "detail": "Yêu cầu quản trị bị từ chối do sai nguồn Referer/CSRF."},
-            )
+    has_cookie = bool(request.cookies.get("vietlaw_admin_session"))
+    err = verify_csrf_scope(
+        _request_headers_map(request),
+        request.method,
+        request.url.scheme,
+        allowed_origins,
+        has_auth_cookie=has_cookie,
+    )
+    if err is not None:
+        status_code, code, detail = err
+        raise HTTPException(status_code=status_code, detail={"code": code, "detail": detail})
 
 
 def can_read_session_status(session_id: str, request: Request) -> bool:

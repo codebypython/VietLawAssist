@@ -98,12 +98,18 @@ async function request<T>(
     timeoutMs,
   );
   try {
+    const method = (options.method ?? "GET").toUpperCase();
+    const isMutating = method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE";
+    const baseHeaders = Object.fromEntries(new Headers(options.headers));
+    const mergedHeaders: Record<string, string> = {
+      ...baseHeaders,
+      ...(isMutating && !baseHeaders["x-requested-with"] ? { "X-Requested-With": "VietLawWeb" } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    };
     const res = await fetch(url, {
       ...options,
       signal: ctrl.signal,
-      headers: options.body
-        ? { ...Object.fromEntries(new Headers(options.headers)), "Content-Type": "application/json" }
-        : options.headers,
+      headers: Object.keys(mergedHeaders).length ? mergedHeaders : options.headers,
     });
     if (!res.ok) {
       const err: ApiError = new Error("HTTP " + res.status);
@@ -550,11 +556,13 @@ export const apiClient = {
     query,
     archetypeMode = "AUTO",
     sessionId = null,
+    modelKeys,
     signal,
   }: {
     query: string;
     archetypeMode?: string;
     sessionId?: string | null;
+    modelKeys?: string[];
     signal?: AbortSignal;
   }) =>
     request(
@@ -566,6 +574,7 @@ export const apiClient = {
           query,
           archetype_mode: archetypeMode,
           session_id: sessionId,
+          ...(modelKeys && modelKeys.length >= 2 ? { model_keys: modelKeys } : {}),
         }),
       },
       async (res) => (await res.json()) as import("./types").CompareResult,

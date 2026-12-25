@@ -58,7 +58,7 @@ class CloudLLMClient:
         )
 
     def _async_client(self, read_timeout: float) -> httpx.AsyncClient:
-        kwargs: Dict[str, Any] = {"timeout": self._build_timeout(read_timeout)}
+        kwargs: Dict[str, Any] = {"timeout": self._build_timeout(read_timeout), "follow_redirects": True}
         if self._transport is not None:
             kwargs["transport"] = self._transport
         return httpx.AsyncClient(**kwargs)
@@ -224,6 +224,52 @@ class CloudLLMClient:
                             if content:
                                 yield {"type": "delta", "content": content}
             yield {"type": "finish", "finish_reason": finish_reason, "done": done}
+        except CloudLLMError:
+            raise
+        except httpx.TimeoutException as exc:
+            raise CloudLLMError("LLM_TIMEOUT", f"Cloud LLM request timed out: {exc}", retryable=True) from exc
+        except httpx.RequestError as exc:
+            raise CloudLLMError(
+                "LLM_UNREACHABLE",
+                f"Cannot reach Cloud LLM endpoint {self.base_url}: {exc}",
+                retryable=True,
+            ) from exc
+
+    def chat_sync(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        temperature: float = 0.05,
+        max_tokens: int = 1400,
+        frequency_penalty: float = 0.15,
+    ) -> str:
+        """Synchronous chat completion against OpenAI-compatible `/v1/chat/completions`."""
+        url = f"{self.base_url}/chat/completions"
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "frequency_penalty": frequency_penalty,
+            "stream": False,
+        }
+        client_kwargs: Dict[str, Any] = {"timeout": self._build_timeout(self.timeout), "follow_redirects": True}
+        if isinstance(self._transport, httpx.BaseTransport):
+            client_kwargs["transport"] = self._transport
+        try:
+            with httpx.Client(**client_kwargs) as client:
+                resp = client.post(url, headers=self._headers(), json=payload)
+            if resp.status_code >= 400:
+                raise CloudLLMError(
+                    f"LLM_HTTP_{resp.status_code}",
+                    f"Cloud LLM returned HTTP {resp.status_code}: {resp.text[:300]}",
+                    retryable=resp.status_code >= 500 or resp.status_code == 429,
+                )
+            data = resp.json()
+            choices = data.get("choices") or []
+            if not choices:
+                return ""
+            return str((choices[0].get("message") or {}).get("content") or "")
         except CloudLLMError:
             raise
         except httpx.TimeoutException as exc:

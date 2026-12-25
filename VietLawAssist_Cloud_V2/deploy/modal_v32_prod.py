@@ -27,6 +27,7 @@ from typing import Any, AsyncIterator, Dict, List
 APP_NAME = "vietlaw-v32-prod"
 VOL_NAME = "vietlaw-v32-vol"
 ADMIN_SECRET_NAME = "vietlaw-admin-secret"
+SESSION_SECRET_NAME = "vietlaw-session-secret"
 BASE_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
 MODEL_14B_NAME = "vietlaw-m5-14b"
 AWQ_14B_PATH = "/vol/checkpoints/m5_14b_awq"
@@ -39,6 +40,7 @@ AWQ_PATH = AWQ_14B_PATH
 CONFIG_DICT_NAME = "vietlaw-v32-admin-config"
 USERS_DICT_NAME = "vietlaw-v32-users"
 STATS_DICT_NAME = "vietlaw-v32-stats"
+SESSIONS_META_DICT_NAME = "vietlaw-v32-sessions-meta"
 
 try:
     import modal
@@ -54,6 +56,7 @@ if _MODAL_AVAILABLE:
     config_dict = modal.Dict.from_name(CONFIG_DICT_NAME, create_if_missing=True)
     users_dict = modal.Dict.from_name(USERS_DICT_NAME, create_if_missing=True)
     stats_dict = modal.Dict.from_name(STATS_DICT_NAME, create_if_missing=True)
+    sessions_meta_dict = modal.Dict.from_name(SESSIONS_META_DICT_NAME, create_if_missing=True)
 
     gpu_image = (
         modal.Image.debian_slim(python_version="3.11")
@@ -468,7 +471,10 @@ if _MODAL_AVAILABLE:
         buffer_containers=0,
         scaledown_window=180,
         timeout=180,
-        secrets=[modal.Secret.from_name(ADMIN_SECRET_NAME)],
+        secrets=[
+            modal.Secret.from_name(ADMIN_SECRET_NAME),
+            modal.Secret.from_name(SESSION_SECRET_NAME),
+        ],
     )
     @modal.concurrent(max_inputs=32)
     @modal.asgi_app(label="vietlaw")
@@ -544,7 +550,17 @@ if _MODAL_AVAILABLE:
         )
 
         admin_secret = os.environ.get("ADMIN_SECRET", "")
-        ops_store = OpsStore(config_dict, users_dict, stats_dict, admin_secret=admin_secret)
+        signing_secret = os.environ.get("SESSION_SIGNING_SECRET", "")
+        admin_password_hash = os.environ.get("ADMIN_PASSWORD_HASH", "")
+        ops_store = OpsStore(
+            config_dict,
+            users_dict,
+            stats_dict,
+            admin_secret=admin_secret,
+            signing_secret=signing_secret or None,
+            admin_password_hash=admin_password_hash or None,
+            sessions_meta_store=sessions_meta_dict,
+        )
 
         def _trigger_warmup(target: str = "14b") -> None:
             try:

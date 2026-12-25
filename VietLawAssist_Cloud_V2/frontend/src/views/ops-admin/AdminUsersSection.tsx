@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { Coins, Crown, Lock, Search, Unlock, UserPlus } from "lucide-react";
-import type { OpsUser, PlanId } from "@/api/ops";
+import type { OpsUser, PlanId, RoleId } from "@/api/ops";
 
 interface AdminUsersSectionProps {
   users: OpsUser[];
@@ -19,7 +19,10 @@ interface AdminUsersSectionProps {
   createInlineError: string;
   onCreateUser: (e: FormEvent) => void;
   onSeedDemoAccounts: () => void;
+  allowDemoSeed?: boolean;
+  canManageRoles?: boolean;
   onChangeUserPlan: (username: string, plan: PlanId) => void;
+  onChangeUserRole: (username: string, role: RoleId) => void;
   onQuickTopup: (username: string, delta: number, note: string) => void;
   onToggleLock: (user: OpsUser) => void;
   customTarget: string | null;
@@ -54,7 +57,10 @@ export function AdminUsersSection({
   createInlineError,
   onCreateUser,
   onSeedDemoAccounts,
+  allowDemoSeed = false,
+  canManageRoles = false,
   onChangeUserPlan,
+  onChangeUserRole,
   onQuickTopup,
   onToggleLock,
   customTarget,
@@ -78,7 +84,13 @@ export function AdminUsersSection({
           <Coins size={16} /> Quản lý Tài khoản, Gói & Nạp Lượt
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="soft" onClick={onSeedDemoAccounts} disabled={busy}>
+          <button
+            type="button"
+            className="soft"
+            onClick={onSeedDemoAccounts}
+            disabled={busy || !allowDemoSeed}
+            title={!allowDemoSeed ? "Bật cờ allow_demo_seed trong Cấu hình để dùng tính năng này" : undefined}
+          >
             <Crown size={14} /> Tạo bộ Demo Hội đồng
           </button>
           <Search size={14} />
@@ -151,17 +163,33 @@ export function AdminUsersSection({
               <tr key={u.username} className="border-b last:border-0">
                 <td className="py-2 pr-3 font-medium">{u.username}</td>
                 <td className="py-2 pr-3">
-                  <select
-                    aria-label={`Đổi gói cho ${u.username}`}
-                    className="field w-auto py-1 text-xs font-semibold"
-                    value={u.plan ?? "FREE"}
-                    disabled={busy}
-                    onChange={(e) => onChangeUserPlan(u.username, e.target.value as PlanId)}
-                  >
-                    <option value="FREE">FREE</option>
-                    <option value="PLUS">PLUS</option>
-                    <option value="PRO">PRO</option>
-                  </select>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <select
+                      aria-label={`Đổi gói cho ${u.username}`}
+                      className="field w-auto py-1 text-xs font-semibold"
+                      value={u.plan ?? "FREE"}
+                      disabled={busy}
+                      onChange={(e) => onChangeUserPlan(u.username, e.target.value as PlanId)}
+                    >
+                      <option value="FREE">FREE</option>
+                      <option value="PLUS">PLUS</option>
+                      <option value="PRO">PRO</option>
+                    </select>
+                    {canManageRoles && (
+                      <select
+                        aria-label={`Đổi vai trò cho ${u.username}`}
+                        className="field w-auto py-1 text-xs"
+                        value={u.role ?? "student"}
+                        disabled={busy}
+                        onChange={(e) => onChangeUserRole(u.username, e.target.value as RoleId)}
+                      >
+                        <option value="student">student</option>
+                        <option value="reviewer">reviewer</option>
+                        <option value="team_member">team_member</option>
+                        <option value="super_admin">super_admin</option>
+                      </select>
+                    )}
+                  </div>
                 </td>
                 <td className="py-2 pr-3 font-semibold">{u.credits} lượt</td>
                 <td className="py-2 pr-3">{u.total_used}</td>

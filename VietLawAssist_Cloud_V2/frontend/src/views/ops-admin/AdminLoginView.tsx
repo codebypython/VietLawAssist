@@ -3,6 +3,8 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 interface AdminLoginViewProps {
   onBack: () => void;
+  username: string;
+  onUsernameChange: (value: string) => void;
   password: string;
   onPasswordChange: (value: string) => void;
   authError: string;
@@ -13,6 +15,8 @@ interface AdminLoginViewProps {
 
 export function AdminLoginView({
   onBack,
+  username,
+  onUsernameChange,
   password,
   onPasswordChange,
   authError,
@@ -27,15 +31,24 @@ export function AdminLoginView({
       </button>
       <section className="callout p-6">
         <h1 className="flex items-center gap-2 text-lg font-semibold">
-          <ShieldCheck size={20} /> Quản trị hệ thống VietLaw
+          <ShieldCheck size={20} /> Quản trị & Nghiên cứu VietLaw
         </h1>
-        <p className="sub mt-1">Nhập mật khẩu quản trị để điều khiển hệ thống, cấu hình và ví người dùng.</p>
+        <p className="sub mt-1">
+          Đăng nhập bằng tài khoản RBAC (<code>super_admin</code> / <code>team_member</code> / <code>reviewer</code>) hoặc để trống tên tài khoản để dùng mật khẩu quản trị gốc.
+        </p>
         <form noValidate onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
+          <input
+            type="text"
+            className="field"
+            placeholder="Tên tài khoản RBAC (tùy chọn)…"
+            value={username}
+            onChange={(e) => onUsernameChange(e.target.value)}
+          />
           <input
             type="password"
             autoFocus
             className="field"
-            placeholder="Mật khẩu quản trị…"
+            placeholder="Mật khẩu…"
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
           />
@@ -47,7 +60,7 @@ export function AdminLoginView({
           <button
             type="submit"
             className="primary"
-            disabled={busy || !password.trim() || failedAdminPass === password}
+            disabled={busy || !password.trim() || failedAdminPass === `${username}|${password}`}
           >
             {busy ? "Đang xác thực…" : "Mở bảng điều khiển"}
           </button>

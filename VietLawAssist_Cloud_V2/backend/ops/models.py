@@ -19,6 +19,54 @@ MODEL_7B = "vietlaw-7b"
 MODEL_14B = "vietlaw-14b"
 MODEL_COMPARE = "compare"
 
+ROLE_STUDENT = "student"
+ROLE_REVIEWER = "reviewer"
+ROLE_TEAM_MEMBER = "team_member"
+ROLE_SUPER_ADMIN = "super_admin"
+VALID_ROLES = (ROLE_STUDENT, ROLE_REVIEWER, ROLE_TEAM_MEMBER, ROLE_SUPER_ADMIN)
+PORTAL_ROLES = (ROLE_REVIEWER, ROLE_TEAM_MEMBER, ROLE_SUPER_ADMIN)
+
+PERM_VIEW_DASHBOARD = "view_dashboard"
+PERM_VIEW_ANALYTICS = "view_analytics"
+PERM_MANAGE_OWN_MODELS = "manage_own_models"
+PERM_MANAGE_ALL_MODELS = "manage_all_models"
+PERM_MANAGE_USERS = "manage_users"
+PERM_MANAGE_BILLING = "manage_billing"
+PERM_MANAGE_CONFIG = "manage_config"
+PERM_MANAGE_ROLES = "manage_roles"
+PERM_USE_TEAM_MODELS = "use_team_models"
+PERM_USE_COMPARE = "use_compare"
+
+ALL_PERMISSIONS = (
+    PERM_VIEW_DASHBOARD,
+    PERM_VIEW_ANALYTICS,
+    PERM_MANAGE_OWN_MODELS,
+    PERM_MANAGE_ALL_MODELS,
+    PERM_MANAGE_USERS,
+    PERM_MANAGE_BILLING,
+    PERM_MANAGE_CONFIG,
+    PERM_MANAGE_ROLES,
+    PERM_USE_TEAM_MODELS,
+    PERM_USE_COMPARE,
+)
+
+ROLE_PERMISSIONS: Dict[str, tuple[str, ...]] = {
+    ROLE_STUDENT: (),
+    ROLE_REVIEWER: (
+        PERM_VIEW_DASHBOARD,
+        PERM_VIEW_ANALYTICS,
+        PERM_USE_TEAM_MODELS,
+        PERM_USE_COMPARE,
+    ),
+    ROLE_TEAM_MEMBER: (
+        PERM_VIEW_DASHBOARD,
+        PERM_MANAGE_OWN_MODELS,
+        PERM_USE_TEAM_MODELS,
+        PERM_USE_COMPARE,
+    ),
+    ROLE_SUPER_ADMIN: ALL_PERMISSIONS,
+}
+
 DEFAULT_CONFIG: Dict[str, Any] = {
     "per_min_session": 6,
     "per_hour_session": 30,
@@ -27,6 +75,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "maintenance_mode": False,
     "auto_warmup_on_focus": True,
     "allow_self_register": True,
+    "allow_demo_seed": False,
+    "register_ip_hr_limit": 5,
     "signup_bonus_credits": 5,
     "demo_mode_until": 0.0,
     "demo_started_ts": 0.0,
@@ -65,6 +115,7 @@ CONFIG_INT_BOUNDS = {
     "per_hour_session": (1, 1000),
     "per_hour_ip": (1, 5000),
     "global_day_limit": (1, 20000),
+    "register_ip_hr_limit": (1, 200),
     "signup_bonus_credits": (0, 500),
     "demo_scaledown_window": (60, 1800),
     "default_scaledown_window": (60, 1800),
@@ -156,6 +207,9 @@ class PlanCapabilitiesModel(BaseModel):
 class UserRecord(BaseModel):
     username: str
     password_hash: str
+    role: str = ROLE_STUDENT
+    permissions: List[str] = Field(default_factory=list)
+    token_version: int = Field(default=1, ge=1)
     plan: str = PLAN_FREE
     plan_expires_at: float = 0.0
     credits: int = Field(default=0, ge=0)

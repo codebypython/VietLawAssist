@@ -1,5 +1,15 @@
+import type { CatalogModel, RegisteredModelSpec } from "./types";
+
 export type PlanId = "FREE" | "PLUS" | "PRO";
-export type ModelMode = "vietlaw-7b" | "vietlaw-14b" | "compare";
+export type RoleId = "student" | "reviewer" | "team_member" | "super_admin";
+export type ModelMode = string;
+
+export interface PortalActor {
+  username: string;
+  role: RoleId;
+  permissions: string[];
+  is_break_glass?: boolean;
+}
 
 export interface PlanCapabilities {
   id: PlanId;
@@ -39,6 +49,8 @@ export interface UpgradeOrder {
 
 export interface OpsUser {
   username: string;
+  role?: RoleId;
+  permissions?: string[];
   plan?: PlanId;
   plan_expires_at?: number;
   plan_expires_iso?: string | null;
@@ -69,8 +81,10 @@ export interface OpsUser {
 export interface AuthMeResponse {
   ops_enabled: boolean;
   authenticated: boolean;
+  is_admin?: boolean;
   user: OpsUser | null;
   plans?: Record<PlanId, PlanCapabilities>;
+  available_models?: CatalogModel[];
   features?: {
     enable_7b_worker: boolean;
     enable_14b_worker: boolean;
@@ -78,6 +92,8 @@ export interface AuthMeResponse {
   };
   pending_orders_count?: number;
   allow_self_register: boolean;
+  allow_demo_seed?: boolean;
+  register_ip_hr_limit?: number;
   signup_bonus_credits: number;
   auto_warmup_on_focus: boolean;
   maintenance_mode: boolean;
@@ -92,6 +108,8 @@ export interface OpsConfig {
   maintenance_mode: boolean;
   auto_warmup_on_focus: boolean;
   allow_self_register: boolean;
+  allow_demo_seed?: boolean;
+  register_ip_hr_limit?: number;
   signup_bonus_credits: number;
   demo_mode_until: number;
   demo_scaledown_window: number;
@@ -177,11 +195,13 @@ export interface BusinessAnalytics {
 }
 
 export interface AdminDashboardData {
+  actor?: PortalActor;
   config: OpsConfig;
   gpu: GpuStatus;
   today: DailyStat;
   daily_series: DailyStat[];
   plans?: Record<PlanId, PlanCapabilities>;
+  custom_models?: RegisteredModelSpec[];
   orders?: UpgradeOrder[];
   users?: OpsUser[];
   business_analytics?: BusinessAnalytics;
@@ -211,9 +231,11 @@ export interface AdminDashboardData {
 async function opsFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const isMutatingAdmin = url.startsWith("/api/v1/admin/") && method !== "GET";
+  const isMutatingUser = !isMutatingAdmin && method !== "GET";
   const baseHeaders: Record<string, string> = {
     ...(init?.body ? { "Content-Type": "application/json" } : {}),
     ...(isMutatingAdmin ? { "X-Requested-With": "VietLawAdmin" } : {}),
+    ...(isMutatingUser ? { "X-Requested-With": "VietLawWeb" } : {}),
   };
   const res = await fetch(url, {
     credentials: "same-origin",
@@ -267,6 +289,15 @@ export const opsApi = {
   logout() {
     return opsFetch<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
   },
+  logoutAll() {
+    return opsFetch<{ ok: boolean }>("/api/v1/auth/logout-all", { method: "POST" });
+  },
+  changePassword(current_password: string, new_password: string) {
+    return opsFetch<{ ok: boolean; user: OpsUser }>("/api/v1/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    });
+  },
   warmup(modelType?: string) {
     return opsFetch<{ triggered: boolean }>("/api/v1/warmup", {
       method: "POST",
@@ -293,11 +324,14 @@ export const opsApi = {
       body: JSON.stringify({ target_plan, payment_method }),
     });
   },
-  adminLogin(password: string) {
-    return opsFetch<{ ok: boolean }>("/api/v1/admin/login", {
+  adminLogin(password: string, username?: string) {
+    return opsFetch<{ ok: boolean; actor?: PortalActor }>("/api/v1/admin/login", {
       method: "POST",
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, ...(username?.trim() ? { username: username.trim() } : {}) }),
     });
+  },
+  adminMe() {
+    return opsFetch<{ authenticated: boolean; actor: PortalActor }>("/api/v1/admin/me");
   },
   adminLogout() {
     return opsFetch<{ ok: boolean }>("/api/v1/admin/logout", { method: "POST" });
@@ -347,6 +381,15 @@ export const opsApi = {
       },
     );
   },
+  adminSetUserRole(username: string, role: RoleId) {
+    return opsFetch<{ ok: boolean; user: OpsUser }>(
+      `/api/v1/admin/users/${encodeURIComponent(username)}/role`,
+      {
+        method: "POST",
+        body: JSON.stringify({ role }),
+      },
+    );
+  },
   adminSeedDemoAccounts() {
     return opsFetch<{ ok: boolean; accounts: Array<OpsUser & { demo_password: string }> }>(
       "/api/v1/admin/seed-demo-accounts",
@@ -384,5 +427,31 @@ export const opsApi = {
         body: JSON.stringify(patch),
       },
     );
+  },
+  adminListModels() {
+    return opsFetch<{ builtin: CatalogModel[]; custom_models: RegisteredModelSpec[] }>("/api/v1/admin/models");
+  },
+  adminUpsertModel(payload: Partial<RegisteredModelSpec>) {
+    return opsFetch<{ ok: boolean; model: RegisteredModelSpec }>("/api/v1/admin/models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  adminDeleteModel(modelId: string) {
+    return opsFetch<{ ok: boolean; deleted: string }>(`/api/v1/admin/models/${encodeURIComponent(modelId)}`, {
+      method: "DELETE",
+    });
+  },
+  adminProbeModel(modelId: string) {
+    return opsFetch<{
+      ok: boolean;
+      ready: boolean;
+      latency_ms: number;
+      model: string;
+      served_models?: string[];
+      detail: string;
+    }>(`/api/v1/admin/models/${encodeURIComponent(modelId)}/probe`, {
+      method: "POST",
+    });
   },
 };

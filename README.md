@@ -6,7 +6,7 @@
 [![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![Tests](https://img.shields.io/badge/Tests-221%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#5-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
+[![Tests](https://img.shields.io/badge/Tests-234%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
 > **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
 > Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
@@ -15,7 +15,7 @@
 
 ## 1. Tổng quan & Điểm đột phá kỹ thuật
 
-Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng yêu cầu lời giải tuân thủ chặt chẽ **barem chấm thi từng bước**, trích dẫn chính xác điều luật còn hiệu lực và tính toán đúng phân số thừa kế. **VietLawAssist (Cloud V2)** giải quyết triệt để các điểm yếu của LLM tổng quát bằng 4 lớp kỹ thuật cốt lõi:
+Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng yêu cầu lời giải tuân thủ chặt chẽ **barem chấm thi từng bước**, trích dẫn chính xác điều luật còn hiệu lực và tính toán đúng phân số thừa kế. **VietLawAssist (Cloud V2)** giải quyết triệt để các điểm yếu của LLM tổng quát bằng 6 lớp kỹ thuật cốt lõi:
 
 1. **Hybrid RAG Pháp lý chuyên sâu (`913` điều luật + `77` mục giáo trình):**
    - Kết hợp **SQLite FTS5** (từ khóa chính xác điều/khoản) + **Dense Retrieval (`BAAI/bge-m3`)** + **Cross-Encoder Reranker (`BAAI/bge-reranker-v2-m3`)**, giúp kéo đúng căn cứ pháp lý quyết định vào ngữ cảnh.
@@ -26,7 +26,13 @@ Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng y�
    - Middleware `OpsGateMiddleware` thuần ASGI giải phóng từng token SSE ngay khi vLLM sinh (**TTFT ~2,9s khi warm**), tự động lọc khối `<think>...</think>`, sau đó chạy `Citation Guardrail` đối soát CSDL SQLite và `Guided Self-Repair` 1 bước ở cuối luồng để khóa cứng **0 bịa điều luật**.
 4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập:**
    - Tách riêng `VietLaw14BWorker` (`m5_14b_awq`, `min_containers=0`) và `VietLaw7BWorker` (`m4_v2_awq`, `min_containers=0`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
-   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, **So sánh song song 7B vs 14B**, và bảng điều khiển `/quan-tri-vl` phản hồi `< 1–2s` với thống kê **MRR / GPU Unit Economics**.
+   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, **So sánh song song 2–4 mô hình**, và bảng điều khiển `/quan-tri-vl` phản hồi `< 1–2s` với thống kê **MRR / GPU Unit Economics**.
+5. **Hybrid Team Model Registry & Multi-LoRA Workers (2–4 Model Compare):**
+   - Cho phép tích hợp các mô hình LoRA `3B` / `7B` do thành viên nhóm phát triển (ví dụ `pbl6e-3b`, `thanh-7b`) thông qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero) và hồ sơ `ModelProfile` riêng biệt cho từng định dạng prompt/context (`xml_context_4part`, giới hạn token tùy biến).
+   - Hỗ trợ quản trị registry, health-probe trong `/quan-tri-vl` và **so sánh song song 2–4 mô hình** trên cùng một đề bài.
+6. **Bảo mật Xác thực & Phân quyền (AuthN/AuthZ Hardening & RBAC):**
+   - Tách biệt khóa ký phiên (`SESSION_SIGNING_SECRET`) khỏi thông tin đăng nhập quản trị (`ADMIN_SECRET` / `ADMIN_PASSWORD_HASH` PBKDF2); Token v2 kèm `token_version` hỗ trợ thu hồi phiên tức thì khi đổi mật khẩu hoặc đăng xuất mọi thiết bị.
+   - Chống brute-force đăng nhập & giới hạn tốc độ đăng ký theo IP, bảo vệ CSRF đồng bộ (`Sec-Fetch-Site` + `Origin`/`Referer` + `X-Requested-With`), header `Content-Security-Policy`, phân quyền 4 vai trò RBAC (`student`, `reviewer`, `team_member`, `super_admin`), lưu bền vững quyền sở hữu phiên chat qua `modal.Dict` và tắt mặc định `allow_demo_seed` trên môi trường thật.
 
 ---
 
@@ -37,6 +43,7 @@ flowchart LR
     U["Người dùng / Hội đồng<br/>(React 18 + Vite SPA)"] -->|SSE Stream / REST| W["FastAPI Web Container<br/>(Pure ASGI OpsGateMiddleware)"]
     W -->|"FREE / 7B"| W7["VietLaw7BWorker (Modal L4)<br/>M4-v2 AWQ + BGE-M3 + Reranker"]
     W -->|"PLUS / PRO / 14B"| W14["VietLaw14BWorker (Modal L4)<br/>M5 14B AWQ + BGE-M3 + Reranker"]
+    W -->|"Team LoRA / Compare 2-4"| WT["Team Multi-LoRA Workers (T4 / L4-A10G)<br/>Dynamic 3B & 7B Adapters"]
     W -->|"Thừa kế / Tuổi TNHS"| SYM["Symbolic Sandbox<br/>(AST + BLDS/BLHS Rules)"]
     W -->|"Truy xuất & Đối soát"| DB[("SQLite FTS5 + Dense Index<br/>913 Điều luật & 77 Mục giáo trình")]
     W -->|"Ví lượt / Đơn hàng / Analytics"| OPS[("OpsStore<br/>Modal Dict (Parallel RPC)")]
@@ -85,12 +92,12 @@ VietLawAssist/
 │   ├── backend/          # FastAPI, Pure ASGI OpsGateMiddleware, OpsStore, Symbolic Bridge, Guardrail
 │   ├── contracts/        # Pydantic schemas chuẩn cho bài toán & kết quả
 │   ├── data/             # Bộ điều luật chuẩn hóa canonical_2026
-│   ├── deploy/           # Script triển khai Modal Serverless (modal_v32_prod.py)
+│   ├── deploy/           # Script triển khai Modal Serverless (modal_v32_prod.py, modal_team_lora.py)
 │   ├── eval/             # Bộ đánh giá acceptance, Blind Judge & benchmark
 │   ├── frontend/         # React 18 + TypeScript + Vite SPA + Xuất Word (.docx) / PDF
 │   ├── rag/              # SQLite FTS5 + BGE-M3 Dense Index + BGE-Reranker
 │   ├── symbolic/         # Bộ giải tất định Thừa kế (BLDS 2015) & Tuổi TNHS (BLHS 2015)
-│   ├── tests/            # Bộ kiểm thử Pytest (Backend, Symbolic, SaaS Tiering, Streaming)
+│   ├── tests/            # Bộ kiểm thử Pytest (Backend, Symbolic, SaaS, Team Registry, Auth/RBAC)
 │   └── training/         # Pipeline huấn luyện QLoRA SFT / On-Policy DPO / AWQ
 ├── docs/screenshots/     # Ảnh minh họa giao diện sản phẩm
 ├── pyproject.toml        # Cấu hình gói & Pytest
@@ -110,7 +117,7 @@ VietLawAssist/
 ### Chạy kiểm thử tự động (Backend + Frontend)
 ```powershell
 # Backend Pytest
-python -m pytest VietLawAssist_Cloud_V2/tests/test_saas_tiering_and_ab_compare.py VietLawAssist_Cloud_V2/tests/test_backend_v2.py VietLawAssist_Cloud_V2/tests/test_phase1_qa50_remediation.py VietLawAssist_Cloud_V2/tests/test_hybrid_slot_extractor_conditional.py VietLawAssist_Cloud_V2/tests/test_phase3_m5_symbolic_and_rag.py -q
+python -m pytest VietLawAssist_Cloud_V2/tests VietLawAssist_Cloud_V2/backend/tests -q
 
 # Frontend Typecheck, Unit Tests & Production Build
 cd VietLawAssist_Cloud_V2/frontend
@@ -123,4 +130,7 @@ npm run build
 ### Triển khai lên Modal Cloud
 ```powershell
 modal deploy VietLawAssist_Cloud_V2/deploy/modal_v32_prod.py
+
+# (Tùy chọn) Triển khai Team Multi-LoRA Workers trên profile tách biệt
+modal deploy VietLawAssist_Cloud_V2/deploy/modal_team_lora.py
 ```
