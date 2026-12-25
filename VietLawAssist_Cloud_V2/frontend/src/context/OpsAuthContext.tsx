@@ -10,6 +10,8 @@ interface OpsAuthContextValue {
   upgradeHighlightPlan: "PLUS" | "PRO" | null;
   modelMode: ModelMode;
   setModelMode: (mode: ModelMode) => void;
+  compareModelKeys: string[];
+  setCompareModelKeys: (keys: string[]) => void;
   toast: string;
   openAuthModal: () => void;
   closeAuthModal: () => void;
@@ -29,6 +31,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeHighlightPlan, setUpgradeHighlightPlan] = useState<"PLUS" | "PRO" | null>(null);
   const [modelMode, setModelMode] = useState<ModelMode>("vietlaw-7b");
+  const [compareModelKeys, setCompareModelKeys] = useState<string[]>(["vietlaw-7b", "vietlaw-14b"]);
   const [toast, setToast] = useState("");
 
   const syncDefaultModelFromUser = useCallback((user: OpsUser | null | undefined) => {
@@ -126,6 +129,8 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
         upgradeHighlightPlan,
         modelMode,
         setModelMode,
+        compareModelKeys,
+        setCompareModelKeys,
         toast,
         openAuthModal: () => setAuthModalOpen(true),
         closeAuthModal: () => setAuthModalOpen(false),
@@ -155,6 +160,8 @@ export function useOpsAuth(): OpsAuthContextValue {
       upgradeHighlightPlan: null,
       modelMode: "vietlaw-7b",
       setModelMode: () => {},
+      compareModelKeys: ["vietlaw-7b", "vietlaw-14b"],
+      setCompareModelKeys: () => {},
       toast: "",
       openAuthModal: () => {},
       closeAuthModal: () => {},

@@ -1,5 +1,7 @@
+import type { CatalogModel, RegisteredModelSpec } from "./types";
+
 export type PlanId = "FREE" | "PLUS" | "PRO";
-export type ModelMode = "vietlaw-7b" | "vietlaw-14b" | "compare";
+export type ModelMode = string;
 
 export interface PlanCapabilities {
   id: PlanId;
@@ -69,8 +71,10 @@ export interface OpsUser {
 export interface AuthMeResponse {
   ops_enabled: boolean;
   authenticated: boolean;
+  is_admin?: boolean;
   user: OpsUser | null;
   plans?: Record<PlanId, PlanCapabilities>;
+  available_models?: CatalogModel[];
   features?: {
     enable_7b_worker: boolean;
     enable_14b_worker: boolean;
@@ -182,6 +186,7 @@ export interface AdminDashboardData {
   today: DailyStat;
   daily_series: DailyStat[];
   plans?: Record<PlanId, PlanCapabilities>;
+  custom_models?: RegisteredModelSpec[];
   orders?: UpgradeOrder[];
   users?: OpsUser[];
   business_analytics?: BusinessAnalytics;
@@ -384,5 +389,31 @@ export const opsApi = {
         body: JSON.stringify(patch),
       },
     );
+  },
+  adminListModels() {
+    return opsFetch<{ builtin: CatalogModel[]; custom_models: RegisteredModelSpec[] }>("/api/v1/admin/models");
+  },
+  adminUpsertModel(payload: Partial<RegisteredModelSpec>) {
+    return opsFetch<{ ok: boolean; model: RegisteredModelSpec }>("/api/v1/admin/models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  adminDeleteModel(modelId: string) {
+    return opsFetch<{ ok: boolean; deleted: string }>(`/api/v1/admin/models/${encodeURIComponent(modelId)}`, {
+      method: "DELETE",
+    });
+  },
+  adminProbeModel(modelId: string) {
+    return opsFetch<{
+      ok: boolean;
+      ready: boolean;
+      latency_ms: number;
+      model: string;
+      served_models?: string[];
+      detail: string;
+    }>(`/api/v1/admin/models/${encodeURIComponent(modelId)}/probe`, {
+      method: "POST",
+    });
   },
 };

@@ -38,6 +38,7 @@ class CompareRequest(BaseModel):
     query: str = Field(..., min_length=1)
     archetype_mode: Optional[str] = "AUTO"
     session_id: Optional[str] = None
+    model_keys: Optional[List[str]] = Field(default=None, min_length=2, max_length=4)
 
 
 class WhatIfRequest(BaseModel):

@@ -284,7 +284,10 @@ class OpsGateMiddleware:
             app_receive = replay_receive
 
         try:
-            effective_plan, cost, resolved_action = self.ops.resolve_action_cost(username, requested_action)
+            is_admin = bool(self.ops.verify_token(admin_tok, "admin"))
+            effective_plan, cost, resolved_action = self.ops.resolve_action_cost(
+                username, requested_action, is_admin=is_admin
+            )
         except OpsError as exc:
             self.ops.record_error(exc.status_code, path, ip, username, exc.detail)
             resp = JSONResponse(
@@ -332,6 +335,7 @@ class OpsGateMiddleware:
         state["resolved_model_type"] = resolved_action
         state["ops_username"] = username
         state["ops_plan"] = effective_plan
+        state["ops_is_admin"] = is_admin
 
         status_code = 200
 
@@ -405,16 +409,24 @@ def register_ops_routes(
     async def auth_me(request: Request) -> Dict[str, Any]:
         cfg = ops_store.get_config()
         user = _current_user(request)
+        is_admin = bool(ops_store.verify_token(request.cookies.get(ADMIN_COOKIE), "admin"))
         pending_orders = (
             len(ops_store.list_orders(username=user["username"], status="PENDING"))
             if user is not None
             else 0
         )
+        available_models = ops_store.list_visible_models(
+            plan=(user or {}).get("plan"),
+            is_admin=is_admin,
+            builtin_backends=getattr(fastapi_app.state, "model_backends", None),
+        )
         return {
             "ops_enabled": True,
             "authenticated": user is not None,
+            "is_admin": is_admin,
             "user": user,
             "plans": ops_store.get_plan_catalog(cfg),
+            "available_models": available_models,
             "features": {
                 "enable_7b_worker": bool(cfg.get("enable_7b_worker", True)),
                 "enable_14b_worker": bool(cfg.get("enable_14b_worker", True)),
@@ -636,6 +648,61 @@ def register_ops_routes(
         except OpsError as exc:
             _raise_ops(exc)
         return {"ok": True, "user": user}
+
+    @fastapi_app.get("/api/v1/admin/models", tags=["AdminOps"])
+    async def admin_list_models(request: Request) -> Dict[str, Any]:
+        _require_admin(request)
+        builtin = ops_store.list_visible_models(
+            plan="PRO",
+            is_admin=True,
+            builtin_backends=getattr(fastapi_app.state, "model_backends", None),
+        )
+        builtin_only = [m for m in builtin if not m.get("is_custom")]
+        return {
+            "builtin": builtin_only,
+            "custom_models": ops_store.list_custom_models(include_secrets=False),
+        }
+
+    @fastapi_app.post("/api/v1/admin/models", tags=["AdminOps"])
+    async def admin_upsert_model(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+        _require_admin(request)
+        try:
+            saved = ops_store.upsert_custom_model(payload)
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, "model": saved}
+
+    @fastapi_app.delete("/api/v1/admin/models/{model_id}", tags=["AdminOps"])
+    async def admin_delete_model(model_id: str, request: Request) -> Dict[str, Any]:
+        _require_admin(request)
+        try:
+            ops_store.delete_custom_model(model_id)
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, "deleted": model_id}
+
+    @fastapi_app.post("/api/v1/admin/models/{model_id}/probe", tags=["AdminOps"])
+    async def admin_probe_model(model_id: str, request: Request) -> Dict[str, Any]:
+        _require_admin(request)
+        spec = ops_store.get_custom_model(model_id, include_secrets=True)
+        if spec is None:
+            raise HTTPException(status_code=404, detail={"code": "model_not_found", "detail": f"Không tìm thấy mô hình '{model_id}'."})
+        base_url = str(spec.get("base_url") or "").strip()
+        if not base_url:
+            raise HTTPException(status_code=422, detail={"code": "missing_base_url", "detail": "Mô hình chưa cấu hình base_url."})
+        from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
+
+        client = CloudLLMClient(
+            base_url=base_url,
+            model=str(spec.get("served_model_name") or model_id),
+            api_key=str(spec.get("api_key") or ""),
+            timeout=15.0,
+            ready_timeout=15.0,
+        )
+        t0 = time.perf_counter()
+        res = await client.check_ready(timeout=15.0)
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return {"ok": bool(res.get("ready")), "latency_ms": latency_ms, **res}
 
     @fastapi_app.get("/api/v1/admin/export", tags=["AdminOps"])
     async def admin_export(request: Request) -> Response:

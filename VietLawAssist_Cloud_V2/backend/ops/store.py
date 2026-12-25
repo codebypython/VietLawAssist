@@ -33,6 +33,7 @@ from .security import (
     vn_today_str,
 )
 from .storage import AtomicKVStore
+from ..model_registry import RegisteredModelSpec
 
 
 class OpsStore:
@@ -55,6 +56,8 @@ class OpsStore:
         self._session_hr_hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._ip_hr_hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._verify_ip_min_hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self._custom_models_cache: Optional[Dict[str, Dict[str, Any]]] = None
+        self._custom_models_cache_ts: float = 0.0
 
     # ------------------------------------------------------------------
     # Safe KV helpers (delegating to AtomicKVStore)
@@ -411,7 +414,13 @@ class OpsStore:
             self._append_recent_txn(captured_txn)
         return self._public_user(updated)
 
-    def resolve_action_cost(self, username: str, requested_action: Optional[str]) -> Tuple[str, int, str]:
+    def resolve_action_cost(
+        self,
+        username: str,
+        requested_action: Optional[str],
+        *,
+        is_admin: bool = False,
+    ) -> Tuple[str, int, str]:
         uname = (username or "").strip().lower()
         record = self._get(self._users, uname, None)
         if record is None:
@@ -437,7 +446,25 @@ class OpsStore:
         elif raw in ("compare", "ab", "a/b"):
             action = MODEL_COMPARE
         else:
-            raise OpsError(422, "invalid_model_type", f"Chế độ mô hình '{requested_action}' không hợp lệ.")
+            custom_spec = self.get_custom_model(raw, include_secrets=False)
+            if custom_spec is None:
+                raise OpsError(422, "invalid_model_type", f"Chế độ mô hình '{requested_action}' không hợp lệ.")
+            if not custom_spec.get("enabled", True):
+                raise OpsError(503, "model_disabled", f"Mô hình '{custom_spec.get('label', raw)}' đang tạm tắt bởi quản trị viên.")
+            vis = str(custom_spec.get("visibility") or "pro_admin")
+            if vis == "admin_only" and not is_admin:
+                raise OpsError(
+                    403,
+                    "plan_upgrade_required",
+                    "Mô hình này chỉ dành cho quản trị viên.",
+                )
+            if vis == "pro_admin" and not (is_admin or plan == PLAN_PRO):
+                raise OpsError(
+                    403,
+                    "plan_upgrade_required",
+                    "Mô hình nghiên cứu của nhóm chỉ mở cho tài khoản PRO hoặc Quản trị viên. Vui lòng nâng cấp gói PRO.",
+                )
+            return plan, max(1, int(custom_spec.get("credit_cost", 1))), str(custom_spec["id"])
 
         if action == MODEL_7B and not cfg.get("enable_7b_worker", True):
             raise OpsError(503, "model_disabled", "Mô hình 7B Tiêu chuẩn đang tạm tắt bởi quản trị viên.")
@@ -1000,6 +1027,154 @@ class OpsStore:
             self._kv.series_cache_ts = now_mono
         return series
 
+    # ------------------------------------------------------------------
+    # Custom / Team Model Registry (stored in config dict under "custom_models")
+    # ------------------------------------------------------------------
+    def _load_custom_models_map(self, *, bypass_cache: bool = False) -> Dict[str, Dict[str, Any]]:
+        now = time.monotonic()
+        if not bypass_cache and self._custom_models_cache is not None and (now - self._custom_models_cache_ts) < 2.0:
+            return dict(self._custom_models_cache)
+        raw = self._get(self._config, "custom_models", None)
+        out: Dict[str, Dict[str, Any]] = {}
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                if k == "_version" or not isinstance(v, dict):
+                    continue
+                out[str(k)] = dict(v)
+        self._custom_models_cache = dict(out)
+        self._custom_models_cache_ts = now
+        return out
+
+    def list_custom_models(self, *, include_secrets: bool = False) -> List[Dict[str, Any]]:
+        raw_map = self._load_custom_models_map()
+        items: List[Dict[str, Any]] = []
+        for mid in sorted(raw_map.keys()):
+            try:
+                spec = RegisteredModelSpec(**raw_map[mid])
+                items.append(spec.model_dump() if include_secrets else spec.to_public_dict())
+            except Exception:
+                continue
+        return items
+
+    def get_custom_model(self, model_id: str, *, include_secrets: bool = False) -> Optional[Dict[str, Any]]:
+        mid = (model_id or "").strip().lower()
+        raw_map = self._load_custom_models_map()
+        raw = raw_map.get(mid)
+        if not isinstance(raw, dict):
+            return None
+        try:
+            spec = RegisteredModelSpec(**raw)
+            return spec.model_dump() if include_secrets else spec.to_public_dict()
+        except Exception:
+            return None
+
+    def upsert_custom_model(self, raw_spec: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(raw_spec or {})
+        clear_api_key = bool(payload.pop("clear_api_key", False))
+        mid_key = str(payload.get("id") or "").strip().lower()
+        existing = self._load_custom_models_map(bypass_cache=True).get(mid_key) if mid_key else None
+        if clear_api_key:
+            payload["api_key"] = ""
+        elif ("api_key" not in payload or payload.get("api_key") in (None, "")) and isinstance(existing, dict):
+            payload["api_key"] = str(existing.get("api_key") or "")
+
+        try:
+            spec = RegisteredModelSpec(**payload)
+        except Exception as exc:
+            raise OpsError(422, "invalid_model_spec", str(exc)) from exc
+
+        stored_dict = spec.model_dump()
+
+        def _mutate(current: Any) -> Dict[str, Any]:
+            m = dict(current or {}) if isinstance(current, dict) else {}
+            m[spec.id] = stored_dict
+            return m
+
+        self._kv.atomic_update(
+            self._config, "config", "custom_models", _mutate, default_factory=dict
+        )
+        self._custom_models_cache = None
+        return spec.to_public_dict()
+
+    def delete_custom_model(self, model_id: str) -> bool:
+        mid = (model_id or "").strip().lower()
+        existed = False
+
+        def _mutate(current: Any) -> Dict[str, Any]:
+            nonlocal existed
+            m = dict(current or {}) if isinstance(current, dict) else {}
+            if mid in m:
+                existed = True
+                del m[mid]
+            return m
+
+        self._kv.atomic_update(
+            self._config, "config", "custom_models", _mutate, default_factory=dict
+        )
+        self._custom_models_cache = None
+        if not existed:
+            raise OpsError(404, "model_not_found", f"Không tìm thấy mô hình '{mid}'.")
+        return True
+
+    def list_visible_models(
+        self,
+        *,
+        plan: Optional[str],
+        is_admin: bool,
+        builtin_backends: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        cfg = self.get_config()
+        norm_plan = str(plan or PLAN_FREE).upper()
+        catalog = self.get_plan_catalog(cfg)
+        caps = catalog.get(norm_plan, catalog[PLAN_FREE])
+        items: List[Dict[str, Any]] = []
+
+        if cfg.get("enable_7b_worker", True):
+            b7 = (builtin_backends or {}).get(MODEL_7B) or {}
+            items.append({
+                "id": MODEL_7B,
+                "label": str(b7.get("label") or "VietLaw 7B Tiêu chuẩn (M4-v2)"),
+                "author": "VietLawAssist",
+                "base_model": "Qwen/Qwen2.5-7B-Instruct",
+                "is_custom": False,
+                "visibility": "all",
+                "credit_cost": int(caps.get("cost_7b") or 1),
+                "prompt_format": "vietlaw_barem",
+            })
+        if cfg.get("enable_14b_worker", True):
+            b14 = (builtin_backends or {}).get(MODEL_14B) or {}
+            items.append({
+                "id": MODEL_14B,
+                "label": str(b14.get("label") or "VietLaw 14B Chuyên sâu (M5)"),
+                "author": "VietLawAssist",
+                "base_model": "Qwen/Qwen2.5-14B-Instruct",
+                "is_custom": False,
+                "visibility": "plus_pro",
+                "credit_cost": int(caps.get("cost_14b") or 2),
+                "prompt_format": "vietlaw_barem",
+            })
+
+        for cm in self.list_custom_models(include_secrets=False):
+            if not cm.get("enabled", True):
+                continue
+            vis = str(cm.get("visibility") or "pro_admin")
+            if vis == "admin_only" and not is_admin:
+                continue
+            if vis == "pro_admin" and not (is_admin or norm_plan == PLAN_PRO):
+                continue
+            prof = cm.get("profile") or {}
+            items.append({
+                "id": cm["id"],
+                "label": cm["label"],
+                "author": cm.get("author") or "",
+                "base_model": cm.get("base_model") or "",
+                "is_custom": True,
+                "visibility": vis,
+                "credit_cost": int(cm.get("credit_cost") or 1),
+                "prompt_format": str(prof.get("prompt_format") or "vietlaw_barem"),
+            })
+        return items
+
     def get_dashboard_data(self) -> Dict[str, Any]:
         if isinstance(self._stats, dict):
             cfg = self.get_config(bypass_cache=True)
@@ -1031,6 +1206,7 @@ class OpsStore:
             "recent_errors": list(reversed(stats_tail.get("recent_errors") or []))[:40],
             "recent_txns": list(reversed(stats_tail.get("recent_txns") or []))[:40],
             "plans": self.get_plan_catalog(cfg),
+            "custom_models": self.list_custom_models(include_secrets=False),
             "orders": orders[:60],
             "users": users,
             "user_summary": {

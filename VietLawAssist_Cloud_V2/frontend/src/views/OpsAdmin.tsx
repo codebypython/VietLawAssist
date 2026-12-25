@@ -5,6 +5,7 @@ import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
 import { AdminGpuAndConfigSection } from "./ops-admin/AdminGpuAndConfigSection";
+import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
 import { AdminOrdersSection } from "./ops-admin/AdminOrdersSection";
 import { AdminUsersSection } from "./ops-admin/AdminUsersSection";
 import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
@@ -442,6 +443,13 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         onTriggerWarmup={(target) => void triggerWarmup(target)}
         onToggleDemo={(enabled) => void toggleDemo(enabled)}
         onSaveConfig={() => void saveConfig()}
+      />
+
+      <AdminModelsSection
+        models={data?.custom_models ?? []}
+        busy={busy}
+        onChanged={() => void loadAll(searchQ)}
+        onNotice={setNotice}
       />
 
       {data?.orders && (

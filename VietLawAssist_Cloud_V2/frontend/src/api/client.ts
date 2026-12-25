@@ -550,11 +550,13 @@ export const apiClient = {
     query,
     archetypeMode = "AUTO",
     sessionId = null,
+    modelKeys,
     signal,
   }: {
     query: string;
     archetypeMode?: string;
     sessionId?: string | null;
+    modelKeys?: string[];
     signal?: AbortSignal;
   }) =>
     request(
@@ -566,6 +568,7 @@ export const apiClient = {
           query,
           archetype_mode: archetypeMode,
           session_id: sessionId,
+          ...(modelKeys && modelKeys.length >= 2 ? { model_keys: modelKeys } : {}),
         }),
       },
       async (res) => (await res.json()) as import("./types").CompareResult,

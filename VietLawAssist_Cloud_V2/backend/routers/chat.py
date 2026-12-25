@@ -46,6 +46,12 @@ from VietLawAssist_Cloud_V2.backend.inheritance_continuation import (
 from VietLawAssist_Cloud_V2.backend.labor_propositions import disciplinary_example_issue, labor_answer
 from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient, CloudLLMError
 from VietLawAssist_Cloud_V2.backend.metrics import TelemetryTracker
+from VietLawAssist_Cloud_V2.backend.model_registry import (
+    ModelProfile,
+    build_profiled_messages,
+    slice_evidence_bundle,
+    strip_reasoning_blocks,
+)
 from VietLawAssist_Cloud_V2.backend.prompts import (
     build_messages,
     detect_archetype_mode,
@@ -132,6 +138,40 @@ from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 SSE_KEEPALIVE_SECONDS = 10.0
 
 
+def _resolve_backend_entry(fastapi_app: FastAPI, model_key: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not model_key:
+        return None
+    backends: Dict[str, Dict[str, Any]] = getattr(fastapi_app.state, "model_backends", {}) or {}
+    if model_key in backends:
+        return backends[model_key]
+    ops_store = getattr(fastapi_app.state, "ops_store", None)
+    if ops_store is None:
+        return None
+    spec = ops_store.get_custom_model(model_key, include_secrets=True)
+    if not spec or not spec.get("enabled", True):
+        return None
+    base_url = str(spec.get("base_url") or "").strip()
+    if not base_url:
+        return None
+    prof_raw = spec.get("profile") or {}
+    profile = ModelProfile(**prof_raw) if isinstance(prof_raw, dict) else ModelProfile()
+    return {
+        "rag_pipeline": fastapi_app.state.rag_pipeline,
+        "llm_client": CloudLLMClient(
+            base_url=base_url,
+            model=str(spec.get("served_model_name") or model_key),
+            api_key=str(spec.get("api_key") or ""),
+            timeout=180.0,
+            ready_timeout=8.0,
+        ),
+        "model_name": str(spec.get("served_model_name") or model_key),
+        "label": str(spec.get("label") or model_key),
+        "profile": profile,
+        "visibility": str(spec.get("visibility") or "pro_admin"),
+        "is_custom": True,
+    }
+
+
 def build_chat_router(
     *,
     fastapi_app: FastAPI,
@@ -160,7 +200,40 @@ def build_chat_router(
     @router.post("/api/v1/chat/compare", tags=["Chat"])
     async def chat_compare(req: CompareRequest, request: Request) -> Dict[str, Any]:
         store: CorpusStore = fastapi_app.state.corpus_store
-        backends: Dict[str, Dict[str, Any]] = getattr(fastapi_app.state, "model_backends", {}) or {}
+        ops_store = getattr(fastapi_app.state, "ops_store", None)
+        is_admin = bool(getattr(getattr(request, "state", None), "ops_is_admin", False))
+        ops_plan = str(getattr(getattr(request, "state", None), "ops_plan", "PRO") or "PRO").upper()
+
+        raw_keys = req.model_keys or ["vietlaw-7b", "vietlaw-14b"]
+        selected_keys: List[str] = []
+        for k in raw_keys:
+            kn = str(k or "").strip()
+            if kn and kn not in selected_keys:
+                selected_keys.append(kn)
+        if len(selected_keys) < 2 or len(selected_keys) > 4:
+            raise HTTPException(status_code=422, detail="Cần chọn từ 2 đến 4 mô hình hợp lệ để so sánh.")
+
+        resolved_entries: List[Tuple[str, Dict[str, Any]]] = []
+        for key in selected_keys:
+            entry = _resolve_backend_entry(fastapi_app, key)
+            if entry is None:
+                if key in ("vietlaw-7b", "vietlaw-14b"):
+                    entry = {
+                        "rag_pipeline": fastapi_app.state.rag_pipeline,
+                        "llm_client": fastapi_app.state.llm_client,
+                        "model_name": key,
+                        "label": "VietLaw 7B Tiêu chuẩn (M4-v2)" if key == "vietlaw-7b" else "VietLaw 14B Chuyên sâu (M5)",
+                    }
+                else:
+                    raise HTTPException(status_code=404, detail=f"Mô hình '{key}' chưa được đăng ký hoặc đang tắt.")
+            if ops_store is not None and entry.get("is_custom"):
+                vis = str(entry.get("visibility") or "pro_admin")
+                if vis == "admin_only" and not is_admin:
+                    raise HTTPException(status_code=403, detail=f"Mô hình '{key}' chỉ dành cho Quản trị viên.")
+                if vis == "pro_admin" and not (is_admin or ops_plan == "PRO"):
+                    raise HTTPException(status_code=403, detail=f"Mô hình '{key}' chỉ dành cho gói PRO hoặc Quản trị viên.")
+            resolved_entries.append((key, entry))
+
         from VietLawAssist_Cloud_V2.backend.guided_repair import (
             build_self_repair_messages,
             inspect_answer_defects,
@@ -168,129 +241,174 @@ def build_chat_router(
         )
         from VietLawAssist_Cloud_V2.backend.symbolic_bridge import run_hybrid_symbolic_analysis
 
-        async def _run_branch(branch_key: str, default_label: str) -> Dict[str, Any]:
+        mode = detect_archetype_mode(req.query, req.archetype_mode)
+        primary_rag: RAGPipelineV2 = fastapi_app.state.rag_pipeline
+        shared_bundle = await run_blocking(primary_rag.retrieve, req.query, mode=mode, top_k=6)
+
+        async def _run_branch(branch_key: str, b: Dict[str, Any]) -> Dict[str, Any]:
             t0 = time.perf_counter()
-            b = backends.get(branch_key) or {}
-            b_rag: RAGPipelineV2 = b.get("rag_pipeline") or fastapi_app.state.rag_pipeline
             b_llm: Any = b.get("llm_client") or fastapi_app.state.llm_client
             b_model_name = str(b.get("model_name") or branch_key)
-            b_label = str(b.get("label") or default_label)
+            b_label = str(b.get("label") or branch_key)
+            profile: ModelProfile = b.get("profile") or ModelProfile()
 
-            mode = detect_archetype_mode(req.query, req.archetype_mode)
-            bundle = await run_blocking(b_rag.retrieve, req.query, mode=mode, top_k=6)
-            symbolic_anchor = None
-            conditional_guidance = None
-            symbolic_status = "NOT_APPLICABLE"
+            try:
+                branch_bundle = slice_evidence_bundle(
+                    shared_bundle,
+                    top_k=profile.rag_top_k,
+                    max_chars=profile.rag_max_context_chars,
+                    use_rag=profile.use_rag,
+                )
+                symbolic_anchor = None
+                conditional_guidance = None
+                symbolic_status = "NOT_APPLICABLE"
 
-            if not bundle.abstain.should_abstain and mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}:
-                hyb = await run_blocking(
-                    run_hybrid_symbolic_analysis,
-                    mode,
-                    req.query,
-                    db_path=store.db_path,
-                    llm_client=b_llm,
-                    allow_llm_extractor=bool(b_llm is not None and hasattr(b_llm, "chat_sync")),
-                )
-                symbolic_status = str(hyb.get("status") or "NOT_APPLICABLE")
-                if symbolic_status == "VERIFIED":
-                    symbolic_anchor = hyb.get("v2_result")
-                elif symbolic_status == "CONDITIONAL":
-                    conditional_guidance = hyb.get("conditional_guidance")
-
-            repaired = False
-            if bundle.abstain.should_abstain:
-                final_ans = bundle.abstain.message_vi
-                status = "abstain"
-            elif (
-                mode == ArchetypeMode.CIVIL_INHERIT
-                and isinstance(symbolic_anchor, dict)
-                and symbolic_anchor.get("status") == "VERIFIED"
-                and symbolic_anchor.get("rendered_5step_answer")
-            ):
-                final_ans = str(symbolic_anchor["rendered_5step_answer"])
-                status = "answer"
-            else:
-                msgs = build_messages(
-                    query=req.query,
-                    mode=mode,
-                    evidence_bundle=bundle,
-                    symbolic_anchor=symbolic_anchor,
-                    conditional_guidance=conditional_guidance,
-                )
-                temp = resolve_temperature(mode)
-                max_toks = 800 if mode == ArchetypeMode.TRUE_FALSE else 1400
-                draft = await run_blocking(b_llm.chat_sync, msgs, temperature=temp, max_tokens=max_toks)
-                draft = re.sub(r"<think>.*?</think>", "", str(draft or ""), flags=re.DOTALL).strip()
-                allowed_ids = [d.doc_id for d in bundle.evidence]
-                is_user_doc = bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
-                user_doc_text = req.query if is_user_doc else None
-                defects = inspect_answer_defects(
-                    draft,
-                    mode=mode.value,
-                    store=store,
-                    symbolic_anchor=symbolic_anchor,
-                    abstained=False,
-                    allowed_doc_ids=allowed_ids,
-                    is_user_provided_doc=is_user_doc,
-                    user_provided_text=user_doc_text,
-                )
-                final_ans = draft
-                if defects["unverified_citations"] or defects["barem_issues"]:
-                    rep_msgs = build_self_repair_messages(msgs, draft, defects, allowed_doc_ids=allowed_ids)
-                    rep = await run_blocking(b_llm.chat_sync, rep_msgs, temperature=0.0, max_tokens=max_toks)
-                    rep = re.sub(r"<think>.*?</think>", "", str(rep or ""), flags=re.DOTALL).strip()
-                    rep_def = inspect_answer_defects(
-                        rep,
-                        mode=mode.value,
-                        store=store,
-                        symbolic_anchor=symbolic_anchor,
-                        abstained=False,
-                        allowed_doc_ids=allowed_ids,
-                        is_user_provided_doc=is_user_doc,
-                        user_provided_text=user_doc_text,
+                if (
+                    profile.slot_extractor != "disabled"
+                    and (not branch_bundle.abstain.should_abstain or not profile.abstain_on_missing_rag)
+                    and mode in {ArchetypeMode.CIVIL_INHERIT, ArchetypeMode.CRIMINAL_AGE}
+                ):
+                    ext_llm = (
+                        fastapi_app.state.llm_client
+                        if profile.slot_extractor == "shared_primary"
+                        else b_llm
                     )
-                    if len(rep_def["unverified_citations"]) <= len(defects["unverified_citations"]) and len(rep) >= 80:
-                        final_ans = rep
-                        repaired = True
-                sanitized, _ = sanitize_unverified_citations(
-                    final_ans,
-                    store,
-                    user_provided_text=user_doc_text,
-                )
-                if sanitized and len(sanitized) >= 80:
-                    final_ans = sanitized
-                status = "answer"
+                    allow_ext = profile.slot_extractor != "regex_only" and bool(
+                        ext_llm is not None and hasattr(ext_llm, "chat_sync")
+                    )
+                    hyb = await run_blocking(
+                        run_hybrid_symbolic_analysis,
+                        mode,
+                        req.query,
+                        db_path=store.db_path,
+                        llm_client=ext_llm,
+                        allow_llm_extractor=allow_ext,
+                    )
+                    symbolic_status = str(hyb.get("status") or "NOT_APPLICABLE")
+                    if symbolic_status == "VERIFIED":
+                        symbolic_anchor = hyb.get("v2_result")
+                    elif symbolic_status == "CONDITIONAL":
+                        conditional_guidance = hyb.get("conditional_guidance")
 
-            audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
-            return {
-                "model_key": branch_key,
-                "model_name": b_model_name,
-                "model_label": b_label,
-                "mode": mode.value,
-                "status": status,
-                "symbolic_status": symbolic_status,
-                "repaired": repaired,
-                "answer": final_ans,
-                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
-                "verified_citations_count": int(audit.get("verified_count") or 0),
-                "total_citations_count": int(audit.get("total_citations") or 0),
-                "unverified_citations": list(audit.get("unverified_citations") or []),
-                "citations": list(audit.get("citations") or []),
-            }
+                repaired = False
+                if profile.abstain_on_missing_rag and branch_bundle.abstain.should_abstain:
+                    final_ans = branch_bundle.abstain.message_vi
+                    status = "abstain"
+                elif (
+                    profile.use_symbolic_override
+                    and mode == ArchetypeMode.CIVIL_INHERIT
+                    and isinstance(symbolic_anchor, dict)
+                    and symbolic_anchor.get("status") == "VERIFIED"
+                    and symbolic_anchor.get("rendered_5step_answer")
+                ):
+                    final_ans = str(symbolic_anchor["rendered_5step_answer"])
+                    status = "answer"
+                else:
+                    msgs = build_profiled_messages(
+                        query=req.query,
+                        mode=mode,
+                        evidence_bundle=branch_bundle,
+                        symbolic_anchor=symbolic_anchor if profile.use_symbolic_override else None,
+                        profile=profile,
+                        conditional_guidance=conditional_guidance if profile.use_symbolic_override else None,
+                    )
+                    temp = (
+                        float(profile.temperature_override)
+                        if profile.temperature_override is not None
+                        else resolve_temperature(mode)
+                    )
+                    max_toks = min(int(profile.max_tokens), 800) if mode == ArchetypeMode.TRUE_FALSE else int(profile.max_tokens)
+                    draft = await run_blocking(b_llm.chat_sync, msgs, temperature=temp, max_tokens=max_toks)
+                    draft = strip_reasoning_blocks(str(draft or ""), profile)
+                    allowed_ids = [d.doc_id for d in branch_bundle.evidence]
+                    is_user_doc = branch_bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
+                    user_doc_text = req.query if is_user_doc else None
+                    final_ans = draft
+                    if profile.enable_guided_repair:
+                        defects = inspect_answer_defects(
+                            draft,
+                            mode=mode.value,
+                            store=store,
+                            symbolic_anchor=symbolic_anchor,
+                            abstained=False,
+                            allowed_doc_ids=allowed_ids,
+                            is_user_provided_doc=is_user_doc,
+                            user_provided_text=user_doc_text,
+                        )
+                        if defects["unverified_citations"] or defects["barem_issues"]:
+                            rep_msgs = build_self_repair_messages(msgs, draft, defects, allowed_doc_ids=allowed_ids)
+                            rep = await run_blocking(b_llm.chat_sync, rep_msgs, temperature=0.0, max_tokens=max_toks)
+                            rep = strip_reasoning_blocks(str(rep or ""), profile)
+                            rep_def = inspect_answer_defects(
+                                rep,
+                                mode=mode.value,
+                                store=store,
+                                symbolic_anchor=symbolic_anchor,
+                                abstained=False,
+                                allowed_doc_ids=allowed_ids,
+                                is_user_provided_doc=is_user_doc,
+                                user_provided_text=user_doc_text,
+                            )
+                            if len(rep_def["unverified_citations"]) <= len(defects["unverified_citations"]) and len(rep) >= 80:
+                                final_ans = rep
+                                repaired = True
+                    if profile.enable_citation_sanitize:
+                        sanitized, _ = sanitize_unverified_citations(
+                            final_ans,
+                            store,
+                            user_provided_text=user_doc_text,
+                        )
+                        if sanitized and len(sanitized) >= 80:
+                            final_ans = sanitized
+                    status = "answer"
 
-        try:
-            res_7b, res_14b = await asyncio.gather(
-                _run_branch("vietlaw-7b", "VietLaw 7B Tiêu chuẩn (M4-v2)"),
-                _run_branch("vietlaw-14b", "VietLaw 14B Chuyên sâu (M5)"),
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"So sánh A/B tạm thời gián đoạn: {exc}") from exc
+                audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
+                return {
+                    "model_key": branch_key,
+                    "model_name": b_model_name,
+                    "model_label": b_label,
+                    "prompt_format": profile.prompt_format,
+                    "mode": mode.value,
+                    "status": status,
+                    "symbolic_status": symbolic_status,
+                    "repaired": repaired,
+                    "answer": final_ans,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                    "verified_citations_count": int(audit.get("verified_count") or 0),
+                    "total_citations_count": int(audit.get("total_citations") or 0),
+                    "unverified_citations": list(audit.get("unverified_citations") or []),
+                    "citations": list(audit.get("citations") or []),
+                }
+            except Exception as exc:
+                return {
+                    "model_key": branch_key,
+                    "model_name": b_model_name,
+                    "model_label": b_label,
+                    "prompt_format": profile.prompt_format,
+                    "mode": mode.value,
+                    "status": "error",
+                    "symbolic_status": "NOT_APPLICABLE",
+                    "repaired": False,
+                    "answer": f"Không thể kết nối mô hình {b_label}: {exc}",
+                    "error_detail": str(exc)[:240],
+                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                    "verified_citations_count": 0,
+                    "total_citations_count": 0,
+                    "unverified_citations": [],
+                    "citations": [],
+                }
 
+        results = await asyncio.gather(*[_run_branch(k, entry) for k, entry in resolved_entries])
+        if results and all(r.get("status") == "error" for r in results):
+            err_msg = results[0].get("error_detail") or results[0].get("answer") or "Các mô hình đều không phản hồi."
+            raise HTTPException(status_code=503, detail=f"So sánh A/B tạm thời gián đoạn: {err_msg}")
+        by_key = {r["model_key"]: r for r in results}
         return {
             "query": req.query,
-            "mode": res_14b["mode"],
-            "left_7b": res_7b,
-            "right_14b": res_14b,
+            "mode": mode.value,
+            "results": results,
+            "left_7b": by_key.get("vietlaw-7b", results[0]),
+            "right_14b": by_key.get("vietlaw-14b", results[1]),
         }
 
     @router.post("/api/v1/chat", tags=["Chat"])
@@ -305,9 +423,9 @@ def build_chat_router(
     async def _answer(req, response, request, trace=None, *, exam_part=None):
         store: CorpusStore = fastapi_app.state.corpus_store
         s_store: SessionStore = fastapi_app.state.session_store
-        backends: Dict[str, Dict[str, Any]] = getattr(fastapi_app.state, "model_backends", {}) or {}
         req_model = getattr(getattr(request, "state", None), "resolved_model_type", None) or getattr(req, "model_type", None)
-        selected_backend = backends.get(req_model) if req_model else None
+        selected_backend = _resolve_backend_entry(fastapi_app, req_model)
+        active_profile: Optional[ModelProfile] = (selected_backend or {}).get("profile")
         rag: RAGPipelineV2 = (selected_backend or {}).get("rag_pipeline") or fastapi_app.state.rag_pipeline
         llm: CloudLLMClient = (selected_backend or {}).get("llm_client") or fastapi_app.state.llm_client
         served_model_label = str((selected_backend or {}).get("model_name") or cfg.vllm_model)
@@ -371,7 +489,11 @@ def build_chat_router(
             resolved_mode = ArchetypeMode.FREE_CHAT
         if not strict and resolved_mode != ArchetypeMode.FREE_CHAT and scope.kind != "mixed":
             scope = StudyScope("default")
-        temperature = resolve_temperature(resolved_mode)
+        temperature = (
+            float(active_profile.temperature_override)
+            if (active_profile is not None and active_profile.temperature_override is not None)
+            else resolve_temperature(resolved_mode)
+        )
 
         solving_query = follow_up.query
         why_prior_user: Optional[Dict[str, Any]] = None
@@ -1177,7 +1299,13 @@ def build_chat_router(
                                 and "\n1." not in solving_query
                                 and "\n2." not in solving_query
                             )
-                            gen_max_tokens = 800 if single_tf else 1400
+                            gen_max_tokens = (
+                                min(int(active_profile.max_tokens), 800)
+                                if (active_profile is not None and single_tf)
+                                else int(active_profile.max_tokens)
+                                if active_profile is not None
+                                else (800 if single_tf else 1400)
+                            )
                             stream = stream_chat(
                                 messages=messages_in,
                                 temperature=temperature,
@@ -1252,11 +1380,11 @@ def build_chat_router(
                     prompt_tokens = academic_model["prompt_tokens"]
                     completion_tokens = academic_model["completion_tokens"]
                     usage_receipts = academic_model["usage_receipts"]
-            elif symbolic is not None and not compose:
+            elif symbolic is not None and not compose and (active_profile is None or active_profile.use_symbolic_override):
                 answer = symbolic.answer
                 if source == "clarification":
                     status = "clarification"
-            elif abstained:
+            elif abstained and (active_profile is None or active_profile.abstain_on_missing_rag):
                 answer = (
                     _build_abstain_response(bundle)
                     if bundle.abstain.should_abstain
@@ -1269,6 +1397,22 @@ def build_chat_router(
                     guidance = symbolic.answer
                     answer_source = "llm"
                 def render_messages(context_bundle):
+                    if active_profile is not None and active_profile.prompt_format != "vietlaw_barem" and not trace:
+                        sliced_bundle = slice_evidence_bundle(
+                            context_bundle,
+                            top_k=active_profile.rag_top_k,
+                            max_chars=active_profile.rag_max_context_chars,
+                            use_rag=active_profile.use_rag,
+                        )
+                        return build_profiled_messages(
+                            query=solving_query if req.follow_up_mode == "why_true_false" else req.query,
+                            mode=review_mode,
+                            evidence_bundle=sliced_bundle,
+                            symbolic_anchor=writer_anchor(anchor) if (compose and active_profile.use_symbolic_override) else None,
+                            profile=active_profile,
+                            history=[{"role": m.role, "content": m.content} for m in req.messages],
+                            conditional_guidance=conditional_guidance if active_profile.use_symbolic_override else None,
+                        )
                     llm_messages = build_messages(
                         query=route_query if strict else (solving_query if req.follow_up_mode == "why_true_false" else req.query),
                         mode=review_mode,
@@ -1440,7 +1584,9 @@ def build_chat_router(
                         if vppl_check["barem_issues"]:
                             guardrail["grounding_issue"] = " ".join(vppl_check["barem_issues"])
 
-                    if invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue"):
+                    if (active_profile is None or active_profile.enable_guided_repair) and (
+                        invalid_reference or missing_reference or contradicted or guardrail.get("grounding_issue")
+                    ):
                         record_rejection("draft", guardrail)
                         bad_refs = ", ".join(guardrail.get("unverified_citations", []))
                         _emit_progress("verifying", "Đang kiểm tra và chuẩn hóa trích dẫn điều luật...")
