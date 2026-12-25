@@ -1,4 +1,5 @@
 import { checkCitations } from "../context/textbook.ts";
+import { getSessionKey } from "./session.ts";
 import type {
   ApiError,
   ClauseNumber,
@@ -372,13 +373,16 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
-  clearSession: (sessionId: string) =>
-    requestJson<{ deleted: boolean; session_id: string }>(
+  clearSession: (sessionId: string) => {
+    const key = getSessionKey(sessionId);
+    return requestJson<{ deleted: boolean; session_id: string }>(
       `/api/v1/chat/session/${encodeURIComponent(sessionId)}`,
       {
         method: "DELETE",
+        headers: key ? { "X-VietLaw-Session-Key": key } : undefined,
       },
-    ),
+    );
+  },
 
   streamChat: (params: StreamChatParams) =>
     request(

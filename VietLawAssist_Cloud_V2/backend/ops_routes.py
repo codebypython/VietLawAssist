@@ -11,9 +11,11 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from .ops_store import MODEL_7B, MODEL_14B, MODEL_COMPARE, OpsError, OpsStore
+from .security import extract_client_ip, verify_admin_origin
 
 USER_COOKIE = "vietlaw_user_session"
 ADMIN_COOKIE = "vietlaw_admin_session"
+_MODEL_ADMIN_PATHS = frozenset({"/api/v1/model/wake", "/api/v1/model/switch", "/api/v1/model/stop"})
 
 
 class AuthCredentials(BaseModel):
@@ -72,15 +74,14 @@ class WarmupBody(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    return fwd or (request.client.host if request.client else "unknown")
+    return extract_client_ip(request)
 
 
-def _cookie_kwargs(request: Request, max_age: int) -> Dict[str, Any]:
+def _cookie_kwargs(request: Request, max_age: int, *, samesite: str = "lax") -> Dict[str, Any]:
     is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     return {
         "httponly": True,
-        "samesite": "lax",
+        "samesite": samesite,
         "secure": is_https,
         "max_age": max_age,
         "path": "/",
@@ -106,7 +107,10 @@ class OpsGateMiddleware:
         path = scope.get("path", "")
         is_chat = path == "/api/v1/chat"
         is_compare = path == "/api/v1/chat/compare"
-        if not (is_chat or is_compare):
+        is_what_if = path == "/api/v1/chat/what-if"
+        is_verify = path.startswith("/api/v1/verify/")
+        is_model_admin = path in _MODEL_ADMIN_PATHS
+        if not (is_chat or is_compare or is_what_if or is_verify or is_model_admin):
             await self.app(scope, receive, send)
             return
 
@@ -114,9 +118,75 @@ class OpsGateMiddleware:
         for k, v in scope.get("headers") or ():
             headers_map[k.lower()] = v
 
-        xff = headers_map.get(b"x-forwarded-for", b"").decode("latin-1").split(",")[0].strip()
         client = scope.get("client")
-        ip = xff or (client[0] if client else "unknown")
+        ip = extract_client_ip(headers_map, client_host=(client[0] if client else None))
+
+        if is_verify:
+            try:
+                self.ops.check_verify_ip_limit(ip, limit_per_min=30)
+            except OpsError as exc:
+                self.ops.record_error(exc.status_code, path, ip, None, exc.detail)
+                resp = JSONResponse(
+                    status_code=exc.status_code,
+                    headers={"Retry-After": "30"},
+                    content={"code": exc.code, "detail": exc.detail},
+                )
+                await resp(scope, receive, send)
+                return
+            await self.app(scope, receive, send)
+            return
+
+        raw_cookie = headers_map.get(b"cookie", b"").decode("latin-1")
+        user_tok: Optional[str] = None
+        admin_tok: Optional[str] = None
+        if raw_cookie:
+            jar = SimpleCookie()
+            try:
+                jar.load(raw_cookie)
+                if USER_COOKIE in jar:
+                    user_tok = jar[USER_COOKIE].value
+                if ADMIN_COOKIE in jar:
+                    admin_tok = jar[ADMIN_COOKIE].value
+            except Exception:
+                user_tok = None
+                admin_tok = None
+
+        if is_model_admin:
+            admin_claims = self.ops.verify_token(admin_tok, "admin")
+            if not admin_claims:
+                resp = JSONResponse(
+                    status_code=401,
+                    content={"code": "admin_auth_required", "detail": "Chỉ quản trị viên mới được phép điều khiển worker mô hình."},
+                )
+                await resp(scope, receive, send)
+                return
+            origin = headers_map.get(b"origin", b"").decode("latin-1").strip()
+            referer = headers_map.get(b"referer", b"").decode("latin-1").strip()
+            check_url = origin or referer
+            if check_url:
+                from urllib.parse import urlsplit
+                parsed = urlsplit(check_url)
+                req_origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}" if parsed.scheme and parsed.netloc else ""
+                host_hdr = (
+                    headers_map.get(b"x-forwarded-host") or headers_map.get(b"host") or b""
+                ).decode("latin-1").split(",")[0].strip().lower()
+                proto_hdr = headers_map.get(b"x-forwarded-proto", b"http").decode("latin-1").split(",")[0].strip().lower()
+                valid = {f"{proto_hdr}://{host_hdr}", f"https://{host_hdr}", f"http://{host_hdr}"} if host_hdr else set()
+                app_obj = scope.get("app")
+                allowed = getattr(getattr(app_obj, "state", None), "allowed_origins", ()) or ()
+                for o in allowed:
+                    po = urlsplit(o.strip())
+                    if po.scheme and po.netloc:
+                        valid.add(f"{po.scheme.lower()}://{po.netloc.lower()}")
+                if not req_origin or req_origin not in valid:
+                    resp = JSONResponse(
+                        status_code=403,
+                        content={"code": "csrf_origin_mismatch", "detail": "Yêu cầu quản trị bị từ chối do sai nguồn Origin/CSRF."},
+                    )
+                    await resp(scope, receive, send)
+                    return
+            await self.app(scope, receive, send)
+            return
 
         cfg = self.ops.get_config()
         if cfg.get("maintenance_mode"):
@@ -130,17 +200,6 @@ class OpsGateMiddleware:
             await resp(scope, receive, send)
             return
 
-        user_tok: Optional[str] = None
-        raw_cookie = headers_map.get(b"cookie", b"").decode("latin-1")
-        if raw_cookie:
-            jar = SimpleCookie()
-            try:
-                jar.load(raw_cookie)
-                if USER_COOKIE in jar:
-                    user_tok = jar[USER_COOKIE].value
-            except Exception:
-                user_tok = None
-
         user_claims = self.ops.verify_token(user_tok, "user")
         username = user_claims[1] if user_claims else None
         if not username:
@@ -152,6 +211,42 @@ class OpsGateMiddleware:
                 },
             )
             await resp(scope, receive, send)
+            return
+
+        if is_what_if:
+            user_rec = self.ops.get_user(username)
+            if user_rec is None:
+                resp = JSONResponse(
+                    status_code=401,
+                    content={"code": "auth_required", "detail": "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại."},
+                )
+                await resp(scope, receive, send)
+                return
+            if user_rec.get("locked"):
+                resp = JSONResponse(
+                    status_code=403,
+                    content={"code": "account_locked", "detail": "Tài khoản của bạn đã bị khóa."},
+                )
+                await resp(scope, receive, send)
+                return
+            effective_plan = str(user_rec.get("plan") or "FREE")
+            try:
+                self.ops.check_and_hit_rate_limit(ip, f"user:{username}", plan=effective_plan)
+            except OpsError as exc:
+                self.ops.record_error(exc.status_code, path, ip, username, exc.detail)
+                resp = JSONResponse(
+                    status_code=exc.status_code,
+                    headers={"Retry-After": "30"},
+                    content={"code": exc.code, "detail": exc.detail},
+                )
+                await resp(scope, receive, send)
+                return
+            state = scope.setdefault("state", {})
+            state["ops_username"] = username
+            state["ops_plan"] = effective_plan
+            state["ops_ip"] = ip
+            state["ops_store"] = self.ops
+            await self.app(scope, receive, send)
             return
 
         requested_action: Optional[str] = MODEL_COMPARE if is_compare else None
@@ -272,6 +367,7 @@ def register_ops_routes(
 ) -> None:
     """Attach User Auth/Wallet, SaaS Billing, Warmup, and /admin Ops endpoints + Middleware."""
 
+    fastapi_app.state.ops_store = ops_store
     fastapi_app.add_middleware(OpsGateMiddleware, ops_store=ops_store)
     last_warmup_ts: Dict[str, float] = {"7b": 0.0, "14b": 0.0, "both": 0.0}
 
@@ -279,6 +375,7 @@ def register_ops_routes(
         claims = ops_store.verify_token(request.cookies.get(ADMIN_COOKIE), "admin")
         if not claims:
             raise HTTPException(status_code=401, detail={"code": "admin_auth_required", "detail": "Yêu cầu đăng nhập quản trị."})
+        verify_admin_origin(request, getattr(fastapi_app.state, "allowed_origins", ()))
         return claims[1]
 
     def _current_user(request: Request) -> Optional[Dict[str, Any]]:
@@ -408,12 +505,13 @@ def register_ops_routes(
     # ------------------------------------------------------------------
     @fastapi_app.post("/api/v1/admin/login", tags=["AdminOps"])
     async def admin_login(body: AdminLoginBody, request: Request, response: Response) -> Dict[str, Any]:
+        verify_admin_origin(request, getattr(fastapi_app.state, "allowed_origins", ()))
         try:
             ops_store.verify_admin_password(body.password, _client_ip(request))
         except OpsError as exc:
             _raise_ops(exc)
         tok = ops_store.sign_token("admin", "admin", ttl_sec=86400)
-        response.set_cookie(ADMIN_COOKIE, tok, **_cookie_kwargs(request, 86400))
+        response.set_cookie(ADMIN_COOKIE, tok, **_cookie_kwargs(request, 86400, samesite="strict"))
         return {"ok": True}
 
     @fastapi_app.post("/api/v1/admin/logout", tags=["AdminOps"])

@@ -18,6 +18,9 @@ export function forgetSession(id: string) {
 export function hasProof(id: string) {
   return keys.has(id);
 }
+export function getSessionKey(id: string): string | undefined {
+  return keys.get(id);
+}
 export async function checkSession(id: string, signal?: AbortSignal) {
   const key = keys.get(id);
   if (!key) return;
