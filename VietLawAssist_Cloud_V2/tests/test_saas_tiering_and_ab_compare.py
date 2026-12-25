@@ -65,7 +65,9 @@ class MockTierLLM:
         self.calls.append({"messages": messages, "temperature": temperature})
         if self.fail:
             raise CloudLLMError("LLM_UNREACHABLE", f"{self.label} offline", retryable=True)
-        yield {"type": "delta", "content": f"**Kết luận ({self.label}):** Đúng theo Điều 21 Bộ luật Dân sự 2015."}
+        yield {"type": "delta", "content": "<think>Suy nghĩ nội bộ</think>"}
+        yield {"type": "delta", "content": f"**Kết luận ({self.label}):** "}
+        yield {"type": "delta", "content": "Đúng theo Điều 21 Bộ luật Dân sự 2015."}
         yield {"type": "usage", "prompt_tokens": 50, "completion_tokens": 18}
         yield {"type": "finish", "finish_reason": "stop", "done": True}
 
@@ -356,3 +358,44 @@ def test_tier_rate_limit_free_vs_pro(saas_env: Dict[str, Any]) -> None:
     ops.set_user_plan("burst_free", "PRO", grant_cycle_credits=True)
     r5 = client.post("/api/v1/chat", json={"query": "Điều 21 BLDS?", "model_type": "vietlaw-7b"})
     assert r5.status_code == 200
+
+
+def test_pure_asgi_streaming_deltas_and_dashboard_users_cache(saas_env: Dict[str, Any]) -> None:
+    import json as _json
+
+    client: TestClient = saas_env["client"]
+    _register_and_login(client, "stream_student")
+
+    res = client.post(
+        "/api/v1/chat",
+        json={"query": "Điều 21 Bộ luật Dân sự 2015 quy định gì?", "model_type": "vietlaw-7b", "stream": True},
+    )
+    assert res.status_code == 200
+    events = []
+    for line in res.text.splitlines():
+        if not line.startswith("data: "):
+            continue
+        raw = line[6:].strip()
+        if raw == "[DONE]":
+            continue
+        events.append(_json.loads(raw))
+
+    types = [e.get("type") for e in events]
+    assert "delta" in types
+    assert "answer" in types
+    assert types.index("delta") < types.index("answer")
+    delta_text = "".join(e.get("content", "") for e in events if e.get("type") == "delta")
+    assert "Suy nghĩ nội bộ" not in delta_text
+    assert "<think>" not in delta_text
+    assert "Điều 21 Bộ luật Dân sự 2015" in delta_text
+
+    # Dashboard includes users list and invalidates cache immediately on mutation
+    _admin_login(client)
+    dash1 = client.get("/api/v1/admin/dashboard").json()
+    assert "users" in dash1
+    assert any(u["username"] == "stream_student" and u["credits"] == 4 for u in dash1["users"])
+
+    topup_res = client.post("/api/v1/admin/users/stream_student/topup", json={"delta": 10, "note": "test cache"})
+    assert topup_res.status_code == 200
+    dash2 = client.get("/api/v1/admin/dashboard").json()
+    assert any(u["username"] == "stream_student" and u["credits"] == 14 for u in dash2["users"])

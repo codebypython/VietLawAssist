@@ -12,6 +12,7 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
@@ -146,6 +147,11 @@ class OpsStore:
         self._secret = (admin_secret or "").encode("utf-8")
         self._cfg_cache: Optional[Dict[str, Any]] = None
         self._cfg_cache_ts: float = 0.0
+        self._users_cache: Optional[List[Dict[str, Any]]] = None
+        self._users_cache_ts: float = 0.0
+        self._series_cache: Optional[List[Dict[str, Any]]] = None
+        self._series_cache_ts: float = 0.0
+        self._executor = ThreadPoolExecutor(max_workers=12)
         # Per-container sliding windows for short burst limits
         self._session_min_hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._session_hr_hits: Dict[str, Deque[float]] = defaultdict(deque)
@@ -163,9 +169,27 @@ class OpsStore:
 
     def _set(self, store: Any, key: str, val: Any) -> None:
         store[key] = val
+        if store is self._users:
+            self._users_cache = None
+        elif store is self._stats and (key.startswith("day:") or key in ("recent_errors", "recent_txns", "model_usage")):
+            self._series_cache = None
 
     def _keys(self, store: Any) -> List[str]:
         return list(store.keys())
+
+    def _parallel_get(self, store: Any, keys: List[str], default: Any = None) -> Dict[str, Any]:
+        if not keys:
+            return {}
+        if isinstance(store, dict):
+            return {k: store.get(k, default) for k in keys}
+        futs = {k: self._executor.submit(self._get, store, k, default) for k in keys}
+        out: Dict[str, Any] = {}
+        for k, fut in futs.items():
+            try:
+                out[k] = fut.result()
+            except Exception:
+                out[k] = default
+        return out
 
     # ------------------------------------------------------------------
     # Config (5s RAM TTL cache)
@@ -450,15 +474,24 @@ class OpsStore:
 
     def list_users(self, query: str = "") -> List[Dict[str, Any]]:
         q = (query or "").strip().lower()
-        out: List[Dict[str, Any]] = []
-        for k in self._keys(self._users):
-            if q and q not in str(k).lower():
-                continue
-            rec = self._get(self._users, k, None)
-            if isinstance(rec, dict):
-                out.append(self._public_user(rec))
-        out.sort(key=lambda r: (r.get("last_active_at") or r.get("created_at") or ""), reverse=True)
-        return out
+        now = time.monotonic()
+        if self._users_cache is not None and (now - self._users_cache_ts) < 4.0:
+            all_users = self._users_cache
+        else:
+            keys = [str(k) for k in self._keys(self._users)]
+            raw_map = self._parallel_get(self._users, keys, None)
+            all_users = [
+                self._public_user(rec)
+                for k in keys
+                for rec in (raw_map.get(k),)
+                if isinstance(rec, dict)
+            ]
+            all_users.sort(key=lambda r: (r.get("last_active_at") or r.get("created_at") or ""), reverse=True)
+            self._users_cache = all_users
+            self._users_cache_ts = now
+        if not q:
+            return list(all_users)
+        return [u for u in all_users if q in str(u.get("username") or "").lower()]
 
     def adjust_credits(self, username: str, delta: int, actor: str = "admin", note: str = "") -> Dict[str, Any]:
         uname = (username or "").strip().lower()
@@ -971,10 +1004,23 @@ class OpsStore:
         if worker in ("14b", "both"):
             self._set(self._stats, "gpu_last_ready_14b_ts", now)
 
-    def _worker_state(self, ready_key: str, warm_key: str, window: int, demo_active: bool, demo_started: float) -> Dict[str, Any]:
+    def _worker_state(
+        self,
+        ready_key: str,
+        warm_key: str,
+        window: int,
+        demo_active: bool,
+        demo_started: float,
+        *,
+        stats_map: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         now = time.time()
-        last_ready = float(self._get(self._stats, ready_key, 0.0) or 0.0)
-        last_warm = float(self._get(self._stats, warm_key, 0.0) or 0.0)
+        if stats_map is not None:
+            last_ready = float(stats_map.get(ready_key) or 0.0)
+            last_warm = float(stats_map.get(warm_key) or 0.0)
+        else:
+            last_ready = float(self._get(self._stats, ready_key, 0.0) or 0.0)
+            last_warm = float(self._get(self._stats, warm_key, 0.0) or 0.0)
         warm_window_ok = last_ready > 0 and (now - last_ready) <= window
         demo_booted_ok = demo_active and last_ready > 0 and (last_ready >= demo_started or warm_window_ok)
         if warm_window_ok or demo_booted_ok:
@@ -998,13 +1044,22 @@ class OpsStore:
         demo_active = demo_until > now
         win_14b = int(cfg.get("demo_scaledown_window", 300)) if (demo_active and cfg.get("demo_warm_14b", True)) else int(cfg.get("gpu_14b_scaledown_window", 360))
         win_7b = int(cfg.get("demo_scaledown_window", 300)) if (demo_active and cfg.get("demo_warm_7b", False)) else int(cfg.get("gpu_7b_scaledown_window", 120))
-        w14 = self._worker_state("gpu_last_ready_14b_ts", "gpu_last_warmup_14b_ts", win_14b, demo_active and bool(cfg.get("demo_warm_14b", True)), demo_started)
+        gpu_keys = [
+            "gpu_last_ready_14b_ts",
+            "gpu_last_warmup_14b_ts",
+            "gpu_last_ready_ts",
+            "gpu_last_warmup_ts",
+            "gpu_last_ready_7b_ts",
+            "gpu_last_warmup_7b_ts",
+        ]
+        stats_map = self._parallel_get(self._stats, gpu_keys, 0.0)
+        w14 = self._worker_state("gpu_last_ready_14b_ts", "gpu_last_warmup_14b_ts", win_14b, demo_active and bool(cfg.get("demo_warm_14b", True)), demo_started, stats_map=stats_map)
         if w14["state"] == "sleeping":
             # Backward compatibility with legacy key gpu_last_ready_ts
-            legacy_14 = self._worker_state("gpu_last_ready_ts", "gpu_last_warmup_ts", win_14b, demo_active, demo_started)
+            legacy_14 = self._worker_state("gpu_last_ready_ts", "gpu_last_warmup_ts", win_14b, demo_active, demo_started, stats_map=stats_map)
             if legacy_14["state"] != "sleeping":
                 w14 = legacy_14
-        w7 = self._worker_state("gpu_last_ready_7b_ts", "gpu_last_warmup_7b_ts", win_7b, demo_active and bool(cfg.get("demo_warm_7b", False)), demo_started)
+        w7 = self._worker_state("gpu_last_ready_7b_ts", "gpu_last_warmup_7b_ts", win_7b, demo_active and bool(cfg.get("demo_warm_7b", False)), demo_started, stats_map=stats_map)
         overall_state = "ready" if ("ready" in (w14["state"], w7["state"])) else ("warming" if "warming" in (w14["state"], w7["state"]) else "sleeping")
         return {
             "state": overall_state,
@@ -1019,11 +1074,16 @@ class OpsStore:
         }
 
     def get_daily_series(self, days: int = 14) -> List[Dict[str, Any]]:
+        now_mono = time.monotonic()
+        if days == 14 and self._series_cache is not None and (now_mono - self._series_cache_ts) < 3.0:
+            return list(self._series_cache)
         now = datetime.now(tz=VN_TZ)
+        dates = [(now - timedelta(days=offset)).strftime("%Y-%m-%d") for offset in range(days - 1, -1, -1)]
+        day_keys = [f"day:{d}" for d in dates]
+        raw_days = self._parallel_get(self._stats, day_keys, None)
         series: List[Dict[str, Any]] = []
-        for offset in range(days - 1, -1, -1):
-            d_str = (now - timedelta(days=offset)).strftime("%Y-%m-%d")
-            day = self._get(self._stats, f"day:{d_str}", None) or {}
+        for d_str in dates:
+            day = raw_days.get(f"day:{d_str}") or {}
             q = int(day.get("queries", 0))
             q7 = int(day.get("queries_7b", 0))
             q14 = int(day.get("queries_14b", 0))
@@ -1043,21 +1103,40 @@ class OpsStore:
                 "errors_429": int(day.get("errors_429", 0)),
                 "errors_500": int(day.get("errors_500", 0)),
             })
+        if days == 14:
+            self._series_cache = list(series)
+            self._series_cache_ts = now_mono
         return series
 
     def get_dashboard_data(self) -> Dict[str, Any]:
-        cfg = self.get_config(bypass_cache=True)
-        series = self.get_daily_series(14)
+        if isinstance(self._stats, dict):
+            cfg = self.get_config(bypass_cache=True)
+            series = self.get_daily_series(14)
+            users = self.list_users()
+            orders = self.list_orders()
+            gpu_status = self.get_gpu_status()
+            stats_tail = self._parallel_get(self._stats, ["model_usage", "recent_errors", "recent_txns"], None)
+        else:
+            f_cfg = self._executor.submit(self.get_config, True)
+            f_series = self._executor.submit(self.get_daily_series, 14)
+            f_users = self._executor.submit(self.list_users)
+            f_orders = self._executor.submit(self.list_orders)
+            f_gpu = self._executor.submit(self.get_gpu_status)
+            f_tail = self._executor.submit(self._parallel_get, self._stats, ["model_usage", "recent_errors", "recent_txns"], None)
+            cfg = f_cfg.result()
+            series = f_series.result()
+            users = f_users.result()
+            orders = f_orders.result()
+            gpu_status = f_gpu.result()
+            stats_tail = f_tail.result()
         today = series[-1]
-        users = self.list_users()
-        orders = self.list_orders()
 
         plan_dist = {PLAN_FREE: 0, PLAN_PLUS: 0, PLAN_PRO: 0}
         for u in users:
             p = str(u.get("plan") or PLAN_FREE)
             plan_dist[p] = plan_dist.get(p, 0) + 1
 
-        usage = dict(self._get(self._stats, "model_usage", None) or {"7b": 0, "14b": 0, "compare": 0})
+        usage = dict(stats_tail.get("model_usage") or {"7b": 0, "14b": 0, "compare": 0})
         u7 = int(usage.get("7b", 0))
         u14 = int(usage.get("14b", 0))
         uc = int(usage.get("compare", 0))
@@ -1080,13 +1159,14 @@ class OpsStore:
 
         return {
             "config": cfg,
-            "gpu": self.get_gpu_status(),
+            "gpu": gpu_status,
             "today": today,
             "daily_series": series,
-            "recent_errors": list(reversed(self._get(self._stats, "recent_errors", [])))[:40],
-            "recent_txns": list(reversed(self._get(self._stats, "recent_txns", [])))[:40],
+            "recent_errors": list(reversed(stats_tail.get("recent_errors") or []))[:40],
+            "recent_txns": list(reversed(stats_tail.get("recent_txns") or []))[:40],
             "plans": self.get_plan_catalog(cfg),
             "orders": orders[:60],
+            "users": users,
             "user_summary": {
                 "total_users": len(users),
                 "active_users": sum(1 for u in users if not u["locked"]),

@@ -161,6 +161,7 @@ export interface StreamChatParams {
   requestId?: string;
   asOf?: string;
   onProgress?: (progress: ChatProgress) => void;
+  onDelta?: (chunk: string) => void;
   onSession?: (id: string) => void;
   onStage?: (stage: string) => void;
 }
@@ -263,6 +264,10 @@ async function readChat(res: Response, params: StreamChatParams): Promise<ChatRe
         if (answer !== undefined || typeof event.content !== "string") throw invalid();
         answer = event.content;
         params.onStage?.("Đang nhận kết quả cuối");
+        break;
+      case "delta":
+        if (typeof event.content !== "string") throw invalid();
+        if (event.content) params.onDelta?.(event.content);
         break;
       case "telemetry":
         if (!object(event.data) || telemetry) throw invalid();
