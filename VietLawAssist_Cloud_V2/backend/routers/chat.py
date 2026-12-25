@@ -401,7 +401,7 @@ def build_chat_router(
         results = await asyncio.gather(*[_run_branch(k, entry) for k, entry in resolved_entries])
         if results and all(r.get("status") == "error" for r in results):
             err_msg = results[0].get("error_detail") or results[0].get("answer") or "Các mô hình đều không phản hồi."
-            raise HTTPException(status_code=503, detail=f"So sánh A/B tạm thời gián đoạn: {err_msg}")
+            raise HTTPException(status_code=503, detail="Tính năng so sánh mô hình tạm thời gián đoạn. Vui lòng thử lại sau ít phút.")
         by_key = {r["model_key"]: r for r in results}
         return {
             "query": req.query,

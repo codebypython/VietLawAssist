@@ -3,6 +3,7 @@ import { fallbackLabel, timeLabel } from "@/views/reasoning/v3-labels";
 import { isStatement, verifiedRule } from "@/context/evidence";
 import { AnswerSection } from "@/views/reasoning/AnswerSections";
 import { modes } from "@/views/reasoning/constants";
+import { sanitizeDisplayText } from "@/lib/displayLabels";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
   VERIFIED: "Đã kiểm tra theo dữ kiện",
@@ -81,7 +82,7 @@ function Table({ rows }: { rows?: Record<string, unknown>[] }) {
           <tr>
             {keys.map((k) => (
               <th scope="col" key={k}>
-                {columns[k] ?? k}
+                {columns[k] ?? sanitizeDisplayText(k, "Thông tin bổ sung")}
               </th>
             ))}
           </tr>
@@ -189,7 +190,7 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
             </dd>
             {modelRevision && <><dt>Phiên bản mô hình</dt><dd>{modelRevision}</dd></>}
             {(adapter || (adapter === null && modelRevision)) && (
-              <><dt>Adapter</dt><dd>{adapter ?? "Dùng mô hình gốc"}</dd></>
+              <><dt>Bản tinh chỉnh</dt><dd>{adapter ? "Bản chuyên biệt pháp lý" : "Mô hình tiêu chuẩn"}</dd></>
             )}
             {repaired != null && (
               <><dt>Bản sửa được chấp nhận</dt><dd>{repaired ? "Có" : "Không"}</dd></>

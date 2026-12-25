@@ -34,13 +34,13 @@ export function AdminLoginView({
           <ShieldCheck size={20} /> Quản trị & Nghiên cứu VietLaw
         </h1>
         <p className="sub mt-1">
-          Đăng nhập bằng tài khoản RBAC (<code>super_admin</code> / <code>team_member</code> / <code>reviewer</code>) hoặc để trống tên tài khoản để dùng mật khẩu quản trị gốc.
+          Đăng nhập bằng tài khoản được phân quyền (Quản trị viên, Thành viên nhóm hoặc Giảng viên đánh giá), hoặc để trống tên tài khoản nếu dùng mật khẩu quản trị hệ thống.
         </p>
         <form noValidate onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
           <input
             type="text"
             className="field"
-            placeholder="Tên tài khoản RBAC (tùy chọn)…"
+            placeholder="Tên tài khoản quản trị (tùy chọn)…"
             value={username}
             onChange={(e) => onUsernameChange(e.target.value)}
           />

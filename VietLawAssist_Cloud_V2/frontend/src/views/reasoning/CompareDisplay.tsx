@@ -1,6 +1,8 @@
 import { AlertTriangle, Clock, Download, Scale, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import type { CompareResult, CompareSide } from "@/api/types";
+import { promptFormatLabel, symbolicStatusLabel } from "@/lib/displayLabels";
+import { modes } from "./constants";
 
 function SideColumn({
   side,
@@ -29,8 +31,8 @@ function SideColumn({
         </span>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {side.prompt_format && (
-            <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px]">
-              {side.prompt_format}
+            <span className="rounded bg-white/10 px-2 py-0.5 text-[10px]">
+              {promptFormatLabel(side.prompt_format)}
             </span>
           )}
           <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5">
@@ -40,7 +42,7 @@ function SideColumn({
             <ShieldCheck size={11} /> {side.verified_citations_count}/{side.total_citations_count} căn cứ
           </span>
           {side.symbolic_status && side.symbolic_status !== "NOT_APPLICABLE" && (
-            <span className="rounded bg-white/10 px-2 py-0.5">{side.symbolic_status}</span>
+            <span className="rounded bg-white/10 px-2 py-0.5">{symbolicStatusLabel(side.symbolic_status)}</span>
           )}
         </div>
       </div>
@@ -57,16 +59,18 @@ export default function CompareDisplay({ compare }: { compare: CompareResult }) 
       ? compare.results
       : [compare.left_7b, compare.right_14b];
 
+  const modeLabel = modes[compare.mode] || "Pháp luật đại cương";
+
   function exportMarkdownReport() {
     const lines = [
       `# Báo cáo So sánh ${sides.length} mô hình VietLawAssist`,
       `- **Câu hỏi:** ${compare.query}`,
-      `- **Dạng bài nhận diện:** ${compare.mode}`,
+      `- **Dạng bài nhận diện:** ${modeLabel}`,
       ``,
     ];
     sides.forEach((s, idx) => {
       lines.push(
-        `## ${idx + 1}. ${s.model_label} (${(s.latency_ms / 1000).toFixed(2)}s · ${s.verified_citations_count}/${s.total_citations_count} căn cứ · ${s.prompt_format || "vietlaw_barem"})`,
+        `## ${idx + 1}. ${s.model_label} (${(s.latency_ms / 1000).toFixed(2)}s · ${s.verified_citations_count}/${s.total_citations_count} căn cứ · ${promptFormatLabel(s.prompt_format)})`,
         s.answer || "",
         ``,
       );
@@ -86,10 +90,10 @@ export default function CompareDisplay({ compare }: { compare: CompareResult }) 
     <div className="mt-2 space-y-3" data-testid="ab-compare-display">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold">
-          <Scale size={14} /> So sánh song song {sides.length} mô hình · Dạng bài: <code>{compare.mode}</code>
+          <Scale size={14} /> So sánh song song {sides.length} mô hình · Dạng bài: <strong>{modeLabel}</strong>
         </span>
         <button type="button" className="soft small" onClick={exportMarkdownReport}>
-          <Download size={12} /> Xuất báo cáo A/B (.md)
+          <Download size={12} /> Xuất báo cáo so sánh (.md)
         </button>
       </div>
       <div className={gridClass}>

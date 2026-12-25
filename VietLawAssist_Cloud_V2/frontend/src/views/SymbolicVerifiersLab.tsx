@@ -191,7 +191,7 @@ export default function SymbolicVerifiersLab({
         });
       }
     } catch (err) {
-      setLabError(describeError(err) || "Không thể thực thi bộ kiểm chứng thừa kế V2.");
+      setLabError(describeError(err) || "Không thể thực thi bộ kiểm chứng thừa kế.");
     } finally {
       setInhLoading(false);
     }

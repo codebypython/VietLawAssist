@@ -3,6 +3,7 @@ import { Check, Copy, Crown, QrCode, RefreshCw, ShieldCheck, Sparkles, Zap } fro
 import { opsApi, type PlanCapabilities, type PlanId, type UpgradeOrder } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { orderStatusLabel } from "@/lib/displayLabels";
 
 function formatVnd(amount: number): string {
   return amount === 0 ? "0đ" : `${amount.toLocaleString("vi-VN")}đ`;
@@ -77,7 +78,7 @@ export default function PlanUpgradeModal() {
       const res = await opsApi.createOrder(target, "vietqr_demo");
       setActiveOrder(res.order);
       await loadOrders();
-      setNotice(`Đã tạo đơn nâng cấp ${target} (${res.order.order_id}). Chờ Admin duyệt tại /quan-tri-vl.`);
+      setNotice(`Đã tạo đơn nâng cấp gói ${target} (mã đơn ${res.order.order_id}). Yêu cầu đang chờ quản trị viên xác nhận.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Không thể tạo đơn nâng cấp.");
     } finally {
@@ -106,7 +107,7 @@ export default function PlanUpgradeModal() {
               Gói dịch vụ & Nâng cấp VietLawAssist
             </DialogTitle>
             <DialogDescription className="mt-1 text-sm opacity-80">
-              Chọn gói phù hợp để mở khóa <strong>VietLaw 14B Chuyên sâu</strong> và <strong>So sánh song song 7B vs 14B</strong>.
+              Chọn gói phù hợp để mở khóa <strong>VietLaw 14B Chuyên sâu</strong> và <strong>So sánh song song nhiều mô hình</strong>.
             </DialogDescription>
           </div>
           <div className="flex gap-2">
@@ -123,12 +124,12 @@ export default function PlanUpgradeModal() {
         <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold flex items-center gap-1.5">
-              <Sparkles size={14} /> Đối chiếu năng lực thực nghiệm (Blind Judge trên 50 đề thật QA-50 & 140 đề chuẩn):
+              <Sparkles size={14} /> Kết quả kiểm thử trên bộ đề Pháp luật Đại cương (50 đề thực tế &amp; 140 đề chuẩn):
             </span>
             <span className="opacity-80">
               <Zap size={12} className="inline mr-1" />
-              <strong>7B Tiêu chuẩn (M4-v2):</strong> 7,41/10 (50% ≥8đ) ·{" "}
-              <strong>14B Chuyên sâu (M5):</strong> 9,45/10 (92% ≥8đ · 0 bịa luật)
+              <strong>Bản Tiêu chuẩn (7B):</strong> 7,41/10 (50% đạt từ 8đ) ·{" "}
+              <strong>Bản Chuyên sâu (14B):</strong> 9,45/10 (92% đạt từ 8đ · Không bịa điều luật)
             </span>
           </div>
         </div>
@@ -220,7 +221,7 @@ export default function PlanUpgradeModal() {
                       </button>
                     </p>
                     <p className="opacity-80">
-                      <em>Thanh toán VietQR mô phỏng học thuật — Quản trị viên duyệt 1-click tại <code>/quan-tri-vl</code>.</em>
+                      <em>Thanh toán chuyển khoản mô phỏng phục vụ đồ án — Quản trị viên sẽ xác nhận kích hoạt gói sau khi đối chiếu.</em>
                     </p>
                     <button
                       type="button"
@@ -269,9 +270,9 @@ export default function PlanUpgradeModal() {
                         <td className="py-1.5 pr-2">{formatVnd(o.amount_vnd)}</td>
                         <td className="py-1.5 pr-2">+{o.credits_grant}</td>
                         <td className="py-1.5 pr-2">
-                          <span className="rounded px-1.5 py-0.5 bg-white/10">{o.status}</span>
+                          <span className="rounded px-1.5 py-0.5 bg-white/10">{orderStatusLabel(o.status)}</span>
                         </td>
-                        <td className="py-1.5">{o.created_at}</td>
+                        <td className="py-1.5">{o.created_at.slice(0, 16).replace("T", " ")}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -286,7 +287,7 @@ export default function PlanUpgradeModal() {
                 <ul className="space-y-1 opacity-85">
                   {user.invoices.map((inv) => (
                     <li key={inv.order_id}>
-                      <code>{inv.order_id}</code> · {inv.plan} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Hết hạn: {inv.expires_at}
+                      <code>{inv.order_id}</code> · {inv.plan} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Hết hạn: {inv.expires_at.slice(0, 16).replace("T", " ")}
                     </li>
                   ))}
                 </ul>

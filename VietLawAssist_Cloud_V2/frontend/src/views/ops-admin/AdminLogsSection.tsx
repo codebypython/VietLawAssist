@@ -23,7 +23,7 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
               className={logTab === "errors" ? "primary small" : "soft small"}
               onClick={() => onLogTabChange("errors")}
             >
-              Lỗi 429/500 ({data.recent_errors.length})
+              Sự cố &amp; Giới hạn tốc độ ({data.recent_errors.length})
             </button>
             <button
               type="button"
@@ -42,7 +42,7 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
                   <span className="font-semibold">[{e.status}]</span> {e.ts} · {e.username} ({e.ip}) — {e.detail}
                 </div>
               ))}
-              {data.recent_errors.length === 0 && <p className="sub">Chưa ghi nhận lỗi 429/500.</p>}
+              {data.recent_errors.length === 0 && <p className="sub">Chưa ghi nhận sự cố nào.</p>}
             </>
           ) : (
             <>

@@ -60,7 +60,7 @@ export function describeError(error: unknown): string {
     case 401:
       return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Bạn chưa đăng nhập. Hãy đăng nhập để tiếp tục.";
     case 402:
-      return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Ví lượt hỏi đã hết. Vui lòng liên hệ Admin để nạp thêm.";
+      return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Ví lượt hỏi đã hết. Vui lòng nâng cấp gói hoặc liên hệ quản trị viên để nạp thêm.";
     case 403:
       return e?.message && !e.message.startsWith("HTTP ") ? e.message : "Bạn chưa có quyền truy cập. Hãy kiểm tra phiên đăng nhập.";
     case 404:
@@ -78,7 +78,7 @@ export function describeError(error: unknown): string {
       );
     default:
       if (e?.status === 413) return "Đề quá dài. Hãy chia thành từng câu nhỏ hơn.";
-      if (e?.status) return "Dịch vụ chưa sẵn sàng (HTTP " + e.status + "). Thử lại sau.";
+      if (e?.status) return "Hệ thống đang tạm bận hoặc gặp sự cố kết nối. Vui lòng thử lại sau ít phút.";
       if (e instanceof Error && e.name === "Error") return e.message;
       return "Không kết nối được với VietLaw. Kiểm tra mạng và thử lại.";
   }

@@ -96,9 +96,9 @@ class RegisteredModelSpec(BaseModel):
     def _validate_id(cls, value: Any) -> str:
         raw = str(value or "").strip().lower()
         if not MODEL_ID_RE.match(raw):
-            raise ValueError("Model ID phải dài 2–48 ký tự, bắt đầu bằng chữ thường/số và chỉ gồm a-z, 0-9, '-', '_'.")
+            raise ValueError("Mã mô hình phải dài 2–48 ký tự, bắt đầu bằng chữ thường hoặc số và chỉ gồm chữ thường, số, dấu gạch ngang (-) hoặc gạch dưới (_).")
         if raw in RESERVED_MODEL_IDS:
-            raise ValueError(f"Model ID '{raw}' trùng với tên hệ thống mặc định.")
+            raise ValueError("Mã mô hình này trùng với mô hình mặc định của hệ thống.")
         return raw
 
     @field_validator("base_url", mode="before")
@@ -109,10 +109,10 @@ class RegisteredModelSpec(BaseModel):
             return ""
         parsed = urlsplit(raw)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError("base_url phải bắt đầu bằng http:// hoặc https:// và có tên miền hợp lệ.")
+            raise ValueError("Địa chỉ kết nối máy chủ phải bắt đầu bằng http:// hoặc https:// và có tên miền hợp lệ.")
         host = (parsed.hostname or "").lower()
         if host in _BLOCKED_METADATA_HOSTS:
-            raise ValueError("base_url không được trỏ tới địa chỉ metadata nội bộ.")
+            raise ValueError("Địa chỉ kết nối máy chủ không được trỏ tới địa chỉ nội bộ.")
         return raw
 
     def to_public_dict(self) -> Dict[str, Any]:

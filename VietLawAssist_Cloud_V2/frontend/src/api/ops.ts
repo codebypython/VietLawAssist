@@ -247,12 +247,20 @@ async function opsFetch<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const fallbackMsg =
+      res.status === 401
+        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        : res.status === 403
+          ? "Bạn không có quyền thực hiện thao tác này."
+          : res.status === 429
+            ? "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại."
+            : "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau.";
     const detail =
       typeof data?.detail === "string"
         ? data.detail
         : typeof data?.detail?.detail === "string"
           ? data.detail.detail
-          : `HTTP ${res.status}`;
+          : fallbackMsg;
     const err = new Error(detail) as Error & { status?: number; code?: string };
     err.status = res.status;
     err.code = data?.code ?? data?.detail?.code;

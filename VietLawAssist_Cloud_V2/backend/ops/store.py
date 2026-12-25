@@ -119,7 +119,7 @@ class OpsStore:
                     lo, hi = CONFIG_INT_BOUNDS[k]
                     iv = int(v)
                     if iv < lo or iv > hi:
-                        raise OpsError(422, "invalid_config", f"Giá trị {k} phải nằm trong khoảng {lo}..{hi}.")
+                        raise OpsError(422, "invalid_config", f"Thông số cấu hình phải nằm trong khoảng từ {lo} đến {hi}.")
                     cfg[k] = iv
                 elif k in ("demo_mode_until", "demo_started_ts"):
                     cfg[k] = max(0.0, float(v))
@@ -443,7 +443,7 @@ class OpsStore:
     ) -> Dict[str, Any]:
         uname = self._validate_credentials(username, password)
         if role not in VALID_ROLES:
-            raise OpsError(422, "invalid_role", f"Vai trò '{role}' không hợp lệ.")
+            raise OpsError(422, "invalid_role", "Vai trò được chọn không hợp lệ. Vui lòng chọn Học viên, Giảng viên đánh giá, Thành viên nhóm hoặc Quản trị viên.")
         with self._kv.key_lock("users", uname):
             if self._get(self._users, uname, None) is not None:
                 raise OpsError(409, "username_exists", "Tên tài khoản này đã tồn tại.")
@@ -599,7 +599,7 @@ class OpsStore:
         uname = (username or "").strip().lower()
         norm_role = (role or "").strip().lower()
         if norm_role not in VALID_ROLES:
-            raise OpsError(422, "invalid_role", f"Vai trò phải thuộc {', '.join(VALID_ROLES)}.")
+            raise OpsError(422, "invalid_role", "Vai trò được chọn không hợp lệ. Vui lòng chọn Học viên, Giảng viên đánh giá, Thành viên nhóm hoặc Quản trị viên.")
 
         def _mutate(record: Any) -> Dict[str, Any]:
             if record is None:
@@ -725,7 +725,7 @@ class OpsStore:
         else:
             custom_spec = self.get_custom_model(raw, include_secrets=False)
             if custom_spec is None:
-                raise OpsError(422, "invalid_model_type", f"Chế độ mô hình '{requested_action}' không hợp lệ.")
+                raise OpsError(422, "invalid_model_type", "Mô hình hoặc chế độ bạn chọn hiện không khả dụng.")
             if not custom_spec.get("enabled", True):
                 raise OpsError(503, "model_disabled", f"Mô hình '{custom_spec.get('label', raw)}' đang tạm tắt bởi quản trị viên.")
             vis = str(custom_spec.get("visibility") or "pro_admin")
@@ -963,7 +963,7 @@ class OpsStore:
     ) -> Dict[str, Any]:
         act = (action or "").strip().lower()
         if act not in ("approve", "reject"):
-            raise OpsError(422, "invalid_order_action", "Hành động duyệt đơn phải là 'approve' hoặc 'reject'.")
+            raise OpsError(422, "invalid_order_action", "Thao tác xử lý đơn không hợp lệ.")
 
         result_order: Optional[Dict[str, Any]] = None
         updated_user: Optional[Dict[str, Any]] = None
@@ -976,7 +976,8 @@ class OpsStore:
                 raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
             order = dict(orders[target_idx])
             if order.get("status") != "PENDING":
-                raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({order.get('status')}).")
+                status_vi = {"APPROVED": "đã duyệt", "REJECTED": "đã từ chối"}.get(str(order.get("status") or ""), "đã xử lý")
+                raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({status_vi}).")
 
             now_ts = time.time()
             now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
@@ -1097,7 +1098,7 @@ class OpsStore:
             raise OpsError(
                 403,
                 "demo_seed_disabled",
-                "Tính năng tạo tài khoản demo đang tắt trên môi trường thật. Hãy bật 'allow_demo_seed' trong Cấu hình khi cần demo.",
+                "Tính năng tạo bộ tài khoản Demo Hội đồng đang tắt. Hãy bật tùy chọn tương ứng trong mục Cấu hình khi cần sử dụng.",
             )
         catalog = self.get_plan_catalog(cfg)
         specs = [

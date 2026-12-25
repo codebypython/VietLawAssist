@@ -18,7 +18,7 @@ interface OpsAuthContextValue {
   openUpgradeModal: (highlight?: "PLUS" | "PRO" | null) => void;
   closeUpgradeModal: () => void;
   refreshOps: () => void;
-  handleAuthenticated: (user: OpsUser, action: "login" | "register") => void;
+  handleAuthenticated: (user: OpsUser, action: "login" | "register" | "refresh") => void;
   logoutOps: () => Promise<void>;
   dismissToast: () => void;
 }
@@ -92,15 +92,17 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const handleAuthenticated = useCallback((user: OpsUser, action: "login" | "register") => {
+  const handleAuthenticated = useCallback((user: OpsUser, action: "login" | "register" | "refresh") => {
     setOpsState((prev) => (prev ? { ...prev, authenticated: true, user } : prev));
-    const defaultM = (user.plan_capabilities?.default_model as ModelMode) || (user.plan === "PRO" ? "vietlaw-14b" : "vietlaw-7b");
-    setModelMode(defaultM);
-    setToast(
-      action === "register"
-        ? `Đăng ký thành công! Bạn được tặng ${user.credits} lượt hỏi (Gói ${user.plan ?? "FREE"}).`
-        : `Đăng nhập thành công (${user.username} · Gói ${user.plan ?? "FREE"} · ${user.credits} lượt).`,
-    );
+    if (action !== "refresh") {
+      const defaultM = (user.plan_capabilities?.default_model as ModelMode) || (user.plan === "PRO" ? "vietlaw-14b" : "vietlaw-7b");
+      setModelMode(defaultM);
+      setToast(
+        action === "register"
+          ? `Đăng ký thành công! Bạn được tặng ${user.credits} lượt hỏi (Gói ${user.plan ?? "FREE"}).`
+          : `Đăng nhập thành công (${user.username} · Gói ${user.plan ?? "FREE"} · ${user.credits} lượt).`,
+      );
+    }
     try {
       localStorage.setItem(SYNC_KEY, String(Date.now()));
     } catch {

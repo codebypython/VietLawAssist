@@ -4,6 +4,7 @@ import { opsApi, type ModelMode } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { CaseAction } from "@/api/types";
+import { promptFormatLabel } from "@/lib/displayLabels";
 import { modes } from "./constants";
 
 export function QueryComposer() {
@@ -204,10 +205,10 @@ export function QueryComposer() {
               type="button"
               className={modelMode === "compare" ? "primary small" : "soft small"}
               onClick={() => selectModel("compare")}
-              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh A/B" : undefined}
+              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh nhiều mô hình" : undefined}
             >
               {!allowCompare ? <Lock size={12} /> : <Scale size={13} />}{" "}
-              {customModels.length > 0 ? `So sánh (${compareModelKeys.length}M)` : "So sánh 7B vs 14B"} ({costCompare} lượt)
+              {customModels.length > 0 ? `So sánh (${compareModelKeys.length} mô hình)` : "So sánh 7B vs 14B"} ({costCompare} lượt)
             </button>
           )}
           {customModels.map((cm) => (
@@ -216,7 +217,7 @@ export function QueryComposer() {
               type="button"
               className={modelMode === cm.id ? "primary small" : "soft small"}
               onClick={() => selectModel(cm.id)}
-              title={`${cm.label}${cm.author ? ` · ${cm.author}` : ""} (${cm.prompt_format || "vietlaw_barem"})`}
+              title={`${cm.label}${cm.author ? ` · ${cm.author}` : ""} (${promptFormatLabel(cm.prompt_format)})`}
             >
               <Zap size={12} /> {cm.label} ({cm.credit_cost} lượt)
             </button>
@@ -321,7 +322,7 @@ export function QueryComposer() {
           >
             <span>
               {modelMode === "compare"
-                ? `So sánh A/B · ${activeCost} lượt`
+                ? `So sánh ${compareModelKeys.length} mô hình · ${activeCost} lượt`
                 : opsActive
                   ? `${last ? "Gửi" : "Gửi đề"} · ${activeCost} lượt`
                   : last

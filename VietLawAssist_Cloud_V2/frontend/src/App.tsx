@@ -325,10 +325,10 @@ function Shell() {
                 <button
                   type="button"
                   className="soft small inline-flex items-center gap-1"
-                  title="Đổi mật khẩu & thu hồi phiên"
+                  title="Quản lý tài khoản & mật khẩu"
                   onClick={() => setSecurityOpen(true)}
                 >
-                  <ShieldCheck size={12} /> Bảo mật
+                  <ShieldCheck size={12} /> Tài khoản
                 </button>
                 <button
                   type="button"
@@ -370,8 +370,8 @@ function Shell() {
           {path === "/" && (
             <button
               className="icon"
-              title="Xuất bài JSON"
-              aria-label="Xuất bài JSON"
+              title="Tải bản sao bài làm"
+              aria-label="Tải bản sao bài làm"
               onClick={download}
             >
               <Download />
@@ -505,7 +505,7 @@ function Shell() {
             open={securityOpen}
             user={opsState.user ?? null}
             onClose={() => setSecurityOpen(false)}
-            onPasswordChanged={(u) => handleAuthenticated(u, "login")}
+            onPasswordChanged={(u) => handleAuthenticated(u, "refresh")}
             onLoggedOutAll={() => refreshOps()}
             onOpenPortal={() => go("/quan-tri-vl")}
           />

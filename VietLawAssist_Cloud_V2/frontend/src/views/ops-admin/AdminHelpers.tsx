@@ -5,9 +5,9 @@ export function formatVnd(amount: number): string {
 }
 
 export function workerStateLabel(state?: "sleeping" | "warming" | "ready", sec = 0): string {
-  if (state === "ready") return "Sẵn sàng (Warm)";
-  if (state === "warming") return sec > 0 ? `Đang nạp (${sec}s)` : "Đang nạp…";
-  return "Đang ngủ (0đ)";
+  if (state === "ready") return "Sẵn sàng";
+  if (state === "warming") return sec > 0 ? `Đang khởi động (${sec}s)` : "Đang khởi động…";
+  return "Đang nghỉ (0đ)";
 }
 
 export function formatCountdown(sec: number): string {

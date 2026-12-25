@@ -127,7 +127,7 @@ export const examples = [
   },
 ];
 export const modes: Record<string, string> = {
-  AUTO: "Tự động (AUTO)",
+  AUTO: "Tự động nhận diện",
   ...Object.fromEntries(examples.filter((x) => x.mode !== "AUTO").map((x) => [x.mode, x.title])),
   FREE_CHAT: "Hỏi đáp tự do",
 };

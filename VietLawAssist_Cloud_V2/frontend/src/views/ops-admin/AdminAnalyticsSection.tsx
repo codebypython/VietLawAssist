@@ -28,7 +28,7 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
           </div>
         </div>
         <div className="callout p-3">
-          <div className="sub text-xs">Lỗi 429 / 500 hôm nay</div>
+          <div className="sub text-xs">Lượt bị giới hạn / Lỗi hệ thống hôm nay</div>
           <div className="mt-1 text-xl font-semibold">
             {data.today.errors_429} / {data.today.errors_500}
           </div>
@@ -39,7 +39,7 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
         <section className="callout space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-semibold">
-              <TrendingUp size={16} /> Phân tích Kinh doanh & Unit Economics (SaaS)
+              <TrendingUp size={16} /> Thống kê Doanh thu &amp; Chi phí vận hành
             </h2>
             <span className="sub text-xs">
               Tỷ giá quy đổi: {formatVnd(usdRate)}/USD · Đơn chờ duyệt:{" "}
@@ -48,12 +48,12 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="rounded border p-3">
-              <div className="sub text-xs">MRR / Tổng doanh thu</div>
+              <div className="sub text-xs">Doanh thu định kỳ tháng / Tổng thu</div>
               <div className="mt-1 text-lg font-semibold text-emerald-400">
                 {formatVnd(data.business_analytics.mrr_vnd)}
               </div>
               <div className="sub text-xs">
-                Tổng thu: {formatVnd(data.business_analytics.total_revenue_vnd)} · ARPU: {formatVnd(data.business_analytics.arpu_vnd)}
+                Tổng thu: {formatVnd(data.business_analytics.total_revenue_vnd)} · TB mỗi người dùng: {formatVnd(data.business_analytics.arpu_vnd)}
               </div>
             </div>
             <div className="rounded border p-3">
@@ -76,7 +76,7 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
               </div>
             </div>
             <div className="rounded border p-3">
-              <div className="sub text-xs">Tỷ lệ gọi Model ({data.business_analytics.model_usage.total} lượt)</div>
+              <div className="sub text-xs">Tỷ lệ sử dụng mô hình ({data.business_analytics.model_usage.total} lượt)</div>
               <div className="mt-1 text-sm font-semibold">
                 7B: {data.business_analytics.model_usage.pct_7b}% · 14B: {data.business_analytics.model_usage.pct_14b}% · A/B:{" "}
                 {data.business_analytics.model_usage.pct_compare}%

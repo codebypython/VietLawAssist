@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { KeyRound, LogOut, UserCircle } from "lucide-react";
 import { opsApi, type OpsUser } from "@/api/ops";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { planLabel, roleLabel } from "@/lib/displayLabels";
 
 interface AccountSecurityModalProps {
   open: boolean;
@@ -29,6 +30,9 @@ export default function AccountSecurityModal({
 
   const role = user?.role ?? "student";
   const hasPortalRole = role === "reviewer" || role === "team_member" || role === "super_admin";
+  const expiresText = user?.plan_expires_iso
+    ? user.plan_expires_iso.slice(0, 10).split("-").reverse().join("/")
+    : null;
 
   async function handleChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -80,25 +84,47 @@ export default function AccountSecurityModal({
       <DialogContent className="max-w-md space-y-4">
         <div className="space-y-1">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            <ShieldCheck size={18} /> Bảo mật tài khoản ({user?.username})
+            <UserCircle size={18} /> Tài khoản của tôi
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Vai trò: <strong>{role}</strong> · Gói: <strong>{user?.plan ?? "FREE"}</strong>
+            Quản lý thông tin tài khoản, gói dịch vụ và bảo mật đăng nhập.
           </DialogDescription>
         </div>
 
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/15 bg-black/15 p-3 text-xs">
+          <div>
+            <div className="opacity-70">Tên tài khoản</div>
+            <div className="mt-0.5 font-semibold">{user?.username ?? "—"}</div>
+          </div>
+          <div>
+            <div className="opacity-70">Vai trò</div>
+            <div className="mt-0.5 font-semibold">{roleLabel(role)}</div>
+          </div>
+          <div>
+            <div className="opacity-70">Gói dịch vụ</div>
+            <div className="mt-0.5 font-semibold">
+              {planLabel(user?.plan)}
+              {expiresText ? ` (hết hạn ${expiresText})` : ""}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-70">Số dư hiện tại</div>
+            <div className="mt-0.5 font-semibold">{user?.credits ?? 0} lượt hỏi</div>
+          </div>
+        </div>
+
         {hasPortalRole && (
-          <div className="flex items-center justify-between rounded-lg border border-white/15 bg-black/15 px-3 py-2 text-xs">
-            <span>Tài khoản của bạn có quyền truy cập Cổng Quản trị / Nghiên cứu.</span>
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-black/15 px-3 py-2 text-xs">
+            <span>Tài khoản của bạn có quyền truy cập Trang Quản trị &amp; Nghiên cứu.</span>
             <button
               type="button"
-              className="soft small"
+              className="soft small shrink-0"
               onClick={() => {
                 onClose();
                 onOpenPortal();
               }}
             >
-              Mở /quan-tri-vl
+              Mở trang quản trị
             </button>
           </div>
         )}

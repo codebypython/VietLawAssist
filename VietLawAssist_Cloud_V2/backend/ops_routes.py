@@ -377,7 +377,7 @@ class OpsGateMiddleware:
         model_bucket = "compare" if resolved_action == MODEL_COMPARE else ("7b" if resolved_action == MODEL_7B else "14b")
         if status_code >= 500:
             if charged_user:
-                self.ops.refund_credit(charged_user, cost=cost, note=f"Hoàn lượt do lỗi HTTP {status_code}")
+                self.ops.refund_credit(charged_user, cost=cost, note="Hoàn lượt do hệ thống gặp sự cố trong quá trình xử lý")
             self.ops.record_error(status_code, path, ip, username, f"HTTP {status_code}")
         else:
             self.ops.record_query(username or "admin", ip, model_bucket=model_bucket)
@@ -827,15 +827,15 @@ def register_ops_routes(
         actor = _require_portal(request)
         perms = set(actor.get("permissions") or [])
         if PERM_MANAGE_ALL_MODELS not in perms and PERM_MANAGE_OWN_MODELS not in perms:
-            raise HTTPException(status_code=403, detail={"code": "insufficient_permissions", "detail": "Không có quyền kiểm tra endpoint mô hình."})
+            raise HTTPException(status_code=403, detail={"code": "insufficient_permissions", "detail": "Không có quyền kiểm tra kết nối mô hình."})
         spec = ops_store.get_custom_model(model_id, include_secrets=True)
         if spec is None:
             raise HTTPException(status_code=404, detail={"code": "model_not_found", "detail": f"Không tìm thấy mô hình '{model_id}'."})
         if PERM_MANAGE_ALL_MODELS not in perms and (spec.get("owner_username") or "").lower() != actor["username"].lower():
-            raise HTTPException(status_code=403, detail={"code": "model_ownership_conflict", "detail": "Bạn chỉ được probe mô hình do mình sở hữu."})
+            raise HTTPException(status_code=403, detail={"code": "model_ownership_conflict", "detail": "Bạn chỉ được kiểm tra kết nối mô hình do mình sở hữu."})
         base_url = str(spec.get("base_url") or "").strip()
         if not base_url:
-            raise HTTPException(status_code=422, detail={"code": "missing_base_url", "detail": "Mô hình chưa cấu hình base_url."})
+            raise HTTPException(status_code=422, detail={"code": "missing_base_url", "detail": "Mô hình chưa được cấu hình địa chỉ máy chủ."})
         from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
 
         client = CloudLLMClient(

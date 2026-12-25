@@ -3,6 +3,7 @@ import { ArrowRight, GitCompareArrows, LoaderCircle, X } from "lucide-react";
 import { apiClient } from "../../api/client";
 import type { InterpretedFact, QuickSummary, WhatIfResponse } from "../../api/types";
 import type { OpenSource } from "./CitationPanel";
+import { friendlySourceLabel } from "./citation-label";
 import LegalMarkdownRenderer from "../../components/LegalMarkdownRenderer";
 
 export default function WhatIfPanel({
@@ -54,13 +55,13 @@ export default function WhatIfPanel({
   }
 
   return (
-    <section className="whatif-panel" aria-label="Thử đổi dữ kiện (What-if)">
+    <section className="whatif-panel" aria-label="Thử thay đổi dữ kiện">
       <div className="whatif-head">
         <div className="whatif-title">
           <GitCompareArrows size={16} />
-          <strong>Thử đổi dữ kiện (What-if)</strong>
+          <strong>Thử thay đổi dữ kiện</strong>
         </div>
-        <button type="button" className="quiet small" onClick={onClose} aria-label="Đóng bảng What-if">
+        <button type="button" className="quiet small" onClick={onClose} aria-label="Đóng khung thử thay đổi dữ kiện">
           <X size={14} /> Đóng
         </button>
       </div>
@@ -153,7 +154,7 @@ export default function WhatIfPanel({
                   className="citation-chip"
                   onClick={() => open({ articleId: cid, asOf })}
                 >
-                  {cid}
+                  {friendlySourceLabel(cid, [])}
                 </button>
               ))}
             </div>

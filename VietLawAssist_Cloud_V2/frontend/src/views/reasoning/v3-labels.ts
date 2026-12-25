@@ -29,5 +29,5 @@ const fallback: Record<string, string> = {
 };
 const ownLabel = (labels: Record<string, string>, value: string) =>
   Object.prototype.hasOwnProperty.call(labels, value) ? labels[value] : undefined;
-export const timeLabel = (stage: string) => ownLabel(timings, stage) ?? stage;
+export const timeLabel = (stage: string) => ownLabel(timings, stage) ?? "Bước xử lý khác";
 export const fallbackLabel = (reason: string) => ownLabel(fallback, reason) ?? "Bản trả lời chính chưa đạt.";

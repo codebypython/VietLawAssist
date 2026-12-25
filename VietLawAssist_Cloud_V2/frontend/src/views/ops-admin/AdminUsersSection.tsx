@@ -89,7 +89,7 @@ export function AdminUsersSection({
             className="soft"
             onClick={onSeedDemoAccounts}
             disabled={busy || !allowDemoSeed}
-            title={!allowDemoSeed ? "Bật cờ allow_demo_seed trong Cấu hình để dùng tính năng này" : undefined}
+            title={!allowDemoSeed ? "Bật tùy chọn 'Cho phép tạo bộ tài khoản Demo Hội đồng' trong mục Cấu hình để sử dụng." : undefined}
           >
             <Crown size={14} /> Tạo bộ Demo Hội đồng
           </button>
@@ -183,10 +183,10 @@ export function AdminUsersSection({
                         disabled={busy}
                         onChange={(e) => onChangeUserRole(u.username, e.target.value as RoleId)}
                       >
-                        <option value="student">student</option>
-                        <option value="reviewer">reviewer</option>
-                        <option value="team_member">team_member</option>
-                        <option value="super_admin">super_admin</option>
+                        <option value="student">Học viên</option>
+                        <option value="reviewer">Giảng viên đánh giá</option>
+                        <option value="team_member">Thành viên nhóm</option>
+                        <option value="super_admin">Quản trị viên</option>
                       </select>
                     )}
                   </div>

@@ -34,26 +34,26 @@ export function AdminGpuAndConfigSection({
     <section className="grid gap-4 md:grid-cols-2">
       <div className="callout space-y-3 p-4">
         <h2 className="flex items-center gap-2 font-semibold">
-          <Flame size={16} /> Điều khiển 2 Worker L4 & Chế độ Demo
+          <Flame size={16} /> Điều khiển Máy chủ AI &amp; Chế độ Demo
         </h2>
         {gpu?.workers && (
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded border p-2">
               <div className="flex items-center gap-1 font-semibold">
-                <Sparkles size={13} /> VietLaw 14B AWQ
+                <Sparkles size={13} /> VietLaw 14B Chuyên sâu
               </div>
               <div className="sub mt-0.5">
-                {workerStateLabel(gpu.workers["14b"]?.state, gpu.workers["14b"]?.warming_elapsed_sec)} · Scale-down{" "}
-                {gpu.workers["14b"]?.scaledown_window ?? 360}s
+                {workerStateLabel(gpu.workers["14b"]?.state, gpu.workers["14b"]?.warming_elapsed_sec)} · Tự nghỉ sau{" "}
+                {gpu.workers["14b"]?.scaledown_window ?? 360} giây
               </div>
             </div>
             <div className="rounded border p-2">
               <div className="flex items-center gap-1 font-semibold">
-                <Zap size={13} /> VietLaw 7B AWQ
+                <Zap size={13} /> VietLaw 7B Tiêu chuẩn
               </div>
               <div className="sub mt-0.5">
-                {workerStateLabel(gpu.workers["7b"]?.state, gpu.workers["7b"]?.warming_elapsed_sec)} · Scale-down{" "}
-                {gpu.workers["7b"]?.scaledown_window ?? 120}s
+                {workerStateLabel(gpu.workers["7b"]?.state, gpu.workers["7b"]?.warming_elapsed_sec)} · Tự nghỉ sau{" "}
+                {gpu.workers["7b"]?.scaledown_window ?? 120} giây
               </div>
             </div>
           </div>
@@ -95,7 +95,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.enable_7b_worker ?? true)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, enable_7b_worker: e.target.checked }))}
             />
-            <span>Bật Worker VietLaw 7B</span>
+            <span>Bật mô hình VietLaw 7B</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -103,7 +103,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.enable_14b_worker ?? true)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, enable_14b_worker: e.target.checked }))}
             />
-            <span>Bật Worker VietLaw 14B</span>
+            <span>Bật mô hình VietLaw 14B</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -111,7 +111,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.enable_ab_compare ?? true)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, enable_ab_compare: e.target.checked }))}
             />
-            <span>Bật tính năng So sánh A/B (7B vs 14B)</span>
+            <span>Bật tính năng So sánh nhiều mô hình</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -119,7 +119,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.allow_demo_seed ?? false)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, allow_demo_seed: e.target.checked }))}
             />
-            <span>Cho phép tạo bộ Demo Hội đồng (allow_demo_seed)</span>
+            <span>Cho phép tạo bộ tài khoản Demo Hội đồng</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -164,7 +164,7 @@ export function AdminGpuAndConfigSection({
         </div>
         <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
           <label className="flex flex-col gap-1">
-            <span>Scale-down 7B (60–1800s)</span>
+            <span>Thời gian tự nghỉ 7B (60–1800 giây)</span>
             <input
               type="number"
               className="field"
@@ -173,7 +173,7 @@ export function AdminGpuAndConfigSection({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span>Scale-down 14B (60–1800s)</span>
+            <span>Thời gian tự nghỉ 14B (60–1800 giây)</span>
             <input
               type="number"
               className="field"
@@ -185,7 +185,7 @@ export function AdminGpuAndConfigSection({
       </div>
 
       <div className="callout space-y-3 p-4">
-        <h2 className="font-semibold">Cấu hình Gói SaaS, Giới hạn & Tỷ giá</h2>
+        <h2 className="font-semibold">Cấu hình Gói dịch vụ, Giới hạn &amp; Tỷ giá</h2>
         <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span>Lượt/phút (chung)</span>

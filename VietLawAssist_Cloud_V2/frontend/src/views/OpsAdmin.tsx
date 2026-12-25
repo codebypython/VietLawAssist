@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, LogOut, RefreshCw } from "lucide-react";
 import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId, type RoleId } from "@/api/ops";
+import { roleLabel } from "@/lib/displayLabels";
 import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
@@ -190,10 +191,10 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       setData((prev) => (prev ? { ...prev, gpu: res.gpu } : prev));
       setNotice(
         !enabled
-          ? "Đã tắt Chế độ Demo (min_containers=0 cho cả 2 worker)."
+          ? "Đã tắt Chế độ Demo (các máy chủ AI sẽ tự động chuyển sang chế độ tiết kiệm khi không có người dùng)."
           : res.gpu.state === "ready"
-            ? `Đã bật Chế độ Demo (${demoMins} phút, GPU đã sẵn sàng).`
-            : `Đã bật Chế độ Demo (${demoMins} phút). Đang khởi động GPU L4 đã chọn (~35–50 giây).`,
+            ? `Đã bật Chế độ Demo (${demoMins} phút, máy chủ AI đã sẵn sàng).`
+            : `Đã bật Chế độ Demo (${demoMins} phút). Đang khởi động máy chủ AI đã chọn (~35–50 giây).`,
       );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đổi chế độ Demo.");
@@ -211,8 +212,8 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       const targetLabel = target === "both" ? "cả 7B & 14B" : target.toUpperCase();
       setNotice(
         res.gpu.state === "ready"
-          ? `GPU Worker (${targetLabel}) hiện đã ở trạng thái Sẵn sàng (Warm).`
-          : `Đã gửi lệnh đánh thức GPU Worker (${targetLabel}, ~35–50 giây nếu đang ngủ).`,
+          ? `Máy chủ AI (${targetLabel}) hiện đã ở trạng thái Sẵn sàng.`
+          : `Đã gửi lệnh đánh thức máy chủ AI (${targetLabel}, ~35–50 giây nếu đang nghỉ).`,
       );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đánh thức GPU.");
@@ -273,7 +274,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     try {
       const res = await opsApi.adminSetUserRole(username, role);
       setUsers((prev) => prev.map((u) => (u.username === res.user.username ? res.user : u)));
-      setNotice(`Đã đổi vai trò tài khoản ${res.user.username} -> ${res.user.role ?? role}.`);
+      setNotice(`Đã đổi vai trò tài khoản ${res.user.username} sang ${roleLabel(res.user.role ?? role)}.`);
       void loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đổi vai trò tài khoản.");
@@ -411,12 +412,12 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const warmingSec = data?.gpu.warming_elapsed_sec ?? 0;
   const gpuLabel =
     data?.gpu.state === "ready"
-      ? "Sẵn sàng (Warm)"
+      ? "Sẵn sàng"
       : data?.gpu.state === "warming"
         ? warmingSec > 0
-          ? `Đang nạp GPU… (${warmingSec}s)`
-          : "Đang nạp GPU…"
-        : "Đang ngủ (Scale-to-zero)";
+          ? `Đang khởi động máy chủ AI… (${warmingSec}s)`
+          : "Đang khởi động máy chủ AI…"
+        : "Đang nghỉ (tiết kiệm chi phí)";
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
@@ -430,7 +431,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
               Bảng điều khiển Quản trị VietLaw{" "}
               {data?.actor && (
                 <span className="rounded bg-white/10 px-2 py-0.5 text-xs font-normal">
-                  {data.actor.username} · {data.actor.role}
+                  {data.actor.username} · {roleLabel(data.actor.role)}
                 </span>
               )}
             </h1>
@@ -451,7 +452,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
             <RefreshCw size={14} /> Làm mới
           </button>
           <a className="soft inline-flex items-center gap-1" href="/api/v1/admin/export" download="vietlaw-ops-export.json">
-            <Download size={14} /> Xuất JSON
+            <Download size={14} /> Tải báo cáo dữ liệu
           </a>
           <button type="button" className="quiet" onClick={handleLogout}>
             <LogOut size={14} /> Đăng xuất

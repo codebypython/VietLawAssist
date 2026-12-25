@@ -117,7 +117,7 @@ def verify_csrf_scope(
 
     sec_fetch_site = headers_map.get(b"sec-fetch-site", b"").decode("latin-1").strip().lower()
     if sec_fetch_site and sec_fetch_site not in {"same-origin", "none"}:
-        return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do nguồn Sec-Fetch-Site không hợp lệ.")
+        return (403, "csrf_origin_mismatch", "Yêu cầu không hợp lệ do nguồn truy cập không được phép. Vui lòng tải lại trang và thử lại.")
 
     expected, host_only = _expected_origins_from_headers(headers_map, scheme)
     valid_origins = expected | {_origin_from_url(o) for o in allowed_origins if _origin_from_url(o)}
@@ -126,19 +126,19 @@ def verify_csrf_scope(
     if origin:
         norm = _origin_from_url(origin)
         if not norm or norm not in valid_origins:
-            return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do sai nguồn Origin/CSRF.")
+            return (403, "csrf_origin_mismatch", "Yêu cầu không hợp lệ do nguồn truy cập không được phép. Vui lòng tải lại trang và thử lại.")
         return None
 
     referer = headers_map.get(b"referer", b"").decode("latin-1").strip()
     if referer:
         norm_ref = _origin_from_url(referer)
         if not norm_ref or norm_ref not in valid_origins:
-            return (403, "csrf_origin_mismatch", "Yêu cầu bị từ chối do sai nguồn Referer/CSRF.")
+            return (403, "csrf_origin_mismatch", "Yêu cầu không hợp lệ do nguồn truy cập không được phép. Vui lòng tải lại trang và thử lại.")
         return None
 
     x_rw = headers_map.get(b"x-requested-with", b"").decode("latin-1").strip()
     if has_auth_cookie and not x_rw and (sec_fetch_site or host_only not in {"", "testserver"}):
-        return (403, "csrf_origin_missing", "Yêu cầu thiếu thông tin xác thực nguồn Origin/CSRF.")
+        return (403, "csrf_origin_missing", "Yêu cầu thiếu thông tin xác thực nguồn truy cập. Vui lòng tải lại trang và thử lại.")
     return None
 
 

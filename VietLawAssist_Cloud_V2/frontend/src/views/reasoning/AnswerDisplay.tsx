@@ -206,8 +206,8 @@ function Waiting({ turn, open }: { turn: Turn; open: OpenSource }) {
               : seconds >= 30
                 ? "Lời giải đang mất hơn 30 giây. Bạn có thể chuyển sang Tra cứu luật trong tab này mà không cần gửi lại."
                 : gpuReady
-                  ? "GPU đã sẵn sàng — mô hình đang suy luận và đối chiếu căn cứ (~5–15 giây)..."
-                  : "Đang khởi động GPU AI từ trạng thái nghỉ (~30–50 giây cho lượt đầu tiên)..."}
+                  ? "Hệ thống AI đã sẵn sàng — đang phân tích và đối chiếu căn cứ (~5–15 giây)..."
+                  : "Đang khởi động máy chủ AI từ trạng thái nghỉ (~30–50 giây cho lượt đầu tiên)..."}
           </p>
         )}
         <QuestionSources turn={turn} open={open} />
@@ -677,7 +677,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                   className={"soft small " + (whatIfOpen ? "active" : "")}
                   onClick={() => setWhatIfOpen((v) => !v)}
                 >
-                  <GitCompareArrows size={14} /> Thử đổi dữ kiện (What-if)
+                  <GitCompareArrows size={14} /> Thử thay đổi dữ kiện
                 </button>
               </div>
               {whatIfOpen && (
