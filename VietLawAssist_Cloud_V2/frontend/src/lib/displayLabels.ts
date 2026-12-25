@@ -78,6 +78,71 @@ export function planLabel(plan?: string | null): string {
     : "Miễn phí (FREE)";
 }
 
+export const PLAN_SHORT_LABELS: Record<string, string> = {
+  FREE: "Miễn phí",
+  PLUS: "Nâng cao",
+  PRO: "Chuyên sâu",
+};
+
+export function planShortLabel(plan?: string | null): string {
+  if (!plan) return "Miễn phí";
+  return Object.prototype.hasOwnProperty.call(PLAN_SHORT_LABELS, plan)
+    ? PLAN_SHORT_LABELS[plan]
+    : "Miễn phí";
+}
+
+export const MODE_LABELS: Record<string, string> = {
+  AUTO: "Tự động nhận diện",
+  TRUE_FALSE: "Đúng / Sai",
+  GENERAL_THEORY: "Lý thuyết",
+  QHPL_STRUCTURE: "Quan hệ pháp luật",
+  VPPL_ELEMENTS: "Vi phạm pháp luật",
+  QPPL_STRUCTURE: "Quy phạm pháp luật",
+  CIVIL_INHERIT: "Chia thừa kế",
+  CRIMINAL_AGE: "Tuổi chịu TNHS",
+  FREE_CHAT: "Hỏi đáp tự do",
+  COMPARE: "So sánh",
+  EXPLAIN: "Giải thích",
+  STATUTE_LOOKUP: "Tra cứu điều luật",
+};
+
+export function modeLabel(mode?: string | null): string {
+  if (!mode) return "Pháp luật đại cương";
+  return Object.prototype.hasOwnProperty.call(MODE_LABELS, mode)
+    ? MODE_LABELS[mode]
+    : "Pháp luật đại cương";
+}
+
+export function stripInlineMarkdown(text?: string | null): string {
+  if (!text) return "";
+  return text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s+/gm, "")
+    .replace(/^[-*+]\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function formatChapterSelectLabel(chapterNumber: number, chapterTitle: string): string {
+  const cleanTitle = (chapterTitle || "").trim();
+  if (/^chương\b/i.test(cleanTitle)) {
+    return cleanTitle;
+  }
+  return `Chương ${chapterNumber} · ${cleanTitle}`;
+}
+
+export function formatLawOptionLabel(lawName: string, count: number, maxLen = 64): string {
+  const clean = (lawName || "").trim();
+  if (clean.length <= maxLen) return `${clean} (${count})`;
+  const cut = clean.slice(0, maxLen - 1).replace(/\s+\S*$/, "").trimEnd();
+  return `${cut || clean.slice(0, maxLen - 1)}… (${count})`;
+}
+
 export function sanitizeDisplayText(
   value?: string | null,
   fallback = "Chưa có thông tin",

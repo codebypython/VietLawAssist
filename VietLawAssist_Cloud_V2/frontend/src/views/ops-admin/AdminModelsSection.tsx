@@ -48,6 +48,37 @@ const EMPTY_SPEC: RegisteredModelSpec = {
   notes: "",
 };
 
+function isUnsafeLocalUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
+    if (parsed.username || parsed.password) return true;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (
+      host === "localhost" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host === "169.254.169.254" ||
+      host === "metadata" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export function AdminModelsSection({
   models,
   busy,
@@ -112,8 +143,14 @@ export function AdminModelsSection({
     }
   }
 
+  const urlUnsafe = isUnsafeLocalUrl(draft.base_url);
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
+    if (urlUnsafe) {
+      onNotice("Địa chỉ máy chủ mô hình phải là URL công khai (http/https) và không được trỏ tới mạng nội bộ.");
+      return;
+    }
     setLocalBusy(true);
     try {
       const payload: Partial<RegisteredModelSpec> = {
@@ -270,6 +307,9 @@ export function AdminModelsSection({
               <span>Mã mô hình (viết liền không dấu)</span>
               <input
                 required
+                minLength={2}
+                maxLength={48}
+                pattern="^[a-z0-9][a-z0-9_-]{1,47}$"
                 placeholder="vd: team-pbl6e-3b"
                 value={draft.id}
                 onChange={(e) => setDraft({ ...draft, id: e.target.value })}
@@ -279,6 +319,8 @@ export function AdminModelsSection({
               <span>Tên hiển thị với người dùng</span>
               <input
                 required
+                minLength={2}
+                maxLength={80}
                 placeholder="vd: Nhóm 3B (pbl6e)"
                 value={draft.label}
                 onChange={(e) => setDraft({ ...draft, label: e.target.value })}
@@ -288,6 +330,8 @@ export function AdminModelsSection({
               <span>Tên mô hình trên máy chủ</span>
               <input
                 required
+                minLength={1}
+                maxLength={120}
                 placeholder="vd: pbl6e-3b"
                 value={draft.served_model_name}
                 onChange={(e) => setDraft({ ...draft, served_model_name: e.target.value })}
@@ -297,15 +341,23 @@ export function AdminModelsSection({
               <span>Địa chỉ kết nối máy chủ (kết thúc bằng /v1)</span>
               <input
                 required
+                type="url"
+                maxLength={500}
                 placeholder="https://pre-train--vietlaw-team-3b.modal.run/v1"
                 value={draft.base_url}
                 onChange={(e) => setDraft({ ...draft, base_url: e.target.value })}
               />
+              {draft.base_url && urlUnsafe && (
+                <span className="block text-[11px] text-red-400">
+                  URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ (localhost/LAN/metadata).
+                </span>
+              )}
             </label>
             <label className="space-y-1">
               <span>Khóa xác thực API {draft.has_api_key ? "(để trống để giữ nguyên khóa cũ)" : "(tùy chọn)"}</span>
               <input
                 type="password"
+                maxLength={512}
                 placeholder={draft.has_api_key ? "••••••••" : "Để trống nếu không yêu cầu"}
                 value={draft.api_key || ""}
                 onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
@@ -313,11 +365,11 @@ export function AdminModelsSection({
             </label>
             <label className="space-y-1">
               <span>Tác giả</span>
-              <input value={draft.author} onChange={(e) => setDraft({ ...draft, author: e.target.value })} />
+              <input maxLength={60} value={draft.author} onChange={(e) => setDraft({ ...draft, author: e.target.value })} />
             </label>
             <label className="space-y-1">
               <span>Mô hình nền</span>
-              <input value={draft.base_model} onChange={(e) => setDraft({ ...draft, base_model: e.target.value })} />
+              <input maxLength={120} value={draft.base_model} onChange={(e) => setDraft({ ...draft, base_model: e.target.value })} />
             </label>
             <label className="space-y-1">
               <span>Phạm vi hiển thị</span>
@@ -350,11 +402,12 @@ export function AdminModelsSection({
               </select>
             </label>
             <label className="space-y-1">
-              <span>Số đoạn luật tham khảo</span>
+              <span>Số đoạn luật tham khảo (1–10)</span>
               <input
                 type="number"
                 min={1}
                 max={10}
+                step={1}
                 value={draft.profile.rag_top_k}
                 onChange={(e) =>
                   setDraft({ ...draft, profile: { ...draft.profile, rag_top_k: Number(e.target.value) } })
@@ -362,11 +415,12 @@ export function AdminModelsSection({
               />
             </label>
             <label className="space-y-1">
-              <span>Giới hạn ký tự ngữ cảnh</span>
+              <span>Giới hạn ký tự ngữ cảnh (400–30000)</span>
               <input
                 type="number"
                 min={400}
                 max={30000}
+                step={1}
                 value={draft.profile.rag_max_context_chars}
                 onChange={(e) =>
                   setDraft({ ...draft, profile: { ...draft.profile, rag_max_context_chars: Number(e.target.value) } })
@@ -374,23 +428,85 @@ export function AdminModelsSection({
               />
             </label>
             <label className="space-y-1">
-              <span>Độ dài câu trả lời tối đa</span>
+              <span>Độ dài câu trả lời tối đa (128–4096)</span>
               <input
                 type="number"
                 min={128}
                 max={4096}
+                step={1}
                 value={draft.profile.max_tokens}
                 onChange={(e) =>
                   setDraft({ ...draft, profile: { ...draft.profile, max_tokens: Number(e.target.value) } })
                 }
               />
             </label>
+            <label className="space-y-1">
+              <span>Chi phí lượt hỏi (1–20)</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                step={1}
+                value={draft.credit_cost}
+                onChange={(e) => setDraft({ ...draft, credit_cost: Number(e.target.value) })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Số lượt ngữ cảnh nhớ (0–12)</span>
+              <input
+                type="number"
+                min={0}
+                max={12}
+                step={1}
+                value={draft.profile.max_history_turns}
+                onChange={(e) =>
+                  setDraft({ ...draft, profile: { ...draft.profile, max_history_turns: Number(e.target.value) } })
+                }
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Nhiệt độ sinh văn bản (0–1.5, tùy chọn)</span>
+              <input
+                type="number"
+                min={0}
+                max={1.5}
+                step={0.05}
+                placeholder="Mặc định theo dạng bài"
+                value={draft.profile.temperature_override ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    profile: {
+                      ...draft.profile,
+                      temperature_override: e.target.value === "" ? null : Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </label>
           </div>
+          <label className="block space-y-1">
+            <span>
+              Hướng dẫn hệ thống tùy chỉnh ({(draft.profile.custom_system_prompt || "").length}/8000 ký tự)
+            </span>
+            <textarea
+              rows={3}
+              maxLength={8000}
+              className="field w-full"
+              value={draft.profile.custom_system_prompt || ""}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  profile: { ...draft.profile, custom_system_prompt: e.target.value },
+                })
+              }
+            />
+          </label>
           <div className="flex justify-end gap-2">
             <button type="button" className="quiet small" onClick={() => setEditing(false)}>
               Hủy
             </button>
-            <button type="submit" className="primary small" disabled={disabled}>
+            <button type="submit" className="primary small" disabled={disabled || urlUnsafe}>
               Lưu mô hình
             </button>
           </div>

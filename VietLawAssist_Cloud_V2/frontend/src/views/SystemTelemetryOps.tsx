@@ -58,10 +58,10 @@ export default function SystemTelemetryOps({
         </>
       )}
       <details>
-        <summary>Thông tin kỹ thuật</summary>
+        <summary>Thông tin vận hành</summary>
         {model.status}
-        <p>Mô hình · {model.data?.active_model || "VietLaw AI"}</p>
-        <p>Phiên bản kho luật · {data?.corpus_db?.corpus_sha256?.slice(0, 12) || "Đang đồng bộ"}</p>
+        <p>Mô hình đang phục vụ · {model.data?.active_model ? "VietLaw AI (Đám mây)" : "VietLaw AI"}</p>
+        <p>Kho dữ liệu pháp luật · {data?.corpus_db?.corpus_sha256 ? "Đã đồng bộ" : "Đang đồng bộ"}</p>
         <p>Thời gian phản hồi được ghi nhận theo từng lượt hỏi.</p>
       </details>
     </div>

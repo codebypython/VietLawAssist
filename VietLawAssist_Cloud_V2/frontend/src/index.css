@@ -853,10 +853,11 @@ a:hover .fm-arrow-nudge {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.25));
-  background: var(--bg-card, rgba(255, 255, 255, 0.7));
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
 }
 .history-search-box input {
   width: 100%;
@@ -864,14 +865,21 @@ a:hover .fm-arrow-nudge {
   background: transparent;
   outline: none;
   font-size: 0.82rem;
-  color: inherit;
+  color: var(--ink);
+}
+.history-search-box input::placeholder {
+  color: var(--sub);
 }
 .history-filter select {
   width: 100%;
-  padding: 4px 6px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.25));
-  background: var(--bg-card, rgba(255, 255, 255, 0.7));
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
   font-size: 0.8rem;
-  color: inherit;
+  color: var(--ink);
+}
+.history-filter select option {
+  background: var(--paper);
+  color: var(--ink);
 }

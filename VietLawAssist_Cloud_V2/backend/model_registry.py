@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import ipaddress
+import math
+import os
 import re
+import socket
 from typing import Any, Dict, List, Literal, Optional
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from VietLawAssist_Cloud_V2.backend.prompts import build_messages
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
@@ -15,7 +19,72 @@ from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 
 MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,47}$")
 RESERVED_MODEL_IDS = frozenset({"vietlaw-7b", "vietlaw-14b", "compare", "auto", "default", "cloud-v2"})
-_BLOCKED_METADATA_HOSTS = frozenset({"169.254.169.254", "metadata.google.internal", "metadata"})
+_BLOCKED_HOSTNAMES = frozenset({"localhost", "0.0.0.0", "169.254.169.254", "metadata.google.internal", "metadata"})
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_CONTROL_CHAR_NO_NL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_THINK_OPEN_RE = re.compile(r"^<[a-zA-Z0-9_:-]{1,28}>$")
+_THINK_CLOSE_RE = re.compile(r"^</[a-zA-Z0-9_:-]{1,27}>$")
+
+
+def _is_blocked_ip(ip_str: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return bool(
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    )
+
+
+def validate_safe_model_url(raw_url: str, *, check_dns: bool = False) -> str:
+    """Validate an external OpenAI-compatible model endpoint URL against SSRF and header/control injection."""
+    raw = str(raw_url or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    if _CONTROL_CHAR_RE.search(raw):
+        raise ValueError("Địa chỉ kết nối máy chủ chứa ký tự điều khiển không hợp lệ.")
+    parsed = urlsplit(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+        raise ValueError("Địa chỉ kết nối máy chủ phải bắt đầu bằng http:// hoặc https:// và có tên miền hợp lệ.")
+    if parsed.username or parsed.password:
+        raise ValueError("Địa chỉ kết nối máy chủ không được chứa thông tin đăng nhập (user:pass@).")
+
+    if os.getenv("VIETLAW_ALLOW_LOCAL_MODEL_URLS", "0") == "1":
+        return raw
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host in _BLOCKED_HOSTNAMES or any(host.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES):
+        raise ValueError("Địa chỉ kết nối máy chủ không được trỏ tới localhost hoặc tên miền nội bộ.")
+
+    # Reject literal IPv4/IPv6 in private/loopback/link-local ranges
+    if _is_blocked_ip(host):
+        raise ValueError("Địa chỉ kết nối máy chủ không được trỏ tới dải IP nội bộ.")
+
+    # Reject obfuscated numeric/hex/octal IPv4 literals (e.g. 2130706433, 0x7f000001)
+    try:
+        packed = socket.inet_aton(host)
+        canonical_ip = socket.inet_ntoa(packed)
+        if _is_blocked_ip(canonical_ip):
+            raise ValueError("Địa chỉ kết nối máy chủ không được trỏ tới dải IP nội bộ.")
+    except OSError:
+        pass
+
+    if check_dns:
+        try:
+            infos = socket.getaddrinfo(host, None)
+            for info in infos:
+                sockaddr = info[4]
+                if sockaddr and _is_blocked_ip(str(sockaddr[0])):
+                    raise ValueError("Địa chỉ máy chủ phân giải tới mạng nội bộ không được phép.")
+        except OSError:
+            pass
+    return raw
 
 DEFAULT_XML_4PART_SYSTEM_PROMPT = (
     "<system_instruction>\n"
@@ -35,8 +104,10 @@ DEFAULT_XML_4PART_SYSTEM_PROMPT = (
 class ModelProfile(BaseModel):
     """Per-model prompting, RAG budget, symbolic, and repair configuration."""
 
+    model_config = ConfigDict(extra="forbid")
+
     prompt_format: Literal["vietlaw_barem", "xml_context_4part", "custom_system", "raw"] = "vietlaw_barem"
-    custom_system_prompt: str = ""
+    custom_system_prompt: str = Field(default="", max_length=8000)
     use_rag: bool = True
     rag_top_k: int = Field(default=6, ge=1, le=10)
     rag_max_context_chars: int = Field(default=12000, ge=400, le=30000)
@@ -48,8 +119,48 @@ class ModelProfile(BaseModel):
     enable_guided_repair: bool = True
     enable_citation_sanitize: bool = True
     abstain_on_missing_rag: bool = True
-    think_open_tag: Optional[str] = "<think>"
-    think_close_tag: Optional[str] = "</think>"
+    think_open_tag: Optional[str] = Field(default="<think>", max_length=32)
+    think_close_tag: Optional[str] = Field(default="</think>", max_length=32)
+
+    @field_validator("custom_system_prompt", mode="before")
+    @classmethod
+    def _validate_system_prompt(cls, value: Any) -> str:
+        raw = str(value or "")
+        if _CONTROL_CHAR_NO_NL_RE.search(raw):
+            raise ValueError("Hướng dẫn hệ thống chứa ký tự điều khiển không hợp lệ.")
+        return raw
+
+    @field_validator("temperature_override", mode="before")
+    @classmethod
+    def _validate_temp(cls, value: Any) -> Optional[float]:
+        if value is None or value == "":
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Nhiệt độ sinh văn bản phải là số hợp lệ.")
+        f = float(value)
+        if not math.isfinite(f):
+            raise ValueError("Nhiệt độ sinh văn bản không hợp lệ.")
+        return f
+
+    @field_validator("think_open_tag", mode="before")
+    @classmethod
+    def _validate_think_open(cls, value: Any) -> Optional[str]:
+        if value is None or str(value).strip() == "":
+            return None
+        s = str(value).strip()
+        if not _THINK_OPEN_RE.match(s):
+            raise ValueError("Thẻ mở suy luận không hợp lệ (ví dụ: <think>).")
+        return s
+
+    @field_validator("think_close_tag", mode="before")
+    @classmethod
+    def _validate_think_close(cls, value: Any) -> Optional[str]:
+        if value is None or str(value).strip() == "":
+            return None
+        s = str(value).strip()
+        if not _THINK_CLOSE_RE.match(s):
+            raise ValueError("Thẻ đóng suy luận không hợp lệ (ví dụ: </think>).")
+        return s
 
 
 def make_xml_4part_profile() -> ModelProfile:
@@ -76,6 +187,8 @@ def make_xml_4part_profile() -> ModelProfile:
 class RegisteredModelSpec(BaseModel):
     """Registered external or team model specification stored in Ops config."""
 
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     label: str = Field(..., min_length=2, max_length=80)
     author: str = Field(default="", max_length=60)
@@ -101,19 +214,18 @@ class RegisteredModelSpec(BaseModel):
             raise ValueError("Mã mô hình này trùng với mô hình mặc định của hệ thống.")
         return raw
 
+    @field_validator("label", "author", "owner_username", "base_model", "served_model_name", "api_key", "notes", mode="before")
+    @classmethod
+    def _validate_clean_strings(cls, value: Any) -> str:
+        raw = str(value if value is not None else "")
+        if _CONTROL_CHAR_RE.search(raw):
+            raise ValueError("Thông tin mô hình chứa ký tự điều khiển hoặc xuống dòng không hợp lệ.")
+        return raw.strip()
+
     @field_validator("base_url", mode="before")
     @classmethod
     def _validate_base_url(cls, value: Any) -> str:
-        raw = str(value or "").strip().rstrip("/")
-        if not raw:
-            return ""
-        parsed = urlsplit(raw)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError("Địa chỉ kết nối máy chủ phải bắt đầu bằng http:// hoặc https:// và có tên miền hợp lệ.")
-        host = (parsed.hostname or "").lower()
-        if host in _BLOCKED_METADATA_HOSTS:
-            raise ValueError("Địa chỉ kết nối máy chủ không được trỏ tới địa chỉ nội bộ.")
-        return raw
+        return validate_safe_model_url(str(value or ""), check_dns=False)
 
     def to_public_dict(self) -> Dict[str, Any]:
         """Return serialized spec with api_key masked."""

@@ -79,7 +79,12 @@ class CloudV2Settings(BaseModel):
     strict_study_scope: bool = Field(
         default_factory=lambda: os.getenv("VIETLAW_STRICT_STUDY_SCOPE", "0") == "1"
     )
-    thread_pool_workers: int = 2
+    thread_pool_workers: int = Field(
+        default_factory=lambda: int(os.getenv("VIETLAW_THREAD_POOL_WORKERS", "12"))
+    )
+    compare_branch_timeout_sec: float = Field(
+        default_factory=lambda: float(os.getenv("VIETLAW_COMPARE_BRANCH_TIMEOUT_SEC", "90.0"))
+    )
     request_timeout_sec: float = Field(
         default_factory=lambda: float(os.getenv("VLLM_REQUEST_TIMEOUT_SEC", "120.0"))
     )

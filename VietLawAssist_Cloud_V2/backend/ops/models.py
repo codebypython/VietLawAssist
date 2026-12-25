@@ -5,10 +5,24 @@ import re
 from datetime import timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 VN_TZ = timezone(timedelta(hours=7))
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+CONTROL_CHAR_NO_NL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+
+
+def sanitize_clean_text(value: Any, *, max_length: int, allow_newlines: bool = False) -> str:
+    """Validate and trim user/admin text while rejecting control and bidi-override characters."""
+    text = str(value if value is not None else "")
+    pattern = CONTROL_CHAR_NO_NL_RE if allow_newlines else CONTROL_CHAR_RE
+    if pattern.search(text):
+        raise ValueError("Nội dung chứa ký tự điều khiển không hợp lệ.")
+    cleaned = text.strip()
+    if len(cleaned) > max_length:
+        cleaned = cleaned[:max_length].rstrip()
+    return cleaned
 
 PLAN_FREE = "FREE"
 PLAN_PLUS = "PLUS"
@@ -138,6 +152,91 @@ CONFIG_INT_BOUNDS = {
     "pro_min_limit": (1, 240),
     "pro_hr_limit": (1, 5000),
 }
+
+INTERNAL_CONFIG_KEYS = frozenset({"demo_mode_until", "demo_started_ts"})
+
+
+def _validate_strict_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Thông số '{field_name}' phải là số nguyên hợp lệ.")
+    lo, hi = CONFIG_INT_BOUNDS[field_name]
+    if value < lo or value > hi:
+        raise ValueError(f"Thông số '{field_name}' phải nằm trong khoảng từ {lo} đến {hi}.")
+    return value
+
+
+def _validate_strict_bool(value: Any, field_name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"Thông số '{field_name}' phải là giá trị đúng/sai (boolean).")
+    return value
+
+
+class AdminConfigPatch(BaseModel):
+    """Strict schema for PATCH /api/v1/admin/config (rejects unknown/internal keys and type confusion)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    per_min_session: Optional[int] = None
+    per_hour_session: Optional[int] = None
+    per_hour_ip: Optional[int] = None
+    global_day_limit: Optional[int] = None
+    register_ip_hr_limit: Optional[int] = None
+    signup_bonus_credits: Optional[int] = None
+    demo_scaledown_window: Optional[int] = None
+    default_scaledown_window: Optional[int] = None
+    gpu_7b_scaledown_window: Optional[int] = None
+    gpu_14b_scaledown_window: Optional[int] = None
+    plus_price_vnd: Optional[int] = None
+    plus_credits: Optional[int] = None
+    plus_14b_cost: Optional[int] = None
+    pro_price_vnd: Optional[int] = None
+    pro_credits: Optional[int] = None
+    pro_14b_cost: Optional[int] = None
+    pro_ab_cost: Optional[int] = None
+    usd_to_vnd_rate: Optional[int] = None
+    free_min_limit: Optional[int] = None
+    free_hr_limit: Optional[int] = None
+    free_max_sessions: Optional[int] = None
+    plus_min_limit: Optional[int] = None
+    plus_hr_limit: Optional[int] = None
+    plus_max_sessions: Optional[int] = None
+    pro_min_limit: Optional[int] = None
+    pro_hr_limit: Optional[int] = None
+
+    maintenance_mode: Optional[bool] = None
+    auto_warmup_on_focus: Optional[bool] = None
+    allow_self_register: Optional[bool] = None
+    allow_demo_seed: Optional[bool] = None
+    enable_7b_worker: Optional[bool] = None
+    enable_14b_worker: Optional[bool] = None
+    enable_ab_compare: Optional[bool] = None
+    demo_warm_14b: Optional[bool] = None
+    demo_warm_7b: Optional[bool] = None
+
+    @field_validator(*CONFIG_INT_BOUNDS.keys(), mode="before")
+    @classmethod
+    def _check_int_field(cls, value: Any, info: Any) -> Optional[int]:
+        if value is None:
+            raise ValueError(f"Thông số '{info.field_name}' không được để trống (null).")
+        return _validate_strict_int(value, info.field_name)
+
+    @field_validator(
+        "maintenance_mode",
+        "auto_warmup_on_focus",
+        "allow_self_register",
+        "allow_demo_seed",
+        "enable_7b_worker",
+        "enable_14b_worker",
+        "enable_ab_compare",
+        "demo_warm_14b",
+        "demo_warm_7b",
+        mode="before",
+    )
+    @classmethod
+    def _check_bool_field(cls, value: Any, info: Any) -> Optional[bool]:
+        if value is None:
+            raise ValueError(f"Thông số '{info.field_name}' không được để trống (null).")
+        return _validate_strict_bool(value, info.field_name)
 
 
 class OpsError(Exception):

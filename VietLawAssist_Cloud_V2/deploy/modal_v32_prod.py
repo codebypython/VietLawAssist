@@ -211,10 +211,15 @@ if _MODAL_AVAILABLE:
 
             @modal.method()
             def encode_query(self, query: str) -> List[float]:
+                import threading
                 import torch
 
                 self._ensure_neural_rag()
-                with torch.inference_mode():
+                infer_lock = getattr(self, "_gpu_infer_lock", None)
+                if infer_lock is None:
+                    infer_lock = threading.Lock()
+                    self._gpu_infer_lock = infer_lock
+                with infer_lock, torch.inference_mode():
                     encoded = self._bge_tok(
                         [query], padding=True, truncation=True, max_length=1024, return_tensors="pt"
                     ).to("cuda")
@@ -225,14 +230,19 @@ if _MODAL_AVAILABLE:
 
             @modal.method()
             def rerank_passages(self, query: str, passages: List[str]) -> List[float]:
+                import threading
                 import torch
 
                 if not passages:
                     return []
                 self._ensure_neural_rag()
+                infer_lock = getattr(self, "_gpu_infer_lock", None)
+                if infer_lock is None:
+                    infer_lock = threading.Lock()
+                    self._gpu_infer_lock = infer_lock
                 scores: List[float] = []
                 batch_size = 16
-                with torch.inference_mode():
+                with infer_lock, torch.inference_mode():
                     for start in range(0, len(passages), batch_size):
                         batch = list(passages[start : start + batch_size])
                         pairs = [(query, p) for p in batch]
@@ -327,6 +337,7 @@ if _MODAL_AVAILABLE:
         timeout=300,
         volumes={"/vol": vol},
     )
+    @modal.concurrent(max_inputs=6)
     class VietLaw14BWorker(
         _build_worker_base(
             awq_path=AWQ_14B_PATH,
@@ -347,6 +358,7 @@ if _MODAL_AVAILABLE:
         timeout=300,
         volumes={"/vol": vol},
     )
+    @modal.concurrent(max_inputs=10)
     class VietLaw7BWorker(
         _build_worker_base(
             awq_path=AWQ_7B_PATH,
@@ -470,7 +482,7 @@ if _MODAL_AVAILABLE:
         max_containers=1,
         buffer_containers=0,
         scaledown_window=180,
-        timeout=180,
+        timeout=240,
         secrets=[
             modal.Secret.from_name(ADMIN_SECRET_NAME),
             modal.Secret.from_name(SESSION_SECRET_NAME),
@@ -604,11 +616,38 @@ if _MODAL_AVAILABLE:
             except Exception:
                 pass
 
+        def _sync_scaledown_windows(cfg: Dict[str, Any]) -> None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            try:
+                demo_active = float(cfg.get("demo_mode_until") or 0.0) > time.time()
+                demo_win = int(cfg.get("demo_scaledown_window", 300))
+                win_14b = int(cfg.get("gpu_14b_scaledown_window", 360))
+                win_7b = int(cfg.get("gpu_7b_scaledown_window", 120))
+                warm_14b = demo_active and bool(cfg.get("demo_warm_14b", True))
+                warm_7b = demo_active and bool(cfg.get("demo_warm_7b", False))
+                with ThreadPoolExecutor(max_workers=2) as ex:
+                    f14 = ex.submit(
+                        worker_14b_cls.update_autoscaler,
+                        min_containers=1 if warm_14b else 0,
+                        scaledown_window=demo_win if warm_14b else win_14b,
+                    )
+                    f7 = ex.submit(
+                        worker_7b_cls.update_autoscaler,
+                        min_containers=1 if warm_7b else 0,
+                        scaledown_window=demo_win if warm_7b else win_7b,
+                    )
+                    f14.result()
+                    f7.result()
+            except Exception:
+                pass
+
         register_ops_routes(
             fastapi_app,
             ops_store,
             trigger_warmup=_trigger_warmup,
             set_demo_mode=_set_demo_mode,
+            on_config_updated=_sync_scaledown_windows,
         )
         return fastapi_app
 

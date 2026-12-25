@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, Copy, GitCompareArrows, HelpCircle, LoaderCircle, RefreshCw, Scale, ThumbsDown, ThumbsUp, Zap } from "lucide-react";
+import { ArrowUpRight, BookOpen, Check, Copy, FileText, GitCompareArrows, HelpCircle, LoaderCircle, RefreshCw, Scale, ThumbsDown, ThumbsUp } from "lucide-react";
 import LegalMarkdownRenderer, { prepareMarkdown } from "@/components/LegalMarkdownRenderer";
 import ProvenanceInspector from "@/components/ProvenanceInspector";
 import { Recovery } from "./Recovery";
@@ -12,14 +12,16 @@ import { AnswerActions } from "@/components/AnswerActions";
 import { answerClipboardHtml, answerPlainText, answerSnapshot } from "@/components/answer-document";
 import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-origin";
 import { annotate, assess } from "@/context/evidence";
+import { modeLabel, stripInlineMarkdown } from "@/lib/displayLabels";
 import { CitationPanel, showCitation, type OpenSource } from "./CitationPanel";
 import { friendlySourceLabel, isTextbookSourceId } from "./citation-label";
-import { focusEditor, modes } from "./constants";
+import { focusEditor } from "./constants";
 import { readAhead, locationLabel } from "@/context/article-lookup";
 import { AnswerSection, EvidenceSummary, Understanding } from "./AnswerSections";
 import { ExamOverview } from "./ExamOverview";
 import WhatIfPanel from "./WhatIfPanel";
 import CompareDisplay from "./CompareDisplay";
+import SolutionReaderModal from "./SolutionReaderModal";
 
 const outcomes: Record<string, string> = {
   clarification: "Cần bổ sung dữ kiện",
@@ -322,7 +324,7 @@ function Clarify({ mode }: { mode: string }) {
 // controls that need it, so a keystroke doesn't rebuild each table and source.
 export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest }: AnswerProps) {
   const { active, submitFollowUp, cannotSend } = useWorkspaceSessions();
-  const [viewMode, setViewMode] = useState<"full" | "quick">("full");
+  const [readerOpen, setReaderOpen] = useState(false);
   const [whatIfOpen, setWhatIfOpen] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
   const evidence = useMemo(() => annotate(t), [t]);
@@ -388,14 +390,34 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
   const caution = scopeOnly || references
     ? null
     : outcomes[outcome] || null;
+  const isCompareTurn = Boolean(t.compareProgress || t.compareResult);
   const mode = t.telemetry?.mode || t.provenance?.mode || t.mode;
   const structured = Boolean(interpretation || coverage);
-  const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly;
+  const showDetails = t.state !== "waiting" && Boolean(t.answer) && !scopeOnly && !isCompareTurn;
   const legalUpdateNotice = t.state === "done" ? t.provenance?.legal_update_notice : undefined;
-  const hasQuickSummary = Boolean(t.provenance?.quick_summary) && !scopeOnly;
-  const showQuickCard = t.state === "done" && viewMode === "quick" && hasQuickSummary;
   const hasSources =
     evidence.sources.length > 0 || (t.provenance?.verified_parts?.source_ids?.length ?? 0) > 0;
+  const plainSummaryExcerpt = useMemo(() => {
+    if (!t.answer) return "";
+    const clean = stripInlineMarkdown(t.answer);
+    if (clean.length <= 240) return clean;
+    const cut = clean.slice(0, 236).replace(/\s+\S*$/, "").trimEnd();
+    return (cut || clean.slice(0, 236)) + "…";
+  }, [t.answer]);
+  const wordCount = useMemo(() => {
+    if (!t.answer) return 0;
+    return t.answer.trim().split(/\s+/).filter(Boolean).length;
+  }, [t.answer]);
+  const verifiedBadge =
+    !references && (math || law || statement)
+      ? math
+        ? mode === "CRIMINAL_AGE"
+          ? "Đã kiểm tra tuổi"
+          : "Phép tính đã kiểm chứng"
+        : statement
+          ? "Đã kiểm tra nhận định"
+          : "Đã đối chiếu nguồn"
+      : undefined;
   const answerBody = t.answer ? (
     <div id={copyRootId} className="answer-body">
       <LegalMarkdownRenderer
@@ -419,38 +441,24 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
       {t.query && <div className="question">{t.query}</div>}
       <div className="reply-head">
         <span className="mini-logo">V</span> VietLaw{" "}
-        <span className="sub">{exam ? "Đề nhiều câu, ý" : modes[mode] || "Pháp luật đại cương"}</span>
+        <span className="sub">{exam ? "Đề nhiều câu, ý" : modeLabel(mode)}</span>
       </div>
-      {t.state === "waiting" && <Waiting turn={t} open={open} />}
+      {t.state === "waiting" && !isCompareTurn && <Waiting turn={t} open={open} />}
       {t.state === "failed" && (
         <FailedTurn turn={t} open={open} latest={latest} />
       )}
       <div id={rootId} className="document-body">
-        {t.state === "done" && t.compareResult ? (
-          <CompareDisplay compare={t.compareResult} />
-        ) : t.state === "done" && t.answer && !scopeOnly ? (
-          <div className="answer-toolbar" data-no-export>
-            <div className="view-mode-bar" role="group" aria-label="Chế độ xem lời giải">
-              <button
-                type="button"
-                className={"view-mode-pill " + (viewMode === "quick" ? "active" : "")}
-                onClick={() => setViewMode("quick")}
-              >
-                <Zap size={14} /> Kết luận nhanh
-              </button>
-              <button
-                type="button"
-                className={"view-mode-pill " + (viewMode === "full" ? "active" : "")}
-                onClick={() => setViewMode("full")}
-              >
-                <BookOpen size={14} /> Lời giải đầy đủ theo barem
-              </button>
-            </div>
-            {!references && origin && <span className="answer-origin sub">{origin}</span>}
-          </div>
-        ) : (
-          !references && origin && <p className="answer-origin sub" data-no-export>{origin}</p>
-        )}
+        {isCompareTurn ? (
+          <CompareDisplay
+            compare={t.compareResult}
+            progress={t.compareProgress}
+            autoOpen={latest && t.state === "waiting"}
+            openSource={open}
+            originalQuestion={t.query}
+          />
+        ) : !references && origin ? (
+          <p className="answer-origin sub" data-no-export>{origin}</p>
+        ) : null}
         {showDetails && legalUpdateNotice && (
           <p className="sub" data-no-export>
             {legalUpdateNotice}
@@ -474,7 +482,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             Đã nhận phản hồi.
           </span>
         )}
-        {t.state === "done" && t.answer && exam && (
+        {!isCompareTurn && t.state === "done" && t.answer && exam && (
           <ExamOverview
             exam={exam}
             query={t.query}
@@ -483,106 +491,133 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
             open={open}
           />
         )}
-        {showQuickCard && t.provenance?.quick_summary && (
-          <section className="solution-card quick-summary-card focused" aria-label="Kết luận nhanh" data-no-export>
-            <div className="quick-summary-head">
-              <strong>Kết luận nhanh</strong>
-              <button type="button" className="quiet small" onClick={() => setViewMode("full")}>
-                Mở lời giải đầy đủ theo barem
-              </button>
-            </div>
-            {t.provenance.quick_summary.verdict && (
-              <p className="quick-summary-verdict">
-                {t.provenance.quick_summary.verdict.includes("TỪ CHỐI TRẢ LỜI")
-                  ? "Chưa đủ căn cứ pháp lý hoặc nằm ngoài phạm vi môn Pháp luật Đại cương."
-                  : t.provenance.quick_summary.verdict}
-              </p>
-            )}
-            {t.provenance.quick_summary.key_points.length > 0 && (
-              <ul className="quick-summary-points">
-                {t.provenance.quick_summary.key_points.map((pt, idx) => (
-                  <li key={idx}>{pt}</li>
-                ))}
-              </ul>
-            )}
-            {t.provenance.quick_summary.legal_basis.length > 0 && (
-              <div className="quick-summary-basis">
-                <span>Căn cứ:</span>
-                {t.provenance.quick_summary.legal_basis.map((cid) => {
-                  const tbHit = allHits.find((h) => (h.doc_id === cid || h.article_id === cid) && h.doc_type !== "article" && h.article_number == null);
-                  const isTb = isTextbookSourceId(cid, allHits);
-                  return (
-                    <button
-                      key={cid}
-                      type="button"
-                      className="citation-chip"
-                      onClick={() =>
-                        open(
-                          tbHit
-                            ? { studyNote: tbHit, asOf }
-                            : isTb
-                              ? { studyNote: { doc_id: cid, doc_type: "textbook", title: friendlySourceLabel(cid, allHits), content: "Tài liệu giáo trình được dùng để đối chiếu luận điểm." }, asOf }
-                              : { articleId: cid, asOf },
-                        )
-                      }
-                    >
-                      {friendlySourceLabel(cid, allHits)}
-                    </button>
-                  );
-                })}
+        {!isCompareTurn && t.state === "waiting" && answerBody && (
+          <section className="solution-card" aria-label="Đang soạn lời giải">
+            <header className="solution-card-head" data-no-export>
+              <div className="solution-card-heading">
+                <span className="solution-card-title">
+                  {t.stage === "verifying" ? "Đang kiểm chứng điều luật..." : "Đang soạn lời giải trực tiếp..."}
+                </span>
               </div>
-            )}
+              <button
+                type="button"
+                className="solution-copy-btn"
+                onClick={() => setReaderOpen(true)}
+              >
+                <BookOpen size={14} /> Mở xem trực tiếp
+              </button>
+            </header>
+            <div className="solution-card-body max-h-44 overflow-hidden">{answerBody}</div>
           </section>
         )}
-        {!showQuickCard && answerBody && (
-          t.state === "waiting" ? (
-            <section className="solution-card" aria-label="Đang soạn lời giải">
-              <header className="solution-card-head" data-no-export>
-                <div className="solution-card-heading">
-                  <span className="solution-card-title">
-                    {t.stage === "verifying" ? "Đang kiểm chứng điều luật..." : "Đang soạn lời giải trực tiếp..."}
-                  </span>
-                </div>
-              </header>
+        {!isCompareTurn && t.state === "done" && t.answer && scopeOnly && answerBody}
+        {!isCompareTurn && t.state === "done" && t.answer && !scopeOnly && (
+          <>
+            {/* Hidden exportable body so Copy / Word / PDF work seamlessly before opening the modal */}
+            <div className="sr-only" aria-hidden="true">
               {answerBody}
-            </section>
-          ) : !scopeOnly && t.state === "done" ? (
-            <section className="solution-card" aria-label="Lời giải hoàn chỉnh">
-              <header className="solution-card-head" data-no-export>
-                <div className="solution-card-heading">
-                  <span className="solution-card-title">
-                    {references ? "Tài liệu đối chiếu" : "Lời giải hoàn chỉnh"}
-                  </span>
-                  <span className="solution-mode-pill">
-                    {exam ? "Đề nhiều câu" : modes[mode] || "Pháp luật đại cương"}
-                  </span>
-                  {!references && (math || law || statement) && (
-                    <span className="solution-verified-pill">
-                      {math
-                        ? mode === "CRIMINAL_AGE"
-                          ? "Đã kiểm tra tuổi"
-                          : "Phép tính đã kiểm chứng"
-                        : statement
-                          ? "Đã kiểm tra nhận định"
-                          : "Đã đối chiếu nguồn"}
-                    </span>
-                  )}
+            </div>
+
+            {/* Inline Analysis & Citations */}
+            <section className="solution-card quick-summary-card focused" aria-label="Phân tích và dẫn chứng" data-no-export>
+              <div className="quick-summary-head">
+                <strong>Phân tích &amp; Tóm tắt trọng tâm</strong>
+                <span className="solution-mode-pill">{exam ? "Đề nhiều câu" : modeLabel(mode)}</span>
+              </div>
+              {t.provenance?.quick_summary?.verdict ? (
+                <p className="quick-summary-verdict">
+                  {t.provenance.quick_summary.verdict.includes("TỪ CHỐI TRẢ LỜI")
+                    ? "Chưa đủ căn cứ pháp lý hoặc nằm ngoài phạm vi môn Pháp luật Đại cương."
+                    : t.provenance.quick_summary.verdict}
+                </p>
+              ) : (
+                plainSummaryExcerpt && <p className="quick-summary-verdict">{plainSummaryExcerpt}</p>
+              )}
+              {(t.provenance?.quick_summary?.key_points?.length ?? 0) > 0 && (
+                <ul className="quick-summary-points">
+                  {t.provenance!.quick_summary!.key_points.map((pt, idx) => (
+                    <li key={idx}>{pt}</li>
+                  ))}
+                </ul>
+              )}
+              {(t.provenance?.quick_summary?.legal_basis?.length ?? 0) > 0 && (
+                <div className="quick-summary-basis">
+                  <span>Dẫn chứng:</span>
+                  {t.provenance!.quick_summary!.legal_basis.map((cid) => {
+                    const tbHit = allHits.find((h) => (h.doc_id === cid || h.article_id === cid) && h.doc_type !== "article" && h.article_number == null);
+                    const isTb = isTextbookSourceId(cid, allHits);
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        className="citation-chip"
+                        onClick={() =>
+                          open(
+                            tbHit
+                              ? { studyNote: tbHit, asOf }
+                              : isTb
+                                ? { studyNote: { doc_id: cid, doc_type: "textbook", title: friendlySourceLabel(cid, allHits), content: "Tài liệu giáo trình được dùng để đối chiếu luận điểm." }, asOf }
+                                : { articleId: cid, asOf },
+                          )
+                        }
+                      >
+                        {friendlySourceLabel(cid, allHits)}
+                      </button>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  className="solution-copy-btn"
-                  onClick={() => void copyOnlySolution()}
-                >
-                  {copiedCard ? <><Check size={14} /> Đã sao chép</> : <><Copy size={14} /> Sao chép lời giải</>}
-                </button>
-              </header>
-              <div className="solution-card-body">{answerBody}</div>
+              )}
             </section>
-          ) : (
-            answerBody
-          )
+
+            {/* 1-row clickable Solution Trigger Bar */}
+            <div className="solution-trigger-card" data-no-export>
+              <button
+                type="button"
+                className="solution-trigger-main"
+                onClick={() => setReaderOpen(true)}
+              >
+                <span className="solution-trigger-icon">
+                  <FileText size={18} />
+                </span>
+                <span className="solution-trigger-text">
+                  <strong>{references ? "Tài liệu đối chiếu" : "Lời giải hoàn chỉnh"}</strong>
+                  <span className="sub">
+                    Bấm để mở trang đọc đầy đủ{wordCount > 0 ? ` (~${wordCount} từ)` : ""}, dễ đọc &amp; chép tay ra giấy
+                  </span>
+                </span>
+                {verifiedBadge && <span className="solution-verified-pill">{verifiedBadge}</span>}
+                <span className="solution-trigger-cta">
+                  Mở toàn trang <ArrowUpRight size={15} />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="solution-copy-btn shrink-0"
+                onClick={() => void copyOnlySolution()}
+              >
+                {copiedCard ? <><Check size={14} /> Đã sao chép</> : <><Copy size={14} /> Sao chép</>}
+              </button>
+            </div>
+          </>
         )}
-        {showDetails && !showQuickCard && (
+        <SolutionReaderModal
+          open={readerOpen}
+          onClose={() => setReaderOpen(false)}
+          title={references ? "Tài liệu đối chiếu" : "Lời giải hoàn chỉnh"}
+          mode={mode}
+          badge={verifiedBadge}
+          markdown={evidence.markdown}
+          preview={evidence.preview}
+          originalQuestion={t.query}
+          exportTitle={
+            references
+              ? [origin, t.query.slice(0, 100)].filter(Boolean).join(" · ")
+              : t.query.slice(0, 100) || "Lời giải VietLaw"
+          }
+          citationsNode={hasSources ? citations : undefined}
+          onCitationClick={showReference}
+        />
+        {showDetails && (
           <div className="answer-support-group">
             {hasSources && (
               <AnswerSection title="Nguồn và căn cứ" badge={evidence.sources.length || undefined}>
@@ -636,7 +671,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
                             <Scale size={12} />
                             {isTb ? "Giáo trình" : "Điều luật"} · {friendlySourceLabel(cl.source_id, allHits)}
                           </span>
-                          <span className="claim-text">{cl.claim}</span>
+                          <span className="claim-text">{stripInlineMarkdown(cl.claim)}</span>
                         </button>
                       </li>
                     );
@@ -653,7 +688,7 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           </div>
         )}
       </div>
-      {t.state !== "waiting" && t.answer && (
+      {t.state !== "waiting" && t.answer && !isCompareTurn && (
         <>
           {outcome !== "abstain" && outcome !== "error" && (
             <>

@@ -78,7 +78,7 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
             <div className="rounded border p-3">
               <div className="sub text-xs">Tỷ lệ sử dụng mô hình ({data.business_analytics.model_usage.total} lượt)</div>
               <div className="mt-1 text-sm font-semibold">
-                7B: {data.business_analytics.model_usage.pct_7b}% · 14B: {data.business_analytics.model_usage.pct_14b}% · A/B:{" "}
+                7B: {data.business_analytics.model_usage.pct_7b}% · 14B: {data.business_analytics.model_usage.pct_14b}% · So sánh:{" "}
                 {data.business_analytics.model_usage.pct_compare}%
               </div>
               <div className="sub text-xs">

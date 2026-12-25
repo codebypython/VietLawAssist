@@ -1,74 +1,88 @@
-import { AlertTriangle, Clock, Download, Scale, ShieldCheck, Sparkles, Zap } from "lucide-react";
-import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
-import type { CompareResult, CompareSide } from "@/api/types";
-import { promptFormatLabel, symbolicStatusLabel } from "@/lib/displayLabels";
-import { modes } from "./constants";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Clock,
+  Download,
+  LayoutGrid,
+  LoaderCircle,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import type { CompareProgress, CompareResult, CompareSide } from "@/api/types";
+import { modeLabel, promptFormatLabel } from "@/lib/displayLabels";
+import type { OpenSource } from "./CitationPanel";
+import CompareStageModal, { type CompareStageCardItem } from "./CompareStageModal";
+import SolutionReaderModal from "./SolutionReaderModal";
 
-function SideColumn({
-  side,
-  accent,
-  icon,
+export default function CompareDisplay({
+  compare,
+  progress,
+  autoOpen = false,
+  originalQuestion,
 }: {
-  side: CompareSide;
-  accent: "standard" | "pro" | "team" | "error";
-  icon: JSX.Element;
+  compare?: CompareResult;
+  progress?: CompareProgress;
+  autoOpen?: boolean;
+  openSource?: OpenSource;
+  originalQuestion?: string;
 }) {
-  const borderClass =
-    accent === "error"
-      ? "border-rose-400/40 bg-rose-500/5"
-      : accent === "pro"
-        ? "border-emerald-400/40 bg-emerald-500/5"
-        : accent === "team"
-          ? "border-sky-400/40 bg-sky-500/5"
-          : "border-white/15 bg-black/15";
+  const [stageOpen, setStageOpen] = useState(false);
+  const [readerModelKey, setReaderModelKey] = useState<string | null>(null);
+  const didAutoOpenRef = useRef(false);
 
-  return (
-    <div className={`flex flex-col rounded-xl border p-4 ${borderClass}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-sm">
-          {icon}
-          {side.model_label}
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          {side.prompt_format && (
-            <span className="rounded bg-white/10 px-2 py-0.5 text-[10px]">
-              {promptFormatLabel(side.prompt_format)}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5">
-            <Clock size={11} /> {(side.latency_ms / 1000).toFixed(2)}s
-          </span>
-          <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5">
-            <ShieldCheck size={11} /> {side.verified_citations_count}/{side.total_citations_count} căn cứ
-          </span>
-          {side.symbolic_status && side.symbolic_status !== "NOT_APPLICABLE" && (
-            <span className="rounded bg-white/10 px-2 py-0.5">{symbolicStatusLabel(side.symbolic_status)}</span>
-          )}
-        </div>
-      </div>
-      <div className="answer-body mt-3 text-sm">
-        <LegalMarkdownRenderer content={side.answer || ""} />
-      </div>
-    </div>
-  );
-}
+  useEffect(() => {
+    if (autoOpen && !didAutoOpenRef.current) {
+      didAutoOpenRef.current = true;
+      setStageOpen(true);
+    }
+  }, [autoOpen]);
 
-export default function CompareDisplay({ compare }: { compare: CompareResult }) {
-  const sides =
-    compare.results && compare.results.length >= 2
-      ? compare.results
-      : [compare.left_7b, compare.right_14b];
+  const query = compare?.query ?? progress?.query ?? originalQuestion ?? "";
+  const mode = compare?.mode ?? progress?.mode ?? "AUTO";
+  const modeText = modeLabel(mode);
 
-  const modeLabel = modes[compare.mode] || "Pháp luật đại cương";
+  const items: CompareStageCardItem[] = useMemo(() => {
+    if (compare) {
+      const sides =
+        compare.results && compare.results.length >= 2
+          ? compare.results
+          : [compare.left_7b, compare.right_14b];
+      return sides.map((s) => ({
+        stub: {
+          model_key: s.model_key,
+          model_label: s.model_label,
+          prompt_format: s.prompt_format,
+        },
+        side: s,
+      }));
+    }
+    if (progress) {
+      return progress.branches.map((b) => ({
+        stub: b,
+        side: progress.sides[b.model_key],
+      }));
+    }
+    return [];
+  }, [compare, progress]);
+
+  const completedSides = items
+    .map((item) => item.side)
+    .filter((s): s is CompareSide => Boolean(s));
+
+  const selectedSide = completedSides.find((s) => s.model_key === readerModelKey) ?? null;
 
   function exportMarkdownReport() {
+    if (!completedSides.length) return;
     const lines = [
-      `# Báo cáo So sánh ${sides.length} mô hình VietLawAssist`,
-      `- **Câu hỏi:** ${compare.query}`,
-      `- **Dạng bài nhận diện:** ${modeLabel}`,
+      `# Báo cáo So sánh ${items.length} mô hình VietLawAssist`,
+      `- **Câu hỏi:** ${query}`,
+      `- **Dạng bài nhận diện:** ${modeText}`,
       ``,
     ];
-    sides.forEach((s, idx) => {
+    completedSides.forEach((s, idx) => {
       lines.push(
         `## ${idx + 1}. ${s.model_label} (${(s.latency_ms / 1000).toFixed(2)}s · ${s.verified_citations_count}/${s.total_citations_count} căn cứ · ${promptFormatLabel(s.prompt_format)})`,
         s.answer || "",
@@ -79,39 +93,127 @@ export default function CompareDisplay({ compare }: { compare: CompareResult }) 
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `VietLaw-Compare-${sides.length}M-${new Date().toISOString().slice(0, 10)}.md`;
+    a.download = `VietLaw-Compare-${items.length}M-${new Date().toISOString().slice(0, 10)}.md`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const gridClass = sides.length === 3 ? "grid gap-3 lg:grid-cols-3" : "grid gap-3 lg:grid-cols-2";
+  const allDone = items.length > 0 && completedSides.length === items.length;
 
   return (
-    <div className="mt-2 space-y-3" data-testid="ab-compare-display">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold">
-          <Scale size={14} /> So sánh song song {sides.length} mô hình · Dạng bài: <strong>{modeLabel}</strong>
-        </span>
-        <button type="button" className="soft small" onClick={exportMarkdownReport}>
-          <Download size={12} /> Xuất báo cáo so sánh (.md)
-        </button>
+    <div className="compare-summary-card" data-testid="ab-compare-display">
+      <div className="compare-summary-head">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-sm">
+            <Scale size={15} /> So sánh {items.length} mô hình
+          </span>
+          <span className="solution-mode-pill">{modeText}</span>
+          {!allDone && (
+            <span className="compare-tft-progress-pill">
+              <LoaderCircle size={12} className="animate-spin" />
+              Đã xong {completedSides.length}/{items.length}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className="primary small"
+            onClick={() => setStageOpen(true)}
+          >
+            <LayoutGrid size={14} /> Mở bảng so sánh kiểu thẻ ({items.length})
+          </button>
+          <button
+            type="button"
+            className="soft small"
+            disabled={!completedSides.length}
+            onClick={exportMarkdownReport}
+          >
+            <Download size={13} /> Xuất báo cáo (.md)
+          </button>
+        </div>
       </div>
-      <div className={gridClass}>
-        {sides.map((side) => {
-          const isErr = side.status === "error";
-          const isPro = side.model_key === "vietlaw-14b";
-          const isStd = side.model_key === "vietlaw-7b";
-          const accent = isErr ? "error" : isPro ? "pro" : isStd ? "standard" : "team";
-          const icon = isErr ? (
-            <AlertTriangle size={14} />
-          ) : isPro ? (
-            <Sparkles size={14} />
-          ) : (
-            <Zap size={14} />
+
+      <div className="compare-summary-pills">
+        {items.map(({ stub, side }) => {
+          const isErr = side?.status === "error";
+          const isPro = stub.model_key === "vietlaw-14b";
+          return (
+            <button
+              key={stub.model_key}
+              type="button"
+              disabled={!side || isErr}
+              className={"compare-model-pill" + (isErr ? " error" : side ? " ready" : " pending")}
+              onClick={() => {
+                if (side && !isErr) setReaderModelKey(stub.model_key);
+              }}
+              title={side && !isErr ? "Bấm để đọc toàn trang lời giải này" : undefined}
+            >
+              <span className="compare-model-pill-name">
+                {isErr ? (
+                  <AlertTriangle size={13} />
+                ) : isPro ? (
+                  <Sparkles size={13} />
+                ) : (
+                  <Zap size={13} />
+                )}
+                {side?.model_label || stub.model_label}
+              </span>
+              {side ? (
+                <span className="compare-model-pill-stats">
+                  <Clock size={11} /> {(side.latency_ms / 1000).toFixed(1)}s ·{" "}
+                  <ShieldCheck size={11} /> {side.verified_citations_count}/{side.total_citations_count}
+                  {!isErr && <ArrowUpRight size={12} />}
+                </span>
+              ) : (
+                <span className="compare-model-pill-stats">
+                  <LoaderCircle size={11} className="animate-spin" /> Đang xử lý…
+                </span>
+              )}
+            </button>
           );
-          return <SideColumn key={side.model_key} side={side} accent={accent} icon={icon} />;
         })}
       </div>
+
+      <CompareStageModal
+        open={stageOpen}
+        onClose={() => setStageOpen(false)}
+        query={query}
+        mode={mode}
+        retrievalDone={compare ? true : Boolean(progress?.retrievalDone)}
+        evidenceCount={progress?.evidenceCount}
+        items={items}
+        onSelectForReading={(key) => {
+          setStageOpen(false);
+          setReaderModelKey(key);
+        }}
+        onExportMarkdown={exportMarkdownReport}
+      />
+
+      {selectedSide && (
+        <SolutionReaderModal
+          open={Boolean(selectedSide)}
+          onClose={() => setReaderModelKey(null)}
+          onBackToCompare={() => {
+            setReaderModelKey(null);
+            setStageOpen(true);
+          }}
+          title={selectedSide.model_label}
+          mode={selectedSide.mode || mode}
+          badge={`${(selectedSide.latency_ms / 1000).toFixed(2)}s · ${selectedSide.verified_citations_count}/${selectedSide.total_citations_count} căn cứ`}
+          markdown={selectedSide.answer || ""}
+          originalQuestion={query}
+          exportTitle={`${selectedSide.model_label} · ${query.slice(0, 80)}`}
+          compareSwitchers={completedSides
+            .filter((s) => s.status !== "error")
+            .map((s) => ({
+              key: s.model_key,
+              label: s.model_label,
+              active: s.model_key === selectedSide.model_key,
+              onSelect: () => setReaderModelKey(s.model_key),
+            }))}
+        />
+      )}
     </div>
   );
 }

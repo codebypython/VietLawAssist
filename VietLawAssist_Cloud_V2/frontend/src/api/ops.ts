@@ -436,6 +436,22 @@ export const opsApi = {
       },
     );
   },
+  adminRevokeUserSessions(username: string) {
+    return opsFetch<{ ok: boolean; user: OpsUser }>(
+      `/api/v1/admin/users/${encodeURIComponent(username)}/revoke-sessions`,
+      {
+        method: "POST",
+      },
+    );
+  },
+  adminDeleteUser(username: string) {
+    return opsFetch<{ ok: boolean; username: string; deleted: boolean; previous_plan: string; previous_credits: number }>(
+      `/api/v1/admin/users/${encodeURIComponent(username)}`,
+      {
+        method: "DELETE",
+      },
+    );
+  },
   adminListModels() {
     return opsFetch<{ builtin: CatalogModel[]; custom_models: RegisteredModelSpec[] }>("/api/v1/admin/models");
   },

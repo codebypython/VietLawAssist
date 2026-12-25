@@ -7,10 +7,12 @@ from http.cookies import SimpleCookie
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.responses import JSONResponse
 
+from .model_registry import validate_safe_model_url
 from .ops.models import (
+    ALL_PERMISSIONS,
     PERM_MANAGE_ALL_MODELS,
     PERM_MANAGE_BILLING,
     PERM_MANAGE_CONFIG,
@@ -20,6 +22,9 @@ from .ops.models import (
     PERM_USE_TEAM_MODELS,
     PERM_VIEW_ANALYTICS,
     PERM_VIEW_DASHBOARD,
+    ROLE_SUPER_ADMIN,
+    AdminConfigPatch,
+    sanitize_clean_text,
 )
 from .ops_store import MODEL_7B, MODEL_14B, MODEL_COMPARE, OpsError, OpsStore
 from .security import extract_client_ip, verify_admin_origin, verify_csrf_scope, verify_user_csrf
@@ -29,44 +34,131 @@ ADMIN_COOKIE = "vietlaw_admin_session"
 _MODEL_ADMIN_PATHS = frozenset({"/api/v1/model/wake", "/api/v1/model/switch", "/api/v1/model/stop"})
 
 
+def _check_non_blank_password(value: Any, *, min_len: int = 6, max_len: int = 128) -> str:
+    pw = str(value if value is not None else "")
+    if not pw.strip() or len(pw) < min_len or len(pw) > max_len:
+        raise ValueError(f"Mật khẩu phải dài {min_len}–{max_len} ký tự và không chỉ gồm khoảng trắng.")
+    if any(ch in pw for ch in ("\x00", "\r", "\n")):
+        raise ValueError("Mật khẩu chứa ký tự điều khiển không hợp lệ.")
+    return pw
+
+
 class AuthCredentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     username: str = Field(..., min_length=3, max_length=32)
     password: str = Field(..., min_length=6, max_length=128)
 
+    @field_validator("password", mode="before")
+    @classmethod
+    def _v_pw(cls, v: Any) -> str:
+        return _check_non_blank_password(v, min_len=6, max_len=128)
+
 
 class AdminLoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     password: str = Field(..., min_length=1, max_length=256)
     username: Optional[str] = Field(default=None, max_length=32)
 
+    @field_validator("password", mode="before")
+    @classmethod
+    def _v_pw(cls, v: Any) -> str:
+        return _check_non_blank_password(v, min_len=1, max_len=256)
+
 
 class ChangePasswordBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=6, max_length=128)
 
+    @field_validator("new_password", mode="before")
+    @classmethod
+    def _v_new_pw(cls, v: Any) -> str:
+        return _check_non_blank_password(v, min_len=6, max_len=128)
+
 
 class SetUserRoleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     role: str = Field(..., pattern=r"^(student|reviewer|team_member|super_admin)$")
     permissions: Optional[list[str]] = None
 
+    @field_validator("permissions")
+    @classmethod
+    def _v_perms(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        if v is None:
+            return None
+        if len(v) > len(ALL_PERMISSIONS):
+            raise ValueError("Danh sách quyền vượt quá giới hạn cho phép.")
+        bad = [p for p in v if p not in ALL_PERMISSIONS]
+        if bad:
+            raise ValueError(f"Quyền không hợp lệ: {', '.join(bad[:5])}.")
+        return list(dict.fromkeys(v))
+
 
 class AdminCreateUserBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     username: str = Field(..., min_length=3, max_length=32)
     password: str = Field(..., min_length=6, max_length=128)
     initial_credits: int = Field(default=10, ge=0, le=10000)
     note: str = Field(default="Admin tạo tài khoản", max_length=120)
 
+    @field_validator("password", mode="before")
+    @classmethod
+    def _v_pw(cls, v: Any) -> str:
+        return _check_non_blank_password(v, min_len=6, max_len=128)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _v_note(cls, v: Any) -> str:
+        return sanitize_clean_text(v or "Admin tạo tài khoản", max_length=120)
+
 
 class TopupBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     delta: int = Field(..., ge=-10000, le=10000)
     note: str = Field(default="", max_length=120)
 
+    @field_validator("delta")
+    @classmethod
+    def _v_delta(cls, v: int) -> int:
+        if v == 0:
+            raise ValueError("Số lượt điều chỉnh phải khác 0.")
+        return v
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _v_note(cls, v: Any) -> str:
+        return sanitize_clean_text(v or "", max_length=120)
+
 
 class UpdateUserBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     locked: Optional[bool] = None
     new_password: Optional[str] = Field(default=None, min_length=6, max_length=128)
 
+    @field_validator("new_password", mode="before")
+    @classmethod
+    def _v_pw(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        return _check_non_blank_password(v, min_len=6, max_len=128)
+
+    @model_validator(mode="after")
+    def _require_any_field(self) -> "UpdateUserBody":
+        if self.locked is None and self.new_password is None:
+            raise ValueError("Cần cung cấp ít nhất một trường cập nhật (khóa tài khoản hoặc mật khẩu mới).")
+        return self
+
 
 class DemoModeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     enabled: bool
     duration_minutes: int = Field(default=60, ge=5, le=240)
     warm_14b: Optional[bool] = None
@@ -74,25 +166,43 @@ class DemoModeBody(BaseModel):
 
 
 class CreateOrderBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     target_plan: str = Field(..., pattern=r"^(PLUS|PRO|plus|pro)$")
     payment_method: str = Field(default="vietqr_demo", max_length=40)
 
 
 class ReviewOrderBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     action: str = Field(..., pattern=r"^(approve|reject)$")
     note: str = Field(default="", max_length=160)
 
+    @field_validator("note", mode="before")
+    @classmethod
+    def _v_note(cls, v: Any) -> str:
+        return sanitize_clean_text(v or "", max_length=160)
+
 
 class SetUserPlanBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     plan: str = Field(..., pattern=r"^(FREE|PLUS|PRO|free|plus|pro)$")
     grant_cycle_credits: bool = True
     duration_days: int = Field(default=30, ge=1, le=365)
     note: str = Field(default="Admin đổi gói", max_length=120)
 
+    @field_validator("note", mode="before")
+    @classmethod
+    def _v_note(cls, v: Any) -> str:
+        return sanitize_clean_text(v or "Admin đổi gói", max_length=120)
+
 
 class WarmupBody(BaseModel):
-    model_type: Optional[str] = None
-    target: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
+
+    model_type: Optional[str] = Field(default=None, max_length=64)
+    target: Optional[str] = Field(default=None, max_length=16)
 
 
 def _client_ip(request: Request) -> str:
@@ -337,7 +447,7 @@ class OpsGateMiddleware:
 
         charged_user: Optional[str] = None
         action_label = (
-            "So sánh A/B 7B vs 14B"
+            "So sánh nhiều mô hình"
             if resolved_action == MODEL_COMPARE
             else ("Hỏi đáp VietLaw 7B" if resolved_action == MODEL_7B else "Hỏi đáp VietLaw 14B")
         )
@@ -375,7 +485,7 @@ class OpsGateMiddleware:
             raise
 
         model_bucket = "compare" if resolved_action == MODEL_COMPARE else ("7b" if resolved_action == MODEL_7B else "14b")
-        if status_code >= 500:
+        if status_code >= 500 or state.get("ops_refund_reason"):
             if charged_user:
                 self.ops.refund_credit(charged_user, cost=cost, note="Hoàn lượt do hệ thống gặp sự cố trong quá trình xử lý")
             self.ops.record_error(status_code, path, ip, username, f"HTTP {status_code}")
@@ -389,6 +499,7 @@ def register_ops_routes(
     *,
     trigger_warmup: Optional[Callable[..., Any]] = None,
     set_demo_mode: Optional[Callable[..., Any]] = None,
+    on_config_updated: Optional[Callable[[Dict[str, Any]], Any]] = None,
 ) -> None:
     """Attach User Auth/Wallet, SaaS Billing, Warmup, and /admin Ops endpoints + Middleware."""
 
@@ -631,12 +742,18 @@ def register_ops_routes(
         return dash
 
     @fastapi_app.patch("/api/v1/admin/config", tags=["AdminOps"])
-    async def admin_update_config(patch: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    async def admin_update_config(patch: AdminConfigPatch, request: Request) -> Dict[str, Any]:
         _require_portal(request, PERM_MANAGE_CONFIG)
+        patch_dict = patch.model_dump(exclude_unset=True)
         try:
-            cfg = ops_store.update_config(patch)
+            cfg = ops_store.update_config(patch_dict, allow_internal=False)
         except OpsError as exc:
             _raise_ops(exc)
+        if on_config_updated is not None:
+            try:
+                on_config_updated(cfg)
+            except Exception:
+                pass
         return {"ok": True, "config": cfg}
 
     @fastapi_app.post("/api/v1/admin/demo-mode", tags=["AdminOps"])
@@ -650,7 +767,7 @@ def register_ops_routes(
             patch["demo_warm_14b"] = bool(body.warm_14b)
         if body.warm_7b is not None:
             patch["demo_warm_7b"] = bool(body.warm_7b)
-        cfg = ops_store.update_config(patch)
+        cfg = ops_store.update_config(patch, allow_internal=True)
         warm_14b = bool(cfg.get("demo_warm_14b", True))
         warm_7b = bool(cfg.get("demo_warm_7b", False))
         if set_demo_mode is not None:
@@ -766,6 +883,36 @@ def register_ops_routes(
             _raise_ops(exc)
         return {"ok": True, "user": user}
 
+    @fastapi_app.post("/api/v1/admin/users/{username}/revoke-sessions", tags=["AdminOps"])
+    async def admin_revoke_user_sessions(username: str, request: Request) -> Dict[str, Any]:
+        actor = _require_portal(request, PERM_MANAGE_USERS)
+        try:
+            user = ops_store.revoke_user_sessions(
+                username, actor=actor["username"], note="Quản trị viên thu hồi mọi phiên đăng nhập"
+            )
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, "user": user}
+
+    @fastapi_app.delete("/api/v1/admin/users/{username}", tags=["AdminOps"])
+    async def admin_delete_user(username: str, request: Request) -> Dict[str, Any]:
+        actor = _require_portal(request, PERM_MANAGE_USERS)
+        target = ops_store.get_user(username)
+        if target is not None and target.get("role") == ROLE_SUPER_ADMIN and PERM_MANAGE_ROLES not in actor.get("permissions", []):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "insufficient_permissions", "detail": "Chỉ Quản trị viên có quyền phân quyền mới được xóa tài khoản Quản trị viên."},
+            )
+        try:
+            result = ops_store.delete_user(
+                username,
+                actor=actor["username"],
+                actor_is_break_glass=bool(actor.get("is_break_glass")),
+            )
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, **result}
+
     @fastapi_app.get("/api/v1/admin/models", tags=["AdminOps"])
     async def admin_list_models(request: Request) -> Dict[str, Any]:
         actor = _require_portal(request, PERM_VIEW_DASHBOARD)
@@ -800,6 +947,17 @@ def register_ops_routes(
             if existing is not None and (existing.get("owner_username") or "").lower() != actor["username"].lower():
                 raise HTTPException(status_code=403, detail={"code": "model_ownership_conflict", "detail": "Bạn chỉ được chỉnh sửa mô hình do mình sở hữu."})
             data["owner_username"] = actor["username"]
+            if str(data.get("visibility") or "pro_admin") == "all":
+                raise HTTPException(
+                    status_code=403,
+                    detail={"code": "invalid_model_visibility", "detail": "Thành viên nhóm chỉ được đặt phạm vi 'Gói PRO & Quản trị' hoặc 'Chỉ Quản trị viên'."},
+                )
+            try:
+                cost_val = int(data.get("credit_cost", 1))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail={"code": "invalid_credit_cost", "detail": "Chi phí lượt hỏi phải là số nguyên từ 1 đến 5."}) from exc
+            if cost_val < 1 or cost_val > 5:
+                raise HTTPException(status_code=422, detail={"code": "invalid_credit_cost", "detail": "Thành viên nhóm chỉ được đặt chi phí lượt hỏi từ 1 đến 5."})
         try:
             saved = ops_store.upsert_custom_model(data)
         except OpsError as exc:
@@ -836,6 +994,10 @@ def register_ops_routes(
         base_url = str(spec.get("base_url") or "").strip()
         if not base_url:
             raise HTTPException(status_code=422, detail={"code": "missing_base_url", "detail": "Mô hình chưa được cấu hình địa chỉ máy chủ."})
+        try:
+            base_url = validate_safe_model_url(base_url, check_dns=True)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail={"code": "unsafe_model_url", "detail": str(exc)}) from exc
         from VietLawAssist_Cloud_V2.backend.llm_client import CloudLLMClient
 
         client = CloudLLMClient(

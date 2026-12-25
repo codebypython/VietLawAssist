@@ -143,7 +143,10 @@ export default function AuthWalletModal({
             <span>Tên tài khoản</span>
             <input
               type="text"
+              required
+              minLength={3}
               maxLength={32}
+              pattern="[a-zA-Z0-9_.-]{3,32}"
               autoComplete="username"
               aria-invalid={showUserErr}
               className="field focus:outline-none"
@@ -172,6 +175,8 @@ export default function AuthWalletModal({
             <div className="relative flex items-center">
               <input
                 type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
                 maxLength={128}
                 autoComplete={tab === "register" ? "new-password" : "current-password"}
                 aria-invalid={showPassErr}
@@ -204,6 +209,8 @@ export default function AuthWalletModal({
               <span>Nhập lại mật khẩu</span>
               <input
                 type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
                 maxLength={128}
                 autoComplete="new-password"
                 aria-invalid={showConfirmErr}

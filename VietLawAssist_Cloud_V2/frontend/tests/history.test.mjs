@@ -196,3 +196,71 @@ test("discards invalid update dates and notices while preserving older history",
     assert.equal(stored.provenance.legal_update_notice, undefined);
   }
 });
+
+
+import {
+  storageKeyForUser,
+  compactSessionsForStorage,
+  exportAllHistoryJson,
+  importHistoryJson,
+} from "../src/context/history.ts";
+
+test("storageKeyForUser isolates authenticated accounts and guest", () => {
+  assert.notEqual(storageKeyForUser("alice"), storageKeyForUser("bob"));
+  assert.notEqual(storageKeyForUser("alice"), storageKeyForUser(null));
+  assert.equal(storageKeyForUser("Alice"), storageKeyForUser("alice"));
+  assert.ok(storageKeyForUser(null).endsWith("::guest"));
+});
+
+test("publicTurn and restore preserve compareResult and compactSessionsForStorage trims bulky hits", () => {
+  const longText = "Điều 1. ".repeat(300);
+  const sess = {
+    ...fresh("So sánh 2 mô hình"),
+    turns: [
+      publicTurn({
+        id: "cmp-1",
+        query: "So sánh Điều 1",
+        mode: "TRUE_FALSE",
+        action: "auto",
+        state: "done",
+        modelType: "compare",
+        answer: "Đáp án 7B",
+        compareResult: {
+          query: "So sánh Điều 1",
+          mode: "TRUE_FALSE",
+          left_7b: { model_key: "vietlaw-7b", model_label: "7B", answer: "Đáp án 7B", status: "answer" },
+          right_14b: { model_key: "vietlaw-14b", model_label: "14B", answer: "Đáp án 14B", status: "answer" },
+        },
+        provenance: {
+          statutory_hits: [{ doc_id: "ART_1", title: "Điều 1", content: longText }],
+          expanded_evidence: [{ doc_id: "ART_2", title: "Điều 2", content: longText }],
+        },
+      }),
+    ],
+  };
+
+  assert.equal(sess.turns[0].modelType, "compare");
+  assert.equal(sess.turns[0].compareResult?.right_14b.answer, "Đáp án 14B");
+
+  const normalCompact = compactSessionsForStorage([sess]);
+  assert.ok(normalCompact[0].turns[0].provenance.statutory_hits[0].content.length <= 1205);
+
+  const aggressiveCompact = compactSessionsForStorage([sess, sess, sess, sess], { aggressive: true });
+  assert.equal(aggressiveCompact[3].turns[0].provenance.expanded_evidence, undefined);
+  assert.equal(aggressiveCompact[3].turns[0].provenance.statutory_hits[0].content, undefined);
+  assert.equal(aggressiveCompact[3].turns[0].provenance.statutory_hits[0].doc_id, "ART_1");
+});
+
+test("exportAllHistoryJson and importHistoryJson round-trip safely and strip serverId", () => {
+  const s = { ...fresh("Bài xuất"), serverId: "sess_private_owner" };
+  s.turns = [publicTurn({ id: "t1", query: "Q1", mode: "AUTO", action: "auto", state: "done", answer: "A1" })];
+
+  const json = exportAllHistoryJson([s]);
+  const imported = importHistoryJson(json);
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0].serverId, undefined);
+  assert.equal(imported[0].turns[0].answer, "A1");
+
+  assert.throws(() => importHistoryJson("{"), /./);
+  assert.throws(() => importHistoryJson("[]"), /không hợp lệ/);
+});

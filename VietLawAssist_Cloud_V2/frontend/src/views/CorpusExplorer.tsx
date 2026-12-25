@@ -2,6 +2,7 @@ import { useState } from "react";
 import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup";
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
+import { formatLawOptionLabel } from "@/lib/displayLabels";
 import type { ArticleList, Hit, StatuteArticle } from "@/api/types";
 import { dateClarification, legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
 import type { OpenSource } from "./reasoning/CitationPanel";
@@ -91,7 +92,7 @@ export default function CorpusExplorer({
           Tìm
         </button>
         <select
-          className="field"
+          className="field max-w-xs"
           disabled={related}
           aria-label="Bộ luật"
           value={lawCode}
@@ -102,8 +103,8 @@ export default function CorpusExplorer({
         >
           <option value="">Tất cả văn bản</option>
           {codes.data?.codes.map((c) => (
-            <option key={c.law_code} value={c.law_code}>
-              {c.law_name} ({c.article_count})
+            <option key={c.law_code} value={c.law_code} title={`${c.law_name} (${c.article_count})`}>
+              {formatLawOptionLabel(c.law_name, c.article_count)}
             </option>
           ))}
         </select>

@@ -5,6 +5,7 @@ import { roleLabel } from "@/lib/displayLabels";
 import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
+import { buildCleanConfigPatch, validateOpsConfigDraft } from "./ops-admin/AdminConfigRules";
 import { AdminGpuAndConfigSection } from "./ops-admin/AdminGpuAndConfigSection";
 import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
 import { AdminOrdersSection } from "./ops-admin/AdminOrdersSection";
@@ -38,36 +39,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const createKey = `${newUsername.trim().toLowerCase()}|${newPassword}|${newCredits}`;
   const canCreateUser = !busy && newUsernameValid && newPasswordValid && newCreditsValid && failedCreateKey !== createKey;
 
-  const inRange = (val: unknown, fallback: number, min: number, max: number) => {
-    const n = Number(val ?? fallback);
-    return Number.isInteger(n) && n >= min && n <= max;
-  };
-
-  const configValid =
-    inRange(cfgDraft.per_min_session, 6, 1, 120) &&
-    inRange(cfgDraft.per_hour_session, 30, 1, 1000) &&
-    inRange(cfgDraft.per_hour_ip, 120, 1, 5000) &&
-    inRange(cfgDraft.global_day_limit, 300, 1, 20000) &&
-    inRange(cfgDraft.register_ip_hr_limit, 5, 1, 200) &&
-    inRange(cfgDraft.signup_bonus_credits, 5, 0, 500) &&
-    inRange(cfgDraft.gpu_7b_scaledown_window, 120, 60, 1800) &&
-    inRange(cfgDraft.gpu_14b_scaledown_window, 360, 60, 1800) &&
-    inRange(cfgDraft.plus_price_vnd, 30000, 0, 10_000_000) &&
-    inRange(cfgDraft.plus_credits, 60, 1, 10000) &&
-    inRange(cfgDraft.plus_14b_cost, 2, 1, 20) &&
-    inRange(cfgDraft.pro_price_vnd, 60000, 0, 10_000_000) &&
-    inRange(cfgDraft.pro_credits, 200, 1, 10000) &&
-    inRange(cfgDraft.pro_14b_cost, 1, 1, 20) &&
-    inRange(cfgDraft.pro_ab_cost, 3, 1, 20) &&
-    inRange(cfgDraft.usd_to_vnd_rate, 25500, 15000, 40000) &&
-    inRange(cfgDraft.free_min_limit, 3, 1, 120) &&
-    inRange(cfgDraft.free_hr_limit, 15, 1, 1000) &&
-    inRange(cfgDraft.free_max_sessions, 10, 1, 1000) &&
-    inRange(cfgDraft.plus_min_limit, 8, 1, 120) &&
-    inRange(cfgDraft.plus_hr_limit, 60, 1, 1000) &&
-    inRange(cfgDraft.plus_max_sessions, 50, 1, 5000) &&
-    inRange(cfgDraft.pro_min_limit, 15, 1, 240) &&
-    inRange(cfgDraft.pro_hr_limit, 150, 1, 5000);
+  const configValidation = validateOpsConfigDraft(cfgDraft);
 
   const [customTarget, setCustomTarget] = useState<string | null>(null);
   const [customDelta, setCustomDelta] = useState(20);
@@ -166,10 +138,12 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   }
 
   async function saveConfig() {
+    if (!configValidation.isValid) return;
     setBusy(true);
     setNotice("");
     try {
-      const res = await opsApi.adminUpdateConfig(cfgDraft);
+      const cleanPatch = buildCleanConfigPatch(cfgDraft);
+      const res = await opsApi.adminUpdateConfig(cleanPatch);
       setCfgDraft(res.config);
       setData((prev) => (prev ? { ...prev, config: res.config } : prev));
       setNotice("Đã lưu cấu hình nóng (có hiệu lực ngay trong <1 giây).");
@@ -371,6 +345,35 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     }
   }
 
+  async function revokeUserSessions(username: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await opsApi.adminRevokeUserSessions(username);
+      setUsers((prev) => prev.map((item) => (item.username === username ? res.user : item)));
+      setNotice(`Đã thu hồi toàn bộ phiên đăng nhập của ${username}.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Lỗi thu hồi phiên đăng nhập.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteUser(username: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await opsApi.adminDeleteUser(username);
+      setUsers((prev) => prev.filter((item) => item.username !== res.username));
+      setNotice(`Đã xóa tài khoản ${res.username} (gói ${res.previous_plan}, ${res.previous_credits} lượt).`);
+      void loadAll(searchQ);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Lỗi xóa tài khoản.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (authed === null) {
     return (
       <main className="mx-auto max-w-4xl p-6">
@@ -479,7 +482,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
           onDemoMinsChange={setDemoMins}
           countdown={countdown}
           busy={busy}
-          configValid={configValid}
+          configValidation={configValidation}
           onTriggerWarmup={(target) => void triggerWarmup(target)}
           onToggleDemo={(enabled) => void toggleDemo(enabled)}
           onSaveConfig={() => void saveConfig()}
@@ -508,6 +511,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       {canManageUsers && (
         <AdminUsersSection
           users={users}
+          currentActorUsername={data?.actor?.username}
           searchQ={searchQ}
           onSearchChange={(q) => {
             setSearchQ(q);
@@ -532,6 +536,8 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
           onChangeUserRole={(u, r) => void changeUserRole(u, r)}
           onQuickTopup={(u, d, n) => void quickTopup(u, d, n)}
           onToggleLock={(u) => void toggleLock(u)}
+          onRevokeUserSessions={(u) => void revokeUserSessions(u)}
+          onDeleteUser={(u) => deleteUser(u)}
           customTarget={customTarget}
           onSetCustomTarget={setCustomTarget}
           customDelta={customDelta}

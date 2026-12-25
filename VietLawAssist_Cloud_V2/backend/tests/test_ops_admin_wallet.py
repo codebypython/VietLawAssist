@@ -32,7 +32,7 @@ class _FakeLLM:
         yield {"type": "finish", "finish_reason": "stop", "done": True}
 
 
-def _build_test_app(tmp_path: Path, admin_secret: str = "super_secret_admin_123"):
+def _build_test_app(tmp_path: Path, admin_secret: str = "super_secret_admin_123", *, on_config_updated: Any = None):
     repo_root = Path(__file__).resolve().parents[2]
     corpus_db = repo_root / "runtime_data" / "vietlaw_v2.db"
     if not corpus_db.exists():
@@ -60,6 +60,7 @@ def _build_test_app(tmp_path: Path, admin_secret: str = "super_secret_admin_123"
         ops,
         trigger_warmup=lambda: warmups.__setitem__("count", warmups["count"] + 1),
         set_demo_mode=lambda en, mins: demo_calls.append((en, mins)),
+        on_config_updated=on_config_updated,
     )
     return app, ops, llm, warmups, demo_calls
 
@@ -250,3 +251,117 @@ def test_single_true_false_uses_800_max_tokens_while_other_modes_use_1400(tmp_pa
         )
         assert r_inh.status_code == 200
         assert llm.seen_max_tokens[-1] == 1400
+
+
+def test_admin_user_delete_and_revoke_sessions(tmp_path: Path) -> None:
+    app, ops, _llm, _warmups, _demo = _build_test_app(tmp_path, admin_secret="admin_delete_secret_123")
+    with TestClient(app) as client, TestClient(app) as user_client:
+        assert client.post("/api/v1/admin/login", json={"password": "admin_delete_secret_123"}).status_code == 200
+        assert user_client.post("/api/v1/auth/register", json={"username": "victim_01", "password": "password123"}).status_code == 200
+
+        # Bind session ownership and create a pending order for victim_01
+        ops.bind_session_owner("sess_victim_1", "victim_01")
+        assert user_client.post("/api/v1/billing/orders", json={"target_plan": "PLUS"}).status_code == 200
+        assert len(ops.list_orders(username="victim_01", status="PENDING")) == 1
+
+        # Revoke sessions invalidates user's existing cookie immediately
+        r_rev = client.post("/api/v1/admin/users/victim_01/revoke-sessions")
+        assert r_rev.status_code == 200
+        me_after_rev = user_client.get("/api/v1/auth/me").json()
+        assert me_after_rev["authenticated"] is False
+
+        # Delete user succeeds, cleans sessions_meta, rejects pending orders
+        r_del = client.delete("/api/v1/admin/users/victim_01")
+        assert r_del.status_code == 200
+        assert r_del.json()["deleted"] is True
+        assert ops.get_user("victim_01") is None
+        assert ops.get_session_owner("sess_victim_1") is None
+        orders_after = ops.list_orders(username="victim_01")
+        assert len(orders_after) == 1
+        assert orders_after[0]["status"] == "REJECTED"
+
+        # Deleting missing user returns 404
+        assert client.delete("/api/v1/admin/users/victim_01").status_code == 404
+
+        # Create 2 super_admins; logging in as boss1 blocks self-delete and blocks deleting last super_admin
+        ops.create_user_by_admin("boss1", "BossPass#1", role="super_admin")
+        ops.create_user_by_admin("boss2", "BossPass#2", role="super_admin")
+    with TestClient(app) as boss_client:
+        assert boss_client.post("/api/v1/admin/login", json={"username": "boss1", "password": "BossPass#1"}).status_code == 200
+        assert boss_client.delete("/api/v1/admin/users/boss1").status_code == 400
+        assert boss_client.delete("/api/v1/admin/users/boss2").status_code == 200
+        # Now boss1 is the last super_admin -> still cannot delete self; even via break-glass if boss1 is last?
+        # Break-glass admin can delete boss1, so verify non-break-glass cannot delete last super_admin via store directly
+        from VietLawAssist_Cloud_V2.backend.ops_store import OpsError
+        with pytest.raises(OpsError) as exc_info:
+            ops.delete_user("boss1", actor="other_admin", actor_is_break_glass=False)
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.code == "last_super_admin"
+
+
+def test_admin_config_strict_validation_and_injection_rejection(tmp_path: Path) -> None:
+    synced: List[Dict[str, Any]] = []
+    app, ops, _llm, _warmups, _demo = _build_test_app(
+        tmp_path,
+        admin_secret="admin_cfg_secret_123",
+        on_config_updated=lambda c: synced.append(dict(c)),
+    )
+
+    with TestClient(app) as client:
+        assert client.post("/api/v1/admin/login", json={"password": "admin_cfg_secret_123"}).status_code == 200
+
+        # Invalid types, booleans-as-ints, strings-as-bools, unknown keys, internal keys -> 422 (never 500)
+        bad_payloads: List[Dict[str, Any]] = [
+            {"per_min_session": "abc"},
+            {"per_min_session": None},
+            {"per_min_session": True},
+            {"per_min_session": 3.5},
+            {"per_min_session": 0},
+            {"per_min_session": 999},
+            {"maintenance_mode": "false"},
+            {"unknown_evil_key": 123},
+            {"demo_mode_until": 9999999999.0},
+            {"demo_started_ts": 1.0},
+            {"free_min_limit": 50, "free_hr_limit": 10},
+            {"per_min_session": 50, "per_hour_session": 20},
+            {"enable_7b_worker": False, "enable_14b_worker": False},
+        ]
+        for payload in bad_payloads:
+            r = client.patch("/api/v1/admin/config", json=payload)
+            assert r.status_code == 422, f"Expected 422 for {payload}, got {r.status_code}: {r.text}"
+
+        # Valid patch updates config and triggers on_config_updated callback
+        r_ok = client.patch(
+            "/api/v1/admin/config",
+            json={"gpu_7b_scaledown_window": 180, "per_min_session": 5, "per_hour_session": 40},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.json()["config"]["gpu_7b_scaledown_window"] == 180
+        assert len(synced) == 1
+        assert synced[0]["gpu_7b_scaledown_window"] == 180
+
+
+def test_admin_users_topup_role_password_validation(tmp_path: Path) -> None:
+    app, ops, _llm, _warmups, _demo = _build_test_app(tmp_path, admin_secret="admin_user_val_123")
+    ops.create_user_by_admin("target_u", "TargetPass#1")
+    with TestClient(app) as client:
+        assert client.post("/api/v1/admin/login", json={"password": "admin_user_val_123"}).status_code == 200
+
+        # delta=0 rejected
+        assert client.post("/api/v1/admin/users/target_u/topup", json={"delta": 0, "note": "zero"}).status_code == 422
+        # control chars in note rejected
+        assert client.post("/api/v1/admin/users/target_u/topup", json={"delta": 5, "note": "bad\r\nnote"}).status_code == 422
+        # whitespace-only password rejected
+        assert client.patch("/api/v1/admin/users/target_u", json={"new_password": "      "}).status_code == 422
+        # empty update rejected
+        assert client.patch("/api/v1/admin/users/target_u", json={}).status_code == 422
+        # unknown permission rejected
+        assert client.post(
+            "/api/v1/admin/users/target_u/role",
+            json={"role": "team_member", "permissions": ["manage_all_models", "root_shell"]},
+        ).status_code == 422
+        # extra field rejected
+        assert client.post(
+            "/api/v1/admin/users/target_u/topup",
+            json={"delta": 5, "note": "ok", "extra_evil": True},
+        ).status_code == 422

@@ -580,4 +580,134 @@ export const apiClient = {
       async (res) => (await res.json()) as import("./types").CompareResult,
       180000,
     ),
+
+  streamCompareModels: async ({
+    query,
+    archetypeMode = "AUTO",
+    sessionId = null,
+    modelKeys,
+    signal,
+    onInit,
+    onRetrievalDone,
+    onBranchDone,
+    onComplete,
+    onError,
+  }: {
+    query: string;
+    archetypeMode?: string;
+    sessionId?: string | null;
+    modelKeys?: string[];
+    signal?: AbortSignal;
+    onInit?: (payload: {
+      query: string;
+      mode: string;
+      branches: import("./types").CompareBranchStub[];
+    }) => void;
+    onRetrievalDone?: (payload: { mode: string; evidence_count?: number }) => void;
+    onBranchDone?: (side: import("./types").CompareSide) => void;
+    onComplete?: (result: import("./types").CompareResult) => void;
+    onError?: (detail: string) => void;
+  }): Promise<import("./types").CompareResult> => {
+    return request(
+      "/api/v1/chat/compare",
+      {
+        method: "POST",
+        signal,
+        body: JSON.stringify({
+          query,
+          archetype_mode: archetypeMode,
+          session_id: sessionId,
+          stream: true,
+          ...(modelKeys && modelKeys.length >= 2 ? { model_keys: modelKeys } : {}),
+        }),
+      },
+      async (res) => {
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (!ct.includes("text/event-stream") || !res.body) {
+          const json = (await res.json()) as import("./types").CompareResult;
+          const sides = json.results && json.results.length >= 2 ? json.results : [json.left_7b, json.right_14b];
+          onInit?.({
+            query: json.query,
+            mode: json.mode,
+            branches: sides.map((s) => ({
+              model_key: s.model_key,
+              model_label: s.model_label,
+              prompt_format: s.prompt_format,
+            })),
+          });
+          onRetrievalDone?.({ mode: json.mode });
+          for (const s of sides) onBranchDone?.(s);
+          onComplete?.(json);
+          return json;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let finalResult: import("./types").CompareResult | undefined;
+
+        const dispatchFrame = (raw: string) => {
+          const lines = raw.split(/\r?\n/);
+          let eventName = "message";
+          const dataParts: string[] = [];
+          for (const line of lines) {
+            if (!line.trim() || line.startsWith(":")) continue;
+            if (line.startsWith("event:")) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataParts.push(line.slice(5).trim());
+            }
+          }
+          if (!dataParts.length) return;
+          const payload = JSON.parse(dataParts.join("\n"));
+          switch (eventName) {
+            case "compare_init":
+              onInit?.(payload);
+              break;
+            case "retrieval_done":
+              onRetrievalDone?.(payload);
+              break;
+            case "branch_done":
+              onBranchDone?.(payload as import("./types").CompareSide);
+              break;
+            case "compare_complete":
+              finalResult = payload as import("./types").CompareResult;
+              onComplete?.(finalResult);
+              break;
+            case "compare_error": {
+              const detail =
+                typeof payload?.detail === "string"
+                  ? payload.detail
+                  : "Tính năng so sánh mô hình tạm thời gián đoạn. Vui lòng thử lại sau ít phút.";
+              onError?.(detail);
+              throw new Error(detail);
+            }
+            default:
+              break;
+          }
+        };
+
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop()!;
+            for (const raw of frames) {
+              dispatchFrame(raw);
+            }
+            if (done) break;
+          }
+          if (buffer.trim()) dispatchFrame(buffer);
+        } finally {
+          void reader.cancel().catch(() => {});
+        }
+        if (!finalResult) {
+          throw new Error("Phiên so sánh kết thúc bất ngờ trước khi hoàn tất.");
+        }
+        return finalResult;
+      },
+      240000,
+    );
+  },
 };

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ChatInterpretation, EvidenceCoverage } from "@/api/types";
-import { modes } from "./constants";
+import { modeLabel } from "@/lib/displayLabels";
 
 export function AnswerSection({ title, badge, expanded, noExport, children }: {
   title: string;
@@ -40,7 +40,7 @@ export function Understanding({ data, mode, displayField }: {
     <>
       <dl className="interpreted-grid">
         <dt>Dạng bài</dt>
-        <dd>{Object.prototype.hasOwnProperty.call(modes, detected) ? modes[detected] : "Pháp luật đại cương"}</dd>
+        <dd>{modeLabel(detected)}</dd>
         {data?.intent && <><dt>Yêu cầu</dt><dd>{data.intent}</dd></>}
       </dl>
       {data?.summary && <p className="interpreted-list">{data.summary}</p>}

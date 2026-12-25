@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from datetime import date
+import inspect
 import json
 import re
 import time
@@ -198,7 +199,7 @@ def build_chat_router(
         from ..question_understanding import understand
 
     @router.post("/api/v1/chat/compare", tags=["Chat"])
-    async def chat_compare(req: CompareRequest, request: Request) -> Dict[str, Any]:
+    async def chat_compare(req: CompareRequest, request: Request):
         store: CorpusStore = fastapi_app.state.corpus_store
         ops_store = getattr(fastapi_app.state, "ops_store", None)
         is_admin = bool(getattr(getattr(request, "state", None), "ops_is_admin", False))
@@ -243,9 +244,31 @@ def build_chat_router(
 
         mode = detect_archetype_mode(req.query, req.archetype_mode)
         primary_rag: RAGPipelineV2 = fastapi_app.state.rag_pipeline
-        shared_bundle = await run_blocking(primary_rag.retrieve, req.query, mode=mode, top_k=6)
+        branch_timeout = max(0.05, float(getattr(cfg, "compare_branch_timeout_sec", 90.0) or 90.0))
 
-        async def _run_branch(branch_key: str, b: Dict[str, Any]) -> Dict[str, Any]:
+        async def _prewarm_branch(client_obj: Any) -> None:
+            if client_obj is None or not hasattr(client_obj, "check_ready"):
+                return
+            try:
+                fn = getattr(client_obj, "check_ready")
+                res = fn(timeout=8.0) if "timeout" in inspect.signature(fn).parameters else fn()
+                if inspect.isawaitable(res):
+                    await res
+            except Exception:
+                pass
+
+        def _start_prewarms() -> List[asyncio.Task]:
+            tasks: List[asyncio.Task] = []
+            seen_clients: set[int] = set()
+            for _, entry in resolved_entries:
+                b_llm = entry.get("llm_client") or fastapi_app.state.llm_client
+                if b_llm is None or id(b_llm) in seen_clients:
+                    continue
+                seen_clients.add(id(b_llm))
+                tasks.append(asyncio.create_task(_prewarm_branch(b_llm)))
+            return tasks
+
+        async def _run_branch(branch_key: str, b: Dict[str, Any], shared_bundle: EvidenceBundle) -> Dict[str, Any]:
             t0 = time.perf_counter()
             b_llm: Any = b.get("llm_client") or fastapi_app.state.llm_client
             b_model_name = str(b.get("model_name") or branch_key)
@@ -398,9 +421,137 @@ def build_chat_router(
                     "citations": [],
                 }
 
-        results = await asyncio.gather(*[_run_branch(k, entry) for k, entry in resolved_entries])
+        async def _run_branch_safe(branch_key: str, b: Dict[str, Any], shared_bundle: EvidenceBundle) -> Dict[str, Any]:
+            t0 = time.perf_counter()
+            b_model_name = str(b.get("model_name") or branch_key)
+            b_label = str(b.get("label") or branch_key)
+            profile: ModelProfile = b.get("profile") or ModelProfile()
+            try:
+                return await asyncio.wait_for(
+                    _run_branch(branch_key, b, shared_bundle),
+                    timeout=branch_timeout,
+                )
+            except asyncio.TimeoutError:
+                return {
+                    "model_key": branch_key,
+                    "model_name": b_model_name,
+                    "model_label": b_label,
+                    "prompt_format": profile.prompt_format,
+                    "mode": mode.value,
+                    "status": "error",
+                    "symbolic_status": "NOT_APPLICABLE",
+                    "repaired": False,
+                    "answer": (
+                        f"Mô hình {b_label} vượt quá thời gian phản hồi ({int(branch_timeout)} giây). "
+                        "Các mô hình khác vẫn hoạt động bình thường."
+                    ),
+                    "error_detail": "timeout",
+                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                    "verified_citations_count": 0,
+                    "total_citations_count": 0,
+                    "unverified_citations": [],
+                    "citations": [],
+                }
+
+        def _compare_sse(event_name: str, payload: Dict[str, Any]) -> str:
+            return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        if req.stream:
+            async def _compare_stream():
+                prewarm_tasks = _start_prewarms()
+                branch_tasks: Dict[asyncio.Task, str] = {}
+                try:
+                    yield _compare_sse(
+                        "compare_init",
+                        {
+                            "query": req.query,
+                            "mode": mode.value,
+                            "branches": [
+                                {
+                                    "model_key": k,
+                                    "model_label": str(e.get("label") or k),
+                                    "prompt_format": (e.get("profile") or ModelProfile()).prompt_format,
+                                }
+                                for k, e in resolved_entries
+                            ],
+                        },
+                    )
+                    shared_bundle = await run_blocking(primary_rag.retrieve, req.query, mode=mode, top_k=6)
+                    yield _compare_sse(
+                        "retrieval_done",
+                        {
+                            "mode": mode.value,
+                            "evidence_count": len(shared_bundle.evidence),
+                        },
+                    )
+                    branch_tasks = {
+                        asyncio.create_task(_run_branch_safe(k, entry, shared_bundle)): k
+                        for k, entry in resolved_entries
+                    }
+                    pending = set(branch_tasks.keys())
+                    by_key: Dict[str, Dict[str, Any]] = {}
+                    while pending:
+                        done, pending = await asyncio.wait(
+                            pending,
+                            timeout=SSE_KEEPALIVE_SECONDS,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if not done:
+                            yield ": keepalive\n\n"
+                            continue
+                        for task in done:
+                            res = task.result()
+                            by_key[str(res.get("model_key") or branch_tasks[task])] = res
+                            yield _compare_sse("branch_done", res)
+
+                    ordered_results = [by_key[k] for k, _ in resolved_entries if k in by_key]
+                    if ordered_results and all(r.get("status") == "error" for r in ordered_results):
+                        request.state.ops_refund_reason = "compare_all_failed"
+                        yield _compare_sse(
+                            "compare_error",
+                            {
+                                "detail": "Tính năng so sánh mô hình tạm thời gián đoạn. Vui lòng thử lại sau ít phút.",
+                                "results": ordered_results,
+                            },
+                        )
+                        return
+
+                    yield _compare_sse(
+                        "compare_complete",
+                        {
+                            "query": req.query,
+                            "mode": mode.value,
+                            "results": ordered_results,
+                            "left_7b": by_key.get("vietlaw-7b", ordered_results[0]),
+                            "right_14b": by_key.get("vietlaw-14b", ordered_results[1]),
+                        },
+                    )
+                finally:
+                    for t in prewarm_tasks:
+                        if not t.done():
+                            t.cancel()
+                    for t in branch_tasks:
+                        if not t.done():
+                            t.cancel()
+
+            return StreamingResponse(
+                _compare_stream(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+
+        prewarm_tasks = _start_prewarms()
+        try:
+            shared_bundle = await run_blocking(primary_rag.retrieve, req.query, mode=mode, top_k=6)
+            results = await asyncio.gather(*[_run_branch_safe(k, entry, shared_bundle) for k, entry in resolved_entries])
+        finally:
+            for t in prewarm_tasks:
+                if not t.done():
+                    t.cancel()
         if results and all(r.get("status") == "error" for r in results):
-            err_msg = results[0].get("error_detail") or results[0].get("answer") or "Các mô hình đều không phản hồi."
             raise HTTPException(status_code=503, detail="Tính năng so sánh mô hình tạm thời gián đoạn. Vui lòng thử lại sau ít phút.")
         by_key = {r["model_key"]: r for r in results}
         return {

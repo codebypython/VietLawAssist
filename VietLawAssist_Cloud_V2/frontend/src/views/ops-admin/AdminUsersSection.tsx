@@ -1,9 +1,10 @@
-import type { FormEvent } from "react";
-import { Coins, Crown, Lock, Search, Unlock, UserPlus } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Coins, Crown, Eye, Lock, LogOut, Search, Trash2, Unlock, UserPlus } from "lucide-react";
 import type { OpsUser, PlanId, RoleId } from "@/api/ops";
 
 interface AdminUsersSectionProps {
   users: OpsUser[];
+  currentActorUsername?: string;
   searchQ: string;
   onSearchChange: (q: string) => void;
   busy: boolean;
@@ -25,6 +26,8 @@ interface AdminUsersSectionProps {
   onChangeUserRole: (username: string, role: RoleId) => void;
   onQuickTopup: (username: string, delta: number, note: string) => void;
   onToggleLock: (user: OpsUser) => void;
+  onRevokeUserSessions: (username: string) => void;
+  onDeleteUser: (username: string) => Promise<void> | void;
   customTarget: string | null;
   onSetCustomTarget: (u: string | null) => void;
   customDelta: number;
@@ -42,6 +45,7 @@ interface AdminUsersSectionProps {
 
 export function AdminUsersSection({
   users,
+  currentActorUsername,
   searchQ,
   onSearchChange,
   busy,
@@ -63,6 +67,8 @@ export function AdminUsersSection({
   onChangeUserRole,
   onQuickTopup,
   onToggleLock,
+  onRevokeUserSessions,
+  onDeleteUser,
   customTarget,
   onSetCustomTarget,
   customDelta,
@@ -77,6 +83,10 @@ export function AdminUsersSection({
   resetPassValid,
   onSubmitResetPassword,
 }: AdminUsersSectionProps) {
+  const [detailTarget, setDetailTarget] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<OpsUser | null>(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const detailUser = detailTarget ? users.find((u) => u.username === detailTarget) ?? null : null;
   return (
     <section className="callout space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -107,7 +117,10 @@ export function AdminUsersSection({
       <form noValidate onSubmit={onCreateUser} className="grid gap-2 rounded border p-3 md:grid-cols-5">
         <input
           type="text"
+          required
+          minLength={3}
           maxLength={32}
+          pattern="[a-zA-Z0-9_.-]{3,32}"
           className="field"
           placeholder="Tên tài khoản mới (3-32 ký tự)"
           value={newUsername}
@@ -115,6 +128,8 @@ export function AdminUsersSection({
         />
         <input
           type="password"
+          required
+          minLength={6}
           maxLength={128}
           className="field"
           placeholder="Mật khẩu (>=6 ký tự)"
@@ -124,13 +139,16 @@ export function AdminUsersSection({
         <input
           type="number"
           min={0}
+          max={10000}
+          step={1}
           className="field"
           placeholder="Số lượt nạp đầu"
-          value={newCredits}
-          onChange={(e) => onNewCreditsChange(Number(e.target.value))}
+          value={Number.isNaN(newCredits) ? "" : newCredits}
+          onChange={(e) => onNewCreditsChange(e.target.value === "" ? Number.NaN : Number(e.target.value))}
         />
         <input
           type="text"
+          maxLength={120}
           className="field"
           placeholder="Ghi chú"
           value={newNote}
@@ -229,6 +247,43 @@ export function AdminUsersSection({
                   >
                     Đổi MK
                   </button>
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => setDetailTarget(detailTarget === u.username ? null : u.username)}
+                    disabled={busy}
+                  >
+                    <Eye size={13} /> Chi tiết
+                  </button>
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => onRevokeUserSessions(u.username)}
+                    disabled={busy}
+                    title="Đăng xuất tài khoản này khỏi mọi trình duyệt"
+                  >
+                    <LogOut size={13} /> Thu hồi phiên
+                  </button>
+                  <button
+                    type="button"
+                    className="quiet text-red-400"
+                    onClick={() => {
+                      setDeleteTarget(u);
+                      setDeleteConfirmInput("");
+                    }}
+                    disabled={
+                      busy ||
+                      (Boolean(currentActorUsername) &&
+                        u.username.toLowerCase() === currentActorUsername!.toLowerCase())
+                    }
+                    title={
+                      currentActorUsername && u.username.toLowerCase() === currentActorUsername.toLowerCase()
+                        ? "Không thể tự xóa tài khoản đang đăng nhập"
+                        : "Xóa vĩnh viễn tài khoản"
+                    }
+                  >
+                    <Trash2 size={13} /> Xóa
+                  </button>
                 </td>
               </tr>
             ))}
@@ -251,12 +306,16 @@ export function AdminUsersSection({
             </span>
             <input
               type="number"
+              min={-10000}
+              max={10000}
+              step={1}
               className="field w-28"
-              value={customDelta}
-              onChange={(e) => onSetCustomDelta(Number(e.target.value))}
+              value={Number.isNaN(customDelta) ? "" : customDelta}
+              onChange={(e) => onSetCustomDelta(e.target.value === "" ? Number.NaN : Number(e.target.value))}
             />
             <input
               type="text"
+              maxLength={120}
               className="field flex-1"
               placeholder="Ghi chú giao dịch"
               value={customNote}
@@ -287,6 +346,8 @@ export function AdminUsersSection({
             </span>
             <input
               type="password"
+              required
+              minLength={6}
               maxLength={128}
               className="field flex-1"
               placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
@@ -311,6 +372,74 @@ export function AdminUsersSection({
             <p className="text-xs text-red-400">Mật khẩu mới phải dài từ 6 đến 128 ký tự.</p>
           )}
         </form>
+      )}
+      {detailUser && (
+        <div className="space-y-2 rounded border p-3 text-xs">
+          <div className="flex items-center justify-between">
+            <strong className="text-sm">Chi tiết tài khoản: {detailUser.username}</strong>
+            <button type="button" className="quiet small" onClick={() => setDetailTarget(null)}>
+              Đóng
+            </button>
+          </div>
+          <div className="grid gap-2 md:grid-cols-4">
+            <div>Tạo lúc: <strong>{detailUser.created_at ?? "—"}</strong></div>
+            <div>Hoạt động cuối: <strong>{detailUser.last_active_at ?? "—"}</strong></div>
+            <div>Hết hạn gói: <strong>{detailUser.plan_expires_iso ?? "Không giới hạn"}</strong></div>
+            <div>Tổng lượt đã dùng: <strong>{detailUser.total_used}</strong></div>
+          </div>
+          {Array.isArray(detailUser.transactions) && detailUser.transactions.length > 0 && (
+            <div className="max-h-36 space-y-1 overflow-y-auto border-t pt-2">
+              <div className="font-semibold">Giao dịch gần nhất:</div>
+              {detailUser.transactions.slice().reverse().slice(0, 8).map((t, idx) => (
+                <div key={idx} className="flex justify-between gap-2 opacity-90">
+                  <span>{t.ts} · {t.note}</span>
+                  <span>{t.delta >= 0 ? `+${t.delta}` : t.delta} (còn {t.balance_after})</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {deleteTarget && (
+        <div className="space-y-2 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm" role="alertdialog" aria-label="Xác nhận xóa tài khoản">
+          <p>
+            Xóa vĩnh viễn tài khoản <strong>{deleteTarget.username}</strong> (Gói{" "}
+            <strong>{deleteTarget.plan ?? "FREE"}</strong>, còn <strong>{deleteTarget.credits} lượt</strong>)?
+            Thao tác này không thể hoàn tác.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              maxLength={32}
+              className="field flex-1"
+              placeholder={`Nhập chính xác "${deleteTarget.username}" để xác nhận`}
+              value={deleteConfirmInput}
+              onChange={(e) => setDeleteConfirmInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="danger"
+              disabled={busy || deleteConfirmInput.trim().toLowerCase() !== deleteTarget.username.toLowerCase()}
+              onClick={async () => {
+                await onDeleteUser(deleteTarget.username);
+                setDeleteTarget(null);
+                setDeleteConfirmInput("");
+              }}
+            >
+              Xác nhận xóa tài khoản
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteConfirmInput("");
+              }}
+            >
+              Hủy
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

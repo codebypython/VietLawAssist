@@ -839,14 +839,14 @@ export default function SymbolicVerifiersLab({
 
                   <textarea
                     id="age-input"
-                    rows={5}
+                    rows={6}
                     value={ageInput}
                     onChange={(e) => {
                       setAgeResult(null);
                       setAgeInput(e.target.value);
                     }}
                     onKeyDown={(e) => handleTextareaShortcut(e, () => runAge())}
-                    className="w-full p-3 rounded-xl bg-frost-canvas border border-frost-border focus:border-frost-accent focus:outline-none text-sm text-frost-primary leading-relaxed"
+                    className="w-full min-h-[140px] p-3 rounded-xl bg-frost-canvas border border-frost-border focus:border-frost-accent focus:outline-none text-sm text-frost-primary leading-relaxed"
                   />
                   <div className="flex items-center justify-between gap-2 text-[11px] text-frost-muted">
                     <span>Chạy nhanh từ ô nhập</span>

@@ -39,6 +39,9 @@ export function AdminLoginView({
         <form noValidate onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
           <input
             type="text"
+            minLength={3}
+            maxLength={32}
+            pattern="[a-zA-Z0-9_.-]{3,32}"
             className="field"
             placeholder="Tên tài khoản quản trị (tùy chọn)…"
             value={username}
@@ -46,6 +49,9 @@ export function AdminLoginView({
           />
           <input
             type="password"
+            required
+            minLength={1}
+            maxLength={256}
             autoFocus
             className="field"
             placeholder="Mật khẩu…"

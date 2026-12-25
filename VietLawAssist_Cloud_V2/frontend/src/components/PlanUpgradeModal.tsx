@@ -3,7 +3,7 @@ import { Check, Copy, Crown, QrCode, RefreshCw, ShieldCheck, Sparkles, Zap } fro
 import { opsApi, type PlanCapabilities, type PlanId, type UpgradeOrder } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { orderStatusLabel } from "@/lib/displayLabels";
+import { orderStatusLabel, planLabel } from "@/lib/displayLabels";
 
 function formatVnd(amount: number): string {
   return amount === 0 ? "0đ" : `${amount.toLocaleString("vi-VN")}đ`;
@@ -173,7 +173,7 @@ export default function PlanUpgradeModal() {
                         </li>
                         <li className="flex items-center gap-1.5">
                           <Check size={13} />{" "}
-                          {p.allow_compare ? `So sánh A/B 7B vs 14B (${p.cost_compare} lượt/lần)` : "Không có So sánh A/B"}
+                          {p.allow_compare ? `So sánh song song 2–4 mô hình (${p.cost_compare} lượt/lần)` : "Không có So sánh nhiều mô hình"}
                         </li>
                         <li className="flex items-center gap-1.5">
                           <Check size={13} /> Lưu lịch sử: {p.max_sessions ? `tối đa ${p.max_sessions} phiên` : "Không giới hạn"}
@@ -287,7 +287,7 @@ export default function PlanUpgradeModal() {
                 <ul className="space-y-1 opacity-85">
                   {user.invoices.map((inv) => (
                     <li key={inv.order_id}>
-                      <code>{inv.order_id}</code> · {inv.plan} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Hết hạn: {inv.expires_at.slice(0, 16).replace("T", " ")}
+                      <code>{inv.order_id}</code> · {planLabel(inv.plan)} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Hết hạn: {inv.expires_at.slice(0, 16).replace("T", " ")}
                     </li>
                   ))}
                 </ul>

@@ -2,6 +2,8 @@ import { legalUpdate } from "./legal-update.ts";
 import type {
   CaseAction,
   ChatResult,
+  CompareSide,
+  CompareProgress,
   CompareResult,
   Hit,
   SymbolicAnchor,
@@ -31,6 +33,7 @@ export type Turn = {
   expired?: boolean;
   answer?: string;
   compareResult?: CompareResult;
+  compareProgress?: CompareProgress;
   modelType?: string;
   anchor?: SymbolicAnchor;
   provenance?: Provenance;
@@ -173,15 +176,63 @@ function proof(a?: SymbolicAnchor) {
   };
 }
 
+function sanitizeCompareSide(raw: unknown): CompareSide | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const s = raw as Record<string, unknown>;
+  const modelKey = string(s.model_key);
+  const answer = string(s.answer);
+  if (!modelKey || answer === undefined) return undefined;
+  return {
+    model_key: modelKey,
+    model_name: string(s.model_name) ?? modelKey,
+    model_label: string(s.model_label) ?? modelKey,
+    prompt_format: string(s.prompt_format),
+    mode: string(s.mode) ?? "AUTO",
+    status: s.status === "abstain" || s.status === "error" ? s.status : "answer",
+    symbolic_status: string(s.symbolic_status) ?? "NOT_APPLICABLE",
+    repaired: Boolean(s.repaired),
+    answer,
+    error_detail: string(s.error_detail),
+    latency_ms: number(s.latency_ms) ?? 0,
+    verified_citations_count: number(s.verified_citations_count) ?? 0,
+    total_citations_count: number(s.total_citations_count) ?? 0,
+    unverified_citations: list(s.unverified_citations),
+    citations: Array.isArray(s.citations)
+      ? s.citations.filter((c): c is NonNullable<CompareSide["citations"]>[number] => Boolean(c && typeof c === "object"))
+      : [],
+  };
+}
+
+function sanitizeCompareResult(raw?: CompareResult): CompareResult | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const left = sanitizeCompareSide(raw.left_7b);
+  const right = sanitizeCompareSide(raw.right_14b);
+  const results = Array.isArray(raw.results)
+    ? raw.results.map(sanitizeCompareSide).filter((x): x is CompareSide => Boolean(x))
+    : undefined;
+  const fallbackLeft = left ?? results?.[0];
+  const fallbackRight = right ?? results?.[1] ?? results?.[0];
+  if (!fallbackLeft || !fallbackRight) return undefined;
+  return {
+    query: string(raw.query) ?? "",
+    mode: string(raw.mode) ?? "AUTO",
+    left_7b: fallbackLeft,
+    right_14b: fallbackRight,
+    ...(results && results.length ? { results } : {}),
+  };
+}
+
 export function publicTurn(t: Turn): Turn {
   const m = t.telemetry;
   const p = m?.final_provenance ?? t.provenance;
+  const cmp = sanitizeCompareResult(t.compareResult);
   return {
     id: t.id,
     query: t.query,
     mode: string(t.mode) || "AUTO",
     state: t.state,
     action: action(t.action),
+    modelType: string(t.modelType),
     notice: string(t.notice),
     expired: t.expired === true,
     sessionId: string(t.sessionId),
@@ -191,6 +242,7 @@ export function publicTurn(t: Turn): Turn {
       /(?:<\{?think\b[^>]*>|\{think>)[\s\S]*?(?:<\/\{?think\s*>|$)/gi,
       "",
     ),
+    ...(cmp ? { compareResult: cmp } : {}),
     anchor: proof(p?.symbolic_proof ?? m?.symbolic_proof ?? t.anchor),
     telemetry: m && {
       ...modelUse(m),
@@ -446,12 +498,12 @@ export function mergeSaved(local: Session, incoming: Session, lastId?: number): 
   };
 }
 
-export function restore(read: (key: string) => string | null) {
+export function restore(read: (key: string) => string | null, storageKey: string = currentKey) {
   const fallback = fresh();
   const initial = { sessions: [fallback], activeId: fallback.id, locked: false };
   try {
-    const raw = read(currentKey);
-    const legacy = raw === null && currentKey.endsWith("_v3") ? read(previousKey) : null;
+    const raw = read(storageKey);
+    const legacy = raw === null && storageKey === currentKey && currentKey.endsWith("_v3") ? read(previousKey) : null;
     if (raw === null && legacy === null) return initial;
     const data = JSON.parse(raw ?? legacy!);
     const rows = legacy !== null ? data : data.sessions;
@@ -477,7 +529,7 @@ export function restore(read: (key: string) => string | null) {
             notice: "Lượt bị gián đoạn. Máy chủ có thể đã lưu câu hỏi.",
           });
         }
-        check(t.state !== "done" || typeof t.answer === "string");
+        check(t.state !== "done" || typeof t.answer === "string" || Boolean(t.compareResult));
         return publicTurn(t);
       });
       return {
@@ -500,6 +552,145 @@ export function restore(read: (key: string) => string | null) {
   } catch {
     return { ...initial, locked: true };
   }
+}
+
+export function storageKeyForUser(username?: string | null): string {
+  const norm = (username ?? "").trim().toLowerCase();
+  return norm ? `${currentKey}::u:${encodeURIComponent(norm)}` : `${currentKey}::guest`;
+}
+
+function compactHitList(items: Hit[] | undefined, maxChars: number): Hit[] | undefined {
+  if (!Array.isArray(items) || !items.length) return items;
+  return items.map((h) => ({
+    ...h,
+    content: maxChars <= 0 ? undefined : h.content && h.content.length > maxChars ? h.content.slice(0, maxChars) + "…" : h.content,
+  }));
+}
+
+export function compactSessionsForStorage(
+  sessions: Session[],
+  opts: { aggressive?: boolean } = {},
+): Session[] {
+  const aggressive = Boolean(opts.aggressive);
+  return sessions.map((s, sIdx) => ({
+    ...s,
+    turns: s.turns.map((t, tIdx) => {
+      if (!t.provenance) return t;
+      const keepContentChars = aggressive && (!s.pinned && (sIdx > 2 || tIdx < s.turns.length - 1)) ? 0 : 1200;
+      return {
+        ...t,
+        provenance: {
+          ...t.provenance,
+          statutory_hits: compactHitList(t.provenance.statutory_hits, keepContentChars),
+          textbook_hits: compactHitList(t.provenance.textbook_hits, keepContentChars),
+          expanded_evidence: aggressive
+            ? undefined
+            : compactHitList(t.provenance.expanded_evidence, keepContentChars),
+        },
+      };
+    }),
+  }));
+}
+
+export function serializeNotebook(sessions: Session[], activeId: string, owner?: string): string {
+  return JSON.stringify({
+    version: 4,
+    ...(owner ? { owner } : {}),
+    updatedAt: new Date().toISOString(),
+    sessions,
+    activeId,
+  });
+}
+
+export function restoreScoped(read: (key: string) => string | null, storageKey: string) {
+  return restore(read, storageKey);
+}
+
+export function exportAllHistoryJson(sessions: Session[]): string {
+  const meaningful = sessions.filter((s) => s.custom || s.pinned || s.draft || s.turns.length);
+  return JSON.stringify(
+    {
+      format: "vietlaw-history-backup-v1",
+      exportedAt: new Date().toISOString(),
+      sessions: meaningful.map((s) => ({
+        ...s,
+        serverId: undefined,
+        recordId: undefined,
+      })),
+    },
+    null,
+    2,
+  );
+}
+
+export function importHistoryJson(raw: string): Session[] {
+  if (!raw || raw.length > 5_000_000) {
+    throw new Error("Tệp sao lưu quá lớn (tối đa 5MB) hoặc trống.");
+  }
+  const parsed = JSON.parse(raw) as unknown;
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object" && Array.isArray((parsed as { sessions?: unknown }).sessions)
+      ? (parsed as { sessions: unknown[] }).sessions
+      : null;
+  if (!rows || !rows.length || rows.length > 200) {
+    throw new Error("Định dạng tệp sao lưu không hợp lệ hoặc không có bài học nào.");
+  }
+  return rows.map((item) => {
+    check(item && typeof item === "object");
+    const s = item as Record<string, unknown>;
+    check(string(s.title) && Array.isArray(s.turns));
+    const cleanTurns: Turn[] = (s.turns as unknown[]).map((rawTurn) => {
+      check(rawTurn && typeof rawTurn === "object");
+      const t = rawTurn as Turn;
+      check(typeof t.query === "string");
+      const normalizedState = t.state === "waiting" ? "failed" : t.state === "failed" ? "failed" : "done";
+      return publicTurn({
+        ...t,
+        id: string(t.id) ?? localId(),
+        state: normalizedState,
+        sessionId: undefined,
+      });
+    });
+    return {
+      id: localId(),
+      title: String(s.title).slice(0, 120),
+      custom: Boolean(s.custom),
+      pinned: Boolean(s.pinned),
+      draft: string(s.draft) ?? "",
+      mode: string(s.mode) || "AUTO",
+      action: action(s.action),
+      turns: cleanTurns,
+      // Never reuse serverId from imported backups to avoid cross-account ownership conflicts
+      serverId: undefined,
+    };
+  });
+}
+
+export function reconcileRemoteNotebook(
+  localSessions: Session[],
+  localActiveId: string,
+  remoteRaw: string,
+  streamingIds: Set<string>,
+): { sessions: Session[]; activeId: string; conflict: boolean } {
+  const parsed = restore((k) => (k === currentKey ? remoteRaw : null), currentKey);
+  if (parsed.locked) {
+    return { sessions: localSessions, activeId: localActiveId, conflict: true };
+  }
+  const activeLocal = localSessions.find((s) => s.id === localActiveId);
+  if (activeLocal && (streamingIds.has(activeLocal.id) || activeLocal.draft.trim())) {
+    const remoteActive = parsed.sessions.find((s) => s.id === activeLocal.id);
+    if (remoteActive && remoteActive.draft !== activeLocal.draft) {
+      return { sessions: localSessions, activeId: localActiveId, conflict: true };
+    }
+  }
+  const byId = new Map(parsed.sessions.map((s) => [s.id, s]));
+  for (const s of localSessions) {
+    if (streamingIds.has(s.id)) byId.set(s.id, s);
+  }
+  const merged = Array.from(byId.values());
+  const nextActive = byId.has(localActiveId) ? localActiveId : parsed.activeId;
+  return { sessions: merged, activeId: nextActive, conflict: false };
 }
 
 // Preserve any new work written by a second tab during a successful DELETE.

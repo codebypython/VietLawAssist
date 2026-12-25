@@ -95,6 +95,23 @@ export interface CompareResult {
   right_14b: CompareSide;
 }
 
+export interface CompareBranchStub {
+  model_key: string;
+  model_label: string;
+  prompt_format?: string;
+}
+
+export interface CompareProgress {
+  query: string;
+  mode: string;
+  branches: CompareBranchStub[];
+  retrievalDone: boolean;
+  evidenceCount?: number;
+  sides: Record<string, CompareSide>;
+  done: boolean;
+  error?: string;
+}
+
 export interface ModelProfileConfig {
   prompt_format: "vietlaw_barem" | "xml_context_4part" | "custom_system" | "raw";
   custom_system_prompt: string;

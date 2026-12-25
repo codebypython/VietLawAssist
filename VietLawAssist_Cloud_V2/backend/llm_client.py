@@ -44,8 +44,9 @@ class CloudLLMClient:
 
     def _headers(self) -> Dict[str, str]:
         headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        clean_key = (self.api_key or "").replace("\r", "").replace("\n", "").strip()
+        if clean_key:
+            headers["Authorization"] = f"Bearer {clean_key}"
         return headers
 
     @staticmethod
@@ -58,7 +59,7 @@ class CloudLLMClient:
         )
 
     def _async_client(self, read_timeout: float) -> httpx.AsyncClient:
-        kwargs: Dict[str, Any] = {"timeout": self._build_timeout(read_timeout), "follow_redirects": True}
+        kwargs: Dict[str, Any] = {"timeout": self._build_timeout(read_timeout), "follow_redirects": False}
         if self._transport is not None:
             kwargs["transport"] = self._transport
         return httpx.AsyncClient(**kwargs)
@@ -253,7 +254,7 @@ class CloudLLMClient:
             "frequency_penalty": frequency_penalty,
             "stream": False,
         }
-        client_kwargs: Dict[str, Any] = {"timeout": self._build_timeout(self.timeout), "follow_redirects": True}
+        client_kwargs: Dict[str, Any] = {"timeout": self._build_timeout(self.timeout), "follow_redirects": False}
         if isinstance(self._transport, httpx.BaseTransport):
             client_kwargs["transport"] = self._transport
         try:

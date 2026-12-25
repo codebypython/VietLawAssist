@@ -343,3 +343,251 @@ def test_dynamic_compare_visibility_shared_rag_and_partial_failure(
         assert "<system_instruction>" in sent_msgs[0]["content"]
         assert "<context>" in sent_msgs[-1]["content"]
         assert "<user_query>" in sent_msgs[-1]["content"]
+
+
+def test_compare_config_defaults_and_sse_streaming(tmp_path: Path):
+    """Verify thread_pool_workers=12, SSE compare streaming order, per-branch timeout, and ops refund."""
+    import time
+
+    default_cfg = CloudV2Settings()
+    assert default_cfg.thread_pool_workers == 12
+    assert default_cfg.compare_branch_timeout_sec == 90.0
+
+    if not _RUNTIME_CORPUS_DB.exists():
+        pytest.skip("Runtime corpus DB not present")
+
+    class _FastLLM:
+        def chat_sync(self, messages, **kwargs):
+            return "Theo Điều 21 Bộ luật Dân sự 2015, giao dịch phải phù hợp với độ tuổi."
+
+    class _SlowLLM:
+        def chat_sync(self, messages, **kwargs):
+            time.sleep(0.35)
+            return "Phản hồi chậm."
+
+    corpus_store = CorpusStore(_RUNTIME_CORPUS_DB)
+    session_store = SessionStore(tmp_path / "sessions.db")
+    cfg = CloudV2Settings(
+        corpus_db_path=_RUNTIME_CORPUS_DB,
+        sessions_db_path=tmp_path / "sessions.db",
+        compare_branch_timeout_sec=0.15,
+    )
+
+    class _StubRag:
+        def retrieve(self, query, mode=None, top_k=6):
+            return _dummy_bundle()
+
+    app = create_app(
+        settings=cfg,
+        corpus_store=corpus_store,
+        session_store=session_store,
+        rag_pipeline=_StubRag(),
+        llm_client=_FastLLM(),
+        model_backends={
+            "vietlaw-7b": {
+                "rag_pipeline": _StubRag(),
+                "llm_client": _FastLLM(),
+                "model_name": "vietlaw-7b",
+                "label": "VietLaw 7B",
+            },
+            "vietlaw-14b": {
+                "rag_pipeline": _StubRag(),
+                "llm_client": _SlowLLM(),
+                "model_name": "vietlaw-14b",
+                "label": "VietLaw 14B",
+            },
+        },
+    )
+
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/v1/chat/compare",
+            json={
+                "query": "Người chưa thành niên theo Điều 21 BLDS 2015 là ai?",
+                "model_keys": ["vietlaw-7b", "vietlaw-14b"],
+                "stream": True,
+            },
+        )
+        assert res.status_code == 200
+        assert "text/event-stream" in res.headers.get("content-type", "")
+        events = []
+        for frame in res.text.strip().split("\n\n"):
+            ev_name = None
+            data_line = None
+            for line in frame.splitlines():
+                if line.startswith("event:"):
+                    ev_name = line[6:].strip()
+                elif line.startswith("data:"):
+                    data_line = line[5:].strip()
+            if ev_name and data_line:
+                events.append((ev_name, json.loads(data_line)))
+
+        names = [name for name, _ in events]
+        assert names[0] == "compare_init"
+        assert "retrieval_done" in names
+        assert names.count("branch_done") == 2
+        assert names[-1] == "compare_complete"
+
+        branch_events = [payload for name, payload in events if name == "branch_done"]
+        assert branch_events[0]["model_key"] == "vietlaw-7b"
+        assert branch_events[0]["status"] == "answer"
+        assert branch_events[1]["model_key"] == "vietlaw-14b"
+        assert branch_events[1]["status"] == "error"
+        assert branch_events[1]["error_detail"] == "timeout"
+
+
+def test_compare_sse_all_failed_refunds_credits(tmp_path: Path):
+    """When all branches fail during SSE compare, emit compare_error and refund credits."""
+    if not _RUNTIME_CORPUS_DB.exists():
+        pytest.skip("Runtime corpus DB not present")
+
+    class _DownLLM:
+        def chat_sync(self, messages, **kwargs):
+            raise RuntimeError("Worker down")
+
+    class _StubRag:
+        def retrieve(self, query, mode=None, top_k=6):
+            return _dummy_bundle()
+
+    corpus_store = CorpusStore(_RUNTIME_CORPUS_DB)
+    session_store = SessionStore(tmp_path / "sessions2.db")
+    ops_store = OpsStore({}, {}, {}, admin_secret=_ADMIN_SECRET)
+    ops_store.register_user("pro_refund", "Pass123456!")
+    ops_store.set_user_plan("pro_refund", "PRO", grant_cycle_credits=True)
+    initial_credits = ops_store.get_user("pro_refund")["credits"]
+
+    cfg = CloudV2Settings(
+        corpus_db_path=_RUNTIME_CORPUS_DB,
+        sessions_db_path=tmp_path / "sessions2.db",
+    )
+    app = create_app(
+        settings=cfg,
+        corpus_store=corpus_store,
+        session_store=session_store,
+        rag_pipeline=_StubRag(),
+        llm_client=_DownLLM(),
+        model_backends={
+            "vietlaw-7b": {
+                "rag_pipeline": _StubRag(),
+                "llm_client": _DownLLM(),
+                "model_name": "vietlaw-7b",
+                "label": "VietLaw 7B",
+            },
+            "vietlaw-14b": {
+                "rag_pipeline": _StubRag(),
+                "llm_client": _DownLLM(),
+                "model_name": "vietlaw-14b",
+                "label": "VietLaw 14B",
+            },
+        },
+    )
+    register_ops_routes(app, ops_store)
+
+    with TestClient(app) as client:
+        login = client.post("/api/v1/auth/login", json={"username": "pro_refund", "password": "Pass123456!"})
+        assert login.status_code == 200
+        res = client.post(
+            "/api/v1/chat/compare",
+            json={
+                "query": "So sánh thử lỗi toàn bộ nhánh",
+                "model_keys": ["vietlaw-7b", "vietlaw-14b"],
+                "stream": True,
+            },
+        )
+        assert res.status_code == 200
+        assert "event: compare_error" in res.text
+        user_after = ops_store.get_user("pro_refund")
+        assert user_after is not None
+        assert user_after["credits"] == initial_credits
+
+
+
+def test_custom_model_ssrf_injection_and_team_member_bounds(tmp_path: Path) -> None:
+    if not _RUNTIME_CORPUS_DB.exists():
+        pytest.skip("vietlaw_v2.db not found in runtime_data")
+
+    ops_store = OpsStore({}, {}, {}, admin_secret=_ADMIN_SECRET)
+    ops_store.create_user_by_admin("tm_user", "TeamPass#123", role="team_member")
+
+    app = create_app(
+        settings=CloudV2Settings(
+            corpus_db_path=_RUNTIME_CORPUS_DB,
+            sessions_db_path=tmp_path / "sessions_ssrf.db",
+            load_neural_models=False,
+        )
+    )
+    register_ops_routes(app, ops_store)
+
+    # CloudLLMClient must disable HTTP redirects to prevent 302 SSRF bypass
+    c = CloudLLMClient("https://example.com/v1", "m", api_key="abc\r\nX-Evil: 1")
+    assert c._headers()["Authorization"] == "Bearer abcX-Evil: 1"
+
+    with TestClient(app) as admin_client, TestClient(app) as tm_client:
+        assert admin_client.post("/api/v1/admin/login", json={"password": _ADMIN_SECRET}).status_code == 200
+        assert tm_client.post("/api/v1/admin/login", json={"username": "tm_user", "password": "TeamPass#123"}).status_code == 200
+
+        blocked_urls = [
+            "http://127.0.0.1:8041/v1",
+            "http://localhost:8000/v1",
+            "http://10.0.0.5/v1",
+            "http://192.168.1.10/v1",
+            "http://169.254.169.254/latest/meta-data",
+            "http://[::1]:8000/v1",
+            "http://2130706433/v1",
+            "https://user:pass@example.com/v1",
+        ]
+        for bad_url in blocked_urls:
+            r = admin_client.post(
+                "/api/v1/admin/models",
+                json={
+                    "id": "ssrf-test",
+                    "label": "SSRF Test",
+                    "base_url": bad_url,
+                    "served_model_name": "m1",
+                },
+            )
+            assert r.status_code == 422, f"Expected 422 for SSRF url {bad_url}, got {r.status_code}"
+
+        # Control chars / oversized system prompt / extra field rejected
+        assert admin_client.post(
+            "/api/v1/admin/models",
+            json={
+                "id": "crlf-test",
+                "label": "CRLF Test",
+                "base_url": "https://example.com/v1",
+                "served_model_name": "m1\r\nInjected",
+            },
+        ).status_code == 422
+        assert admin_client.post(
+            "/api/v1/admin/models",
+            json={
+                "id": "big-prompt",
+                "label": "Big Prompt",
+                "base_url": "https://example.com/v1",
+                "served_model_name": "m1",
+                "profile": {"custom_system_prompt": "a" * 8001},
+            },
+        ).status_code == 422
+
+        # team_member cannot set visibility="all" (403) or credit_cost > 5 (422)
+        assert tm_client.post(
+            "/api/v1/admin/models",
+            json={
+                "id": "tm-all",
+                "label": "TM All",
+                "base_url": "https://example.com/v1",
+                "served_model_name": "m1",
+                "visibility": "all",
+            },
+        ).status_code == 403
+        assert tm_client.post(
+            "/api/v1/admin/models",
+            json={
+                "id": "tm-cost",
+                "label": "TM Cost",
+                "base_url": "https://example.com/v1",
+                "served_model_name": "m1",
+                "visibility": "pro_admin",
+                "credit_cost": 10,
+            },
+        ).status_code == 422

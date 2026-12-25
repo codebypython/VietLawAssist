@@ -1,6 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Activity, Flame, PauseCircle, PlayCircle, Sparkles, Zap } from "lucide-react";
 import type { GpuStatus, OpsConfig } from "@/api/ops";
+import {
+  CONFIG_FIELD_RULES,
+  type ConfigValidationResult,
+  type NumericConfigKey,
+} from "./AdminConfigRules";
 import { formatCountdown, workerStateLabel } from "./AdminHelpers";
 
 interface AdminGpuAndConfigSectionProps {
@@ -11,7 +16,7 @@ interface AdminGpuAndConfigSectionProps {
   onDemoMinsChange: (mins: number) => void;
   countdown: number;
   busy: boolean;
-  configValid: boolean;
+  configValidation: ConfigValidationResult;
   onTriggerWarmup: (target: "14b" | "7b" | "both") => void;
   onToggleDemo: (enabled: boolean) => void;
   onSaveConfig: () => void;
@@ -25,11 +30,39 @@ export function AdminGpuAndConfigSection({
   onDemoMinsChange,
   countdown,
   busy,
-  configValid,
+  configValidation,
   onTriggerWarmup,
   onToggleDemo,
   onSaveConfig,
 }: AdminGpuAndConfigSectionProps) {
+  const numInputProps = (key: NumericConfigKey, ariaLabel?: string) => {
+    const rule = CONFIG_FIELD_RULES[key];
+    const val = cfgDraft[key];
+    const hasErr = Boolean(configValidation.fieldErrors[key]);
+    return {
+      type: "number" as const,
+      min: rule.min,
+      max: rule.max,
+      step: 1,
+      required: true,
+      "aria-label": ariaLabel ?? rule.label,
+      "aria-invalid": hasErr || undefined,
+      className: `field${hasErr ? " border-red-500 text-red-300" : ""}`,
+      value: val === undefined || Number.isNaN(val) ? "" : val,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+        const raw = e.target.value;
+        setCfgDraft((p) => ({
+          ...p,
+          [key]: raw === "" ? Number.NaN : Number(raw),
+        }));
+      },
+    };
+  };
+
+  const allConfigErrors = [
+    ...Object.values(configValidation.fieldErrors).filter((v): v is string => Boolean(v)),
+    ...configValidation.crossErrors,
+  ];
   return (
     <section className="grid gap-4 md:grid-cols-2">
       <div className="callout space-y-3 p-4">
@@ -135,7 +168,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.demo_warm_7b ?? false)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, demo_warm_7b: e.target.checked }))}
             />
-            <span>Giữ ấm 7B khi bật Chế độ Demo (chỉ bật khi test A/B)</span>
+            <span>Giữ ấm 7B khi bật Chế độ Demo (khi thử nghiệm so sánh)</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -165,21 +198,11 @@ export function AdminGpuAndConfigSection({
         <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
           <label className="flex flex-col gap-1">
             <span>Thời gian tự nghỉ 7B (60–1800 giây)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.gpu_7b_scaledown_window ?? 120}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, gpu_7b_scaledown_window: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("gpu_7b_scaledown_window")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Thời gian tự nghỉ 14B (60–1800 giây)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.gpu_14b_scaledown_window ?? 360}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, gpu_14b_scaledown_window: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("gpu_14b_scaledown_window")} />
           </label>
         </div>
       </div>
@@ -189,210 +212,91 @@ export function AdminGpuAndConfigSection({
         <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span>Lượt/phút (chung)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.per_min_session ?? 6}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, per_min_session: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("per_min_session")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Lượt/giờ (chung)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.per_hour_session ?? 30}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, per_hour_session: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("per_hour_session")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Lượt/giờ/IP</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.per_hour_ip ?? 120}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, per_hour_ip: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("per_hour_ip")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Trần lượt/ngày</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.global_day_limit ?? 300}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, global_day_limit: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("global_day_limit")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Quà đăng ký FREE</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.signup_bonus_credits ?? 5}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, signup_bonus_credits: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("signup_bonus_credits")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Tỷ giá USD/VND</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.usd_to_vnd_rate ?? 25500}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, usd_to_vnd_rate: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("usd_to_vnd_rate")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Giá PLUS (VND)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.plus_price_vnd ?? 30000}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, plus_price_vnd: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("plus_price_vnd")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Lượt PLUS</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.plus_credits ?? 60}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, plus_credits: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("plus_credits")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Phí 14B (PLUS)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.plus_14b_cost ?? 2}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, plus_14b_cost: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("plus_14b_cost")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Giá PRO (VND)</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.pro_price_vnd ?? 60000}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, pro_price_vnd: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("pro_price_vnd")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Lượt PRO</span>
-            <input
-              type="number"
-              className="field"
-              value={cfgDraft.pro_credits ?? 200}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, pro_credits: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("pro_credits")} />
           </label>
           <label className="flex flex-col gap-1">
             <span>Giới hạn ĐK mới / giờ / IP</span>
-            <input
-              type="number"
-              aria-label="Giới hạn đăng ký mới theo giờ/IP"
-              className="field"
-              value={cfgDraft.register_ip_hr_limit ?? 5}
-              onChange={(e) => setCfgDraft((p) => ({ ...p, register_ip_hr_limit: Number(e.target.value) }))}
-            />
+            <input {...numInputProps("register_ip_hr_limit", "Giới hạn đăng ký mới theo giờ/IP")} />
           </label>
           <label className="flex flex-col gap-1">
-            <span>Phí 14B / A-B (PRO)</span>
+            <span>Phí 14B / So sánh (PRO)</span>
             <div className="flex gap-1">
-              <input
-                type="number"
-                aria-label="Phí 14B gói PRO"
-                className="field w-1/2"
-                value={cfgDraft.pro_14b_cost ?? 1}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, pro_14b_cost: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="Phí A/B gói PRO"
-                className="field w-1/2"
-                value={cfgDraft.pro_ab_cost ?? 3}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, pro_ab_cost: Number(e.target.value) }))}
-              />
+              <input {...numInputProps("pro_14b_cost", "Phí 14B gói PRO")} className={`field w-1/2${configValidation.fieldErrors.pro_14b_cost ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("pro_ab_cost", "Phí A/B gói PRO")} className={`field w-1/2${configValidation.fieldErrors.pro_ab_cost ? " border-red-500 text-red-300" : ""}`} />
             </div>
           </label>
           <label className="flex flex-col gap-1">
             <span>FREE (phút/giờ/phiên)</span>
             <div className="flex gap-1">
-              <input
-                type="number"
-                aria-label="FREE lượt/phút"
-                className="field w-1/3"
-                value={cfgDraft.free_min_limit ?? 3}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, free_min_limit: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="FREE lượt/giờ"
-                className="field w-1/3"
-                value={cfgDraft.free_hr_limit ?? 15}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, free_hr_limit: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="FREE tối đa phiên"
-                className="field w-1/3"
-                value={cfgDraft.free_max_sessions ?? 10}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, free_max_sessions: Number(e.target.value) }))}
-              />
+              <input {...numInputProps("free_min_limit", "FREE lượt/phút")} className={`field w-1/3${configValidation.fieldErrors.free_min_limit ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("free_hr_limit", "FREE lượt/giờ")} className={`field w-1/3${configValidation.fieldErrors.free_hr_limit ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("free_max_sessions", "FREE tối đa phiên")} className={`field w-1/3${configValidation.fieldErrors.free_max_sessions ? " border-red-500 text-red-300" : ""}`} />
             </div>
           </label>
           <label className="flex flex-col gap-1">
             <span>PLUS (phút/giờ/phiên)</span>
             <div className="flex gap-1">
-              <input
-                type="number"
-                aria-label="PLUS lượt/phút"
-                className="field w-1/3"
-                value={cfgDraft.plus_min_limit ?? 8}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, plus_min_limit: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="PLUS lượt/giờ"
-                className="field w-1/3"
-                value={cfgDraft.plus_hr_limit ?? 60}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, plus_hr_limit: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="PLUS tối đa phiên"
-                className="field w-1/3"
-                value={cfgDraft.plus_max_sessions ?? 50}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, plus_max_sessions: Number(e.target.value) }))}
-              />
+              <input {...numInputProps("plus_min_limit", "PLUS lượt/phút")} className={`field w-1/3${configValidation.fieldErrors.plus_min_limit ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("plus_hr_limit", "PLUS lượt/giờ")} className={`field w-1/3${configValidation.fieldErrors.plus_hr_limit ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("plus_max_sessions", "PLUS tối đa phiên")} className={`field w-1/3${configValidation.fieldErrors.plus_max_sessions ? " border-red-500 text-red-300" : ""}`} />
             </div>
           </label>
           <label className="flex flex-col gap-1">
             <span>PRO (phút/giờ)</span>
             <div className="flex gap-1">
-              <input
-                type="number"
-                aria-label="PRO lượt/phút"
-                className="field w-1/2"
-                value={cfgDraft.pro_min_limit ?? 15}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, pro_min_limit: Number(e.target.value) }))}
-              />
-              <input
-                type="number"
-                aria-label="PRO lượt/giờ"
-                className="field w-1/2"
-                value={cfgDraft.pro_hr_limit ?? 150}
-                onChange={(e) => setCfgDraft((p) => ({ ...p, pro_hr_limit: Number(e.target.value) }))}
-              />
+              <input {...numInputProps("pro_min_limit", "PRO lượt/phút")} className={`field w-1/2${configValidation.fieldErrors.pro_min_limit ? " border-red-500 text-red-300" : ""}`} />
+              <input {...numInputProps("pro_hr_limit", "PRO lượt/giờ")} className={`field w-1/2${configValidation.fieldErrors.pro_hr_limit ? " border-red-500 text-red-300" : ""}`} />
             </div>
           </label>
         </div>
-        {!configValid && (
-          <p className="text-xs text-red-400" role="alert">
-            Một hoặc nhiều thông số cấu hình đang nằm ngoài ngưỡng số nguyên hợp lệ.
-          </p>
+        {allConfigErrors.length > 0 && (
+          <div className="space-y-0.5 rounded border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300" role="alert">
+            {allConfigErrors.slice(0, 5).map((msg, idx) => (
+              <p key={idx}>{msg}</p>
+            ))}
+          </div>
         )}
-        <button type="button" className="primary" onClick={onSaveConfig} disabled={busy || !configValid}>
+        <button type="button" className="primary" onClick={onSaveConfig} disabled={busy || !configValidation.isValid}>
           Lưu cấu hình nóng (&lt;1s)
         </button>
       </div>

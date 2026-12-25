@@ -2,8 +2,7 @@ import { answerOrigin, evidenceOnly, sourceMismatch } from "@/context/answer-ori
 import { fallbackLabel, timeLabel } from "@/views/reasoning/v3-labels";
 import { isStatement, verifiedRule } from "@/context/evidence";
 import { AnswerSection } from "@/views/reasoning/AnswerSections";
-import { modes } from "@/views/reasoning/constants";
-import { sanitizeDisplayText } from "@/lib/displayLabels";
+import { modeLabel, sanitizeDisplayText } from "@/lib/displayLabels";
 import type { Turn } from "@/context/history";
 const status: Record<string, string> = {
   VERIFIED: "Đã kiểm tra theo dữ kiện",
@@ -161,7 +160,7 @@ export default function ProvenanceInspector({ turn: t }: { turn: Turn }) {
           <summary>Chi tiết xử lý</summary>
           <dl>
             <dt>Dạng bài</dt>
-            <dd>{modes[m.mode || p?.mode || t.mode] || "Pháp luật đại cương"}</dd>
+            <dd>{modeLabel(m.mode || p?.mode || t.mode)}</dd>
             <dt>Nguồn lời đáp</dt>
             <dd>{answerOrigin(t) ?? labels[m.outcome || ""] ?? "Chưa rõ"}</dd>
             {(m.model_attempted ?? p?.model_attempted) != null && (

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import secrets
 import time
 from collections import defaultdict, deque
@@ -10,8 +11,10 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .analytics import build_business_analytics, build_daily_series, build_gpu_status
 from .models import (
+    ALL_PERMISSIONS,
     CONFIG_INT_BOUNDS,
     DEFAULT_CONFIG,
+    INTERNAL_CONFIG_KEYS,
     MODEL_7B,
     MODEL_14B,
     MODEL_COMPARE,
@@ -30,6 +33,7 @@ from .models import (
     VN_TZ,
     OpsError,
     UserRecord,
+    sanitize_clean_text,
 )
 from .security import (
     check_and_hit_register_limit,
@@ -107,24 +111,55 @@ class OpsStore:
         self._kv.cfg_cache_ts = now
         return dict(merged)
 
-    def update_config(self, patch: Dict[str, Any]) -> Dict[str, Any]:
+    def update_config(self, patch: Dict[str, Any], *, allow_internal: bool = False) -> Dict[str, Any]:
+        if not isinstance(patch, dict):
+            raise OpsError(422, "invalid_config", "Dữ liệu cấu hình phải là một đối tượng JSON hợp lệ.")
+
+        for k in patch.keys():
+            if k not in DEFAULT_CONFIG:
+                raise OpsError(422, "unknown_config_key", f"Khóa cấu hình không hợp lệ: '{k}'.")
+            if k in INTERNAL_CONFIG_KEYS and not allow_internal:
+                raise OpsError(422, "readonly_config_key", f"Không được phép chỉnh sửa trực tiếp thông số nội bộ '{k}'.")
+
         def _mutate(current: Any) -> Dict[str, Any]:
             cfg = dict(DEFAULT_CONFIG)
             if isinstance(current, dict):
                 cfg.update(current)
             for k, v in patch.items():
-                if k not in DEFAULT_CONFIG:
-                    continue
                 if k in CONFIG_INT_BOUNDS:
                     lo, hi = CONFIG_INT_BOUNDS[k]
-                    iv = int(v)
-                    if iv < lo or iv > hi:
-                        raise OpsError(422, "invalid_config", f"Thông số cấu hình phải nằm trong khoảng từ {lo} đến {hi}.")
-                    cfg[k] = iv
-                elif k in ("demo_mode_until", "demo_started_ts"):
-                    cfg[k] = max(0.0, float(v))
+                    if isinstance(v, bool) or not isinstance(v, int):
+                        raise OpsError(422, "invalid_config", f"Thông số '{k}' phải là số nguyên hợp lệ.")
+                    if v < lo or v > hi:
+                        raise OpsError(422, "invalid_config", f"Thông số '{k}' phải nằm trong khoảng từ {lo} đến {hi}.")
+                    cfg[k] = v
+                elif k in INTERNAL_CONFIG_KEYS:
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        raise OpsError(422, "invalid_config", f"Thông số '{k}' phải là số hợp lệ.")
+                    fv = float(v)
+                    if not math.isfinite(fv) or fv < 0.0 or fv > 4_102_444_800.0:
+                        raise OpsError(422, "invalid_config", f"Giá trị thời gian '{k}' vượt ngoài ngưỡng hợp lệ.")
+                    cfg[k] = fv
                 elif isinstance(DEFAULT_CONFIG[k], bool):
-                    cfg[k] = bool(v)
+                    if not isinstance(v, bool):
+                        raise OpsError(422, "invalid_config", f"Thông số '{k}' phải là giá trị đúng/sai (boolean).")
+                    cfg[k] = v
+
+            # Cross-field consistency invariants
+            if int(cfg["per_min_session"]) > int(cfg["per_hour_session"]):
+                raise OpsError(422, "invalid_config_relation", "Giới hạn lượt/phút (chung) không được lớn hơn lượt/giờ (chung).")
+            if int(cfg["per_hour_session"]) > int(cfg["per_hour_ip"]):
+                raise OpsError(422, "invalid_config_relation", "Giới hạn lượt/giờ (chung) không được lớn hơn lượt/giờ/IP.")
+            if int(cfg["per_min_session"]) > int(cfg["global_day_limit"]):
+                raise OpsError(422, "invalid_config_relation", "Giới hạn lượt/phút (chung) không được lớn hơn trần lượt/ngày.")
+            if int(cfg["free_min_limit"]) > int(cfg["free_hr_limit"]):
+                raise OpsError(422, "invalid_config_relation", "Gói FREE: lượt/phút không được lớn hơn lượt/giờ.")
+            if int(cfg["plus_min_limit"]) > int(cfg["plus_hr_limit"]):
+                raise OpsError(422, "invalid_config_relation", "Gói PLUS: lượt/phút không được lớn hơn lượt/giờ.")
+            if int(cfg["pro_min_limit"]) > int(cfg["pro_hr_limit"]):
+                raise OpsError(422, "invalid_config_relation", "Gói PRO: lượt/phút không được lớn hơn lượt/giờ.")
+            if not (bool(cfg.get("enable_7b_worker", True)) or bool(cfg.get("enable_14b_worker", True))):
+                raise OpsError(422, "invalid_config_relation", "Phải bật ít nhất một mô hình nền (VietLaw 7B hoặc VietLaw 14B).")
             return cfg
 
         updated = self._kv.atomic_update(
@@ -381,8 +416,10 @@ class OpsStore:
                 "invalid_username",
                 "Tên tài khoản phải dài 3–32 ký tự và chỉ gồm chữ, số, '.', '_', '-'.",
             )
-        if not password or len(password) < 6:
-            raise OpsError(422, "invalid_password", "Mật khẩu phải có ít nhất 6 ký tự.")
+        if not password or not password.strip() or len(password) < 6 or len(password) > 128:
+            raise OpsError(422, "invalid_password", "Mật khẩu phải dài 6–128 ký tự và không chỉ gồm khoảng trắng.")
+        if any(ch in password for ch in ("\x00", "\r", "\n")):
+            raise OpsError(422, "invalid_password", "Mật khẩu chứa ký tự điều khiển không hợp lệ.")
         return uname
 
     def register_user(self, username: str, password: str, *, ip: str = "unknown") -> Dict[str, Any]:
@@ -444,17 +481,21 @@ class OpsStore:
         uname = self._validate_credentials(username, password)
         if role not in VALID_ROLES:
             raise OpsError(422, "invalid_role", "Vai trò được chọn không hợp lệ. Vui lòng chọn Học viên, Giảng viên đánh giá, Thành viên nhóm hoặc Quản trị viên.")
+        try:
+            clean_note = sanitize_clean_text(note or "Admin tạo tài khoản", max_length=120) or "Admin tạo tài khoản"
+        except ValueError as exc:
+            raise OpsError(422, "invalid_note", str(exc)) from exc
         with self._kv.key_lock("users", uname):
             if self._get(self._users, uname, None) is not None:
                 raise OpsError(409, "username_exists", "Tên tài khoản này đã tồn tại.")
-            credits = max(0, int(initial_credits))
+            credits = max(0, min(10000, int(initial_credits)))
             now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
             txns = [{
                 "ts": now_iso,
                 "delta": credits,
                 "balance_after": credits,
                 "actor": actor,
-                "note": note or "Admin tạo tài khoản",
+                "note": clean_note,
             }]
             record = UserRecord(
                 username=uname,
@@ -537,8 +578,10 @@ class OpsStore:
 
     def change_user_password(self, username: str, current_password: str, new_password: str) -> Dict[str, Any]:
         uname = (username or "").strip().lower()
-        if not new_password or len(new_password) < 6:
-            raise OpsError(422, "invalid_password", "Mật khẩu mới phải có ít nhất 6 ký tự.")
+        if not new_password or not new_password.strip() or len(new_password) < 6 or len(new_password) > 128:
+            raise OpsError(422, "invalid_password", "Mật khẩu mới phải dài 6–128 ký tự và không chỉ gồm khoảng trắng.")
+        if any(ch in new_password for ch in ("\x00", "\r", "\n")):
+            raise OpsError(422, "invalid_password", "Mật khẩu mới chứa ký tự điều khiển không hợp lệ.")
         if current_password == new_password:
             raise OpsError(422, "same_password", "Mật khẩu mới phải khác mật khẩu hiện tại.")
 
@@ -600,13 +643,19 @@ class OpsStore:
         norm_role = (role or "").strip().lower()
         if norm_role not in VALID_ROLES:
             raise OpsError(422, "invalid_role", "Vai trò được chọn không hợp lệ. Vui lòng chọn Học viên, Giảng viên đánh giá, Thành viên nhóm hoặc Quản trị viên.")
+        clean_perms: Optional[List[str]] = None
+        if permissions is not None:
+            invalid_p = [str(p) for p in permissions if str(p) not in ALL_PERMISSIONS]
+            if invalid_p:
+                raise OpsError(422, "invalid_permission", f"Quyền không hợp lệ: {', '.join(invalid_p[:5])}.")
+            clean_perms = list(dict.fromkeys(str(p) for p in permissions))
 
         def _mutate(record: Any) -> Dict[str, Any]:
             if record is None:
                 raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
             record["role"] = norm_role
-            if permissions is not None:
-                record["permissions"] = [str(p) for p in permissions if p]
+            if clean_perms is not None:
+                record["permissions"] = clean_perms
             record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
             now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
             txns = list(record.get("transactions") or [])
@@ -661,6 +710,13 @@ class OpsStore:
 
     def adjust_credits(self, username: str, delta: int, actor: str = "admin", note: str = "") -> Dict[str, Any]:
         uname = (username or "").strip().lower()
+        delta_int = int(delta)
+        if delta_int == 0:
+            raise OpsError(422, "invalid_delta", "Số lượt điều chỉnh phải khác 0.")
+        try:
+            clean_note = sanitize_clean_text(note, max_length=120)
+        except ValueError as exc:
+            raise OpsError(422, "invalid_note", str(exc)) from exc
         captured_txn: Optional[Dict[str, Any]] = None
 
         def _mutate(record: Any) -> Dict[str, Any]:
@@ -668,7 +724,7 @@ class OpsStore:
             if record is None:
                 raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
             old_bal = int(record.get("credits", 0))
-            new_bal = max(0, old_bal + int(delta))
+            new_bal = max(0, old_bal + delta_int)
             actual_delta = new_bal - old_bal
             now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
             captured_txn = {
@@ -677,7 +733,7 @@ class OpsStore:
                 "delta": actual_delta,
                 "balance_after": new_bal,
                 "actor": actor,
-                "note": (note or ("Nạp lượt" if actual_delta >= 0 else "Trừ lượt")).strip()[:120],
+                "note": (clean_note or ("Nạp lượt" if actual_delta >= 0 else "Trừ lượt"))[:120],
             }
             txns = list(record.get("transactions") or [])
             txns.append(captured_txn)
@@ -853,8 +909,10 @@ class OpsStore:
                 if locked:
                     bump_tv = True
             if new_password is not None:
-                if len(new_password) < 6:
-                    raise OpsError(422, "invalid_password", "Mật khẩu mới phải có ít nhất 6 ký tự.")
+                if not new_password.strip() or len(new_password) < 6 or len(new_password) > 128:
+                    raise OpsError(422, "invalid_password", "Mật khẩu mới phải dài 6–128 ký tự và không chỉ gồm khoảng trắng.")
+                if any(ch in new_password for ch in ("\x00", "\r", "\n")):
+                    raise OpsError(422, "invalid_password", "Mật khẩu mới chứa ký tự điều khiển không hợp lệ.")
                 record["password_hash"] = hash_password(new_password)
                 bump_tv = True
             if bump_tv:
@@ -873,6 +931,91 @@ class OpsStore:
 
         updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
         return self._public_user(updated)
+
+    def delete_user(
+        self,
+        username: str,
+        *,
+        actor: str = "admin",
+        actor_is_break_glass: bool = False,
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        actor_norm = (actor or "").strip().lower()
+        if not uname:
+            raise OpsError(422, "invalid_username", "Tên tài khoản không hợp lệ.")
+        if uname == actor_norm:
+            raise OpsError(400, "cannot_delete_self", "Không thể tự xóa tài khoản đang đăng nhập.")
+
+        prev_plan = PLAN_FREE
+        prev_credits = 0
+        with self._kv.key_lock("users", uname):
+            record = self._get(self._users, uname, None)
+            if not isinstance(record, dict):
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            if str(record.get("role") or ROLE_STUDENT) == ROLE_SUPER_ADMIN and not actor_is_break_glass:
+                all_keys = [str(k) for k in self._keys(self._users)]
+                raw_map = self._parallel_get(self._users, all_keys, None)
+                active_admins = sum(
+                    1
+                    for rec in raw_map.values()
+                    if isinstance(rec, dict)
+                    and str(rec.get("role") or ROLE_STUDENT) == ROLE_SUPER_ADMIN
+                    and not rec.get("locked")
+                )
+                if active_admins <= 1:
+                    raise OpsError(400, "last_super_admin", "Không thể xóa Quản trị viên hoạt động cuối cùng.")
+
+            prev_plan = str(record.get("plan") or PLAN_FREE)
+            prev_credits = int(record.get("credits", 0))
+            try:
+                del self._users[uname]
+            except KeyError as exc:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.") from exc
+            with self._kv._lock:
+                self._kv.users_cache = None
+
+        # Clean up durable session ownership entries for this user
+        try:
+            for sid in list(self._keys(self._sessions_meta)):
+                meta = self._get(self._sessions_meta, sid, None)
+                if isinstance(meta, dict) and str(meta.get("owner") or "").strip().lower() == uname:
+                    try:
+                        del self._sessions_meta[sid]
+                    except KeyError:
+                        pass
+        except Exception:
+            pass
+
+        # Reject pending upgrade orders while keeping historical approved/rejected records
+        now_ts = time.time()
+        now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+        with self._kv.key_lock("stats", "upgrade_orders"):
+            orders = list(self._get(self._stats, "upgrade_orders", []) or [])
+            changed_orders = False
+            for o in orders:
+                if isinstance(o, dict) and o.get("username") == uname and o.get("status") == "PENDING":
+                    o["status"] = "REJECTED"
+                    o["reviewed_at"] = now_iso
+                    o["reviewed_ts"] = now_ts
+                    o["admin_note"] = "Tài khoản đã bị xóa"
+                    changed_orders = True
+            if changed_orders:
+                self._set(self._stats, "upgrade_orders", orders[-300:])
+
+        self._append_recent_txn({
+            "ts": now_iso,
+            "username": uname,
+            "delta": 0,
+            "balance_after": 0,
+            "actor": actor,
+            "note": f"Xóa tài khoản {uname} (gói {prev_plan}, còn {prev_credits} lượt)"[:120],
+        })
+        return {
+            "username": uname,
+            "deleted": True,
+            "previous_plan": prev_plan,
+            "previous_credits": prev_credits,
+        }
 
     # ------------------------------------------------------------------
     # Upgrade Orders, Invoices & Demo Seeding

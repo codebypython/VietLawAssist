@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { accounts, type Detail, type Profile } from "@/api/account";
+import { useOpsAuth } from "./OpsAuthContext";
 import { fromServer } from "./remote";
 import { createRequestId } from "./chat-metadata";
 import { StudyWrites } from "./studyWrites";
@@ -8,8 +9,12 @@ import { apiClient, describeError } from "@/api/client";
 import { checkSession, issueSession, forgetSession, hasProof } from "@/api/session";
 import type { ApiError, Features } from "@/api/types";
 import {
+  compactSessionsForStorage,
   currentKey,
+  exportAllHistoryJson,
+  importHistoryJson,
   reconcileDeletedSession,
+  reconcileRemoteNotebook,
   localId,
   titleFrom,
   finishTurn,
@@ -20,6 +25,9 @@ import {
   localFailure,
   historyPrefix,
   restore,
+  restoreScoped,
+  serializeNotebook,
+  storageKeyForUser,
   type Session,
   type Turn,
 } from "./history";
@@ -106,6 +114,13 @@ async function readSavedReply(
 
 function useNotebook() {
   const portal = Boolean(document.getElementById("account-strip"));
+  const { opsState } = useOpsAuth();
+  const activeStorageKey = useMemo(() => {
+    if (portal) return currentKey;
+    if (!opsState?.ops_enabled) return currentKey;
+    return storageKeyForUser(opsState.authenticated ? opsState.user?.username : null);
+  }, [portal, opsState?.ops_enabled, opsState?.authenticated, opsState?.user?.username]);
+
   const [studyWrites] = useState(() => new StudyWrites());
   const [profile, setProfile] = useState<Profile>();
   const [initial] = useState(() => {
@@ -120,6 +135,8 @@ function useNotebook() {
     return { ...data, snapshot };
   });
   const saved = useRef<string | null>(initial.snapshot);
+  const activeKeyRef = useRef<string>(currentKey);
+  const [storageLocked, setStorageLocked] = useState(initial.locked);
   const [conflict, flagConflict] = useState(false);
   const [deleteWarning, setDeleteWarning] = useState("");
   const [blocked, setBlocked] = useState<Record<string, boolean>>({});
@@ -197,32 +214,107 @@ function useNotebook() {
   const feedback = useRef(new Set<string>());
   useEffect(() => {
     if (portal) return;
+    if (activeKeyRef.current === activeStorageKey) return;
+    requests.current.forEach((ctrl) => ctrl.abort());
+    requests.current.clear();
+    activeKeyRef.current = activeStorageKey;
+
+    try {
+      const migratedFlag = `${currentKey}::migrated`;
+      const isAuthedUserKey = activeStorageKey.startsWith(`${currentKey}::u:`);
+      if (
+        isAuthedUserKey &&
+        localStorage.getItem(activeStorageKey) === null &&
+        localStorage.getItem(migratedFlag) === null
+      ) {
+        const legacyRaw = localStorage.getItem(currentKey);
+        if (legacyRaw !== null) {
+          localStorage.setItem(activeStorageKey, legacyRaw);
+          localStorage.setItem(migratedFlag, "1");
+          localStorage.removeItem(currentKey);
+        }
+      }
+    } catch {
+      // Ignore storage migration errors under restricted contexts
+    }
+
+    let snapshot: string | null = null;
+    const loaded = restoreScoped((key) => {
+      const raw = localStorage.getItem(key);
+      if (key === activeStorageKey) snapshot = raw;
+      return raw;
+    }, activeStorageKey);
+    saved.current = snapshot;
+    setStorageLocked(loaded.locked);
+    flagConflict(false);
+    setDeleteWarning("");
+    setSessions(loaded.sessions);
+    select(loaded.activeId);
+    warn(
+      loaded.locked
+        ? "Không đọc được lịch sử. Bản cũ được giữ nguyên, bài mới chỉ lưu trong tab."
+        : "",
+    );
+  }, [portal, activeStorageKey]);
+
+  useEffect(() => {
+    if (portal) return;
     function changed(event: StorageEvent) {
-      if ((event.key === currentKey || event.key === null) && event.newValue !== saved.current)
+      if (event.key !== activeStorageKey && event.key !== null) return;
+      if (event.newValue === saved.current) return;
+      if (event.newValue === null) {
+        saved.current = null;
+        const freshSess = fresh();
+        setSessions([freshSess]);
+        select(freshSess.id);
+        flagConflict(false);
+        return;
+      }
+      const streamingIds = new Set(requests.current.keys());
+      const res = reconcileRemoteNotebook(sessions, activeId, event.newValue, streamingIds);
+      if (res.conflict) {
         flagConflict(true);
+      } else {
+        saved.current = event.newValue;
+        setSessions(res.sessions);
+        select(res.activeId);
+        flagConflict(false);
+      }
     }
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
-  }, []);
+  }, [portal, activeStorageKey, sessions, activeId]);
+
   useEffect(() => {
-    if (portal || initial.locked || conflict) return;
+    if (portal || storageLocked || conflict) return;
     // Reading history in a second tab must never rewrite the first tab's state.
     if (sessions === initial.sessions && activeId === initial.activeId && !retrySave) return;
+    const owner = opsState?.authenticated ? opsState.user?.username : undefined;
     try {
-      if (localStorage.getItem(currentKey) !== saved.current) {
+      const existing = localStorage.getItem(activeStorageKey);
+      if (existing !== saved.current) {
         flagConflict(true);
         return;
       }
-      const serialized = JSON.stringify({ sessions, activeId });
+      const compacted = compactSessionsForStorage(sessions);
+      const serialized = serializeNotebook(compacted, activeId, owner);
       if (serialized !== saved.current) {
-        localStorage.setItem(currentKey, serialized);
-        saved.current = serialized;
+        try {
+          localStorage.setItem(activeStorageKey, serialized);
+          saved.current = serialized;
+        } catch {
+          // Retry with aggressive compaction (drop bulky evidence snippets on older turns)
+          const tight = compactSessionsForStorage(sessions, { aggressive: true });
+          const tightSerialized = serializeNotebook(tight, activeId, owner);
+          localStorage.setItem(activeStorageKey, tightSerialized);
+          saved.current = tightSerialized;
+        }
       }
       warn("");
     } catch {
-      warn("Bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất bài trước khi đóng tab.");
+      warn("Bộ nhớ trình duyệt gần đầy hoặc bị chặn. Hãy dùng 'Sao lưu (JSON)' ở thanh bên trước khi đóng tab.");
     }
-  }, [sessions, activeId, retrySave, initial, conflict]);
+  }, [portal, activeStorageKey, sessions, activeId, retrySave, initial, storageLocked, conflict, opsState?.authenticated, opsState?.user?.username]);
   useEffect(() => () => requests.current.forEach((ctrl) => ctrl.abort()), []);
 
   function update(id: string, change: (s: Session) => Session) {
@@ -293,14 +385,14 @@ function useNotebook() {
       if (s.serverId) forgetSession(s.serverId);
       // DELETE may have yielded to another tab. Remove only the confirmed
       // session from the latest snapshot and leave other drafts untouched.
-      if (!portal && !initial.locked) {
+      if (!portal && !storageLocked) {
         try {
-          const latest = localStorage.getItem(currentKey);
+          const latest = localStorage.getItem(activeStorageKey);
           if (latest !== saved.current) {
             flagConflict(true);
             if (latest !== null) {
               const next = reconcileDeletedSession(latest, s);
-              if (next !== latest) localStorage.setItem(currentKey, next);
+              if (next !== latest) localStorage.setItem(activeStorageKey, next);
             }
           }
         } catch {
@@ -463,25 +555,92 @@ function useNotebook() {
       started = true;
       if (chosenModel === "compare") {
         const cmpKeys = override?.compareModelKeys?.length ? override.compareModelKeys : ["vietlaw-7b", "vietlaw-14b"];
-        changeTurn(id, turn.id, { notice: `Đang chạy song song ${cmpKeys.length} mô hình...` });
-        const cmp = await apiClient.compareModels({
+        const initialBranches = cmpKeys.map((k) => ({
+          model_key: k,
+          model_label:
+            k === "vietlaw-7b"
+              ? "VietLaw 7B Tiêu chuẩn"
+              : k === "vietlaw-14b"
+                ? "VietLaw 14B Chuyên sâu"
+                : k,
+        }));
+        let currentProgress: import("../api/types").CompareProgress = {
           query,
-          archetypeMode: turn.mode,
-          sessionId: sid ?? null,
-          modelKeys: cmpKeys,
-          signal: ctrl.signal,
-        });
+          mode: turn.mode,
+          branches: initialBranches,
+          retrievalDone: false,
+          sides: {},
+          done: false,
+        };
         changeTurn(id, turn.id, {
-          state: "done",
-          notice: undefined,
-          modelType: "compare",
-          compareResult: cmp,
-          answer: cmp.results?.[0]?.answer ?? cmp.right_14b.answer,
+          notice: `Đang khởi chạy so sánh ${cmpKeys.length} mô hình...`,
+          compareProgress: currentProgress,
         });
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new Event("vietlaw:ops-refresh"));
+        try {
+          const cmp = await apiClient.streamCompareModels({
+            query,
+            archetypeMode: turn.mode,
+            sessionId: sid ?? null,
+            modelKeys: cmpKeys,
+            signal: ctrl.signal,
+            onInit: (init) => {
+              currentProgress = {
+                ...currentProgress,
+                mode: init.mode || currentProgress.mode,
+                branches: init.branches?.length ? init.branches : currentProgress.branches,
+              };
+              changeTurn(id, turn.id, {
+                compareProgress: currentProgress,
+                notice: `Đang truy xuất căn cứ cho ${currentProgress.branches.length} mô hình...`,
+              });
+            },
+            onRetrievalDone: (info) => {
+              currentProgress = {
+                ...currentProgress,
+                mode: info.mode || currentProgress.mode,
+                retrievalDone: true,
+                evidenceCount: info.evidence_count,
+              };
+              changeTurn(id, turn.id, {
+                compareProgress: currentProgress,
+                notice: `Đã truy xuất căn cứ · Đang chờ ${currentProgress.branches.length} mô hình phân tích...`,
+              });
+            },
+            onBranchDone: (side) => {
+              currentProgress = {
+                ...currentProgress,
+                sides: {
+                  ...currentProgress.sides,
+                  [side.model_key]: side,
+                },
+              };
+              const finishedCount = Object.keys(currentProgress.sides).length;
+              const totalCount = currentProgress.branches.length;
+              changeTurn(id, turn.id, {
+                compareProgress: currentProgress,
+                notice: `Đã xong ${finishedCount}/${totalCount} mô hình...`,
+              });
+            },
+          });
+          changeTurn(id, turn.id, {
+            state: "done",
+            notice: undefined,
+            modelType: "compare",
+            compareResult: cmp,
+            compareProgress: undefined,
+            answer: cmp.results?.[0]?.answer ?? cmp.right_14b.answer,
+          });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new Event("vietlaw:ops-refresh"));
+          }
+          return;
+        } catch (cmpErr) {
+          changeTurn(id, turn.id, { compareProgress: undefined });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new Event("vietlaw:ops-refresh"));
+          }
+          throw cmpErr;
         }
-        return;
       }
       let deltaBuf = "";
       let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -636,6 +795,63 @@ function useNotebook() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
+  function exportAllHistory() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([exportAllHistoryJson(sessions)], { type: "application/json" }),
+    );
+    const uname = opsState?.authenticated && opsState.user?.username ? opsState.user.username : "guest";
+    link.download = `VietLaw-LichSu-${uname}-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  function importHistory(rawJson: string): number {
+    const imported = importHistoryJson(rawJson);
+    setSessions((prev) => {
+      const kept = prev.filter((s) => s.custom || s.pinned || s.draft || s.turns.length);
+      return [...imported, ...kept];
+    });
+    if (imported[0]) select(imported[0].id);
+    return imported.length;
+  }
+  function clearLocalHistory() {
+    const next = fresh();
+    try {
+      localStorage.removeItem(activeStorageKey);
+      saved.current = null;
+    } catch {
+      // Ignore storage errors
+    }
+    flagConflict(false);
+    setSessions([next]);
+    select(next.id);
+  }
+  function reloadFromStorage() {
+    let snapshot: string | null = null;
+    const loaded = restoreScoped((key) => {
+      const raw = localStorage.getItem(key);
+      if (key === activeStorageKey) snapshot = raw;
+      return raw;
+    }, activeStorageKey);
+    saved.current = snapshot;
+    setStorageLocked(loaded.locked);
+    flagConflict(false);
+    setSessions(loaded.sessions);
+    select(loaded.activeId);
+    warn("");
+  }
+
+  const meaningfulCount = sessions.filter((s) => s.custom || s.pinned || s.draft || s.turns.length).length;
+  const approxKB = Math.max(1, Math.round((saved.current?.length ?? 0) / 1024));
+  const maxSessions = opsState?.authenticated ? (opsState.user?.plan_capabilities?.max_sessions ?? null) : null;
+  const scopeLabel = portal
+    ? "Bài trong tab"
+    : opsState?.ops_enabled
+      ? opsState.authenticated && opsState.user?.username
+        ? `Lịch sử máy (${opsState.user.username})`
+        : "Lịch sử máy (khách)"
+      : "Lịch sử trên máy";
+
   return {
     active,
     features,
@@ -654,6 +870,16 @@ function useNotebook() {
       submit(undefined, { query, mode, followUpMode }),
     rate,
     download,
+    exportAllHistory,
+    importHistory,
+    clearLocalHistory,
+    reloadFromStorage,
+    storageInfo: {
+      sessionCount: meaningfulCount,
+      maxSessions,
+      approxKB,
+      scopeLabel,
+    },
     cannotSend,
     canReplay,
     pendingSession,
@@ -663,9 +889,9 @@ function useNotebook() {
     warning:
       deleteWarning ||
       (conflict
-        ? "Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp rồi tải lại."
+        ? "Lịch sử đã thay đổi ở tab khác. Tab này tạm dừng lưu và gửi. Hãy xuất bản nháp hoặc tải lại."
         : warning),
-    retrySave: conflict || initial.locked ? undefined : () => save((n) => n + 1),
+    retrySave: conflict || storageLocked ? undefined : () => save((n) => n + 1),
     stop: () => requests.current.get(active.id)?.abort(),
   };
 }

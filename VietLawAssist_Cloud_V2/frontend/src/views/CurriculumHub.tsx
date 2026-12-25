@@ -5,6 +5,7 @@ import { courseUrl } from "@/context/evidence";
 import type { BookCitation } from "@/context/textbook";
 import type { Unit } from "@/api/types";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
+import { formatChapterSelectLabel } from "@/lib/displayLabels";
 import { useResource } from "./useResource";
 const BookReader = lazy(() => import("./BookReader"));
 const OpenReader = lazy(() => import("./OpenReader"));
@@ -117,7 +118,7 @@ export default function CurriculumHub({
             )}
             {data?.chapters.map((ch, i) => (
               <option key={ch.chapter_number} value={i}>
-                Chương {ch.chapter_number} · {ch.chapter_title}
+                {formatChapterSelectLabel(ch.chapter_number, ch.chapter_title)}
               </option>
             ))}
           </select>

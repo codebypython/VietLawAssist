@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   BookOpen,
   BookText,
   CheckCheck,
+  Download,
   Ellipsis,
   FilePenLine,
   History,
@@ -12,6 +13,7 @@ import {
   Search,
   SquarePen,
   Trash2,
+  Upload,
   Activity,
   LayoutDashboard,
 } from "lucide-react";
@@ -151,10 +153,24 @@ export default function AppSidebar({
   go: Go;
   ready?: boolean | "demand";
 }) {
-  const { active, sessions, select, create, profile, portal } = useWorkspaceSessions();
+  const {
+    active,
+    sessions,
+    select,
+    create,
+    profile,
+    portal,
+    exportAllHistory,
+    importHistory,
+    clearLocalHistory,
+    storageInfo,
+  } = useWorkspaceSessions();
   const [edit, manage] = useState<Session | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [modeFilter, setModeFilter] = useState("ALL");
+  const [historyNotice, setHistoryNotice] = useState("");
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const list = sessions
     .filter((s) => s.custom || s.pinned || s.draft || s.turns.length)
@@ -216,8 +232,92 @@ export default function AppSidebar({
       </nav>
       <div className="history-head">
         <History size={15} />
-        {portal ? "Bài trong tab" : "Lịch sử trên máy"}
+        <span className="truncate">{storageInfo.scopeLabel}</span>
+        {!portal && (
+          <small className="sub ml-auto text-[11px]">
+            {storageInfo.maxSessions
+              ? `${storageInfo.sessionCount}/${storageInfo.maxSessions}`
+              : `${storageInfo.sessionCount} bài · ${storageInfo.approxKB}KB`}
+          </small>
+        )}
       </div>
+      {!portal && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1 px-1 text-[11px]">
+          <button
+            type="button"
+            className="quiet small"
+            title="Tải xuống toàn bộ lịch sử dạng JSON"
+            onClick={() => {
+              exportAllHistory();
+              setHistoryNotice("Đã xuất tệp sao lưu JSON.");
+            }}
+          >
+            <Download size={12} /> Sao lưu
+          </button>
+          <button
+            type="button"
+            className="quiet small"
+            title="Khôi phục lịch sử từ tệp JSON"
+            onClick={() => importInputRef.current?.click()}
+          >
+            <Upload size={12} /> Khôi phục
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            aria-label="Chọn tệp sao lưu lịch sử JSON"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              void file.text().then((txt) => {
+                try {
+                  const count = importHistory(txt);
+                  setHistoryNotice(`Đã nhập ${count} bài học từ tệp sao lưu.`);
+                } catch (err) {
+                  setHistoryNotice(err instanceof Error ? err.message : "Không đọc được tệp sao lưu.");
+                }
+              });
+            }}
+          />
+          <button
+            type="button"
+            className="quiet small"
+            title="Xóa toàn bộ lịch sử lưu trên trình duyệt cho tài khoản này"
+            onClick={() => setConfirmClearAll((v) => !v)}
+          >
+            <Trash2 size={12} /> Dọn
+          </button>
+        </div>
+      )}
+      {confirmClearAll && !portal && (
+        <div className="callout mx-1 mb-2 space-y-1.5 p-2 text-xs">
+          <p>Xóa hết lịch sử trên máy của phạm vi hiện tại?</p>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              className="danger small"
+              onClick={() => {
+                clearLocalHistory();
+                setConfirmClearAll(false);
+                setHistoryNotice("Đã xóa lịch sử trên máy.");
+              }}
+            >
+              Xóa hết
+            </button>
+            <button type="button" className="quiet small" onClick={() => setConfirmClearAll(false)}>
+              Hủy
+            </button>
+          </div>
+        </div>
+      )}
+      {historyNotice && (
+        <p className="sub mx-1 mb-1 text-[11px]" role="status">
+          {historyNotice}
+        </p>
+      )}
       <div className="history-filter">
         <div className="history-search-box">
           <Search size={13} aria-hidden="true" />

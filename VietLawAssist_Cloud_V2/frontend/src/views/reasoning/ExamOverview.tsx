@@ -5,7 +5,7 @@ import { examPartSource, lawHit, studySection } from "@/context/evidence";
 import { jumpToExamPart } from "@/context/exam-jump";
 import { examExcerpt, examSourceTargets } from "@/context/exam-response";
 import { type OpenSource } from "./CitationPanel";
-import { modes } from "./constants";
+import { modeLabel } from "@/lib/displayLabels";
 import "./exam-overview.css";
 
 const statuses: Record<ExamPart["status"], string> = {
@@ -115,7 +115,7 @@ export function ExamOverview({ exam, query, rootId, hits, open }: {
                   {excerpt && <p className="exam-question-excerpt">{excerpt}</p>}
                   <p className="sub">
                     {[
-                      Object.prototype.hasOwnProperty.call(modes, part.mode) ? modes[part.mode] : undefined,
+                      modeLabel(part.mode),
                       part.as_of && !hasDatedSources && "Đối chiếu ngày " + formattedDay(part.as_of),
                       origin,
                     ].filter(Boolean).join(" · ")}

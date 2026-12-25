@@ -7,6 +7,11 @@ import {
   visibilityLabel,
   symbolicStatusLabel,
   planLabel,
+  planShortLabel,
+  modeLabel,
+  stripInlineMarkdown,
+  formatChapterSelectLabel,
+  formatLawOptionLabel,
   sanitizeDisplayText,
 } from "../src/lib/displayLabels.ts";
 
@@ -59,4 +64,25 @@ test("sanitizeDisplayText blocks raw snake_case/UPPER_CASE keys", () => {
   assert.equal(sanitizeDisplayText("", "Mặc định"), "Mặc định");
   assert.equal(sanitizeDisplayText(null, "Mặc định"), "Mặc định");
   assert.equal(sanitizeDisplayText("Họ tên người hưởng", "Mặc định"), "Họ tên người hưởng");
+});
+
+test("modeLabel, planShortLabel, and formatting helpers hide technical identifiers", () => {
+  assert.equal(modeLabel("FREE_CHAT"), "Hỏi đáp tự do");
+  assert.equal(modeLabel("CIVIL_INHERIT"), "Chia thừa kế");
+  assert.equal(modeLabel("UNKNOWN_MODE"), "Pháp luật đại cương");
+
+  assert.equal(planShortLabel("FREE"), "Miễn phí");
+  assert.equal(planShortLabel("PLUS"), "Nâng cao");
+  assert.equal(planShortLabel("PRO"), "Chuyên sâu");
+
+  assert.equal(stripInlineMarkdown("**Căn cứ pháp lý:** Theo `Điều 21`"), "Căn cứ pháp lý: Theo Điều 21");
+  assert.equal(formatChapterSelectLabel(1, "Chương 1: Khái quát"), "Chương 1: Khái quát");
+  assert.equal(formatChapterSelectLabel(2, "Quy phạm pháp luật"), "Chương 2 · Quy phạm pháp luật");
+  assert.equal(
+    formatLawOptionLabel("Bộ luật Dân sự 2015", 689),
+    "Bộ luật Dân sự 2015 (689)",
+  );
+  assert.ok(
+    formatLawOptionLabel("Luật sửa đổi bổ sung một số điều của rất nhiều bộ luật quan trọng năm 2025", 12, 30).includes("… (12)"),
+  );
 });
