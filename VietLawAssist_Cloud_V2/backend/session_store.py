@@ -74,6 +74,10 @@ class SessionStore:
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(_SESSIONS_DDL)
+        try:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN owner_username TEXT")
+        except sqlite3.OperationalError:
+            pass
         self._conn.commit()
 
     def close(self) -> None:
@@ -190,6 +194,33 @@ class SessionStore:
                 (session_id,),
             ).fetchone()
             return (int(row["id"]), row["role"]) if row else None
+
+    def set_session_owner(self, session_id: str, username: str) -> None:
+        uname = (username or "").strip().lower()
+        if not uname:
+            return
+        now = _utc_now_iso()
+        with self._lock, self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO sessions (session_id, created_at, updated_at, last_mode, owner_username)
+                VALUES (?, ?, ?, 'AUTO', ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    updated_at = excluded.updated_at,
+                    owner_username = COALESCE(sessions.owner_username, excluded.owner_username)
+                """,
+                (session_id, now, now, uname),
+            )
+
+    def get_session_owner(self, session_id: str) -> Optional[str]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT owner_username FROM sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if row is None or not row["owner_username"]:
+                return None
+            return str(row["owner_username"])
 
     def delete_session(self, session_id: str) -> bool:
         with self._lock, self._conn:

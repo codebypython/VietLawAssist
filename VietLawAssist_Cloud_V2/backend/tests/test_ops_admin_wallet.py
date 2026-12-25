@@ -72,21 +72,33 @@ def test_user_register_wallet_gate_and_whatif_exempt(tmp_path: Path) -> None:
         assert r_guest.status_code == 401
         assert r_guest.json()["code"] == "auth_required"
 
-        # 2. CPU Fast-Path /api/v1/chat/what-if is exempt from auth/credits
-        r_whatif = client.post(
+        # 2. Guest is blocked on /api/v1/chat/what-if (401 auth_required)
+        r_whatif_guest = client.post(
             "/api/v1/chat/what-if",
             json={
-                "archetype_mode": "CRIMINAL_AGE",
-                "base_query": "A 15 tuổi phạm tội giết người.",
-                "overrides": {"age_years": 13},
+                "mode": "CRIMINAL_AGE",
+                "base_query": "A sinh ngày 01/01/2010 phạm tội giết người ngày 01/06/2025.",
+                "modified_query": "A sinh ngày 01/01/2012 phạm tội giết người ngày 01/06/2025.",
             },
         )
-        assert r_whatif.status_code in (200, 422)
+        assert r_whatif_guest.status_code == 401
 
         # 3. Self-register grants default 5 credits
         r_reg = client.post("/api/v1/auth/register", json={"username": "sv_bk01", "password": "password123"})
         assert r_reg.status_code == 200
         assert r_reg.json()["user"]["credits"] == 5
+
+        # Authenticated CPU Fast-Path /api/v1/chat/what-if charges 0 credits
+        r_whatif_auth = client.post(
+            "/api/v1/chat/what-if",
+            json={
+                "mode": "CRIMINAL_AGE",
+                "base_query": "A sinh ngày 01/01/2010 phạm tội giết người ngày 01/06/2025.",
+                "modified_query": "A sinh ngày 01/01/2012 phạm tội giết người ngày 01/06/2025.",
+            },
+        )
+        assert r_whatif_auth.status_code == 200
+        assert client.get("/api/v1/auth/me").json()["user"]["credits"] == 5
 
         # Duplicate registration fails with 409
         r_dup = client.post("/api/v1/auth/register", json={"username": "sv_bk01", "password": "password123"})
@@ -199,7 +211,7 @@ def test_admin_ops_dashboard_topup_maintenance_and_lockout(tmp_path: Path) -> No
 
 def test_nat_rate_limits_and_refund_on_500(tmp_path: Path) -> None:
     app, ops, _llm, _warmups, _demo = _build_test_app(tmp_path)
-    ops.update_config({"per_min_session": 2, "per_hour_ip": 120})
+    ops.update_config({"per_min_session": 2, "free_min_limit": 2, "per_hour_ip": 120})
     with TestClient(app) as client:
         client.post("/api/v1/auth/register", json={"username": "nat_user", "password": "password123"})
         # 2 allowed in 1 min, 3rd hits 429

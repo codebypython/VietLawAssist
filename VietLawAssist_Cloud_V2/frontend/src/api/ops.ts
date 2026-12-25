@@ -209,12 +209,19 @@ export interface AdminDashboardData {
 }
 
 async function opsFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const isMutatingAdmin = url.startsWith("/api/v1/admin/") && method !== "GET";
+  const baseHeaders: Record<string, string> = {
+    ...(init?.body ? { "Content-Type": "application/json" } : {}),
+    ...(isMutatingAdmin ? { "X-Requested-With": "VietLawAdmin" } : {}),
+  };
   const res = await fetch(url, {
     credentials: "same-origin",
     ...init,
-    headers: init?.body
-      ? { "Content-Type": "application/json", ...(init.headers ?? {}) }
-      : init?.headers,
+    headers: {
+      ...baseHeaders,
+      ...(init?.headers as Record<string, string> | undefined),
+    },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

@@ -1,0 +1,64 @@
+import type { AdminDashboardData } from "@/api/ops";
+import { DailyBarChart } from "./AdminHelpers";
+
+interface AdminLogsSectionProps {
+  data: AdminDashboardData;
+  logTab: "errors" | "txns";
+  onLogTabChange: (tab: "errors" | "txns") => void;
+}
+
+export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSectionProps) {
+  return (
+    <section className="grid gap-4 md:grid-cols-2">
+      <div className="callout p-4">
+        <h2 className="font-semibold">Lượt hỏi 14 ngày gần nhất</h2>
+        <DailyBarChart series={data.daily_series} />
+      </div>
+      <div className="callout p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Nhật ký hệ thống & Giao dịch</h2>
+          <div className="flex gap-1.5 text-xs">
+            <button
+              type="button"
+              className={logTab === "errors" ? "primary small" : "soft small"}
+              onClick={() => onLogTabChange("errors")}
+            >
+              Lỗi 429/500 ({data.recent_errors.length})
+            </button>
+            <button
+              type="button"
+              className={logTab === "txns" ? "primary small" : "soft small"}
+              onClick={() => onLogTabChange("txns")}
+            >
+              Lịch sử nạp / trừ lượt ({data.recent_txns.length})
+            </button>
+          </div>
+        </div>
+        <div className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs">
+          {logTab === "errors" ? (
+            <>
+              {data.recent_errors.slice(0, 15).map((e, idx) => (
+                <div key={idx} className="border-b py-1">
+                  <span className="font-semibold">[{e.status}]</span> {e.ts} · {e.username} ({e.ip}) — {e.detail}
+                </div>
+              ))}
+              {data.recent_errors.length === 0 && <p className="sub">Chưa ghi nhận lỗi 429/500.</p>}
+            </>
+          ) : (
+            <>
+              {data.recent_txns.slice(0, 20).map((t, idx) => (
+                <div key={idx} className="border-b py-1">
+                  <span className={t.delta >= 0 ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>
+                    {t.delta >= 0 ? `+${t.delta}` : t.delta}
+                  </span>{" "}
+                  · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {t.ts} — {t.note}
+                </div>
+              ))}
+              {data.recent_txns.length === 0 && <p className="sub">Chưa có giao dịch nạp/trừ lượt nào.</p>}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
