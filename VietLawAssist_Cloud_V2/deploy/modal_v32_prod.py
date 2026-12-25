@@ -466,7 +466,7 @@ if _MODAL_AVAILABLE:
         min_containers=0,
         max_containers=1,
         buffer_containers=0,
-        scaledown_window=20,
+        scaledown_window=180,
         timeout=180,
         secrets=[modal.Secret.from_name(ADMIN_SECRET_NAME)],
     )
@@ -561,23 +561,30 @@ if _MODAL_AVAILABLE:
             warm_14b: bool = True,
             warm_7b: bool = False,
         ) -> None:
+            from concurrent.futures import ThreadPoolExecutor
+
             try:
                 cfg = ops_store.get_config(bypass_cache=True)
                 demo_win = int(cfg.get("demo_scaledown_window", 300))
                 win_14b = int(cfg.get("gpu_14b_scaledown_window", 360))
                 win_7b = int(cfg.get("gpu_7b_scaledown_window", 120))
-                if enabled:
-                    worker_14b_cls.update_autoscaler(
-                        min_containers=1 if warm_14b else 0,
-                        scaledown_window=demo_win if warm_14b else win_14b,
-                    )
-                    worker_7b_cls.update_autoscaler(
-                        min_containers=1 if warm_7b else 0,
-                        scaledown_window=demo_win if warm_7b else win_7b,
-                    )
-                else:
-                    worker_14b_cls.update_autoscaler(min_containers=0, scaledown_window=win_14b)
-                    worker_7b_cls.update_autoscaler(min_containers=0, scaledown_window=win_7b)
+                with ThreadPoolExecutor(max_workers=2) as ex:
+                    if enabled:
+                        f14 = ex.submit(
+                            worker_14b_cls.update_autoscaler,
+                            min_containers=1 if warm_14b else 0,
+                            scaledown_window=demo_win if warm_14b else win_14b,
+                        )
+                        f7 = ex.submit(
+                            worker_7b_cls.update_autoscaler,
+                            min_containers=1 if warm_7b else 0,
+                            scaledown_window=demo_win if warm_7b else win_7b,
+                        )
+                    else:
+                        f14 = ex.submit(worker_14b_cls.update_autoscaler, min_containers=0, scaledown_window=win_14b)
+                        f7 = ex.submit(worker_7b_cls.update_autoscaler, min_containers=0, scaledown_window=win_7b)
+                    f14.result()
+                    f7.result()
             except Exception:
                 pass
 

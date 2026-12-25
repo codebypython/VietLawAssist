@@ -183,6 +183,7 @@ export interface AdminDashboardData {
   daily_series: DailyStat[];
   plans?: Record<PlanId, PlanCapabilities>;
   orders?: UpgradeOrder[];
+  users?: OpsUser[];
   business_analytics?: BusinessAnalytics;
   recent_errors: Array<{
     ts: string;

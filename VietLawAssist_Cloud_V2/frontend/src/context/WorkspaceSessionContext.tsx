@@ -474,30 +474,55 @@ function useNotebook() {
         }
         return;
       }
-      const result = await withSavedReply(
-        ctrl.signal,
-        (signal) =>
-          apiClient.streamChat({
-            query,
-            requestId: turn.requestId,
-            sessionId: sid ?? null,
-            messages: priorHistory(active),
-            modelType: chosenModel,
-            archetypeMode: turn.mode,
-            inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
-            followUpMode: override?.followUpMode ?? "none",
-            signal,
-            onSession: (serverId) => patch({ serverId }, id),
-            onStage: (notice) => changeTurn(id, turn.id, { notice }),
-            onProgress: ({ stage, message }) => changeTurn(id, turn.id, { stage, notice: message }),
-          }),
-        previous && (previous.recordId || hasProof(previous.serverId!))
-          ? (signal) => readSavedReply(
-              previous, query, signal, () => {}, undefined, true, turn.requestId,
-              features.request_replay === true,
-            )
-          : undefined,
-      );
+      let deltaBuf = "";
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+      let streamedText = "";
+      const flushDeltas = () => {
+        if (flushTimer !== undefined) {
+          clearTimeout(flushTimer);
+          flushTimer = undefined;
+        }
+        if (!deltaBuf) return;
+        streamedText += deltaBuf;
+        deltaBuf = "";
+        changeTurn(id, turn.id, { answer: streamedText, notice: "Đang soạn lời giải..." });
+      };
+
+      let result;
+      try {
+        result = await withSavedReply(
+          ctrl.signal,
+          (signal) =>
+            apiClient.streamChat({
+              query,
+              requestId: turn.requestId,
+              sessionId: sid ?? null,
+              messages: priorHistory(active),
+              modelType: chosenModel,
+              archetypeMode: turn.mode,
+              inheritanceCaseAction: features.inheritance_follow_up === false ? "auto" : turn.action,
+              followUpMode: override?.followUpMode ?? "none",
+              signal,
+              onSession: (serverId) => patch({ serverId }, id),
+              onStage: (notice) => changeTurn(id, turn.id, { notice }),
+              onProgress: ({ stage, message }) => changeTurn(id, turn.id, { stage, notice: message }),
+              onDelta: (chunk) => {
+                deltaBuf += chunk;
+                if (flushTimer === undefined) {
+                  flushTimer = setTimeout(flushDeltas, 45);
+                }
+              },
+            }),
+          previous && (previous.recordId || hasProof(previous.serverId!))
+            ? (signal) => readSavedReply(
+                previous, query, signal, () => {}, undefined, true, turn.requestId,
+                features.request_replay === true,
+              )
+            : undefined,
+        );
+      } finally {
+        flushDeltas();
+      }
       ctrl.signal.throwIfAborted();
       if ("saved" in result) {
         applyReply(id, turn, result.saved);

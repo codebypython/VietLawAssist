@@ -155,14 +155,23 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
 
   const loadAll = useCallback(async (q = "") => {
     try {
-      const [dash, userRes] = await Promise.all([
-        opsApi.adminDashboard(),
-        opsApi.adminListUsers(q),
-      ]);
+      const trimmed = q.trim();
+      if (trimmed) {
+        const userRes = await opsApi.adminListUsers(trimmed);
+        setUsers(userRes.users);
+        setAuthed(true);
+        return;
+      }
+      const dash = await opsApi.adminDashboard();
       setData(dash);
       setCfgDraft(dash.config);
       setCountdown(dash.gpu.demo_remaining_sec);
-      setUsers(userRes.users);
+      if (Array.isArray(dash.users)) {
+        setUsers(dash.users);
+      } else {
+        const userRes = await opsApi.adminListUsers("");
+        setUsers(userRes.users);
+      }
       setAuthed(true);
     } catch (err) {
       const status = (err as { status?: number })?.status;
@@ -222,8 +231,8 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     try {
       const res = await opsApi.adminUpdateConfig(cfgDraft);
       setCfgDraft(res.config);
+      setData((prev) => (prev ? { ...prev, config: res.config } : prev));
       setNotice("Đã lưu cấu hình nóng (có hiệu lực ngay trong <1 giây).");
-      await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi lưu cấu hình.");
     } finally {
@@ -239,6 +248,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       const warm7 = Boolean(cfgDraft.demo_warm_7b ?? false);
       const res = await opsApi.adminSetDemoMode(enabled, demoMins, warm14, warm7);
       setCountdown(res.gpu.demo_remaining_sec);
+      setData((prev) => (prev ? { ...prev, gpu: res.gpu } : prev));
       setNotice(
         !enabled
           ? "Đã tắt Chế độ Demo (min_containers=0 cho cả 2 worker)."
@@ -246,7 +256,6 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
             ? `Đã bật Chế độ Demo (${demoMins} phút, GPU đã sẵn sàng).`
             : `Đã bật Chế độ Demo (${demoMins} phút). Đang khởi động GPU L4 đã chọn (~35–50 giây).`,
       );
-      await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đổi chế độ Demo.");
     } finally {
@@ -259,13 +268,13 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     setNotice("");
     try {
       const res = await opsApi.adminWarmup(target);
+      setData((prev) => (prev ? { ...prev, gpu: res.gpu } : prev));
       const targetLabel = target === "both" ? "cả 7B & 14B" : target.toUpperCase();
       setNotice(
         res.gpu.state === "ready"
           ? `GPU Worker (${targetLabel}) hiện đã ở trạng thái Sẵn sàng (Warm).`
           : `Đã gửi lệnh đánh thức GPU Worker (${targetLabel}, ~35–50 giây nếu đang ngủ).`,
       );
-      await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đánh thức GPU.");
     } finally {
@@ -278,12 +287,20 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     setNotice("");
     try {
       const res = await opsApi.adminReviewOrder(orderId, action);
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextOrders = prev.orders?.map((o) => (o.order_id === res.order.order_id ? res.order : o));
+        return { ...prev, orders: nextOrders };
+      });
+      if (res.user) {
+        setUsers((prev) => prev.map((u) => (u.username === res.user!.username ? res.user! : u)));
+      }
       setNotice(
         action === "approve"
           ? `Đã duyệt đơn ${res.order.order_id}: nâng ${res.order.username} lên ${res.order.target_plan} (+${res.order.credits_grant} lượt).`
           : `Đã từ chối đơn ${res.order.order_id} của ${res.order.username}.`,
       );
-      await loadAll(searchQ);
+      void loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi xử lý đơn nâng cấp.");
     } finally {
@@ -301,8 +318,9 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         duration_days: 30,
         note: `Admin chuyển gói sang ${plan}`,
       });
+      setUsers((prev) => prev.map((u) => (u.username === res.user.username ? res.user : u)));
       setNotice(`Đã chuyển tài khoản ${res.user.username} sang gói ${res.user.plan ?? plan} (${res.user.credits} lượt).`);
-      await loadAll(searchQ);
+      void loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi đổi gói tài khoản.");
     } finally {
@@ -315,8 +333,13 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     setNotice("");
     try {
       const res = await opsApi.adminSeedDemoAccounts();
+      setUsers((prev) => {
+        const byName = new Map(prev.map((u) => [u.username, u]));
+        for (const acc of res.accounts) byName.set(acc.username, acc);
+        return Array.from(byName.values());
+      });
       setNotice(`Đã sẵn sàng bộ tài khoản Demo Hội đồng: ${res.accounts.map((a) => `${a.username} (${a.plan})`).join(", ")}.`);
-      await loadAll(searchQ);
+      void loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi tạo bộ tài khoản demo.");
     } finally {
@@ -336,11 +359,11 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         initial_credits: Number(newCredits),
         note: newNote.trim() || "Admin tạo tài khoản",
       });
+      setUsers((prev) => [res.user, ...prev]);
       setNewUsername("");
       setNewPassword("");
       setFailedCreateKey(null);
       setNotice(`Đã tạo tài khoản ${res.user.username} với ${res.user.credits} lượt.`);
-      await loadAll(searchQ);
     } catch (err) {
       setFailedCreateKey(createKey);
       setNotice(err instanceof Error ? err.message : "Lỗi tạo tài khoản.");
@@ -354,9 +377,9 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     setNotice("");
     try {
       const res = await opsApi.adminTopup(username, delta, note);
+      setUsers((prev) => prev.map((u) => (u.username === res.user.username ? res.user : u)));
       setNotice(`Đã cập nhật ví ${res.user.username}: ${res.user.credits} lượt.`);
       setCustomTarget(null);
-      await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi cập nhật ví.");
     } finally {
@@ -367,9 +390,9 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   async function toggleLock(u: OpsUser) {
     setBusy(true);
     try {
-      await opsApi.adminUpdateUser(u.username, { locked: !u.locked });
+      const res = await opsApi.adminUpdateUser(u.username, { locked: !u.locked });
+      setUsers((prev) => prev.map((item) => (item.username === u.username ? res.user : item)));
       setNotice(u.locked ? `Đã mở khóa ${u.username}.` : `Đã khóa ${u.username}.`);
-      await loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi cập nhật trạng thái.");
     } finally {

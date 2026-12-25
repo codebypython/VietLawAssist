@@ -535,7 +535,18 @@ export const AnswerDisplay = memo(function AnswerDisplay({ turn: t, open, latest
           </section>
         )}
         {!showQuickCard && answerBody && (
-          !scopeOnly && t.state === "done" ? (
+          t.state === "waiting" ? (
+            <section className="solution-card" aria-label="Đang soạn lời giải">
+              <header className="solution-card-head" data-no-export>
+                <div className="solution-card-heading">
+                  <span className="solution-card-title">
+                    {t.stage === "verifying" ? "Đang kiểm chứng điều luật..." : "Đang soạn lời giải trực tiếp..."}
+                  </span>
+                </div>
+              </header>
+              {answerBody}
+            </section>
+          ) : !scopeOnly && t.state === "done" ? (
             <section className="solution-card" aria-label="Lời giải hoàn chỉnh">
               <header className="solution-card-head" data-no-export>
                 <div className="solution-card-heading">

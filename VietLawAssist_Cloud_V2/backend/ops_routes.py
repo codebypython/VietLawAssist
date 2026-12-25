@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import json
 import time
+from http.cookies import SimpleCookie
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from .ops_store import MODEL_7B, MODEL_14B, MODEL_COMPARE, OpsError, OpsStore
@@ -91,59 +91,108 @@ def _raise_ops(exc: OpsError) -> None:
     raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "detail": exc.detail})
 
 
-class OpsGateMiddleware(BaseHTTPMiddleware):
-    """Enforces login, SaaS plan entitlements, multi-credit wallet, maintenance, and rate limits."""
+class OpsGateMiddleware:
+    """Pure ASGI middleware enforcing login, SaaS plan entitlements, multi-credit wallet, maintenance, and rate limits without buffering SSE."""
 
     def __init__(self, app: Any, ops_store: OpsStore) -> None:
-        super().__init__(app)
+        self.app = app
         self.ops = ops_store
 
-    async def dispatch(self, request: Request, call_next: Any) -> Response:
-        is_chat = request.method == "POST" and request.url.path == "/api/v1/chat"
-        is_compare = request.method == "POST" and request.url.path == "/api/v1/chat/compare"
-        if not (is_chat or is_compare):
-            return await call_next(request)
+    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
 
-        ip = _client_ip(request)
+        path = scope.get("path", "")
+        is_chat = path == "/api/v1/chat"
+        is_compare = path == "/api/v1/chat/compare"
+        if not (is_chat or is_compare):
+            await self.app(scope, receive, send)
+            return
+
+        headers_map: Dict[bytes, bytes] = {}
+        for k, v in scope.get("headers") or ():
+            headers_map[k.lower()] = v
+
+        xff = headers_map.get(b"x-forwarded-for", b"").decode("latin-1").split(",")[0].strip()
+        client = scope.get("client")
+        ip = xff or (client[0] if client else "unknown")
+
         cfg = self.ops.get_config()
         if cfg.get("maintenance_mode"):
-            return JSONResponse(
+            resp = JSONResponse(
                 status_code=503,
                 content={
                     "code": "maintenance_mode",
                     "detail": "Hệ thống AI đang tạm bảo trì theo cấu hình quản trị. Vui lòng thử lại sau.",
                 },
             )
+            await resp(scope, receive, send)
+            return
 
-        user_tok = request.cookies.get(USER_COOKIE)
+        user_tok: Optional[str] = None
+        raw_cookie = headers_map.get(b"cookie", b"").decode("latin-1")
+        if raw_cookie:
+            jar = SimpleCookie()
+            try:
+                jar.load(raw_cookie)
+                if USER_COOKIE in jar:
+                    user_tok = jar[USER_COOKIE].value
+            except Exception:
+                user_tok = None
+
         user_claims = self.ops.verify_token(user_tok, "user")
         username = user_claims[1] if user_claims else None
-
         if not username:
-            return JSONResponse(
+            resp = JSONResponse(
                 status_code=401,
                 content={
                     "code": "auth_required",
                     "detail": "Vui lòng đăng nhập hoặc đăng ký tài khoản để sử dụng trợ lý AI.",
                 },
             )
+            await resp(scope, receive, send)
+            return
 
         requested_action: Optional[str] = MODEL_COMPARE if is_compare else None
+        app_receive = receive
         if is_chat:
-            raw_body = await request.body()
-            if raw_body:
+            chunks = []
+            while True:
+                msg = await receive()
+                if msg.get("type") == "http.request":
+                    body_part = msg.get("body", b"")
+                    if body_part:
+                        chunks.append(body_part)
+                    if not msg.get("more_body", False):
+                        break
+                elif msg.get("type") == "http.disconnect":
+                    break
+            body_bytes = b"".join(chunks)
+            if body_bytes:
                 try:
-                    parsed_body = json.loads(raw_body.decode("utf-8"))
+                    parsed_body = json.loads(body_bytes.decode("utf-8"))
                     if isinstance(parsed_body, dict):
                         requested_action = parsed_body.get("model_type")
                 except Exception:
                     requested_action = None
 
+            sent_body = False
+
+            async def replay_receive() -> Dict[str, Any]:
+                nonlocal sent_body
+                if not sent_body:
+                    sent_body = True
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+                return await receive()
+
+            app_receive = replay_receive
+
         try:
             effective_plan, cost, resolved_action = self.ops.resolve_action_cost(username, requested_action)
         except OpsError as exc:
-            self.ops.record_error(exc.status_code, request.url.path, ip, username, exc.detail)
-            return JSONResponse(
+            self.ops.record_error(exc.status_code, path, ip, username, exc.detail)
+            resp = JSONResponse(
                 status_code=exc.status_code,
                 content={
                     "code": exc.code,
@@ -151,17 +200,21 @@ class OpsGateMiddleware(BaseHTTPMiddleware):
                     "required_plan": "PRO" if requested_action == MODEL_COMPARE else "PLUS",
                 },
             )
+            await resp(scope, app_receive, send)
+            return
 
         session_key = f"user:{username}"
         try:
             self.ops.check_and_hit_rate_limit(ip, session_key, plan=effective_plan)
         except OpsError as exc:
-            self.ops.record_error(exc.status_code, request.url.path, ip, username, exc.detail)
-            return JSONResponse(
+            self.ops.record_error(exc.status_code, path, ip, username, exc.detail)
+            resp = JSONResponse(
                 status_code=exc.status_code,
                 headers={"Retry-After": "30"},
                 content={"code": exc.code, "detail": exc.detail},
             )
+            await resp(scope, app_receive, send)
+            return
 
         charged_user: Optional[str] = None
         action_label = (
@@ -173,31 +226,41 @@ class OpsGateMiddleware(BaseHTTPMiddleware):
             self.ops.consume_credit(username, cost=cost, note=action_label)
             charged_user = username
         except OpsError as exc:
-            return JSONResponse(
+            resp = JSONResponse(
                 status_code=exc.status_code,
                 content={"code": exc.code, "detail": exc.detail, "required_credits": cost},
             )
+            await resp(scope, app_receive, send)
+            return
 
-        request.state.resolved_model_type = resolved_action
-        request.state.ops_username = username
-        request.state.ops_plan = effective_plan
+        state = scope.setdefault("state", {})
+        state["resolved_model_type"] = resolved_action
+        state["ops_username"] = username
+        state["ops_plan"] = effective_plan
+
+        status_code = 200
+
+        async def send_wrapper(message: Dict[str, Any]) -> None:
+            nonlocal status_code
+            if message.get("type") == "http.response.start":
+                status_code = int(message.get("status", 200))
+            await send(message)
 
         try:
-            resp = await call_next(request)
+            await self.app(scope, app_receive, send_wrapper)
         except Exception as exc:
             if charged_user:
                 self.ops.refund_credit(charged_user, cost=cost, note="Hoàn lượt do lỗi máy chủ")
-            self.ops.record_error(500, request.url.path, ip, username, str(exc))
+            self.ops.record_error(500, path, ip, username, str(exc))
             raise
 
         model_bucket = "compare" if resolved_action == MODEL_COMPARE else ("7b" if resolved_action == MODEL_7B else "14b")
-        if resp.status_code >= 500:
+        if status_code >= 500:
             if charged_user:
-                self.ops.refund_credit(charged_user, cost=cost, note=f"Hoàn lượt do lỗi HTTP {resp.status_code}")
-            self.ops.record_error(resp.status_code, request.url.path, ip, username, f"HTTP {resp.status_code}")
+                self.ops.refund_credit(charged_user, cost=cost, note=f"Hoàn lượt do lỗi HTTP {status_code}")
+            self.ops.record_error(status_code, path, ip, username, f"HTTP {status_code}")
         else:
             self.ops.record_query(username or "admin", ip, model_bucket=model_bucket)
-        return resp
 
 
 def register_ops_routes(

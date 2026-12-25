@@ -1337,10 +1337,16 @@ def create_app(
             def _emit_progress(stage: str, message: str) -> None:
                 if progress_queue is not None:
                     progress_queue.put_nowait({
-                        "stage": stage,
-                        "message": message,
-                        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+                        "type": "progress",
+                        "data": {
+                            "stage": stage,
+                            "message": message,
+                            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+                        },
                     })
+            def _emit_delta(text: str) -> None:
+                if progress_queue is not None and text:
+                    progress_queue.put_nowait({"type": "delta", "content": text})
             ttft_ms = None
             answer = ""
             prompt_tokens = 0
@@ -1476,7 +1482,11 @@ def create_app(
             answer_source = source
             status = "answer"
 
-            async def _collect_stream(messages_in: List[Dict[str, str]]) -> Tuple[str, Optional[Dict[str, Any]]]:
+            async def _collect_stream(
+                messages_in: List[Dict[str, str]],
+                *,
+                emit_deltas: bool = False,
+            ) -> Tuple[str, Optional[Dict[str, Any]]]:
                 nonlocal ttft_ms, prompt_tokens, completion_tokens, finish_reason, upstream_done, raw_llm_used
                 nonlocal model_attempted, usage_receipts
                 if trace:
@@ -1495,6 +1505,8 @@ def create_app(
                     for channel, text in pieces:
                         if channel == "answer":
                             parts.append(text)
+                            if emit_deltas:
+                                _emit_delta(text)
                             if repetition and repetition.feed(text):
                                 repeated = True
                                 break
@@ -1715,7 +1727,10 @@ def create_app(
                     candidate = ""
                 else:
                     _emit_progress("analyzing", "Mô hình đang phân tích và đối chiếu điều luật...")
-                    candidate, error = await _collect_stream(llm_messages)
+                    candidate, error = await _collect_stream(
+                        llm_messages,
+                        emit_deltas=(progress_queue is not None and not trace),
+                    )
 
                 if trace and trace.prompt_blocked:
                     status = "fallback"
@@ -2262,8 +2277,8 @@ def create_app(
                 yield _sse_line({"type": "provenance", "data": initial})
             if anchor is not None:
                 yield _sse_line({"type": "symbolic_anchor", **anchor})
-            if cfg.model_first and (compose or source == "llm"):
-                # Keep intermediaries connected without displaying unchecked tokens.
+            if compose or source == "llm":
+                # Stream progress and verified non-think deltas immediately; final `answer` commits audited text.
                 yield _sse_line({
                     "type": "progress",
                     "data": {
@@ -2283,14 +2298,16 @@ def create_app(
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         if get_task in done:
-                            yield _sse_line({"type": "progress", "data": get_task.result()})
+                            item = get_task.result()
+                            yield _sse_line(item if isinstance(item, dict) and "type" in item else {"type": "progress", "data": item})
                         else:
                             get_task.cancel()
                             await asyncio.gather(get_task, return_exceptions=True)
                             if not done:
                                 yield ": pending\n\n"
                         while not p_queue.empty():
-                            yield _sse_line({"type": "progress", "data": p_queue.get_nowait()})
+                            item = p_queue.get_nowait()
+                            yield _sse_line(item if isinstance(item, dict) and "type" in item else {"type": "progress", "data": item})
                     payload, error = task.result()
                 finally:
                     if not task.done():
