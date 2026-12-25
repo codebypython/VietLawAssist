@@ -15,21 +15,31 @@ from .models import (
     MODEL_7B,
     MODEL_14B,
     MODEL_COMPARE,
+    PERM_USE_COMPARE,
+    PERM_USE_TEAM_MODELS,
     PLAN_FREE,
     PLAN_PLUS,
     PLAN_PRO,
+    PORTAL_ROLES,
+    ROLE_PERMISSIONS,
+    ROLE_STUDENT,
+    ROLE_SUPER_ADMIN,
     USERNAME_RE,
     VALID_PLANS,
+    VALID_ROLES,
     VN_TZ,
     OpsError,
     UserRecord,
 )
 from .security import (
+    check_and_hit_register_limit,
+    check_user_login_lockout,
     hash_password,
-    sign_token,
+    record_user_login_result,
+    sign_token_v2,
     verify_admin_password_persistent,
     verify_password,
-    verify_token,
+    verify_token_v2,
     vn_today_str,
 )
 from .storage import AtomicKVStore
@@ -45,12 +55,20 @@ class OpsStore:
         users_store: Any,
         stats_store: Any,
         admin_secret: str,
+        *,
+        signing_secret: Optional[str] = None,
+        admin_password_hash: Optional[str] = None,
+        sessions_meta_store: Optional[Any] = None,
     ) -> None:
         self._kv = AtomicKVStore(config_store, users_store, stats_store)
         self._config = config_store
         self._users = users_store
         self._stats = stats_store
-        self._secret = (admin_secret or "").encode("utf-8")
+        self._sessions_meta = sessions_meta_store if sessions_meta_store is not None else {}
+        self._admin_secret = (admin_secret or "").encode("utf-8")
+        self._admin_password_hash = (admin_password_hash or "").strip()
+        self._signing_secret = (signing_secret or admin_secret or "").encode("utf-8")
+        self._secret = self._signing_secret
         # Per-container sliding windows for short burst limits
         self._session_min_hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._session_hr_hits: Dict[str, Deque[float]] = defaultdict(deque)
@@ -117,24 +135,106 @@ class OpsStore:
         return dict(updated)
 
     # ------------------------------------------------------------------
-    # HMAC Tokens & Persistent Admin Auth
+    # HMAC Tokens (v2 with token_version) & Persistent Admin/Portal Auth
     # ------------------------------------------------------------------
+    def get_admin_token_version(self) -> int:
+        val = self._get(self._config, "admin_token_version", 1)
+        try:
+            return max(1, int(val))
+        except Exception:
+            return 1
+
+    def bump_admin_token_version(self) -> int:
+        def _mutate(cur: Any) -> int:
+            try:
+                return max(1, int(cur or 1)) + 1
+            except Exception:
+                return 2
+
+        next_tv = self._kv.atomic_update(
+            self._config, "config", "admin_token_version", _mutate, default_factory=lambda: 1
+        )
+        return int(next_tv)
+
     def verify_admin_password(self, password: str, ip: str = "unknown") -> None:
         lk = self._kv.key_lock("stats", f"admin_fails:{ip or 'unknown'}")
         with lk:
             verify_admin_password_persistent(
-                secret=self._secret,
+                secret=self._admin_secret,
                 password=password,
                 ip=ip,
                 read_fails=lambda k: list(self._get(self._stats, k, []) or []),
                 write_fails=lambda k, vals: self._set(self._stats, k, vals),
+                password_hash=self._admin_password_hash,
             )
 
+    def sign_user_token(self, username: str, ttl_sec: int = 86400 * 7) -> str:
+        uname = (username or "").strip().lower()
+        rec = self._get(self._users, uname, None) or {}
+        tv = max(1, int(rec.get("token_version", 1)))
+        return sign_token_v2(self._signing_secret, "user", uname, token_version=tv, ttl_sec=ttl_sec)
+
+    def sign_portal_token(self, role: str, subject: str, token_version: int = 1, ttl_sec: int = 86400) -> str:
+        return sign_token_v2(self._signing_secret, role, subject, token_version=token_version, ttl_sec=ttl_sec)
+
     def sign_token(self, role: str, subject: str, ttl_sec: int = 86400 * 7) -> str:
-        return sign_token(self._secret, role, subject, ttl_sec=ttl_sec)
+        if role == "user":
+            return self.sign_user_token(subject, ttl_sec=ttl_sec)
+        tv = self.get_admin_token_version() if subject == "admin" else 1
+        return sign_token_v2(self._signing_secret, role, subject, token_version=tv, ttl_sec=ttl_sec)
+
+    def verify_user_token(self, token: Optional[str]) -> Optional[Dict[str, Any]]:
+        parsed = verify_token_v2(self._signing_secret, token, expected_roles=("user",))
+        if parsed is None:
+            return None
+        _, subject, tv = parsed
+        rec = self._get(self._users, subject.lower(), None)
+        if not isinstance(rec, dict) or rec.get("locked"):
+            return None
+        if max(1, int(rec.get("token_version", 1))) != tv:
+            return None
+        return self._public_user(rec)
+
+    def verify_portal_token(self, token: Optional[str]) -> Optional[Dict[str, Any]]:
+        parsed = verify_token_v2(self._signing_secret, token, expected_roles=(*PORTAL_ROLES, "admin"))
+        if parsed is None:
+            return None
+        _, subject, tv = parsed
+        if subject == "admin":
+            if tv != self.get_admin_token_version():
+                return None
+            return {
+                "username": "admin",
+                "role": ROLE_SUPER_ADMIN,
+                "permissions": list(ROLE_PERMISSIONS[ROLE_SUPER_ADMIN]),
+                "is_break_glass": True,
+                "token_version": tv,
+            }
+        rec = self._get(self._users, subject.lower(), None)
+        if not isinstance(rec, dict) or rec.get("locked"):
+            return None
+        role = str(rec.get("role") or ROLE_STUDENT)
+        if role not in PORTAL_ROLES:
+            return None
+        if max(1, int(rec.get("token_version", 1))) != tv:
+            return None
+        return {
+            "username": rec["username"],
+            "role": role,
+            "permissions": self._effective_permissions(rec),
+            "is_break_glass": False,
+            "token_version": tv,
+        }
 
     def verify_token(self, token: Optional[str], expected_role: Optional[str] = None) -> Optional[Tuple[str, str]]:
-        return verify_token(self._secret, token, expected_role=expected_role)
+        if expected_role == "user":
+            user = self.verify_user_token(token)
+            return ("user", user["username"]) if user is not None else None
+        if expected_role == "admin":
+            actor = self.verify_portal_token(token)
+            return (actor["role"], actor["username"]) if actor is not None else None
+        parsed = verify_token_v2(self._signing_secret, token, expected_roles=(expected_role,) if expected_role else None)
+        return (parsed[0], parsed[1]) if parsed is not None else None
 
     # ------------------------------------------------------------------
     # SaaS Plan Catalog, User Accounts & Wallet
@@ -234,9 +334,20 @@ class OpsStore:
                 self._set(self._users, uname, record)
         return record
 
+    def _effective_permissions(self, rec: Dict[str, Any]) -> List[str]:
+        role = str(rec.get("role") or ROLE_STUDENT)
+        if role not in VALID_ROLES:
+            role = ROLE_STUDENT
+        base = list(ROLE_PERMISSIONS.get(role, ()))
+        extra = [str(p) for p in (rec.get("permissions") or []) if p]
+        return list(dict.fromkeys([*base, *extra]))
+
     def _public_user(self, record: Dict[str, Any]) -> Dict[str, Any]:
         rec = self._normalize_and_check_expiry(record)
         plan = str(rec.get("plan") or PLAN_FREE)
+        role = str(rec.get("role") or ROLE_STUDENT)
+        if role not in VALID_ROLES:
+            role = ROLE_STUDENT
         exp = float(rec.get("plan_expires_at") or 0.0)
         exp_iso = (
             datetime.fromtimestamp(exp, tz=VN_TZ).isoformat(timespec="seconds")
@@ -246,6 +357,9 @@ class OpsStore:
         caps = self.get_plan_catalog().get(plan, self.get_plan_catalog()[PLAN_FREE])
         return {
             "username": rec["username"],
+            "role": role,
+            "permissions": self._effective_permissions(rec),
+            "token_version": max(1, int(rec.get("token_version", 1))),
             "plan": plan,
             "plan_expires_at": exp,
             "plan_expires_iso": exp_iso,
@@ -271,11 +385,19 @@ class OpsStore:
             raise OpsError(422, "invalid_password", "Mật khẩu phải có ít nhất 6 ký tự.")
         return uname
 
-    def register_user(self, username: str, password: str) -> Dict[str, Any]:
+    def register_user(self, username: str, password: str, *, ip: str = "unknown") -> Dict[str, Any]:
         cfg = self.get_config()
         if not cfg.get("allow_self_register", True):
             raise OpsError(403, "register_disabled", "Admin đã tạm tắt tính năng tự đăng ký. Vui lòng liên hệ Admin cấp tài khoản.")
         uname = self._validate_credentials(username, password)
+        if ip and ip != "unknown":
+            with self._kv.key_lock("stats", f"register_ip:{ip}"):
+                check_and_hit_register_limit(
+                    ip=ip,
+                    limit_per_hour=int(cfg.get("register_ip_hr_limit", 5)),
+                    read_hits=lambda k: list(self._get(self._stats, k, []) or []),
+                    write_hits=lambda k, vals: self._set(self._stats, k, vals),
+                )
         with self._kv.key_lock("users", uname):
             if self._get(self._users, uname, None) is not None:
                 raise OpsError(409, "username_exists", "Tên tài khoản này đã tồn tại.")
@@ -293,6 +415,9 @@ class OpsStore:
             record = UserRecord(
                 username=uname,
                 password_hash=hash_password(password),
+                role=ROLE_STUDENT,
+                permissions=[],
+                token_version=1,
                 plan=PLAN_FREE,
                 plan_expires_at=0.0,
                 credits=bonus,
@@ -307,9 +432,18 @@ class OpsStore:
             return self._public_user(record)
 
     def create_user_by_admin(
-        self, username: str, password: str, initial_credits: int = 10, note: str = "Admin tạo tài khoản"
+        self,
+        username: str,
+        password: str,
+        initial_credits: int = 10,
+        note: str = "Admin tạo tài khoản",
+        *,
+        actor: str = "admin",
+        role: str = ROLE_STUDENT,
     ) -> Dict[str, Any]:
         uname = self._validate_credentials(username, password)
+        if role not in VALID_ROLES:
+            raise OpsError(422, "invalid_role", f"Vai trò '{role}' không hợp lệ.")
         with self._kv.key_lock("users", uname):
             if self._get(self._users, uname, None) is not None:
                 raise OpsError(409, "username_exists", "Tên tài khoản này đã tồn tại.")
@@ -319,12 +453,15 @@ class OpsStore:
                 "ts": now_iso,
                 "delta": credits,
                 "balance_after": credits,
-                "actor": "admin",
+                "actor": actor,
                 "note": note or "Admin tạo tài khoản",
             }]
             record = UserRecord(
                 username=uname,
                 password_hash=hash_password(password),
+                role=role,
+                permissions=[],
+                token_version=1,
                 plan=PLAN_FREE,
                 plan_expires_at=0.0,
                 credits=credits,
@@ -338,14 +475,153 @@ class OpsStore:
             self._set(self._users, uname, record)
             return self._public_user(record)
 
-    def authenticate_user(self, username: str, password: str) -> Dict[str, Any]:
+    def authenticate_user(self, username: str, password: str, *, ip: str = "unknown") -> Dict[str, Any]:
         uname = (username or "").strip().lower()
-        record = self._get(self._users, uname, None)
-        if record is None or not verify_password(password, record.get("password_hash", "")):
-            raise OpsError(401, "invalid_credentials", "Sai tên tài khoản hoặc mật khẩu.")
-        if record.get("locked"):
-            raise OpsError(403, "account_locked", "Tài khoản này đã bị khóa bởi quản trị viên.")
-        return self._public_user(record)
+        lk = self._kv.key_lock("stats", f"login_bf:{ip or 'unknown'}")
+        with lk:
+            check_user_login_lockout(
+                username=uname,
+                ip=ip,
+                read_fails=lambda k: list(self._get(self._stats, k, []) or []),
+                write_fails=lambda k, vals: self._set(self._stats, k, vals),
+            )
+            record = self._get(self._users, uname, None)
+            if record is None or not verify_password(password, record.get("password_hash", "")):
+                record_user_login_result(
+                    username=uname,
+                    ip=ip,
+                    success=False,
+                    read_fails=lambda k: list(self._get(self._stats, k, []) or []),
+                    write_fails=lambda k, vals: self._set(self._stats, k, vals),
+                )
+                raise OpsError(401, "invalid_credentials", "Sai tên tài khoản hoặc mật khẩu.")
+            if record.get("locked"):
+                raise OpsError(403, "account_locked", "Tài khoản này đã bị khóa bởi quản trị viên.")
+            record_user_login_result(
+                username=uname,
+                ip=ip,
+                success=True,
+                read_fails=lambda k: list(self._get(self._stats, k, []) or []),
+                write_fails=lambda k, vals: self._set(self._stats, k, vals),
+            )
+            return self._public_user(record)
+
+    def authenticate_portal_user(
+        self, username: Optional[str], password: str, *, ip: str = "unknown"
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        if uname:
+            user = self.authenticate_user(uname, password, ip=ip)
+            role = str(user.get("role") or ROLE_STUDENT)
+            if role not in PORTAL_ROLES:
+                raise OpsError(
+                    403,
+                    "portal_access_denied",
+                    "Tài khoản này không có quyền truy cập bảng quản trị/nghiên cứu.",
+                )
+            return {
+                "username": user["username"],
+                "role": role,
+                "permissions": list(user.get("permissions") or []),
+                "is_break_glass": False,
+                "token_version": int(user.get("token_version") or 1),
+            }
+        self.verify_admin_password(password, ip=ip)
+        return {
+            "username": "admin",
+            "role": ROLE_SUPER_ADMIN,
+            "permissions": list(ROLE_PERMISSIONS[ROLE_SUPER_ADMIN]),
+            "is_break_glass": True,
+            "token_version": self.get_admin_token_version(),
+        }
+
+    def change_user_password(self, username: str, current_password: str, new_password: str) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        if not new_password or len(new_password) < 6:
+            raise OpsError(422, "invalid_password", "Mật khẩu mới phải có ít nhất 6 ký tự.")
+        if current_password == new_password:
+            raise OpsError(422, "same_password", "Mật khẩu mới phải khác mật khẩu hiện tại.")
+
+        def _mutate(record: Any) -> Dict[str, Any]:
+            if record is None:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            if not verify_password(current_password, record.get("password_hash", "")):
+                raise OpsError(401, "invalid_credentials", "Mật khẩu hiện tại không đúng.")
+            record["password_hash"] = hash_password(new_password)
+            record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
+            now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+            txns = list(record.get("transactions") or [])
+            txns.append({
+                "ts": now_iso,
+                "delta": 0,
+                "balance_after": int(record.get("credits", 0)),
+                "actor": uname,
+                "note": "Đổi mật khẩu (thu hồi mọi phiên cũ)",
+            })
+            record["transactions"] = txns[-30:]
+            return record
+
+        updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
+        return self._public_user(updated)
+
+    def revoke_user_sessions(
+        self, username: str, *, actor: str = "user", note: str = "Đăng xuất mọi thiết bị"
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+
+        def _mutate(record: Any) -> Dict[str, Any]:
+            if record is None:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
+            now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+            txns = list(record.get("transactions") or [])
+            txns.append({
+                "ts": now_iso,
+                "delta": 0,
+                "balance_after": int(record.get("credits", 0)),
+                "actor": actor,
+                "note": note[:120],
+            })
+            record["transactions"] = txns[-30:]
+            return record
+
+        updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
+        return self._public_user(updated)
+
+    def set_user_role(
+        self,
+        username: str,
+        role: str,
+        *,
+        actor: str = "admin",
+        permissions: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        norm_role = (role or "").strip().lower()
+        if norm_role not in VALID_ROLES:
+            raise OpsError(422, "invalid_role", f"Vai trò phải thuộc {', '.join(VALID_ROLES)}.")
+
+        def _mutate(record: Any) -> Dict[str, Any]:
+            if record is None:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            record["role"] = norm_role
+            if permissions is not None:
+                record["permissions"] = [str(p) for p in permissions if p]
+            record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
+            now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+            txns = list(record.get("transactions") or [])
+            txns.append({
+                "ts": now_iso,
+                "delta": 0,
+                "balance_after": int(record.get("credits", 0)),
+                "actor": actor,
+                "note": f"Cập nhật vai trò -> {norm_role}",
+            })
+            record["transactions"] = txns[-30:]
+            return record
+
+        updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
+        return self._public_user(updated)
 
     def get_user(self, username: str) -> Optional[Dict[str, Any]]:
         uname = (username or "").strip().lower()
@@ -430,6 +706,7 @@ class OpsStore:
 
         rec = self._normalize_and_check_expiry(record)
         plan = str(rec.get("plan") or PLAN_FREE)
+        perms = set(self._effective_permissions(rec))
         cfg = self.get_config()
         catalog = self.get_plan_catalog(cfg)
         caps = catalog[plan]
@@ -452,13 +729,14 @@ class OpsStore:
             if not custom_spec.get("enabled", True):
                 raise OpsError(503, "model_disabled", f"Mô hình '{custom_spec.get('label', raw)}' đang tạm tắt bởi quản trị viên.")
             vis = str(custom_spec.get("visibility") or "pro_admin")
+            can_team = is_admin or (PERM_USE_TEAM_MODELS in perms)
             if vis == "admin_only" and not is_admin:
                 raise OpsError(
                     403,
                     "plan_upgrade_required",
                     "Mô hình này chỉ dành cho quản trị viên.",
                 )
-            if vis == "pro_admin" and not (is_admin or plan == PLAN_PRO):
+            if vis == "pro_admin" and not (can_team or plan == PLAN_PRO):
                 raise OpsError(
                     403,
                     "plan_upgrade_required",
@@ -474,13 +752,13 @@ class OpsStore:
             if not cfg.get("enable_ab_compare", True) or not cfg.get("enable_7b_worker", True) or not cfg.get("enable_14b_worker", True):
                 raise OpsError(503, "model_disabled", "Tính năng So sánh A/B 7B vs 14B đang tạm tắt bởi quản trị viên.")
 
-        if action == MODEL_14B and MODEL_14B not in caps["allowed_models"]:
+        if action == MODEL_14B and MODEL_14B not in caps["allowed_models"] and (PERM_USE_COMPARE not in perms):
             raise OpsError(
                 403,
                 "plan_upgrade_required",
                 "Gói FREE chỉ hỗ trợ VietLaw 7B Tiêu chuẩn. Vui lòng nâng cấp PLUS hoặc PRO để dùng VietLaw 14B Chuyên sâu.",
             )
-        if action == MODEL_COMPARE and not caps["allow_compare"]:
+        if action == MODEL_COMPARE and not (caps["allow_compare"] or (PERM_USE_COMPARE in perms)):
             raise OpsError(
                 403,
                 "plan_upgrade_required",
@@ -557,19 +835,40 @@ class OpsStore:
             self._kv.atomic_update(self._users, "users", uname, _mutate)
 
     def update_user(
-        self, username: str, *, locked: Optional[bool] = None, new_password: Optional[str] = None
+        self,
+        username: str,
+        *,
+        locked: Optional[bool] = None,
+        new_password: Optional[str] = None,
+        actor: str = "admin",
     ) -> Dict[str, Any]:
         uname = (username or "").strip().lower()
 
         def _mutate(record: Any) -> Dict[str, Any]:
             if record is None:
                 raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            bump_tv = False
             if locked is not None:
                 record["locked"] = bool(locked)
+                if locked:
+                    bump_tv = True
             if new_password is not None:
                 if len(new_password) < 6:
                     raise OpsError(422, "invalid_password", "Mật khẩu mới phải có ít nhất 6 ký tự.")
                 record["password_hash"] = hash_password(new_password)
+                bump_tv = True
+            if bump_tv:
+                record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
+                now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+                txns = list(record.get("transactions") or [])
+                txns.append({
+                    "ts": now_iso,
+                    "delta": 0,
+                    "balance_after": int(record.get("credits", 0)),
+                    "actor": actor,
+                    "note": "Thu hồi phiên đăng nhập (khóa/đặt lại mật khẩu)",
+                })
+                record["transactions"] = txns[-30:]
             return record
 
         updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
@@ -659,7 +958,9 @@ class OpsStore:
         out.sort(key=lambda o: float(o.get("created_ts") or 0.0), reverse=True)
         return out
 
-    def review_order(self, order_id: str, action: str, admin_note: str = "") -> Dict[str, Any]:
+    def review_order(
+        self, order_id: str, action: str, admin_note: str = "", *, actor: str = "admin"
+    ) -> Dict[str, Any]:
         act = (action or "").strip().lower()
         if act not in ("approve", "reject"):
             raise OpsError(422, "invalid_order_action", "Hành động duyệt đơn phải là 'approve' hoặc 'reject'.")
@@ -705,7 +1006,7 @@ class OpsStore:
                         "username": uname,
                         "delta": grant,
                         "balance_after": record["credits"],
-                        "actor": "admin",
+                        "actor": actor,
                         "note": f"Duyệt đơn {order_id} -> gói {new_plan} (+{grant} lượt)",
                     }
                     txns = list(record.get("transactions") or [])
@@ -746,6 +1047,7 @@ class OpsStore:
         grant_cycle_credits: bool = True,
         duration_days: int = 30,
         note: str = "Admin đổi gói",
+        actor: str = "admin",
     ) -> Dict[str, Any]:
         uname = (username or "").strip().lower()
         plan_upper = (plan or "").strip().upper()
@@ -776,7 +1078,7 @@ class OpsStore:
                 "username": uname,
                 "delta": delta,
                 "balance_after": int(record.get("credits", 0)),
-                "actor": "admin",
+                "actor": actor,
                 "note": f"{note}: {plan_upper}"[:120],
             }
             txns = list(record.get("transactions") or [])
@@ -789,8 +1091,14 @@ class OpsStore:
             self._append_recent_txn(captured_txn)
         return self._public_user(updated)
 
-    def seed_demo_accounts(self) -> List[Dict[str, Any]]:
+    def seed_demo_accounts(self, *, actor: str = "admin") -> List[Dict[str, Any]]:
         cfg = self.get_config(bypass_cache=True)
+        if not cfg.get("allow_demo_seed", False):
+            raise OpsError(
+                403,
+                "demo_seed_disabled",
+                "Tính năng tạo tài khoản demo đang tắt trên môi trường thật. Hãy bật 'allow_demo_seed' trong Cấu hình khi cần demo.",
+            )
         catalog = self.get_plan_catalog(cfg)
         specs = [
             ("demo_free", "DemoFree#2026", PLAN_FREE, int(cfg.get("signup_bonus_credits", 5)), 0.0),
@@ -1121,10 +1429,13 @@ class OpsStore:
         *,
         plan: Optional[str],
         is_admin: bool,
+        permissions: Optional[List[str]] = None,
         builtin_backends: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         cfg = self.get_config()
         norm_plan = str(plan or PLAN_FREE).upper()
+        perms_set = set(permissions or [])
+        can_team = is_admin or (PERM_USE_TEAM_MODELS in perms_set)
         catalog = self.get_plan_catalog(cfg)
         caps = catalog.get(norm_plan, catalog[PLAN_FREE])
         items: List[Dict[str, Any]] = []
@@ -1160,7 +1471,7 @@ class OpsStore:
             vis = str(cm.get("visibility") or "pro_admin")
             if vis == "admin_only" and not is_admin:
                 continue
-            if vis == "pro_admin" and not (is_admin or norm_plan == PLAN_PRO):
+            if vis == "pro_admin" and not (can_team or norm_plan == PLAN_PRO):
                 continue
             prof = cm.get("profile") or {}
             items.append({
@@ -1174,6 +1485,43 @@ class OpsStore:
                 "prompt_format": str(prof.get("prompt_format") or "vietlaw_barem"),
             })
         return items
+
+    # ------------------------------------------------------------------
+    # Durable Session Ownership (IDOR protection across /tmp restarts)
+    # ------------------------------------------------------------------
+    def bind_session_owner(self, session_id: str, username: str) -> str:
+        sid = (session_id or "").strip()
+        uname = (username or "").strip().lower()
+        if not sid or not uname:
+            return uname
+        with self._kv.key_lock("sessions_meta", sid):
+            existing = self._get(self._sessions_meta, sid, None)
+            if isinstance(existing, dict) and existing.get("owner"):
+                owner = str(existing["owner"]).strip().lower()
+                if owner != uname:
+                    raise OpsError(403, "session_ownership_conflict", "Phiên làm việc này thuộc về tài khoản khác.")
+                return owner
+            self._set(self._sessions_meta, sid, {"owner": uname, "bound_at": time.time()})
+            return uname
+
+    def get_session_owner(self, session_id: str) -> Optional[str]:
+        sid = (session_id or "").strip()
+        if not sid:
+            return None
+        existing = self._get(self._sessions_meta, sid, None)
+        if isinstance(existing, dict) and existing.get("owner"):
+            return str(existing["owner"]).strip().lower()
+        return None
+
+    def delete_session_owner(self, session_id: str) -> None:
+        sid = (session_id or "").strip()
+        if not sid:
+            return
+        with self._kv.key_lock("sessions_meta", sid):
+            try:
+                del self._sessions_meta[sid]
+            except KeyError:
+                pass
 
     def get_dashboard_data(self) -> Dict[str, Any]:
         if isinstance(self._stats, dict):

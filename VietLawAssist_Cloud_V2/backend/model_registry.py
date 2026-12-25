@@ -79,6 +79,7 @@ class RegisteredModelSpec(BaseModel):
     id: str
     label: str = Field(..., min_length=2, max_length=80)
     author: str = Field(default="", max_length=60)
+    owner_username: str = Field(default="", max_length=60)
     base_model: str = Field(default="", max_length=120)
     transport: Literal["openai_http", "modal_worker"] = "openai_http"
     base_url: str = Field(default="", max_length=500)

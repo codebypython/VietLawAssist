@@ -116,6 +116,14 @@ export function AdminGpuAndConfigSection({
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
+              checked={Boolean(cfgDraft.allow_demo_seed ?? false)}
+              onChange={(e) => setCfgDraft((p) => ({ ...p, allow_demo_seed: e.target.checked }))}
+            />
+            <span>Cho phép tạo bộ Demo Hội đồng (allow_demo_seed)</span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
               checked={Boolean(cfgDraft.demo_warm_14b ?? true)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, demo_warm_14b: e.target.checked }))}
             />
@@ -276,6 +284,16 @@ export function AdminGpuAndConfigSection({
               className="field"
               value={cfgDraft.pro_credits ?? 200}
               onChange={(e) => setCfgDraft((p) => ({ ...p, pro_credits: Number(e.target.value) }))}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Giới hạn ĐK mới / giờ / IP</span>
+            <input
+              type="number"
+              aria-label="Giới hạn đăng ký mới theo giờ/IP"
+              className="field"
+              value={cfgDraft.register_ip_hr_limit ?? 5}
+              onChange={(e) => setCfgDraft((p) => ({ ...p, register_ip_hr_limit: Number(e.target.value) }))}
             />
           </label>
           <label className="flex flex-col gap-1">

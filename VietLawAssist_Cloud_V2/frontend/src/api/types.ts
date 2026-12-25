@@ -128,6 +128,7 @@ export interface RegisteredModelSpec {
   id: string;
   label: string;
   author: string;
+  owner_username?: string;
   base_model: string;
   transport: "openai_http" | "modal_worker";
   base_url: string;

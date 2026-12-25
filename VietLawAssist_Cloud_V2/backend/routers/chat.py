@@ -416,6 +416,12 @@ def build_chat_router(
         ops_user = getattr(request.state, "ops_username", None)
         if ops_user and req.session_id:
             fastapi_app.state.session_store.set_session_owner(req.session_id, str(ops_user))
+            ops_store = getattr(fastapi_app.state, "ops_store", None)
+            if ops_store is not None:
+                try:
+                    ops_store.bind_session_owner(req.session_id, str(ops_user))
+                except Exception:
+                    pass
         if cfg.v3_enabled:
             return await v3_chat.dispatch(fastapi_app, req, request, _answer, _sse_line, active_chats, SSE_KEEPALIVE_SECONDS)
         return await _answer(req, response, request)
@@ -2146,10 +2152,25 @@ def build_chat_router(
     @router.get("/api/v1/chat/session/{session_id}/status", tags=["Chat"])
     async def get_session_status(session_id: str, request: Request, response: Response) -> Dict[str, Any]:
         headers = {"Cache-Control": "no-store"}
-        if not can_read_session_status(session_id, request):
+        s_store: SessionStore = fastapi_app.state.session_store
+        ops_store = getattr(fastapi_app.state, "ops_store", None)
+        authorized = can_read_session_status(session_id, request)
+        if ops_store is not None:
+            durable_owner = ops_store.get_session_owner(session_id) or s_store.get_session_owner(session_id)
+            portal_actor = ops_store.verify_portal_token(request.cookies.get("vietlaw_admin_session"))
+            user_rec = ops_store.verify_user_token(request.cookies.get("vietlaw_user_session"))
+            is_super = bool(portal_actor and portal_actor.get("role") == "super_admin")
+            if durable_owner:
+                if is_super or (user_rec and user_rec["username"] == durable_owner):
+                    authorized = True
+                elif authorized and user_rec and user_rec["username"] != durable_owner:
+                    authorized = False
+            elif user_rec is not None or is_super:
+                authorized = authorized or is_super
+        if not authorized:
             raise HTTPException(403, "Không có quyền xem trạng thái phiên.", headers=headers)
         response.headers.update(headers)
-        tail = fastapi_app.state.session_store.session_tail(session_id)
+        tail = s_store.session_tail(session_id)
         pending = active_chats[session_id] > 0
         state = "missing"
         if pending:
@@ -2163,16 +2184,26 @@ def build_chat_router(
     async def delete_chat_session(session_id: str, request: Request) -> Dict[str, Any]:
         s_store: SessionStore = fastapi_app.state.session_store
         ops_store = getattr(fastapi_app.state, "ops_store", None)
+        if ops_store is not None:
+            from VietLawAssist_Cloud_V2.backend.security import verify_user_csrf
+
+            verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))
+
         authorized = can_read_session_status(session_id, request)
-        if not authorized and ops_store is not None:
-            admin_claims = ops_store.verify_token(request.cookies.get("vietlaw_admin_session"), "admin")
-            if admin_claims:
+        if ops_store is not None:
+            portal_actor = ops_store.verify_portal_token(request.cookies.get("vietlaw_admin_session"))
+            is_super = bool(portal_actor and portal_actor.get("role") == "super_admin")
+            user_rec = ops_store.verify_user_token(request.cookies.get("vietlaw_user_session"))
+            owner = ops_store.get_session_owner(session_id) or s_store.get_session_owner(session_id)
+            if is_super:
                 authorized = True
-            else:
-                user_claims = ops_store.verify_token(request.cookies.get("vietlaw_user_session"), "user")
-                owner = s_store.get_session_owner(session_id)
-                if user_claims and owner and user_claims[1] == owner:
+            elif owner:
+                if user_rec and user_rec["username"] == owner:
                     authorized = True
+                elif user_rec and user_rec["username"] != owner:
+                    authorized = False
+            elif not authorized:
+                authorized = False
         elif not authorized and ops_store is None:
             # Standalone non-Ops mode: protect proof-derived sessions unless proof header is present.
             authorized = not is_proof_session_id(session_id)
@@ -2180,6 +2211,8 @@ def build_chat_router(
         if not authorized:
             raise HTTPException(status_code=403, detail="Không có quyền xóa phiên trò chuyện này.")
         deleted = s_store.delete_session(session_id)
+        if ops_store is not None:
+            ops_store.delete_session_owner(session_id)
         return {"deleted": deleted, "session_id": session_id}
 
 

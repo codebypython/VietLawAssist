@@ -98,12 +98,18 @@ async function request<T>(
     timeoutMs,
   );
   try {
+    const method = (options.method ?? "GET").toUpperCase();
+    const isMutating = method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE";
+    const baseHeaders = Object.fromEntries(new Headers(options.headers));
+    const mergedHeaders: Record<string, string> = {
+      ...baseHeaders,
+      ...(isMutating && !baseHeaders["x-requested-with"] ? { "X-Requested-With": "VietLawWeb" } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    };
     const res = await fetch(url, {
       ...options,
       signal: ctrl.signal,
-      headers: options.body
-        ? { ...Object.fromEntries(new Headers(options.headers)), "Content-Type": "application/json" }
-        : options.headers,
+      headers: Object.keys(mergedHeaders).length ? mergedHeaders : options.headers,
     });
     if (!res.ok) {
       const err: ApiError = new Error("HTTP " + res.status);

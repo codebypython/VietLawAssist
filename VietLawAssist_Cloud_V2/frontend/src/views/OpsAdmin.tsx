@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, LogOut, RefreshCw } from "lucide-react";
-import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId } from "@/api/ops";
+import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId, type RoleId } from "@/api/ops";
 import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
@@ -12,6 +12,7 @@ import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
 
 export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [adminUsername, setAdminUsername] = useState("");
   const [password, setPassword] = useState("");
   const [failedAdminPass, setFailedAdminPass] = useState<string | null>(null);
   const [authError, setAuthError] = useState("");
@@ -46,6 +47,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     inRange(cfgDraft.per_hour_session, 30, 1, 1000) &&
     inRange(cfgDraft.per_hour_ip, 120, 1, 5000) &&
     inRange(cfgDraft.global_day_limit, 300, 1, 20000) &&
+    inRange(cfgDraft.register_ip_hr_limit, 5, 1, 200) &&
     inRange(cfgDraft.signup_bonus_credits, 5, 0, 500) &&
     inRange(cfgDraft.gpu_7b_scaledown_window, 120, 60, 1800) &&
     inRange(cfgDraft.gpu_14b_scaledown_window, 360, 60, 1800) &&
@@ -139,16 +141,17 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
-    if (busy || !password.trim() || failedAdminPass === password) return;
+    const attemptKey = `${adminUsername}|${password}`;
+    if (busy || !password.trim() || failedAdminPass === attemptKey) return;
     setAuthError("");
     setBusy(true);
     try {
-      await opsApi.adminLogin(password);
+      await opsApi.adminLogin(password, adminUsername);
       setPassword("");
       setFailedAdminPass(null);
       await loadAll(searchQ);
     } catch (err) {
-      setFailedAdminPass(password);
+      setFailedAdminPass(attemptKey);
       setAuthError(err instanceof Error ? err.message : "Đăng nhập quản trị thất bại.");
     } finally {
       setBusy(false);
@@ -264,6 +267,21 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     }
   }
 
+  async function changeUserRole(username: string, role: RoleId) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await opsApi.adminSetUserRole(username, role);
+      setUsers((prev) => prev.map((u) => (u.username === res.user.username ? res.user : u)));
+      setNotice(`Đã đổi vai trò tài khoản ${res.user.username} -> ${res.user.role ?? role}.`);
+      void loadAll(searchQ);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Lỗi đổi vai trò tài khoản.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function seedDemoAccounts() {
     setBusy(true);
     setNotice("");
@@ -364,6 +382,11 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     return (
       <AdminLoginView
         onBack={onBack}
+        username={adminUsername}
+        onUsernameChange={(val) => {
+          setAdminUsername(val);
+          setAuthError("");
+        }}
         password={password}
         onPasswordChange={(val) => {
           setPassword(val);
@@ -376,6 +399,14 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       />
     );
   }
+
+  const perms = new Set(data?.actor?.permissions ?? []);
+  const canViewAnalytics = perms.has("view_analytics");
+  const canManageConfig = perms.has("manage_config");
+  const canManageModels = perms.has("manage_all_models") || perms.has("manage_own_models");
+  const canManageBilling = perms.has("manage_billing");
+  const canManageUsers = perms.has("manage_users");
+  const canManageRoles = perms.has("manage_roles");
 
   const warmingSec = data?.gpu.warming_elapsed_sec ?? 0;
   const gpuLabel =
@@ -395,7 +426,14 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
             <ArrowLeft size={16} /> Trang chính
           </button>
           <div>
-            <h1 className="text-xl font-semibold">Bảng điều khiển Quản trị VietLaw</h1>
+            <h1 className="text-xl font-semibold">
+              Bảng điều khiển Quản trị VietLaw{" "}
+              {data?.actor && (
+                <span className="rounded bg-white/10 px-2 py-0.5 text-xs font-normal">
+                  {data.actor.username} · {data.actor.role}
+                </span>
+              )}
+            </h1>
             <p className="sub text-xs">
               Trạng thái GPU: <strong>{gpuLabel}</strong>
               {data?.gpu.workers && (
@@ -427,80 +465,89 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      {data && (
+      {data && canViewAnalytics && (
         <AdminAnalyticsSection data={data} usdRate={Number(cfgDraft.usd_to_vnd_rate ?? 25500)} />
       )}
 
-      <AdminGpuAndConfigSection
-        gpu={data?.gpu}
-        cfgDraft={cfgDraft}
-        setCfgDraft={setCfgDraft}
-        demoMins={demoMins}
-        onDemoMinsChange={setDemoMins}
-        countdown={countdown}
-        busy={busy}
-        configValid={configValid}
-        onTriggerWarmup={(target) => void triggerWarmup(target)}
-        onToggleDemo={(enabled) => void toggleDemo(enabled)}
-        onSaveConfig={() => void saveConfig()}
-      />
+      {canManageConfig && (
+        <AdminGpuAndConfigSection
+          gpu={data?.gpu}
+          cfgDraft={cfgDraft}
+          setCfgDraft={setCfgDraft}
+          demoMins={demoMins}
+          onDemoMinsChange={setDemoMins}
+          countdown={countdown}
+          busy={busy}
+          configValid={configValid}
+          onTriggerWarmup={(target) => void triggerWarmup(target)}
+          onToggleDemo={(enabled) => void toggleDemo(enabled)}
+          onSaveConfig={() => void saveConfig()}
+        />
+      )}
 
-      <AdminModelsSection
-        models={data?.custom_models ?? []}
-        busy={busy}
-        onChanged={() => void loadAll(searchQ)}
-        onNotice={setNotice}
-      />
+      {(canManageModels || canViewAnalytics) && (
+        <AdminModelsSection
+          models={data?.custom_models ?? []}
+          busy={busy}
+          onChanged={() => void loadAll(searchQ)}
+          onNotice={setNotice}
+        />
+      )}
 
-      {data?.orders && (
+      {data?.orders && (canManageBilling || canViewAnalytics) && (
         <AdminOrdersSection
           orders={data.orders}
           orderFilter={orderFilter}
           onOrderFilterChange={setOrderFilter}
-          busy={busy}
+          busy={busy || !canManageBilling}
           onReviewOrder={(id, act) => void reviewOrder(id, act)}
         />
       )}
 
-      <AdminUsersSection
-        users={users}
-        searchQ={searchQ}
-        onSearchChange={(q) => {
-          setSearchQ(q);
-          void loadAll(q);
-        }}
-        busy={busy}
-        newUsername={newUsername}
-        onNewUsernameChange={setNewUsername}
-        newPassword={newPassword}
-        onNewPasswordChange={setNewPassword}
-        newCredits={newCredits}
-        onNewCreditsChange={setNewCredits}
-        newNote={newNote}
-        onNewNoteChange={setNewNote}
-        canCreateUser={canCreateUser}
-        createInlineError={createInlineError}
-        onCreateUser={createUser}
-        onSeedDemoAccounts={() => void seedDemoAccounts()}
-        onChangeUserPlan={(u, p) => void changeUserPlan(u, p)}
-        onQuickTopup={(u, d, n) => void quickTopup(u, d, n)}
-        onToggleLock={(u) => void toggleLock(u)}
-        customTarget={customTarget}
-        onSetCustomTarget={setCustomTarget}
-        customDelta={customDelta}
-        onSetCustomDelta={setCustomDelta}
-        customNote={customNote}
-        onSetCustomNote={setCustomNote}
-        customDeltaValid={customDeltaValid}
-        resetTarget={resetTarget}
-        onSetResetTarget={setResetTarget}
-        resetPass={resetPass}
-        onSetResetPass={setResetPass}
-        resetPassValid={resetPassValid}
-        onSubmitResetPassword={submitResetPassword}
-      />
+      {canManageUsers && (
+        <AdminUsersSection
+          users={users}
+          searchQ={searchQ}
+          onSearchChange={(q) => {
+            setSearchQ(q);
+            void loadAll(q);
+          }}
+          busy={busy}
+          newUsername={newUsername}
+          onNewUsernameChange={setNewUsername}
+          newPassword={newPassword}
+          onNewPasswordChange={setNewPassword}
+          newCredits={newCredits}
+          onNewCreditsChange={setNewCredits}
+          newNote={newNote}
+          onNewNoteChange={setNewNote}
+          canCreateUser={canCreateUser}
+          createInlineError={createInlineError}
+          onCreateUser={createUser}
+          onSeedDemoAccounts={() => void seedDemoAccounts()}
+          allowDemoSeed={Boolean(cfgDraft.allow_demo_seed)}
+          canManageRoles={canManageRoles}
+          onChangeUserPlan={(u, p) => void changeUserPlan(u, p)}
+          onChangeUserRole={(u, r) => void changeUserRole(u, r)}
+          onQuickTopup={(u, d, n) => void quickTopup(u, d, n)}
+          onToggleLock={(u) => void toggleLock(u)}
+          customTarget={customTarget}
+          onSetCustomTarget={setCustomTarget}
+          customDelta={customDelta}
+          onSetCustomDelta={setCustomDelta}
+          customNote={customNote}
+          onSetCustomNote={setCustomNote}
+          customDeltaValid={customDeltaValid}
+          resetTarget={resetTarget}
+          onSetResetTarget={setResetTarget}
+          resetPass={resetPass}
+          onSetResetPass={setResetPass}
+          resetPassValid={resetPassValid}
+          onSubmitResetPassword={submitResetPassword}
+        />
+      )}
 
-      {data && (
+      {data && canViewAnalytics && (
         <AdminLogsSection data={data} logTab={logTab} onLogTabChange={setLogTab} />
       )}
     </main>
