@@ -1,10 +1,11 @@
-import { ArrowUp, ChevronDown, Coins, Crown, Lock, LogIn, Scale, Sparkles, Square, Wrench, Zap } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { ArrowUp, Check, Coins, Crown, Lock, LogIn, Scale, Sparkles, Square, Wrench, Zap } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { opsApi, type ModelMode } from "@/api/ops";
+import { ThemedDropdown } from "@/components/ui/ThemedDropdown";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import type { CaseAction } from "@/api/types";
-import { promptFormatLabel } from "@/lib/displayLabels";
+import { modelDisplayLabel, promptFormatLabel } from "@/lib/displayLabels";
 import { modes } from "./constants";
 
 export function QueryComposer() {
@@ -13,6 +14,9 @@ export function QueryComposer() {
   const { opsState, modelMode, setModelMode, compareModelKeys, setCompareModelKeys, openAuthModal, openUpgradeModal } = useOpsAuth();
   const ref = useRef<HTMLTextAreaElement>(null);
   const lastWarmupRef = useRef<number>(0);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [inheritMenuOpen, setInheritMenuOpen] = useState(false);
   const last = active.turns[active.turns.length - 1];
   const busy = last?.state === "waiting";
   const inheritance = active.mode === "CIVIL_INHERIT" || last?.telemetry?.mode === "CIVIL_INHERIT";
@@ -51,15 +55,60 @@ export function QueryComposer() {
 
   function selectModel(next: ModelMode) {
     if (next === "vietlaw-14b" && !allow14B) {
+      setModelMenuOpen(false);
       openUpgradeModal("PLUS");
       return;
     }
     if (next === "compare" && !allowCompare) {
+      setModelMenuOpen(false);
       openUpgradeModal("PRO");
       return;
     }
     setModelMode(next);
+    if (next !== "compare") {
+      setModelMenuOpen(false);
+    }
   }
+
+  const singleModelOptions = [
+    ...(enable7B
+      ? [{ id: "vietlaw-7b", label: modelDisplayLabel("vietlaw-7b"), cost: 1, locked: false, isBeta: false, isPro: false, title: undefined as string | undefined }]
+      : []),
+    ...(enable14B
+      ? [{
+          id: "vietlaw-14b",
+          label: modelDisplayLabel("vietlaw-14b"),
+          cost: cost14B,
+          locked: !allow14B,
+          isBeta: false,
+          isPro: true,
+          title: !allow14B ? "Nâng cấp gói PLUS hoặc PRO để dùng VietLaw 14B - Chuyên sâu" : undefined,
+        }]
+      : []),
+    ...customModels.map((cm) => ({
+      id: cm.id,
+      label: modelDisplayLabel(cm.id, cm.label),
+      cost: cm.credit_cost,
+      locked: false,
+      isBeta: /beta/i.test(modelDisplayLabel(cm.id, cm.label)) || cm.id.startsWith("team-"),
+      isPro: false,
+      title: `${modelDisplayLabel(cm.id, cm.label)}${cm.author ? ` · ${cm.author}` : ""} (${promptFormatLabel(cm.prompt_format)})`,
+    })),
+  ];
+
+  const activeModelTriggerLabel =
+    modelMode === "compare"
+      ? `So sánh (${compareModelKeys.length} mô hình)`
+      : modelDisplayLabel(modelMode, activeCustom?.label);
+
+  const activeModelTriggerIcon =
+    modelMode === "compare" ? <Scale size={15} /> : modelMode === "vietlaw-14b" ? <Sparkles size={15} /> : <Zap size={15} />;
+
+  const inheritLabels: Record<CaseAction, string> = {
+    auto: "Tự nhận diện",
+    continue: "Bổ sung đề",
+    new: "Đề độc lập",
+  };
 
   function toggleCompareKey(key: string) {
     const exists = compareModelKeys.includes(key);
@@ -179,71 +228,6 @@ export function QueryComposer() {
       ) : portal && active.draft.trim() && (
         <p className="sub">Nháp chỉ giữ trong tab này. Gửi đề trước khi tải lại hoặc đăng xuất.</p>
       )}
-      {opsActive && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Chọn mô hình AI">
-          {enable7B && (
-            <button
-              type="button"
-              className={modelMode === "vietlaw-7b" ? "primary small" : "soft small"}
-              onClick={() => selectModel("vietlaw-7b")}
-            >
-              <Zap size={13} /> 7B Tiêu chuẩn (1 lượt)
-            </button>
-          )}
-          {enable14B && (
-            <button
-              type="button"
-              className={modelMode === "vietlaw-14b" ? "primary small" : "soft small"}
-              onClick={() => selectModel("vietlaw-14b")}
-              title={!allow14B ? "Nâng cấp gói PLUS hoặc PRO để dùng 14B Chuyên sâu" : undefined}
-            >
-              {!allow14B ? <Lock size={12} /> : <Sparkles size={13} />} 14B Chuyên sâu ({userCaps?.cost_14b ?? 2} lượt)
-            </button>
-          )}
-          {enableCompare && (
-            <button
-              type="button"
-              className={modelMode === "compare" ? "primary small" : "soft small"}
-              onClick={() => selectModel("compare")}
-              title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh nhiều mô hình" : undefined}
-            >
-              {!allowCompare ? <Lock size={12} /> : <Scale size={13} />}{" "}
-              {customModels.length > 0 ? `So sánh (${compareModelKeys.length} mô hình)` : "So sánh 7B vs 14B"} ({costCompare} lượt)
-            </button>
-          )}
-          {customModels.map((cm) => (
-            <button
-              key={cm.id}
-              type="button"
-              className={modelMode === cm.id ? "primary small" : "soft small"}
-              onClick={() => selectModel(cm.id)}
-              title={`${cm.label}${cm.author ? ` · ${cm.author}` : ""} (${promptFormatLabel(cm.prompt_format)})`}
-            >
-              <Zap size={12} /> {cm.label} ({cm.credit_cost} lượt)
-            </button>
-          ))}
-        </div>
-      )}
-      {opsActive && modelMode === "compare" && allowCompare && availableModels.length >= 3 && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-black/15 px-2.5 py-1.5 text-xs">
-          <span className="sub mr-1">Chọn 2–4 mô hình so sánh:</span>
-          {availableModels.map((m) => {
-            const checked = compareModelKeys.includes(m.id);
-            const disabled = (!checked && compareModelKeys.length >= 4) || (checked && compareModelKeys.length <= 2);
-            return (
-              <button
-                key={m.id}
-                type="button"
-                disabled={disabled}
-                className={checked ? "primary small" : "soft small"}
-                onClick={() => toggleCompareKey(m.id)}
-              >
-                {checked ? "✓ " : ""}{m.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
       <textarea
         aria-label="Đề bài hoặc câu hỏi"
         ref={ref}
@@ -278,35 +262,177 @@ export function QueryComposer() {
         }}
       />
       <div className="composer-tools">
-        <label className="picker">
-          <Sparkles size={16} />
-          <select
-            aria-label="Dạng bài"
-            value={active.mode}
-            onChange={(e) => patch({ mode: e.target.value, action: "auto" })}
+        <ThemedDropdown
+          open={modeMenuOpen}
+          onOpenChange={(v) => {
+            setModeMenuOpen(v);
+            if (v) {
+              setModelMenuOpen(false);
+              setInheritMenuOpen(false);
+            }
+          }}
+          triggerLabel={modes[active.mode] ?? "Tự động nhận diện"}
+          triggerIcon={<Sparkles size={15} />}
+          triggerAriaLabel="Dạng bài"
+          minWidth={230}
+        >
+          <div className="vl-dropdown-header">Chọn dạng bài</div>
+          {Object.entries(modes).map(([key, label]) => {
+            const isSelected = active.mode === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isSelected}
+                className={`vl-dropdown-item${isSelected ? " is-active" : ""}`}
+                onClick={() => {
+                  patch({ mode: key, action: "auto" });
+                  setModeMenuOpen(false);
+                }}
+              >
+                <span className="vl-dropdown-item-main">
+                  <span>{label}</span>
+                </span>
+                {isSelected && <Check size={14} className="shrink-0 text-emerald-400" />}
+              </button>
+            );
+          })}
+        </ThemedDropdown>
+
+        {opsActive && (
+          <ThemedDropdown
+            open={modelMenuOpen}
+            onOpenChange={(v) => {
+              setModelMenuOpen(v);
+              if (v) {
+                setModeMenuOpen(false);
+                setInheritMenuOpen(false);
+              }
+            }}
+            triggerLabel={activeModelTriggerLabel}
+            triggerIcon={activeModelTriggerIcon}
+            triggerAriaLabel="Chọn mô hình AI"
+            minWidth={290}
+            maxWidth={360}
           >
-            {Object.entries(modes).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={15} />
-        </label>
-        {inheritance && last && features.inheritance_follow_up !== false && (
-          <label className="picker">
-            <select
-              aria-label="Xử lý đề thừa kế"
-              value={active.action}
-              onChange={(e) => patch({ action: e.target.value as CaseAction })}
-            >
-              <option value="auto">Tự nhận diện</option>
-              <option value="continue">Bổ sung đề</option>
-              <option value="new">Đề độc lập</option>
-            </select>
-            <ChevronDown size={15} />
-          </label>
+            <div className="vl-dropdown-header">Chọn mô hình AI</div>
+            {singleModelOptions.map((opt) => {
+              const isSelected = modelMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  title={opt.title}
+                  className={`vl-dropdown-item${isSelected ? " is-active" : ""}${opt.locked ? " is-locked" : ""}`}
+                  onClick={() => selectModel(opt.id)}
+                >
+                  <span className="vl-dropdown-item-main">
+                    {opt.locked ? <Lock size={13} /> : opt.isPro ? <Sparkles size={13} /> : <Zap size={13} />}
+                    <span>{opt.label}</span>
+                    {opt.isBeta && <span className="vl-dropdown-beta">beta</span>}
+                  </span>
+                  <span className="vl-dropdown-item-meta">
+                    <span className="vl-dropdown-badge">{opt.cost} lượt</span>
+                    {isSelected && <Check size={14} className="text-emerald-400" />}
+                  </span>
+                </button>
+              );
+            })}
+
+            {enableCompare && (
+              <>
+                <div className="vl-dropdown-divider" />
+                <div className="vl-dropdown-header">So sánh song song</div>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={modelMode === "compare"}
+                  title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh nhiều mô hình" : undefined}
+                  className={`vl-dropdown-item${modelMode === "compare" ? " is-active" : ""}${!allowCompare ? " is-locked" : ""}`}
+                  onClick={() => selectModel("compare")}
+                >
+                  <span className="vl-dropdown-item-main">
+                    {!allowCompare ? <Lock size={13} /> : <Scale size={13} />}
+                    <span>So sánh nhiều mô hình (2–4)</span>
+                  </span>
+                  <span className="vl-dropdown-item-meta">
+                    <span className="vl-dropdown-badge">{costCompare} lượt</span>
+                    {modelMode === "compare" && <Check size={14} className="text-emerald-400" />}
+                  </span>
+                </button>
+
+                {modelMode === "compare" && allowCompare && availableModels.length >= 2 && (
+                  <div className="vl-compare-checklist">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="sub">Đã chọn {compareModelKeys.length}/4 mô hình:</span>
+                      <button type="button" className="quiet small" onClick={() => setModelMenuOpen(false)}>
+                        Xong
+                      </button>
+                    </div>
+                    {availableModels.map((m) => {
+                      const checked = compareModelKeys.includes(m.id);
+                      const disabled =
+                        (!checked && compareModelKeys.length >= 4) || (checked && compareModelKeys.length <= 2);
+                      return (
+                        <label key={m.id} className="vl-compare-check-row">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={() => toggleCompareKey(m.id)}
+                          />
+                          <span className="flex-1 truncate">{modelDisplayLabel(m.id, m.label)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </ThemedDropdown>
         )}
+
+        {inheritance && last && features.inheritance_follow_up !== false && (
+          <ThemedDropdown
+            open={inheritMenuOpen}
+            onOpenChange={(v) => {
+              setInheritMenuOpen(v);
+              if (v) {
+                setModeMenuOpen(false);
+                setModelMenuOpen(false);
+              }
+            }}
+            triggerLabel={inheritLabels[active.action] ?? "Tự nhận diện"}
+            triggerAriaLabel="Xử lý đề thừa kế"
+            minWidth={170}
+          >
+            {(["auto", "continue", "new"] as CaseAction[]).map((act) => {
+              const isSelected = active.action === act;
+              return (
+                <button
+                  key={act}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  className={`vl-dropdown-item${isSelected ? " is-active" : ""}`}
+                  onClick={() => {
+                    patch({ action: act });
+                    setInheritMenuOpen(false);
+                  }}
+                >
+                  <span className="vl-dropdown-item-main">
+                    <span>{inheritLabels[act]}</span>
+                  </span>
+                  {isSelected && <Check size={14} className="shrink-0 text-emerald-400" />}
+                </button>
+              );
+            })}
+          </ThemedDropdown>
+        )}
+
         {!inheritance && <span className="keys">Shift + Enter xuống dòng</span>}
         {busy ? (
           <button type="button" key="stop" className="soft stop" onClick={stop}>

@@ -12,7 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { CompareProgress, CompareResult, CompareSide } from "@/api/types";
-import { modeLabel, promptFormatLabel } from "@/lib/displayLabels";
+import { modeLabel, modelDisplayLabel, promptFormatLabel } from "@/lib/displayLabels";
 import type { OpenSource } from "./CitationPanel";
 import CompareStageModal, { type CompareStageCardItem } from "./CompareStageModal";
 import SolutionReaderModal from "./SolutionReaderModal";
@@ -83,8 +83,9 @@ export default function CompareDisplay({
       ``,
     ];
     completedSides.forEach((s, idx) => {
+      const displayName = modelDisplayLabel(s.model_key, s.model_label);
       lines.push(
-        `## ${idx + 1}. ${s.model_label} (${(s.latency_ms / 1000).toFixed(2)}s · ${s.verified_citations_count}/${s.total_citations_count} căn cứ · ${promptFormatLabel(s.prompt_format)})`,
+        `## ${idx + 1}. ${displayName} (${(s.latency_ms / 1000).toFixed(2)}s · ${s.verified_citations_count}/${s.total_citations_count} căn cứ · ${promptFormatLabel(s.prompt_format)})`,
         s.answer || "",
         ``,
       );
@@ -157,7 +158,7 @@ export default function CompareDisplay({
                 ) : (
                   <Zap size={13} />
                 )}
-                {side?.model_label || stub.model_label}
+                {modelDisplayLabel(stub.model_key, side?.model_label || stub.model_label)}
               </span>
               {side ? (
                 <span className="compare-model-pill-stats">
@@ -198,17 +199,17 @@ export default function CompareDisplay({
             setReaderModelKey(null);
             setStageOpen(true);
           }}
-          title={selectedSide.model_label}
+          title={modelDisplayLabel(selectedSide.model_key, selectedSide.model_label)}
           mode={selectedSide.mode || mode}
           badge={`${(selectedSide.latency_ms / 1000).toFixed(2)}s · ${selectedSide.verified_citations_count}/${selectedSide.total_citations_count} căn cứ`}
           markdown={selectedSide.answer || ""}
           originalQuestion={query}
-          exportTitle={`${selectedSide.model_label} · ${query.slice(0, 80)}`}
+          exportTitle={`${modelDisplayLabel(selectedSide.model_key, selectedSide.model_label)} · ${query.slice(0, 80)}`}
           compareSwitchers={completedSides
             .filter((s) => s.status !== "error")
             .map((s) => ({
               key: s.model_key,
-              label: s.model_label,
+              label: modelDisplayLabel(s.model_key, s.model_label),
               active: s.model_key === selectedSide.model_key,
               onSelect: () => setReaderModelKey(s.model_key),
             }))}

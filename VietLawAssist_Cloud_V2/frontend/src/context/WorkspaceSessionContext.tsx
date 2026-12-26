@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { accounts, type Detail, type Profile } from "@/api/account";
+import { modelDisplayLabel } from "@/lib/displayLabels";
 import { useOpsAuth } from "./OpsAuthContext";
 import { fromServer } from "./remote";
 import { createRequestId } from "./chat-metadata";
@@ -557,12 +558,7 @@ function useNotebook() {
         const cmpKeys = override?.compareModelKeys?.length ? override.compareModelKeys : ["vietlaw-7b", "vietlaw-14b"];
         const initialBranches = cmpKeys.map((k) => ({
           model_key: k,
-          model_label:
-            k === "vietlaw-7b"
-              ? "VietLaw 7B Tiêu chuẩn"
-              : k === "vietlaw-14b"
-                ? "VietLaw 14B Chuyên sâu"
-                : k,
+          model_label: modelDisplayLabel(k),
         }));
         let currentProgress: import("../api/types").CompareProgress = {
           query,

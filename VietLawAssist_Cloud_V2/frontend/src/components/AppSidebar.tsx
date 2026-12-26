@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import {
   BookOpen,
   BookText,
-  CheckCheck,
   Download,
   Ellipsis,
   FilePenLine,
@@ -27,7 +26,6 @@ export const routes = [
   { path: "/", name: "Giải đề", icon: SquarePen },
   { path: "/corpus", name: "Tra cứu luật", icon: BookText },
   { path: "/curriculum", name: "Giáo trình", icon: BookOpen },
-  { path: "/verifiers", name: "Kiểm chứng", icon: CheckCheck },
   { path: "/telemetry", name: "Hệ thống", icon: Activity },
 ];
 export type Go = (path: string) => void;
@@ -218,7 +216,7 @@ export default function AppSidebar({
             Tổng quan
           </button>
         )}
-        {routes.slice(0, 4).map(({ path: href, name, icon: Icon }, i) => (
+        {routes.slice(0, 3).map(({ path: href, name, icon: Icon }, i) => (
           <button
             key={href}
             aria-current={path === href ? "page" : undefined}

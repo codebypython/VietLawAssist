@@ -47,7 +47,7 @@ def main() -> None:
     specs = [
         RegisteredModelSpec(
             id="team-pbl6e-3b",
-            label="Nhóm 3B (pbl6e)",
+            label="VietLaw 3B - beta",
             author="NhtPhmm56mm",
             base_model="Qwen/Qwen2.5-3B-Instruct",
             transport="openai_http",
@@ -62,7 +62,7 @@ def main() -> None:
         ),
         RegisteredModelSpec(
             id="team-thanh-7b",
-            label="Nhóm 7B (Thanh)",
+            label="VietLaw 7B - beta",
             author="huybong",
             base_model="Qwen/Qwen2.5-7B-Instruct",
             transport="openai_http",

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Crown, Download, LogIn, LogOut, Menu, Moon, PanelLeft, Search, ShieldCheck, Sun } from "lucide-react";
 import { OpsAuthProvider, useOpsAuth } from "@/context/OpsAuthContext";
-import { planShortLabel } from "@/lib/displayLabels";
 import AccountSecurityModal from "@/components/AccountSecurityModal";
 import AuthWalletModal from "@/components/AuthWalletModal";
 import PlanUpgradeModal from "@/components/PlanUpgradeModal";
+import SubscriptionInfoPopover from "@/components/SubscriptionInfoPopover";
 import { LocalBook } from "@/context/LocalBook";
 import { WorkspaceSessionProvider, useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { apiClient, serviceState } from "@/api/client";
@@ -24,9 +24,16 @@ import { useExampleSet } from "@/views/reasoning/ExamplePicker";
 import { focusEditor } from "@/views/reasoning/constants";
 const Admin = lazy(() => import("@/views/Admin"));
 const OpsAdmin = lazy(() => import("@/views/OpsAdmin"));
-const Lab = lazy(() => import("@/views/SymbolicVerifiersLab"));
 function locationPath() {
   if (location.pathname === "/quan-tri-vl") return "/quan-tri-vl";
+  if (location.pathname === "/verifiers") {
+    try {
+      history.replaceState(null, "", "/");
+    } catch {
+      /* ignore */
+    }
+    return "/";
+  }
   if (location.pathname === "/solve" && document.getElementById("account-strip")) {
     const search = new URLSearchParams(location.search);
     if (search.has("overview") || search.has("admin")) return "/overview";
@@ -162,9 +169,12 @@ function Shell() {
         e.preventDefault();
         showSearch(true);
       }
-      if (e.altKey && /^[1-5]$/.test(e.key)) {
-        e.preventDefault();
-        go(routes[+e.key - 1].path);
+      if (e.altKey && /^[1-4]$/.test(e.key)) {
+        const target = routes[+e.key - 1];
+        if (target) {
+          e.preventDefault();
+          go(target.path);
+        }
       }
       if (
         e.key === "/" &&
@@ -304,18 +314,10 @@ function Shell() {
           {opsState?.ops_enabled && (
             opsState.authenticated && opsState.user ? (
               <div className="flex items-center gap-1.5 text-xs">
-                <button
-                  type="button"
-                  className="soft inline-flex items-center gap-1 px-2 py-1"
-                  title="Xem gói dịch vụ & nâng cấp"
-                  onClick={() => openUpgradeModal(null)}
-                >
-                  <Crown size={13} />
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold">
-                    {planShortLabel(opsState.user.plan)}
-                  </span>
-                  <strong>{opsState.user.username}</strong> · {opsState.user.credits} lượt
-                </button>
+                <SubscriptionInfoPopover
+                  user={opsState.user}
+                  onOpenUpgrade={() => openUpgradeModal(opsState.user?.plan === "FREE" ? "PLUS" : "PRO")}
+                />
                 <button
                   type="button"
                   className="primary small inline-flex items-center gap-1"
@@ -460,15 +462,6 @@ function Shell() {
                     });
                   }}
                 />
-              </ErrorBoundary>
-            </div>
-          )}
-          {visited.has("/verifiers") && (
-            <div className="page lab" hidden={path !== "/verifiers"}>
-              <ErrorBoundary>
-                <Suspense fallback={<p role="status">Đang tải công cụ…</p>}>
-                  <Lab onOpenStatute={open} onSendToWorkspace={ask} />
-                </Suspense>
               </ErrorBoundary>
             </div>
           )}

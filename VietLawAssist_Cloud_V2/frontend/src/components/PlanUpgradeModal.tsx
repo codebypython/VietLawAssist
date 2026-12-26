@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Crown, QrCode, RefreshCw, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { Check, Copy, Crown, Lock, QrCode, RefreshCw, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { opsApi, type PlanCapabilities, type PlanId, type UpgradeOrder } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -107,7 +107,7 @@ export default function PlanUpgradeModal() {
               Gói dịch vụ & Nâng cấp VietLawAssist
             </DialogTitle>
             <DialogDescription className="mt-1 text-sm opacity-80">
-              Chọn gói phù hợp để mở khóa <strong>VietLaw 14B Chuyên sâu</strong> và <strong>So sánh song song nhiều mô hình</strong>.
+              Chọn gói phù hợp để mở khóa <strong>VietLaw 14B - Chuyên sâu</strong> và <strong>So sánh song song nhiều mô hình</strong>.
             </DialogDescription>
           </div>
           <div className="flex gap-2">
@@ -128,8 +128,8 @@ export default function PlanUpgradeModal() {
             </span>
             <span className="opacity-80">
               <Zap size={12} className="inline mr-1" />
-              <strong>Bản Tiêu chuẩn (7B):</strong> 7,41/10 (50% đạt từ 8đ) ·{" "}
-              <strong>Bản Chuyên sâu (14B):</strong> 9,45/10 (92% đạt từ 8đ · Không bịa điều luật)
+              <strong>VietLaw 7B - Tiêu chuẩn:</strong> 7,41/10 (50% đạt từ 8đ) ·{" "}
+              <strong>VietLaw 14B - Chuyên sâu:</strong> 9,45/10 (92% đạt từ 8đ · Không bịa điều luật)
             </span>
           </div>
         </div>
@@ -144,20 +144,26 @@ export default function PlanUpgradeModal() {
           <>
             <div className="mt-4 grid gap-3 md:grid-cols-3">
               {planList.map((p) => {
+                const planRank: Record<PlanId, number> = { FREE: 0, PLUS: 1, PRO: 2 };
                 const isCurrent = currentPlan === p.id;
-                const isHighlighted = upgradeHighlightPlan === p.id;
+                const isDowngrade = planRank[p.id] < planRank[currentPlan];
+                const isHighlighted = upgradeHighlightPlan === p.id && !isCurrent && !isDowngrade;
                 return (
                   <div
                     key={p.id}
                     className={`flex flex-col justify-between rounded-xl border p-4 ${
-                      isHighlighted ? "border-amber-400/70 bg-amber-500/5" : "border-white/15 bg-black/15"
+                      isCurrent
+                        ? "border-emerald-400/60 bg-emerald-500/5"
+                        : isHighlighted
+                          ? "border-amber-400/70 bg-amber-500/5"
+                          : "border-white/15 bg-black/15"
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-base">{p.name}</span>
                         <span className="rounded px-2 py-0.5 text-[11px] bg-white/10">
-                          {isCurrent ? "Đang dùng" : p.badge}
+                          {isCurrent ? "Gói hiện tại" : p.badge}
                         </span>
                       </div>
                       <div className="mt-2 text-2xl font-bold">
@@ -166,10 +172,10 @@ export default function PlanUpgradeModal() {
                       </div>
                       <ul className="mt-3 space-y-1.5 text-xs opacity-90">
                         <li className="flex items-center gap-1.5"><Check size={13} /> {p.cycle_credits} lượt hỏi / chu kỳ</li>
-                        <li className="flex items-center gap-1.5"><Check size={13} /> VietLaw 7B Tiêu chuẩn ({p.cost_7b} lượt/câu)</li>
+                        <li className="flex items-center gap-1.5"><Check size={13} /> VietLaw 7B - Tiêu chuẩn ({p.cost_7b} lượt/câu)</li>
                         <li className="flex items-center gap-1.5">
                           <Check size={13} />{" "}
-                          {p.cost_14b != null ? `VietLaw 14B Chuyên sâu (${p.cost_14b} lượt/câu)` : "Khóa VietLaw 14B Chuyên sâu"}
+                          {p.cost_14b != null ? `VietLaw 14B - Chuyên sâu (${p.cost_14b} lượt/câu)` : "Khóa VietLaw 14B - Chuyên sâu"}
                         </li>
                         <li className="flex items-center gap-1.5">
                           <Check size={13} />{" "}
@@ -189,6 +195,24 @@ export default function PlanUpgradeModal() {
                         <button type="button" className="soft w-full" disabled>
                           {isCurrent ? "Gói hiện tại" : "Mặc định miễn phí"}
                         </button>
+                      ) : isCurrent ? (
+                        <>
+                          <button type="button" className="soft w-full inline-flex items-center justify-center gap-1.5" disabled>
+                            <Check size={14} /> Gói hiện tại
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet small w-full mt-1.5"
+                            disabled={busy}
+                            onClick={() => void handleOrder(p.id as "PLUS" | "PRO")}
+                          >
+                            Gia hạn thêm 30 ngày
+                          </button>
+                        </>
+                      ) : isDowngrade ? (
+                        <button type="button" className="soft w-full inline-flex items-center justify-center gap-1.5 opacity-60" disabled>
+                          <Lock size={13} /> Đã bao gồm trong {currentPlan}
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -196,7 +220,7 @@ export default function PlanUpgradeModal() {
                           disabled={busy}
                           onClick={() => void handleOrder(p.id as "PLUS" | "PRO")}
                         >
-                          {isCurrent ? `Gia hạn ${p.id}` : `Nâng cấp ${p.id}`}
+                          Nâng cấp {p.id}
                         </button>
                       )}
                     </div>

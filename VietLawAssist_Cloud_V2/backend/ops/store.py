@@ -1588,7 +1588,7 @@ class OpsStore:
             b7 = (builtin_backends or {}).get(MODEL_7B) or {}
             items.append({
                 "id": MODEL_7B,
-                "label": str(b7.get("label") or "VietLaw 7B Tiêu chuẩn (M4-v2)"),
+                "label": str(b7.get("label") or "VietLaw 7B - Tiêu chuẩn"),
                 "author": "VietLawAssist",
                 "base_model": "Qwen/Qwen2.5-7B-Instruct",
                 "is_custom": False,
@@ -1600,7 +1600,7 @@ class OpsStore:
             b14 = (builtin_backends or {}).get(MODEL_14B) or {}
             items.append({
                 "id": MODEL_14B,
-                "label": str(b14.get("label") or "VietLaw 14B Chuyên sâu (M5)"),
+                "label": str(b14.get("label") or "VietLaw 14B - Chuyên sâu"),
                 "author": "VietLawAssist",
                 "base_model": "Qwen/Qwen2.5-14B-Instruct",
                 "is_custom": False,

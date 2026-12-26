@@ -223,7 +223,7 @@ def build_chat_router(
                         "rag_pipeline": fastapi_app.state.rag_pipeline,
                         "llm_client": fastapi_app.state.llm_client,
                         "model_name": key,
-                        "label": "VietLaw 7B Tiêu chuẩn (M4-v2)" if key == "vietlaw-7b" else "VietLaw 14B Chuyên sâu (M5)",
+                        "label": "VietLaw 7B - Tiêu chuẩn" if key == "vietlaw-7b" else "VietLaw 14B - Chuyên sâu",
                     }
                 else:
                     raise HTTPException(status_code=404, detail=f"Mô hình '{key}' chưa được đăng ký hoặc đang tắt.")

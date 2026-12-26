@@ -143,6 +143,38 @@ export function formatLawOptionLabel(lawName: string, count: number, maxLen = 64
   return `${cut || clean.slice(0, maxLen - 1)}… (${count})`;
 }
 
+export const MODEL_DISPLAY_LABELS: Record<string, string> = {
+  "team-pbl6e-3b": "VietLaw 3B - beta",
+  "team-thanh-7b": "VietLaw 7B - beta",
+  "vietlaw-7b": "VietLaw 7B - Tiêu chuẩn",
+  "vietlaw-14b": "VietLaw 14B - Chuyên sâu",
+};
+
+const LEGACY_MODEL_LABEL_MAP: Record<string, string> = {
+  "nhóm 3b (pbl6e)": "VietLaw 3B - beta",
+  "nhóm 7b (thanh)": "VietLaw 7B - beta",
+  "vietlaw 7b tiêu chuẩn (m4-v2)": "VietLaw 7B - Tiêu chuẩn",
+  "vietlaw 7b tiêu chuẩn": "VietLaw 7B - Tiêu chuẩn",
+  "vietlaw 14b chuyên sâu (m5)": "VietLaw 14B - Chuyên sâu",
+  "vietlaw 14b chuyên sâu": "VietLaw 14B - Chuyên sâu",
+};
+
+export function modelDisplayLabel(modelId?: string | null, fallbackLabel?: string | null): string {
+  const id = (modelId ?? "").trim().toLowerCase();
+  if (id && Object.prototype.hasOwnProperty.call(MODEL_DISPLAY_LABELS, id)) {
+    return MODEL_DISPLAY_LABELS[id];
+  }
+  const fb = (fallbackLabel ?? "").trim();
+  if (fb) {
+    const norm = fb.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(LEGACY_MODEL_LABEL_MAP, norm)) {
+      return LEGACY_MODEL_LABEL_MAP[norm];
+    }
+    return fb;
+  }
+  return id || "VietLaw AI";
+}
+
 export function sanitizeDisplayText(
   value?: string | null,
   fallback = "Chưa có thông tin",

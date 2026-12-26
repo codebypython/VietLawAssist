@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import type { CompareBranchStub, CompareSide } from "@/api/types";
-import { modeLabel, promptFormatLabel, symbolicStatusLabel } from "@/lib/displayLabels";
+import { modeLabel, modelDisplayLabel, promptFormatLabel, symbolicStatusLabel } from "@/lib/displayLabels";
 
 export interface CompareStageCardItem {
   stub: CompareBranchStub;
@@ -171,7 +171,7 @@ export default function CompareStageModal({
           {items.map(({ stub, side }) => {
             const accent = tierAccent(stub.model_key, side);
             const icon = tierIcon(stub.model_key, side);
-            const label = side?.model_label || stub.model_label;
+            const label = modelDisplayLabel(stub.model_key, side?.model_label || stub.model_label);
             const fmt = side?.prompt_format || stub.prompt_format;
 
             return (

@@ -550,13 +550,13 @@ if _MODAL_AVAILABLE:
                     "rag_pipeline": rag_14b,
                     "llm_client": llm_14b,
                     "model_name": MODEL_14B_NAME,
-                    "label": "VietLaw 14B Chuyên sâu (M5)",
+                    "label": "VietLaw 14B - Chuyên sâu",
                 },
                 "vietlaw-7b": {
                     "rag_pipeline": rag_7b,
                     "llm_client": llm_7b,
                     "model_name": MODEL_7B_NAME,
-                    "label": "VietLaw 7B Tiêu chuẩn (M4-v2)",
+                    "label": "VietLaw 7B - Tiêu chuẩn",
                 },
             },
         )

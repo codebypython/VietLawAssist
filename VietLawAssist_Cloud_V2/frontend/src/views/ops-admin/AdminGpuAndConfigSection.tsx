@@ -73,7 +73,7 @@ export function AdminGpuAndConfigSection({
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded border p-2">
               <div className="flex items-center gap-1 font-semibold">
-                <Sparkles size={13} /> VietLaw 14B Chuyên sâu
+                <Sparkles size={13} /> VietLaw 14B - Chuyên sâu
               </div>
               <div className="sub mt-0.5">
                 {workerStateLabel(gpu.workers["14b"]?.state, gpu.workers["14b"]?.warming_elapsed_sec)} · Tự nghỉ sau{" "}
@@ -82,7 +82,7 @@ export function AdminGpuAndConfigSection({
             </div>
             <div className="rounded border p-2">
               <div className="flex items-center gap-1 font-semibold">
-                <Zap size={13} /> VietLaw 7B Tiêu chuẩn
+                <Zap size={13} /> VietLaw 7B - Tiêu chuẩn
               </div>
               <div className="sub mt-0.5">
                 {workerStateLabel(gpu.workers["7b"]?.state, gpu.workers["7b"]?.warming_elapsed_sec)} · Tự nghỉ sau{" "}

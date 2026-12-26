@@ -585,8 +585,8 @@ def register_ops_routes(
         return {
             "plans": ops_store.get_plan_catalog(cfg),
             "benchmark": {
-                "7b": {"label": "VietLaw 7B (M4-v2 AWQ)", "qa50_mean": 7.41, "qa50_pass_pct": 50.0, "eval140_pass_pct": 57.9},
-                "14b": {"label": "VietLaw 14B (M5 AWQ)", "qa50_mean": 9.45, "qa50_pass_pct": 92.0, "eval140_pass_pct": 90.0},
+                "7b": {"label": "VietLaw 7B - Tiêu chuẩn", "qa50_mean": 7.41, "qa50_pass_pct": 50.0, "eval140_pass_pct": 57.9},
+                "14b": {"label": "VietLaw 14B - Chuyên sâu", "qa50_mean": 9.45, "qa50_pass_pct": 92.0, "eval140_pass_pct": 90.0},
             },
         }
 

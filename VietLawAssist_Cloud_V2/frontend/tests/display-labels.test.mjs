@@ -9,6 +9,7 @@ import {
   planLabel,
   planShortLabel,
   modeLabel,
+  modelDisplayLabel,
   stripInlineMarkdown,
   formatChapterSelectLabel,
   formatLawOptionLabel,
@@ -85,4 +86,13 @@ test("modeLabel, planShortLabel, and formatting helpers hide technical identifie
   assert.ok(
     formatLawOptionLabel("Luật sửa đổi bổ sung một số điều của rất nhiều bộ luật quan trọng năm 2025", 12, 30).includes("… (12)"),
   );
+});
+
+test("modelDisplayLabel standardizes the 4 VietLaw model names", () => {
+  assert.equal(modelDisplayLabel("team-pbl6e-3b", "Nhóm 3B (pbl6e)"), "VietLaw 3B - beta");
+  assert.equal(modelDisplayLabel("team-thanh-7b", "Nhóm 7B (Thanh)"), "VietLaw 7B - beta");
+  assert.equal(modelDisplayLabel("vietlaw-7b", "VietLaw 7B Tiêu chuẩn (M4-v2)"), "VietLaw 7B - Tiêu chuẩn");
+  assert.equal(modelDisplayLabel("vietlaw-14b", "VietLaw 14B Chuyên sâu (M5)"), "VietLaw 14B - Chuyên sâu");
+  assert.equal(modelDisplayLabel("custom-x", "Nhóm 3B (pbl6e)"), "VietLaw 3B - beta");
+  assert.equal(modelDisplayLabel("custom-y", "Mô hình riêng"), "Mô hình riêng");
 });
