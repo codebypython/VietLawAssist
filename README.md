@@ -6,7 +6,7 @@
 [![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![Tests](https://img.shields.io/badge/Tests-234%20Pytest%20%2B%20174%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
+[![Tests](https://img.shields.io/badge/Tests-240%20Pytest%20%2B%20186%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
 > **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
 > Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
@@ -24,15 +24,16 @@ Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng y�
    - **Tuổi chịu TNHS (`CRIMINAL_AGE`, BLHS 2015):** Đối chiếu tự động Điều 9 (Phân loại tội phạm) & Điều 12 (Độ tuổi & danh mục tội phạm).
 3. **True Token Streaming (Pure ASGI) + Hậu kiểm Chống bịa luật:**
    - Middleware `OpsGateMiddleware` thuần ASGI giải phóng từng token SSE ngay khi vLLM sinh (**TTFT ~2,9s khi warm**), tự động lọc khối `<think>...</think>`, sau đó chạy `Citation Guardrail` đối soát CSDL SQLite và `Guided Self-Repair` 1 bước ở cuối luồng để khóa cứng **0 bịa điều luật**.
-4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập:**
-   - Tách riêng `VietLaw14BWorker` (`m5_14b_awq`, `min_containers=0`) và `VietLaw7BWorker` (`m4_v2_awq`, `min_containers=0`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
-   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, **So sánh song song 2–4 mô hình**, và bảng điều khiển `/quan-tri-vl` phản hồi `< 1–2s` với thống kê **MRR / GPU Unit Economics**.
-5. **Hybrid Team Model Registry & Multi-LoRA Workers (2–4 Model Compare):**
-   - Cho phép tích hợp các mô hình LoRA `3B` / `7B` do thành viên nhóm phát triển (ví dụ `pbl6e-3b`, `thanh-7b`) thông qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero) và hồ sơ `ModelProfile` riêng biệt cho từng định dạng prompt/context (`xml_context_4part`, giới hạn token tùy biến).
-   - Hỗ trợ quản trị registry, health-probe trong `/quan-tri-vl` và **so sánh song song 2–4 mô hình** trên cùng một đề bài.
-6. **Bảo mật Xác thực & Phân quyền (AuthN/AuthZ Hardening & RBAC):**
+4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập (`@modal.concurrent`):**
+   - Tách riêng `VietLaw 14B - Chuyên sâu` (`m5_14b_awq`, `min_containers=0`, `max_inputs=6`) và `VietLaw 7B - Tiêu chuẩn` (`m4_v2_awq`, `min_containers=0`, `max_inputs=10`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
+   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, Popover thông tin gói & ví lượt trực quan, bảng điều khiển `/quan-tri-vl` đầy đủ CRUD tài khoản (tạo, sửa, khóa, thu hồi phiên, xóa an toàn), kiểm soát ngưỡng Min/Max, đồng bộ autoscaler nóng và thống kê **MRR / GPU Unit Economics**.
+5. **Trải nghiệm Đọc, So sánh 2–4 Mô hình (SSE Realtime) & Lưu lịch sử theo Tài khoản:**
+   - **Chọn mô hình & Dạng bài bằng Custom Dropdown đồng bộ giao diện:** Hỗ trợ 4 mô hình (`VietLaw 3B - beta`, `VietLaw 7B - beta`, `VietLaw 7B - Tiêu chuẩn`, `VietLaw 14B - Chuyên sâu`) cùng chế độ **So sánh nhiều mô hình (2–4)** qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero).
+   - **Reading Modal (`Lời giải hoàn chỉnh`) & Bảng So sánh Kiểu Thẻ:** Trình bày phân tích/tóm tắt + dẫn chứng luật bấm được ngay trong luồng chat, mở **Reading Modal ~90%** tối ưu cho đọc và chép tay (`A-`/`A+`, `Chép tay`, `Nền giấy`, xuất Word/PDF); khi so sánh 2–4 mô hình sẽ mở **Stage So sánh kiểu thẻ** cập nhật realtime qua SSE (`asyncio.as_completed`) và cho phép phóng to từng lời giải.
+   - **Lịch sử trình duyệt cô lập theo tài khoản:** Lưu gọn theo từng tài khoản (`localStorage` riêng biệt + nén dữ liệu thông minh), hỗ trợ **Sao lưu / Khôi phục JSON** và dọn dẹp cục bộ trên máy dùng chung.
+6. **Bảo mật Xác thực, Phân quyền RBAC & Chống SSRF/Injection:**
    - Tách biệt khóa ký phiên (`SESSION_SIGNING_SECRET`) khỏi thông tin đăng nhập quản trị (`ADMIN_SECRET` / `ADMIN_PASSWORD_HASH` PBKDF2); Token v2 kèm `token_version` hỗ trợ thu hồi phiên tức thì khi đổi mật khẩu hoặc đăng xuất mọi thiết bị.
-   - Chống brute-force đăng nhập & giới hạn tốc độ đăng ký theo IP, bảo vệ CSRF đồng bộ (`Sec-Fetch-Site` + `Origin`/`Referer` + `X-Requested-With`), header `Content-Security-Policy`, phân quyền 4 vai trò RBAC (`student`, `reviewer`, `team_member`, `super_admin`), lưu bền vững quyền sở hữu phiên chat qua `modal.Dict` và tắt mặc định `allow_demo_seed` trên môi trường thật.
+   - Chống brute-force đăng nhập & giới hạn tốc độ đăng ký theo IP, bảo vệ CSRF đồng bộ (`Sec-Fetch-Site` + `Origin`/`Referer` + `X-Requested-With`), header `Content-Security-Policy`, phân quyền 4 vai trò RBAC (`student`, `reviewer`, `team_member`, `super_admin`), kiểm tra chặt cấu hình Admin (`AdminConfigPatch` + `extra="forbid"`), chặn SSRF/DNS-rebinding & HTTP redirect khi probe mô hình ngoài, lưu bền vững quyền sở hữu phiên chat qua `modal.Dict` và tắt mặc định `allow_demo_seed` trên môi trường thật.
 
 ---
 

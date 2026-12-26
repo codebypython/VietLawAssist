@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Calendar, Check, Clock, Coins, Crown, Sparkles, X } from "lucide-react";
+import { Calendar, Check, Clock, Coins, Crown, Lock, Sparkles, X } from "lucide-react";
 import type { OpsUser, PlanId } from "@/api/ops";
 import { planLabel, planShortLabel, roleLabel } from "@/lib/displayLabels";
 
@@ -133,16 +133,24 @@ export default function SubscriptionInfoPopover({
                 <span>VietLaw 7B - Tiêu chuẩn ({caps?.cost_7b ?? 1} lượt/câu)</span>
               </li>
               <li className="flex items-start gap-1.5">
-                <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
-                <span>
+                {caps?.cost_14b != null ? (
+                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                ) : (
+                  <Lock size={12} className="mt-0.5 shrink-0 opacity-60" />
+                )}
+                <span className={caps?.cost_14b != null ? undefined : "opacity-70"}>
                   {caps?.cost_14b != null
                     ? `VietLaw 14B - Chuyên sâu (${caps.cost_14b} lượt/câu)`
                     : "Chưa mở khóa VietLaw 14B - Chuyên sâu"}
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
-                <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
-                <span>
+                {caps?.allow_compare ? (
+                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                ) : (
+                  <Lock size={12} className="mt-0.5 shrink-0 opacity-60" />
+                )}
+                <span className={caps?.allow_compare ? undefined : "opacity-70"}>
                   {caps?.allow_compare
                     ? `So sánh song song 2–4 mô hình (${caps.cost_compare ?? 3} lượt/lần) & mô hình beta`
                     : "Chưa mở khóa So sánh nhiều mô hình"}
