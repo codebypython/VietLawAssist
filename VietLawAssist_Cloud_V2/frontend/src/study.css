@@ -2624,3 +2624,40 @@ body #account-strip :is(a, button) {
   background: var(--blue);
   transition: width 0.2s ease;
 }
+
+/* Phase 1: keep sidebar history actions and 1024px topbar/composer tools on a single row */
+.side .history-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.side .history-actions button {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  justify-content: center;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1120px) {
+  .bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 0 14px;
+  }
+  .bar-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .composer-tools {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+}

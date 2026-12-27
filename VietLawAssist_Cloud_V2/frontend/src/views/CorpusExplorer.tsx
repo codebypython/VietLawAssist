@@ -3,6 +3,7 @@ import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
 import { formatLawOptionLabel } from "@/lib/displayLabels";
+import { ThemedDropdown } from "@/components/ui/ThemedDropdown";
 import type { ArticleList, Hit, StatuteArticle } from "@/api/types";
 import { dateClarification, legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
 import type { OpenSource } from "./reasoning/CitationPanel";
@@ -11,6 +12,7 @@ import { useResource } from "./useResource";
 type CorpusResults = Omit<ArticleList, "items"> & {
   items: (Hit | StatuteArticle)[];
   dateMessage?: string;
+  searchMode?: "fts_fast" | "neural_hybrid";
 };
 
 export default function CorpusExplorer({
@@ -23,6 +25,7 @@ export default function CorpusExplorer({
   const [text, set] = useState("");
   const [q, search] = useState("");
   const [lawCode, choose] = useState("");
+  const [lawMenuOpen, setLawMenuOpen] = useState(false);
   const [offset, page] = useState(0);
   const [related, toggle] = useState(false);
   const codes = useResource(apiClient.getCorpusCodes);
@@ -37,6 +40,7 @@ export default function CorpusExplorer({
           items: data.results,
           total: data.results.length,
           dateMessage: dateClarification(data.abstain),
+          searchMode: data.search_mode,
           ...legalUpdate(data),
         };
       }
@@ -91,23 +95,54 @@ export default function CorpusExplorer({
           <Search />
           Tìm
         </button>
-        <select
-          className="field max-w-xs"
-          disabled={related}
-          aria-label="Bộ luật"
-          value={lawCode}
-          onChange={(e) => {
-            choose(e.target.value);
-            page(0);
-          }}
+        <ThemedDropdown
+          open={lawMenuOpen && !related}
+          onOpenChange={(next) => !related && setLawMenuOpen(next)}
+          triggerAriaLabel="Bộ luật"
+          triggerTitle={
+            lawCode
+              ? codes.data?.codes.find((c) => c.law_code === lawCode)?.law_name || lawCode
+              : "Tất cả văn bản"
+          }
+          triggerLabel={
+            lawCode
+              ? (() => {
+                  const found = codes.data?.codes.find((c) => c.law_code === lawCode);
+                  return found ? formatLawOptionLabel(found.law_name, found.article_count) : lawCode;
+                })()
+              : "Tất cả văn bản"
+          }
+          minWidth={280}
+          maxWidth={380}
         >
-          <option value="">Tất cả văn bản</option>
+          <div className="vl-dropdown-header">Chọn bộ luật</div>
+          <button
+            type="button"
+            className={`vl-dropdown-item${!lawCode ? " is-active" : ""}`}
+            onClick={() => {
+              choose("");
+              page(0);
+              setLawMenuOpen(false);
+            }}
+          >
+            <span className="vl-dropdown-item-main">Tất cả văn bản</span>
+          </button>
           {codes.data?.codes.map((c) => (
-            <option key={c.law_code} value={c.law_code} title={`${c.law_name} (${c.article_count})`}>
-              {formatLawOptionLabel(c.law_name, c.article_count)}
-            </option>
+            <button
+              key={c.law_code}
+              type="button"
+              className={`vl-dropdown-item${lawCode === c.law_code ? " is-active" : ""}`}
+              title={`${c.law_name} (${c.article_count})`}
+              onClick={() => {
+                choose(c.law_code);
+                page(0);
+                setLawMenuOpen(false);
+              }}
+            >
+              <span className="vl-dropdown-item-main">{formatLawOptionLabel(c.law_name, c.article_count)}</span>
+            </button>
           ))}
-        </select>
+        </ThemedDropdown>
         <label>
           <input
             type="checkbox"
@@ -122,12 +157,18 @@ export default function CorpusExplorer({
           Tìm nguồn liên quan
         </label>
       </form>
-      {codes.status}
       {result.status}
       {data && (
         <>
           <div className="section-head">
-            <h2>{data.total} kết quả</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2>{data.total} kết quả</h2>
+              {data.searchMode && (
+                <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] opacity-85">
+                  {data.searchMode === "neural_hybrid" ? "Tìm ngữ nghĩa AI" : "Tìm nhanh FTS5"}
+                </span>
+              )}
+            </div>
             {q && (
               <button
                 className="quiet"

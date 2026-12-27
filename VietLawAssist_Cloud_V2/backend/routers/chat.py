@@ -243,7 +243,13 @@ def build_chat_router(
         from VietLawAssist_Cloud_V2.backend.symbolic_bridge import run_hybrid_symbolic_analysis
 
         mode = detect_archetype_mode(req.query, req.archetype_mode)
-        primary_rag: RAGPipelineV2 = fastapi_app.state.rag_pipeline
+        resolved_map = dict(resolved_entries)
+        if "vietlaw-14b" in resolved_map and resolved_map["vietlaw-14b"].get("rag_pipeline") is not None:
+            primary_rag: RAGPipelineV2 = resolved_map["vietlaw-14b"]["rag_pipeline"]
+        elif "vietlaw-7b" in resolved_map and resolved_map["vietlaw-7b"].get("rag_pipeline") is not None:
+            primary_rag = resolved_map["vietlaw-7b"]["rag_pipeline"]
+        else:
+            primary_rag = RAGPipelineV2(store)
         branch_timeout = max(0.05, float(getattr(cfg, "compare_branch_timeout_sec", 90.0) or 90.0))
 
         async def _prewarm_branch(client_obj: Any) -> None:

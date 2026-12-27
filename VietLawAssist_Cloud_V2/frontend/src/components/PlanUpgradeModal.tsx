@@ -174,12 +174,26 @@ export default function PlanUpgradeModal() {
                         <li className="flex items-center gap-1.5"><Check size={13} /> {p.cycle_credits} lượt hỏi / chu kỳ</li>
                         <li className="flex items-center gap-1.5"><Check size={13} /> VietLaw 7B - Tiêu chuẩn ({p.cost_7b} lượt/câu)</li>
                         <li className="flex items-center gap-1.5">
-                          <Check size={13} />{" "}
-                          {p.cost_14b != null ? `VietLaw 14B - Chuyên sâu (${p.cost_14b} lượt/câu)` : "Khóa VietLaw 14B - Chuyên sâu"}
+                          {p.cost_14b != null ? (
+                            <>
+                              <Check size={13} /> VietLaw 14B - Chuyên sâu ({p.cost_14b} lượt/câu)
+                            </>
+                          ) : (
+                            <>
+                              <Lock size={13} className="opacity-70" /> <span className="opacity-75">Khóa VietLaw 14B - Chuyên sâu</span>
+                            </>
+                          )}
                         </li>
                         <li className="flex items-center gap-1.5">
-                          <Check size={13} />{" "}
-                          {p.allow_compare ? `So sánh song song 2–4 mô hình (${p.cost_compare} lượt/lần)` : "Không có So sánh nhiều mô hình"}
+                          {p.allow_compare ? (
+                            <>
+                              <Check size={13} /> So sánh song song 2–4 mô hình ({p.cost_compare} lượt/lần)
+                            </>
+                          ) : (
+                            <>
+                              <Lock size={13} className="opacity-70" /> <span className="opacity-75">Không có So sánh nhiều mô hình</span>
+                            </>
+                          )}
                         </li>
                         <li className="flex items-center gap-1.5">
                           <Check size={13} /> Lưu lịch sử: {p.max_sessions ? `tối đa ${p.max_sessions} phiên` : "Không giới hạn"}

@@ -14,6 +14,18 @@ export default defineConfig(({ mode, command }) => {
     build: {
       // The authenticated gateway serves JS and fonts. Keep the reader in its own lazy chunk.
       assetsInlineLimit: (name) => name.endsWith("/VietLaw-on-tap.pdf") ? true : undefined,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            "vendor-react": ["react", "react-dom"],
+            "vendor-radix": ["@radix-ui/react-dialog"],
+            "vendor-icons": ["lucide-react"],
+            "vendor-pdf": ["pdfjs-dist"],
+            "vendor-docx": ["docx"],
+            "vendor-markdown": ["react-markdown", "remark-gfm"],
+          },
+        },
+      },
     },
     resolve: {
       alias: {

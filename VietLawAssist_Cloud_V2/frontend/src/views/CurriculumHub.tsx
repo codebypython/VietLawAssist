@@ -6,6 +6,7 @@ import type { BookCitation } from "@/context/textbook";
 import type { Unit } from "@/api/types";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { formatChapterSelectLabel } from "@/lib/displayLabels";
+import { ThemedDropdown } from "@/components/ui/ThemedDropdown";
 import { useResource } from "./useResource";
 const BookReader = lazy(() => import("./BookReader"));
 const OpenReader = lazy(() => import("./OpenReader"));
@@ -35,6 +36,7 @@ export default function CurriculumHub({
   const [q, search] = useState("");
   const [text, set] = useState("");
   const [index, select] = useState(0);
+  const [chapterMenuOpen, setChapterMenuOpen] = useState(false);
   const [unit, pick] = useState<Unit>();
   const { data, status } = useResource(apiClient.getCurriculumChapters);
   const matched = useResource(
@@ -100,28 +102,40 @@ export default function CurriculumHub({
             <Search />
             Tìm
           </button>
-          <select
-            value={q ? "" : index}
-            className="field"
-            aria-label="Chọn chương"
-            onChange={(e) => {
-              select(+e.target.value);
-              pick(undefined);
-              search("");
-              set("");
-            }}
+          <ThemedDropdown
+            open={chapterMenuOpen}
+            onOpenChange={setChapterMenuOpen}
+            triggerAriaLabel="Chọn chương"
+            triggerLabel={
+              q
+                ? "Kết quả tìm kiếm"
+                : chapter
+                  ? formatChapterSelectLabel(chapter.chapter_number, chapter.chapter_title)
+                  : "Chọn chương"
+            }
+            minWidth={260}
+            maxWidth={380}
           >
-            {q && (
-              <option value="" disabled>
-                Kết quả tìm kiếm
-              </option>
-            )}
+            <div className="vl-dropdown-header">Chương giáo trình</div>
             {data?.chapters.map((ch, i) => (
-              <option key={ch.chapter_number} value={i}>
-                {formatChapterSelectLabel(ch.chapter_number, ch.chapter_title)}
-              </option>
+              <button
+                key={ch.chapter_number}
+                type="button"
+                className={`vl-dropdown-item${!q && index === i ? " is-active" : ""}`}
+                onClick={() => {
+                  select(i);
+                  pick(undefined);
+                  search("");
+                  set("");
+                  setChapterMenuOpen(false);
+                }}
+              >
+                <span className="vl-dropdown-item-main">
+                  {formatChapterSelectLabel(ch.chapter_number, ch.chapter_title)}
+                </span>
+              </button>
             ))}
-          </select>
+          </ThemedDropdown>
           {q && (
             <button
               className="quiet"

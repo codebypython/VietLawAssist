@@ -55,6 +55,32 @@ export default function SystemTelemetryOps({
               </div>
             ))}
           </dl>
+          {(data.corpus_stats || data.gpu_workers) && (
+            <dl className="health-list mt-3">
+              {data.corpus_stats && (
+                <div>
+                  <dt>Dữ liệu pháp luật</dt>
+                  <dd className="good">
+                    {data.corpus_stats.articles.toLocaleString("vi-VN")} điều · {data.corpus_stats.codes} bộ luật ·{" "}
+                    {data.corpus_stats.textbook_chunks} mục giáo trình
+                  </dd>
+                </div>
+              )}
+              {data.gpu_workers &&
+                Object.entries(data.gpu_workers).map(([key, info]) => {
+                  const st = String(info?.state ?? info?.status ?? "sleeping").toLowerCase();
+                  const label = key === "14b" ? "Worker 14B (Chuyên sâu)" : key === "7b" ? "Worker 7B (Tiêu chuẩn)" : `Worker ${key}`;
+                  const statusLabel =
+                    st === "ready" ? "Đang sẵn sàng" : st === "warming" ? "Đang khởi động" : "Ngủ tiết kiệm (Tự bật khi hỏi)";
+                  return (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd className={st === "ready" ? "good" : "sub"}>{statusLabel}</dd>
+                    </div>
+                  );
+                })}
+            </dl>
+          )}
         </>
       )}
       <details>

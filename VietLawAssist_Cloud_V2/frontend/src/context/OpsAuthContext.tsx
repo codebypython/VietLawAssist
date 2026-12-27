@@ -54,6 +54,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let live = true;
+    let lastFocusSyncAt = 0;
     const sync = () => {
       void opsApi.me().then((res) => {
         if (live && res) {
@@ -61,6 +62,12 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
           syncDefaultModelFromUser(res.user);
         }
       });
+    };
+    const syncOnFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncAt < 15_000) return;
+      lastFocusSyncAt = now;
+      sync();
     };
     const openAuth = () => setAuthModalOpen(true);
     const openUpgrade = () => {
@@ -74,14 +81,14 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener("vietlaw:ops-refresh", sync);
     window.addEventListener("vietlaw:auth-required", openAuth);
     window.addEventListener("vietlaw:plan-upgrade", openUpgrade);
-    window.addEventListener("focus", sync);
+    window.addEventListener("focus", syncOnFocus);
     window.addEventListener("storage", onStorage);
     return () => {
       live = false;
       window.removeEventListener("vietlaw:ops-refresh", sync);
       window.removeEventListener("vietlaw:auth-required", openAuth);
       window.removeEventListener("vietlaw:plan-upgrade", openUpgrade);
-      window.removeEventListener("focus", sync);
+      window.removeEventListener("focus", syncOnFocus);
       window.removeEventListener("storage", onStorage);
     };
   }, [syncDefaultModelFromUser]);

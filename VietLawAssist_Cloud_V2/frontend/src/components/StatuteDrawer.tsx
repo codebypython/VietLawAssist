@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Copy } from "lucide-react";
 import { articleUrl, studySection } from "@/context/evidence";
 import type { ClauseNumber, StatuteRequest } from "@/api/types";
 import { apiClient } from "@/api/client";
@@ -206,12 +207,23 @@ function LawDrawer({
   ask: (s: string) => void;
 }) {
   const [keyword, set] = useState("");
+  const [overrideArticleId, setOverrideArticleId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    setOverrideArticleId(null);
+    setCopied(false);
+  }, [request.articleId]);
+
+  const effectiveArticleId = overrideArticleId ?? request.articleId;
   const saved = request.snapshot;
   const archived =
-    saved && saved.content?.trim() && (saved.article_id || saved.doc_id) === request.articleId
+    !overrideArticleId &&
+    saved &&
+    saved.content?.trim() &&
+    (saved.article_id || saved.doc_id) === request.articleId
       ? saved
       : undefined;
-  const hasLetteredClause = request.clauses?.some((n) => typeof n === "string");
+  const hasLetteredClause = !overrideArticleId && request.clauses?.some((n) => typeof n === "string");
   const usesSavedEdition = Boolean(archived && hasLetteredClause);
   const {
     data: current,
@@ -230,25 +242,25 @@ function LawDrawer({
           throw Error("Khoản luật trả về không khớp ngày áp dụng hoặc số khoản.");
         return rows[0]!;
       }
-      if (request.preview && request.articleNumber && request.lawCode) {
+      if (!overrideArticleId && request.preview && request.articleNumber && request.lawCode) {
         const ref = { articleNumber: request.articleNumber, lawCode: request.lawCode, asOf: request.asOf };
         const rows = lookupRows(await apiClient.lookupStatute(ref), ref);
         if (rows.length !== 1 || (request.asOf && rows[0]!.as_of !== request.asOf))
           throw Error("Hãy kiểm tra lại số điều và ngày áp dụng trong Tra cứu luật.");
         return rows[0]!;
       }
-      if (!request.articleId) throw Error("Không có mã nguồn cho điều luật này.");
-      const item = await apiClient.getArticleById(request.articleId, request.asOf);
+      if (!effectiveArticleId) throw Error("Không có mã nguồn cho điều luật này.");
+      const item = await apiClient.getArticleById(effectiveArticleId, request.asOf);
       if (
-        item.article_id !== request.articleId ||
-        (request.lawCode && item.law_code !== request.lawCode) ||
-        (request.articleNumber && item.article_number !== request.articleNumber)
+        item.article_id !== effectiveArticleId ||
+        (!overrideArticleId && request.lawCode && item.law_code !== request.lawCode) ||
+        (!overrideArticleId && request.articleNumber && item.article_number !== request.articleNumber)
       )
         throw Error("Mã văn bản trả về không khớp.");
       return item;
     },
-    JSON.stringify([request.articleId, request.articleNumber, request.lawCode,
-      request.clauses, request.point, request.asOf, usesSavedEdition]),
+    JSON.stringify([effectiveArticleId, request.articleNumber, request.lawCode,
+      request.clauses, request.point, request.asOf, usesSavedEdition, overrideArticleId]),
   );
   const a = archived ?? current;
   const active = a?.is_active;
@@ -384,20 +396,64 @@ function LawDrawer({
                     })
                   : pieces.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
               </p>
-              <button
-                className="primary"
-                onClick={() =>
-                  ask(
-                    "Giải thích Điều " +
-                      a.article_number +
-                      " " +
-                      a.law_name +
-                      " và cho ví dụ áp dụng.",
-                  )
-                }
-              >
-                Hỏi về điều này
-              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  className="primary"
+                  onClick={() =>
+                    ask(
+                      "Giải thích Điều " +
+                        a.article_number +
+                        " " +
+                        a.law_name +
+                        " và cho ví dụ áp dụng.",
+                    )
+                  }
+                >
+                  Hỏi về điều này
+                </button>
+                <button
+                  type="button"
+                  className="quiet flex items-center gap-1.5"
+                  onClick={() => {
+                    const header = [a.article_number && `Điều ${a.article_number}`, a.law_name || a.law_code, a.title]
+                      .filter(Boolean)
+                      .join(" — ");
+                    void navigator.clipboard?.writeText(`${header}\n\n${raw}`).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1800);
+                    });
+                  }}
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? "Đã sao chép" : "Sao chép điều luật"}
+                </button>
+                {(current?.prev_article_id || current?.next_article_id) && (
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="quiet small flex items-center gap-1"
+                      disabled={!current?.prev_article_id}
+                      onClick={() => {
+                        if (current?.prev_article_id) setOverrideArticleId(current.prev_article_id);
+                      }}
+                    >
+                      <ArrowLeft size={13} />
+                      {current?.prev_article_number ? `Điều ${current.prev_article_number}` : "Điều trước"}
+                    </button>
+                    <button
+                      type="button"
+                      className="quiet small flex items-center gap-1"
+                      disabled={!current?.next_article_id}
+                      onClick={() => {
+                        if (current?.next_article_id) setOverrideArticleId(current.next_article_id);
+                      }}
+                    >
+                      {current?.next_article_number ? `Điều ${current.next_article_number}` : "Điều sau"}
+                      <ArrowRight size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}

@@ -59,6 +59,12 @@ export interface HealthReadyResponse {
     served_models?: string[];
     detail: string;
   };
+  corpus_stats?: {
+    articles: number;
+    codes: number;
+    textbook_chunks: number;
+  } | null;
+  gpu_workers?: Record<string, { state?: string; status?: string; detail?: string; [key: string]: unknown }> | null;
 }
 
 export type CaseAction = "auto" | "continue" | "new";
@@ -438,6 +444,10 @@ export interface StatuteArticle extends LegalUpdate {
   word_count?: number;
   content?: string;
   full_text?: string;
+  prev_article_id?: string | null;
+  prev_article_number?: number | null;
+  next_article_id?: string | null;
+  next_article_number?: number | null;
   [key: string]: unknown;
 }
 

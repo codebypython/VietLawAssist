@@ -242,9 +242,10 @@ class OpsGateMiddleware:
         is_compare = method == "POST" and path == "/api/v1/chat/compare"
         is_what_if = method == "POST" and path == "/api/v1/chat/what-if"
         is_verify = method == "POST" and path.startswith("/api/v1/verify/")
+        is_search = path == "/api/v1/search" and method in ("GET", "POST")
         is_model_admin = method == "POST" and path in _MODEL_ADMIN_PATHS
         is_delete_session = method == "DELETE" and path.startswith("/api/v1/chat/session/")
-        if not (is_chat or is_compare or is_what_if or is_verify or is_model_admin or is_delete_session):
+        if not (is_chat or is_compare or is_what_if or is_verify or is_search or is_model_admin or is_delete_session):
             await self.app(scope, receive, send)
             return
 
@@ -271,7 +272,7 @@ class OpsGateMiddleware:
                 user_tok = None
                 admin_tok = None
 
-        if not is_verify:
+        if not (is_verify or is_search):
             csrf_err = verify_csrf_scope(
                 headers_map,
                 method,
@@ -289,7 +290,7 @@ class OpsGateMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if is_verify:
+        if is_verify or is_search:
             try:
                 self.ops.check_verify_ip_limit(ip, limit_per_min=30)
             except OpsError as exc:

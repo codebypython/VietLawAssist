@@ -1,4 +1,5 @@
 import { checkCitations } from "../context/textbook.ts";
+import { sharedApiCache } from "./cache.ts";
 import { getSessionKey } from "./session.ts";
 import type {
   ApiError,
@@ -426,7 +427,11 @@ export const apiClient = {
     topK?: number;
     denseMode?: string;
   }) =>
-    requestJson<{ results: Hit[]; abstain?: unknown } & LegalUpdate>("/api/v1/search", {
+    requestJson<{
+      results: Hit[];
+      abstain?: unknown;
+      search_mode?: "fts_fast" | "neural_hybrid";
+    } & LegalUpdate>("/api/v1/search", {
       method: "POST",
       body: JSON.stringify({
         query,
@@ -436,8 +441,10 @@ export const apiClient = {
     }),
 
   getCorpusCodes: () =>
-    requestJson<{ codes: { law_code: string; law_name: string; article_count: number }[] }>(
-      "/api/v1/corpus/codes",
+    sharedApiCache.getOrLoad("corpus:codes", () =>
+      requestJson<{ codes: { law_code: string; law_name: string; article_count: number }[] }>(
+        "/api/v1/corpus/codes",
+      ),
     ),
 
   getCorpusArticles: ({
@@ -460,13 +467,17 @@ export const apiClient = {
   },
 
   getArticleById: async (articleId: string, asOf?: string) => {
-    const suffix = asOf ? "?" + new URLSearchParams({ as_of: asOf }) : "";
-    const item = await requestJson<StatuteArticle>(
-      `/api/v1/corpus/articles/${encodeURIComponent(articleId)}${suffix}`,
-    );
-    if (asOf && item.as_of !== asOf)
-      throw Error("Điều luật trả về không khớp ngày áp dụng.");
-    return item;
+    const fetchArticle = async () => {
+      const suffix = asOf ? "?" + new URLSearchParams({ as_of: asOf }) : "";
+      const item = await requestJson<StatuteArticle>(
+        `/api/v1/corpus/articles/${encodeURIComponent(articleId)}${suffix}`,
+      );
+      if (asOf && item.as_of !== asOf)
+        throw Error("Điều luật trả về không khớp ngày áp dụng.");
+      return item;
+    };
+    if (asOf) return fetchArticle();
+    return sharedApiCache.getOrLoad(`article:${articleId}`, fetchArticle);
   },
 
   lookupStatute: ({
@@ -494,7 +505,10 @@ export const apiClient = {
     return requestJson(`/api/v1/corpus/lookup?${params.toString()}`);
   },
 
-  getCurriculumChapters: () => requestJson<{ chapters: Chapter[]; textbook298?: import("../context/textbook").Catalog }>("/api/v1/curriculum/chapters"),
+  getCurriculumChapters: () =>
+    sharedApiCache.getOrLoad("curriculum:chapters", () =>
+      requestJson<{ chapters: Chapter[]; textbook298?: import("../context/textbook").Catalog }>("/api/v1/curriculum/chapters"),
+    ),
 
   searchCurriculum: (q: string, topK = 5, book = false, signal?: AbortSignal) =>
     requestJson<{ results: Unit[] }>(

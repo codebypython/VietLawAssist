@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from datetime import date
+import hashlib
 import re
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from VietLawAssist_Cloud_V2.backend.config import CloudV2Settings
 from VietLawAssist_Cloud_V2.backend.schemas import SearchRequest
@@ -15,7 +16,7 @@ from VietLawAssist_Cloud_V2.data.text_norm import parse_clause_number
 from VietLawAssist_Cloud_V2.rag.abstain_gate import AbstainDecision, AbstainReason
 from VietLawAssist_Cloud_V2.rag.effective_text import UnclearEventDate, vietnam_today
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore, RetrievedDoc
-from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle
+from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 
 
 def build_corpus_router(
@@ -25,7 +26,37 @@ def build_corpus_router(
 ) -> APIRouter:
     router = APIRouter()
 
-    def _format_search_response(bundle: EvidenceBundle, *, day: Optional[date] = None) -> Dict[str, Any]:
+    def _apply_corpus_cache(request: Request, response: Response, etag_seed: str) -> Optional[Response]:
+        etag = f'"{hashlib.sha256(etag_seed.encode("utf-8")).hexdigest()[:24]}"'
+        cache_val = "public, max-age=300, stale-while-revalidate=600"
+        inm = (request.headers.get("if-none-match") or "").strip()
+        if inm == etag or inm == "*":
+            return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_val})
+        response.headers["ETag"] = etag
+        response.headers["Cache-Control"] = cache_val
+        return None
+
+    def _is_gpu_14b_ready(request: Request) -> bool:
+        ops_store = getattr(request.app.state, "ops_store", None)
+        if ops_store is None:
+            return False
+        try:
+            gpu = ops_store.get_gpu_status() or {}
+        except Exception:
+            return False
+        workers = gpu.get("workers") if isinstance(gpu, dict) else None
+        if isinstance(workers, dict):
+            w14 = workers.get("14b") or workers.get("vietlaw-14b") or {}
+            if isinstance(w14, dict):
+                return str(w14.get("state") or w14.get("status") or "").lower() == "ready"
+        return False
+
+    def _format_search_response(
+        bundle: EvidenceBundle,
+        *,
+        day: Optional[date] = None,
+        search_mode: str = "fts_fast",
+    ) -> Dict[str, Any]:
         results = [doc_to_provenance_hit(d, i, day) for i, d in enumerate(bundle.evidence, start=1)]
         if day is not None:
             for row in results:
@@ -34,12 +65,13 @@ def build_corpus_router(
         return {
             "query": bundle.query,
             "mode": bundle.mode.value,
+            "search_mode": search_mode,
             "corpus_sha256": bundle.corpus_sha256,
             "abstain": bundle.abstain.model_dump(mode="json"),
             "missing_citations": bundle.missing_citations,
             "latency_ms": bundle.telemetry.get("latency_ms", {}).get("total", 0.0),
             "sparse_engine": "SQLite FTS5 (unicode61 remove_diacritics 0)",
-            "dense_engine": "BAAI/bge-m3" if not bundle.telemetry.get("dense_degraded") else "FTS5-Only (Neural Off)",
+            "dense_engine": "BAAI/bge-m3" if (search_mode == "neural_hybrid" and not bundle.telemetry.get("dense_degraded")) else "FTS5-Only (Neural Off)",
             "results": results,
         }
 
@@ -60,8 +92,23 @@ def build_corpus_router(
                 break
         return bundle.model_copy(update={"evidence": list(documents.values())})
 
-    async def _search(request: Request, query: str, top_k: int, as_of: Optional[date]) -> Dict[str, Any]:
+    async def _search(
+        request: Request,
+        query: str,
+        top_k: int,
+        as_of: Optional[date],
+        dense_mode: str = "auto",
+    ) -> Dict[str, Any]:
         request.app.state.metrics.record_search()
+        mode_norm = str(dense_mode or "auto").strip().lower()
+        if mode_norm == "fast":
+            use_neural = False
+        elif mode_norm == "neural":
+            use_neural = True
+        else:
+            use_neural = _is_gpu_14b_ready(request)
+        search_mode = "neural_hybrid" if use_neural else "fts_fast"
+
         dated = _dated_catalog(request)
         if dated is not None:
             from .. import v3_chat
@@ -80,7 +127,8 @@ def build_corpus_router(
                             reason=AbstainReason.ABSTAIN_EVENT_DATE,
                             message_vi=str(exc),
                         ),
-                    )
+                    ),
+                    search_mode=search_mode,
                 )
             bundle = await run_blocking(
                 unified.retrieve,
@@ -90,16 +138,21 @@ def build_corpus_router(
             )
             bundle = await run_blocking(_fill_dated_search, bundle, dated, query, day, top_k)
             return {
-                **_format_search_response(bundle, day=day),
+                **_format_search_response(bundle, day=day, search_mode=search_mode),
                 "as_of": day.isoformat(),
                 **v3_chat.legal_freshness(dated, day),
             }
-        bundle = await run_blocking(request.app.state.rag_pipeline.retrieve, query, top_k=top_k)
-        return _format_search_response(bundle)
+        rag_target = (
+            request.app.state.rag_pipeline
+            if use_neural
+            else RAGPipelineV2(request.app.state.corpus_store)
+        )
+        bundle = await run_blocking(rag_target.retrieve, query, top_k=top_k)
+        return _format_search_response(bundle, search_mode=search_mode)
 
     @router.post("/api/v1/search", tags=["Search"])
     async def search_post(req: SearchRequest, request: Request) -> Dict[str, Any]:
-        return await _search(request, req.query, req.top_k, req.as_of)
+        return await _search(request, req.query, req.top_k, req.as_of, req.dense_mode or "auto")
 
     @router.get("/api/v1/search", tags=["Search"])
     async def search_get(
@@ -109,11 +162,14 @@ def build_corpus_router(
         dense_mode: str = Query("auto"),
         as_of: Optional[date] = Query(None),
     ) -> Dict[str, Any]:
-        return await _search(request, q, top_k, as_of)
+        return await _search(request, q, top_k, as_of, dense_mode)
 
     @router.get("/api/v1/corpus/codes", tags=["Corpus"])
-    async def corpus_codes(request: Request) -> Dict[str, Any]:
+    async def corpus_codes(request: Request, response: Response) -> Any:
         store: CorpusStore = request.app.state.corpus_store
+        not_modified = _apply_corpus_cache(request, response, f"codes:{store.corpus_sha256}")
+        if not_modified is not None:
+            return not_modified
         rows = store._conn.execute(
             """
             SELECT law_code,
@@ -204,12 +260,45 @@ def build_corpus_router(
             "items": [dict(r) for r in rows],
         }
 
+    def _adjacent_articles(store: Optional[CorpusStore], law_code: str, article_number: int) -> Dict[str, Any]:
+        if store is None:
+            return {
+                "prev_article_id": None,
+                "prev_article_number": None,
+                "next_article_id": None,
+                "next_article_number": None,
+            }
+        prev_row = store._conn.execute(
+            """
+            SELECT id, article_number FROM articles
+            WHERE law_code = ? AND article_number < ?
+            ORDER BY article_number DESC, id DESC LIMIT 1
+            """,
+            (law_code, article_number),
+        ).fetchone()
+        next_row = store._conn.execute(
+            """
+            SELECT id, article_number FROM articles
+            WHERE law_code = ? AND article_number > ?
+            ORDER BY article_number ASC, id ASC LIMIT 1
+            """,
+            (law_code, article_number),
+        ).fetchone()
+        return {
+            "prev_article_id": prev_row["id"] if prev_row is not None else None,
+            "prev_article_number": int(prev_row["article_number"]) if prev_row is not None else None,
+            "next_article_id": next_row["id"] if next_row is not None else None,
+            "next_article_number": int(next_row["article_number"]) if next_row is not None else None,
+        }
+
     @router.get("/api/v1/corpus/articles/{article_id}", tags=["Corpus"])
     async def corpus_article_by_id(
         article_id: str,
         request: Request,
+        response: Response,
         as_of: Optional[date] = Query(None),
-    ) -> Dict[str, Any]:
+    ) -> Any:
+        store: Optional[CorpusStore] = getattr(request.app.state, "corpus_store", None)
         dated = _dated_catalog(request)
         if dated is not None:
             from .. import v3_chat
@@ -218,6 +307,10 @@ def build_corpus_router(
             doc = await run_blocking(dated.get_article, article_id, day)
             if doc is None:
                 raise HTTPException(status_code=404, detail=f"Article not found: {article_id}")
+            sha_seed = store.corpus_sha256 if store is not None else "dated"
+            not_modified = _apply_corpus_cache(request, response, f"article:{sha_seed}:{article_id}:{day.isoformat()}")
+            if not_modified is not None:
+                return not_modified
             return {
                 "id": doc.doc_id,
                 "article_id": doc.doc_id,
@@ -228,10 +321,11 @@ def build_corpus_router(
                 "chapter": doc.chapter,
                 "content": doc.content,
                 "as_of": day.isoformat(),
+                **_adjacent_articles(store, doc.law_code, doc.article_number),
                 **legal_fields(doc, day),
                 **v3_chat.legal_freshness(dated, day),
             }
-        store: CorpusStore = request.app.state.corpus_store
+        assert store is not None
         row = store._conn.execute(
             """
             SELECT id, id AS article_id, law_code, law_name, article_number,
@@ -243,7 +337,11 @@ def build_corpus_router(
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail=f"Article not found: {article_id}")
+        not_modified = _apply_corpus_cache(request, response, f"article:{store.corpus_sha256}:{article_id}")
+        if not_modified is not None:
+            return not_modified
         article = dict(row)
+        article.update(_adjacent_articles(store, str(row["law_code"]), int(row["article_number"])))
         if cfg.strict_study_scope:
             day_now = vietnam_today()
             article.update(legal_fields(store._row_to_article(row), day_now), as_of=day_now.isoformat())

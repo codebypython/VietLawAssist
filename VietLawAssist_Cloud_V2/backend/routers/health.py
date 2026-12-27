@@ -52,11 +52,40 @@ def build_health_router(cfg: CloudV2Settings) -> APIRouter:
         ready = corpus_ok and wal_ok and bool(llm_status["ready"])
         if not ready:
             response.status_code = 503
+
+        corpus_stats = getattr(request.app.state, "_cached_corpus_stats", None)
+        if corpus_stats is None and corpus_ok:
+            try:
+                art_cnt = int(store._conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0])
+                code_cnt = int(store._conn.execute("SELECT COUNT(DISTINCT law_code) FROM articles").fetchone()[0])
+                chunk_cnt = int(store._conn.execute("SELECT COUNT(*) FROM textbook_chunks").fetchone()[0])
+                corpus_stats = {
+                    "articles": art_cnt,
+                    "codes": code_cnt,
+                    "textbook_chunks": chunk_cnt,
+                }
+                request.app.state._cached_corpus_stats = corpus_stats
+            except Exception:
+                corpus_stats = None
+
+        gpu_workers = None
+        ops_store = getattr(request.app.state, "ops_store", None)
+        if ops_store is not None:
+            try:
+                gpu_status = ops_store.get_gpu_status() or {}
+                gpu_workers = gpu_status.get("workers") if isinstance(gpu_status, dict) else None
+                if gpu_workers is None and isinstance(gpu_status, dict):
+                    gpu_workers = gpu_status
+            except Exception:
+                gpu_workers = None
+
         return {
             "ready": ready,
             "corpus_db": {"ok": corpus_ok, "mode": "ro", "corpus_sha256": corpus_sha},
             "sessions_db": {"ok": wal_ok, "journal_mode": wal_mode},
             "cloud_llm": llm_status,
+            "corpus_stats": corpus_stats,
+            "gpu_workers": gpu_workers,
         }
 
     return router

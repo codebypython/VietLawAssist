@@ -240,7 +240,7 @@ export default function AppSidebar({
         )}
       </div>
       {!portal && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1 px-1 text-[11px]">
+        <div className="history-actions mb-1.5 flex items-center gap-1 px-1 text-[11px]">
           <button
             type="button"
             className="quiet small"
