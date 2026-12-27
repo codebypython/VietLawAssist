@@ -105,6 +105,7 @@ export default function CurriculumHub({
           <ThemedDropdown
             open={chapterMenuOpen}
             onOpenChange={setChapterMenuOpen}
+            openUp={false}
             triggerAriaLabel="Chọn chương"
             triggerLabel={
               q

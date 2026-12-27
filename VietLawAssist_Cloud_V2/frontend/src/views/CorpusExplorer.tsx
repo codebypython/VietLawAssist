@@ -98,6 +98,7 @@ export default function CorpusExplorer({
         <ThemedDropdown
           open={lawMenuOpen && !related}
           onOpenChange={(next) => !related && setLawMenuOpen(next)}
+          openUp={false}
           triggerAriaLabel="Bộ luật"
           triggerTitle={
             lawCode
