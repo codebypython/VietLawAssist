@@ -35,4 +35,4 @@ flowchart TD
 - **Giao diện API:** 42 endpoints REST & SSE trên FastAPI + Pure ASGI `OpsGateMiddleware`.
 - **Kho tri thức pháp lý:** 19 văn bản quy phạm pháp luật / **913 điều luật** + **77 mục giáo trình** thuộc 10 chương (`SQLite FTS5` + `BAAI/bge-m3` + `BAAI/bge-reranker-v2-m3`).
 - **Mô hình AI phục vụ:** 4 mô hình chuẩn hóa tên (`VietLaw 3B - beta`, `VietLaw 7B - beta`, `VietLaw 7B - Tiêu chuẩn`, `VietLaw 14B - Chuyên sâu`) + chế độ So sánh song song 2–4 mô hình.
-- **Độ phủ kiểm thử tự động:** **240 Pytest** (Backend, Symbolic, RAG, Auth/RBAC, Admin CRUD/SSRF) + **186 Frontend Unit Tests** + TypeScript strict (`tsc --noEmit`).
+- **Độ phủ kiểm thử tự động:** **246 Pytest** (Backend, Symbolic, RAG, Auth/RBAC, Admin CRUD/SSRF) + **190 Frontend Unit Tests** + TypeScript strict (`tsc --noEmit`).

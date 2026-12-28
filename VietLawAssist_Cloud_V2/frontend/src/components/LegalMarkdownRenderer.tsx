@@ -104,5 +104,5 @@ export default memo(function LegalMarkdownRenderer(props: LegalMarkdownRendererP
       </div>
     );
   }
-  return <p role="status" data-document-pending>Đang định dạng lời giải…</p>;
+  return <p role="status" data-document-pending>Đang tải nội dung…</p>;
 });

@@ -6,7 +6,7 @@
 [![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![Tests](https://img.shields.io/badge/Tests-240%20Pytest%20%2B%20186%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
+[![Tests](https://img.shields.io/badge/Tests-246%20Pytest%20%2B%20190%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
 > **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
 > Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
@@ -17,22 +17,23 @@
 
 Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng yêu cầu lời giải tuân thủ chặt chẽ **barem chấm thi từng bước**, trích dẫn chính xác điều luật còn hiệu lực và tính toán đúng phân số thừa kế. **VietLawAssist (Cloud V2)** giải quyết triệt để các điểm yếu của LLM tổng quát bằng 6 lớp kỹ thuật cốt lõi:
 
-1. **Hybrid RAG Pháp lý chuyên sâu (`913` điều luật + `77` mục giáo trình):**
+1. **Hybrid RAG Pháp lý chuyên sâu (`913` điều luật · `19` văn bản + `77` mục giáo trình / `10` chương DUT):**
    - Kết hợp **SQLite FTS5** (từ khóa chính xác điều/khoản) + **Dense Retrieval (`BAAI/bge-m3`)** + **Cross-Encoder Reranker (`BAAI/bge-reranker-v2-m3`)**, giúp kéo đúng căn cứ pháp lý quyết định vào ngữ cảnh.
+   - Hỗ trợ tìm kiếm thông minh **`FTS5-fast` (`~17–32ms` khi GPU 14B nghỉ)**, `ETag`/`Cache-Control` (`304 Not Modified`), bộ nhớ đệm client `TtlCache` và điều hướng `← Điều trước / Điều sau →` kèm nút sao chép 1 chạm trong `StatuteDrawer`.
 2. **Tầng Toán-Logic Tất định (Deterministic Symbolic Engine):**
-   - **Thừa kế (`CIVIL_INHERIT`, BLDS 2015):** Bộ giải 5 bước tất định (`render_verified_inheritance_5step`) hỗ trợ thừa kế thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 & Khoản 1 Điều 660), di chúc một phần bằng tiền và trích bắt buộc $2/3$ suất (Điều 644) — **0% sai số số học**.
+   - **Thừa kế (`CIVIL_INHERIT`, BLDS 2015):** Bộ giải 5 bước tất định (`render_verified_inheritance_5step`) hỗ trợ thừa kế thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 & Khoản 1 Điều 660), di chúc một phần bằng tiền và trích bắt buộc $2/3$ suất (Điều 644) — **0% sai số số học**; tích hợp **hỏi tiếp ghép dữ kiện đa lượt (`inheritance_follow_up`)** và mô phỏng **Thử thay đổi dữ kiện (`What-If`)**.
    - **Tuổi chịu TNHS (`CRIMINAL_AGE`, BLHS 2015):** Đối chiếu tự động Điều 9 (Phân loại tội phạm) & Điều 12 (Độ tuổi & danh mục tội phạm).
 3. **True Token Streaming (Pure ASGI) + Hậu kiểm Chống bịa luật:**
    - Middleware `OpsGateMiddleware` thuần ASGI giải phóng từng token SSE ngay khi vLLM sinh (**TTFT ~2,9s khi warm**), tự động lọc khối `<think>...</think>`, sau đó chạy `Citation Guardrail` đối soát CSDL SQLite và `Guided Self-Repair` 1 bước ở cuối luồng để khóa cứng **0 bịa điều luật**.
 4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập (`@modal.concurrent`):**
    - Tách riêng `VietLaw 14B - Chuyên sâu` (`m5_14b_awq`, `min_containers=0`, `max_inputs=6`) và `VietLaw 7B - Tiêu chuẩn` (`m4_v2_awq`, `min_containers=0`, `max_inputs=10`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
-   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR, duyệt đơn 1-click, Popover thông tin gói & ví lượt trực quan, bảng điều khiển `/quan-tri-vl` đầy đủ CRUD tài khoản (tạo, sửa, khóa, thu hồi phiên, xóa an toàn), kiểm soát ngưỡng Min/Max, đồng bộ autoscaler nóng và thống kê **MRR / GPU Unit Economics**.
+   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR 3 bước (kèm hủy đơn chờ duyệt, hóa đơn & tab **Biến động ví lượt**), duyệt đơn 1-click, Popover thông tin gói & ví lượt trực quan, bảng điều khiển `/quan-tri-vl` đầy đủ CRUD tài khoản (tạo, sửa, khóa, thu hồi phiên, xóa an toàn), **Model Showcase & 3 bộ đề Demo Hội đồng 1 chạm**, kiểm soát ngưỡng Min/Max, đồng bộ autoscaler nóng và thống kê **MRR / GPU Unit Economics**.
 5. **Trải nghiệm Đọc, So sánh 2–4 Mô hình (SSE Realtime) & Lưu lịch sử theo Tài khoản:**
    - **Chọn mô hình & Dạng bài bằng Custom Dropdown đồng bộ giao diện:** Hỗ trợ 4 mô hình (`VietLaw 3B - beta`, `VietLaw 7B - beta`, `VietLaw 7B - Tiêu chuẩn`, `VietLaw 14B - Chuyên sâu`) cùng chế độ **So sánh nhiều mô hình (2–4)** qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero).
    - **Reading Modal (`Lời giải hoàn chỉnh`) & Bảng So sánh Kiểu Thẻ:** Trình bày phân tích/tóm tắt + dẫn chứng luật bấm được ngay trong luồng chat, mở **Reading Modal ~90%** tối ưu cho đọc và chép tay (`A-`/`A+`, `Chép tay`, `Nền giấy`, xuất Word/PDF); khi so sánh 2–4 mô hình sẽ mở **Stage So sánh kiểu thẻ** cập nhật realtime qua SSE (`asyncio.as_completed`) và cho phép phóng to từng lời giải.
-   - **Lịch sử trình duyệt cô lập theo tài khoản:** Lưu gọn theo từng tài khoản (`localStorage` riêng biệt + nén dữ liệu thông minh), hỗ trợ **Sao lưu / Khôi phục JSON** và dọn dẹp cục bộ trên máy dùng chung.
+   - **Lịch sử trình duyệt cô lập theo tài khoản:** Lưu gọn theo từng tài khoản (`localStorage` riêng biệt + nén dữ liệu thông minh), hỗ trợ lọc theo từ khóa, dạng bài & mô hình AI, đồng bộ đa tab (`Tải lại từ bộ nhớ`), **Sao lưu / Khôi phục JSON** và dọn dẹp cục bộ trên máy dùng chung.
 6. **Bảo mật Xác thực, Phân quyền RBAC & Chống SSRF/Injection:**
-   - Tách biệt khóa ký phiên (`SESSION_SIGNING_SECRET`) khỏi thông tin đăng nhập quản trị (`ADMIN_SECRET` / `ADMIN_PASSWORD_HASH` PBKDF2); Token v2 kèm `token_version` hỗ trợ thu hồi phiên tức thì khi đổi mật khẩu hoặc đăng xuất mọi thiết bị.
+   - Tách biệt khóa ký phiên (`SESSION_SIGNING_SECRET`) khỏi thông tin đăng nhập quản trị (`ADMIN_SECRET` / `ADMIN_PASSWORD_HASH` PBKDF2); Token v2 kèm `token_version` hỗ trợ thu hồi phiên tức thì khi đổi mật khẩu hoặc đăng xuất mọi thiết bị (có xác nhận 2 bước và thanh đánh giá độ mạnh mật khẩu).
    - Chống brute-force đăng nhập & giới hạn tốc độ đăng ký theo IP, bảo vệ CSRF đồng bộ (`Sec-Fetch-Site` + `Origin`/`Referer` + `X-Requested-With`), header `Content-Security-Policy`, phân quyền 4 vai trò RBAC (`student`, `reviewer`, `team_member`, `super_admin`), kiểm tra chặt cấu hình Admin (`AdminConfigPatch` + `extra="forbid"`), chặn SSRF/DNS-rebinding & HTTP redirect khi probe mô hình ngoài, lưu bền vững quyền sở hữu phiên chat qua `modal.Dict` và tắt mặc định `allow_demo_seed` trên môi trường thật.
 
 ---
@@ -69,19 +70,22 @@ flowchart LR
 
 ---
 
-## 4. Minh họa Giao diện Sản phẩm
+## 4. Minh họa Giao diện Sản phẩm (Đã cập nhật Pha 1–3)
 
-### Giải đề chuẩn Barem, Token Streaming & Căn cứ bấm được
-![Giao diện giải đề chuẩn barem và căn cứ bấm được](docs/screenshots/01_chat_streaming_barem.png)
+### Trang chủ Giải đề, Dropdown 9 Dạng bài & 4 Mô hình AI
+![Giao diện Trang chủ và chọn mô hình VietLawAssist](docs/screenshots/01_workspace_home.png)
 
-### So sánh song song VietLaw 7B vs VietLaw 14B (Chế độ A/B Compare)
-![Giao diện so sánh song song 7B và 14B](docs/screenshots/02_ab_compare_7b_vs_14b.png)
+### Tra cứu 913 Điều luật, Drawer Chi tiết & Điều hướng Điều trước / Điều sau
+![Giao diện Tra cứu luật và StatuteDrawer](docs/screenshots/02_corpus_drawer.png)
 
-### Phân tầng Gói dịch vụ SaaS & Tạo đơn nâng cấp
-![Modal gói dịch vụ SaaS FREE PLUS PRO](docs/screenshots/03_saas_pricing_modal.png)
+### Giáo trình PLĐC Chuẩn hóa 10 Chương (ĐHBK Đà Nẵng)
+![Giao diện Giáo trình 10 chương sạch](docs/screenshots/05_curriculum_10_chapters.png)
 
-### Bảng quản trị `/quan-tri-vl` (Unit Economics, Duyệt đơn & Điều khiển 2 Worker L4)
-![Bảng quản trị OpsAdmin và Business Analytics](docs/screenshots/04_admin_analytics_ops.png)
+### Phân tầng Gói dịch vụ SaaS, Đối chứng Blind Judge & Thanh toán VietQR 3 bước
+![Modal gói dịch vụ SaaS FREE PLUS PRO và VietQR 3 bước](docs/screenshots/03_saas_pricing_modal.png)
+
+### Giám sát Hạ tầng Serverless (`/telemetry`: 2 Worker 7B/14B & Kho tri thức)
+![Trang Trạng thái hệ thống và Worker GPU](docs/screenshots/04_system_telemetry.png)
 
 ---
 
@@ -100,10 +104,14 @@ VietLawAssist/
 │   ├── symbolic/         # Bộ giải tất định Thừa kế (BLDS 2015) & Tuổi TNHS (BLHS 2015)
 │   ├── tests/            # Bộ kiểm thử Pytest (Backend, Symbolic, SaaS, Team Registry, Auth/RBAC)
 │   └── training/         # Pipeline huấn luyện QLoRA SFT / On-Policy DPO / AWQ
-├── docs/screenshots/     # Ảnh minh họa giao diện sản phẩm
+├── docs/
+│   ├── ooad/             # Tài liệu OOAD 5 tầng (Use Cases, Activity, State, ER/Class, Sequence & Kế hoạch nâng cấp)
+│   └── screenshots/      # Ảnh minh họa giao diện sản phẩm thực tế
 ├── pyproject.toml        # Cấu hình gói & Pytest
 └── README.md
 ```
+
+> **Tài liệu Kiến trúc & OOAD:** Xem đầy đủ sơ đồ nghiệp vụ, luồng kỹ thuật và kế hoạch 4 pha tại [docs/ooad/README.md](docs/ooad/README.md).  
 
 > *Lưu ý:* Toàn bộ mã nguồn phiên bản V1 (GGUF CPU `engine/`, tài liệu nghiên cứu `research/`, `academic_governance/`) được lưu trữ nguyên vẹn tại Git tag `v1-legacy-archive`.
 

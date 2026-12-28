@@ -10,7 +10,7 @@ from VietLawAssist_Cloud_V2.data.text_norm import escape_fts5_query
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
 
 _DUT_CHAPTER_TITLES: Dict[int, str] = {
-    0: "Khung lý luận & Phương pháp giải đề",
+    0: "Chương 0: Khung lý luận & Phương pháp giải đề",
     1: "Chương 1: Lý luận chung về Nhà nước & Bộ máy Nhà nước CHXHCN Việt Nam",
     2: "Chương 2: Lý luận chung về Pháp luật & Hệ thống Văn bản QPPL",
     3: "Chương 3: Quy phạm pháp luật & Thực hiện pháp luật",
@@ -104,7 +104,8 @@ def build_curriculum_router(textbook298: Any, run_blocking: Callable[..., Any]) 
         if source == "textbook_2023" or (source is None and textbook298 is not None):
             return await book_call("chapters")
         store: CorpusStore = request.app.state.corpus_store
-        etag = f'"{hashlib.sha256(f"curriculum:{store.corpus_sha256}".encode("utf-8")).hexdigest()[:24]}"'
+        titles_sig = hashlib.sha256("|".join(f"{k}:{v}" for k, v in sorted(_DUT_CHAPTER_TITLES.items())).encode("utf-8")).hexdigest()[:8]
+        etag = f'"{hashlib.sha256(f"curriculum:{store.corpus_sha256}:{titles_sig}".encode("utf-8")).hexdigest()[:24]}"'
         cache_val = "public, max-age=300, stale-while-revalidate=600"
         if (request.headers.get("if-none-match") or "").strip() in (etag, "*"):
             return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_val})

@@ -370,7 +370,7 @@ export default function AppSidebar({
           <option value="7B">VietLaw 7B</option>
           <option value="14B">VietLaw 14B</option>
           <option value="COMPARE">So sánh nhiều mô hình</option>
-          <option value="BETA">Beta (3B / 7B-beta)</option>
+          <option value="BETA">Mô hình Beta / Nhóm</option>
         </select>
       </div>
       <div className="history">

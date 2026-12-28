@@ -110,3 +110,6 @@ academic_governance/ban_giao_20261211/
 
 # Local academic submission package (generated, not tracked in Git)
 Nop_Bai_Final/
+
+# Empty local observability scratch dir
+observability/
