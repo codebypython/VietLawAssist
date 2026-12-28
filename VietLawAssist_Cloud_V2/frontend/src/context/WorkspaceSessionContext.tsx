@@ -139,6 +139,7 @@ function useNotebook() {
   const activeKeyRef = useRef<string>(currentKey);
   const [storageLocked, setStorageLocked] = useState(initial.locked);
   const [conflict, flagConflict] = useState(false);
+  const [remoteSyncNotice, setRemoteSyncNotice] = useState("");
   const [deleteWarning, setDeleteWarning] = useState("");
   const [blocked, setBlocked] = useState<Record<string, boolean>>({});
   const [sessions, setSessions] = useState(initial.sessions);
@@ -247,6 +248,8 @@ function useNotebook() {
     }, activeStorageKey);
     saved.current = snapshot;
     setStorageLocked(loaded.locked);
+    setRemoteSyncNotice("");
+    flagConflict(false);
     flagConflict(false);
     setDeleteWarning("");
     setSessions(loaded.sessions);
@@ -280,6 +283,7 @@ function useNotebook() {
         setSessions(res.sessions);
         select(res.activeId);
         flagConflict(false);
+        setRemoteSyncNotice("Tab khác vừa cập nhật lịch sử.");
       }
     }
     window.addEventListener("storage", changed);
@@ -831,6 +835,8 @@ function useNotebook() {
     }, activeStorageKey);
     saved.current = snapshot;
     setStorageLocked(loaded.locked);
+    setRemoteSyncNotice("");
+    flagConflict(false);
     flagConflict(false);
     setSessions(loaded.sessions);
     select(loaded.activeId);
@@ -870,6 +876,8 @@ function useNotebook() {
     importHistory,
     clearLocalHistory,
     reloadFromStorage,
+    remoteSyncNotice,
+    clearRemoteSyncNotice: () => setRemoteSyncNotice(""),
     storageInfo: {
       sessionCount: meaningfulCount,
       maxSessions,

@@ -16,6 +16,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING: "Đang chờ duyệt",
   APPROVED: "Đã duyệt",
   REJECTED: "Đã từ chối",
+  CANCELLED: "Đã hủy",
 };
 
 export function orderStatusLabel(status?: string | null): string {

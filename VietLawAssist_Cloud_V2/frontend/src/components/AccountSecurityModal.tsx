@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, LogOut, UserCircle } from "lucide-react";
+import { KeyRound, LogOut, ShieldCheck, UserCircle } from "lucide-react";
 import { opsApi, type OpsUser } from "@/api/ops";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { planLabel, roleLabel } from "@/lib/displayLabels";
+import { evaluatePasswordStrength } from "@/lib/passwordStrength";
 
 interface AccountSecurityModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ export default function AccountSecurityModal({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
   const role = user?.role ?? "student";
   const hasPortalRole = role === "reviewer" || role === "team_member" || role === "super_admin";
@@ -111,6 +113,15 @@ export default function AccountSecurityModal({
             <div className="opacity-70">Số dư hiện tại</div>
             <div className="mt-0.5 font-semibold">{user?.credits ?? 0} lượt hỏi</div>
           </div>
+          <div className="col-span-2 border-t border-white/10 pt-2">
+            <div className="flex items-center gap-1.5 font-medium text-emerald-400">
+              <ShieldCheck size={13} /> Trạng thái phiên: Đang hoạt động
+            </div>
+            <p className="mt-0.5 opacity-75">
+              {expiresText ? `Gói hiện tại có hiệu lực đến ${expiresText}. ` : ""}
+              Nếu phiên hết hạn trên trình duyệt (`vietlaw:expired`), hãy đăng nhập lại để khôi phục quyền và ví lượt.
+            </p>
+          </div>
         </div>
 
         {hasPortalRole && (
@@ -147,6 +158,24 @@ export default function AccountSecurityModal({
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
           />
+          {newPassword.length > 0 && (() => {
+            const st = evaluatePasswordStrength(newPassword);
+            const barColor =
+              st.level === "strong" ? "bg-emerald-400" : st.level === "medium" ? "bg-amber-400" : "bg-rose-400";
+            const pct = Math.max(15, (st.score / 4) * 100);
+            return (
+              <div className="space-y-1 text-[11px]" aria-live="polite">
+                <div className="flex items-center justify-between opacity-85">
+                  <span>Độ mạnh mật khẩu (tham khảo)</span>
+                  <span className="font-medium">{st.label}</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className={`h-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                </div>
+                {st.hints[0] && <p className="opacity-70">{st.hints[0]}</p>}
+              </div>
+            );
+          })()}
           <input
             type="password"
             className="field"
@@ -165,14 +194,39 @@ export default function AccountSecurityModal({
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              className="soft small inline-flex items-center gap-1"
-              disabled={busy}
-              onClick={() => void handleLogoutAll()}
-            >
-              <LogOut size={13} /> Đăng xuất mọi thiết bị
-            </button>
+            {!confirmLogoutAll ? (
+              <button
+                type="button"
+                className="soft small inline-flex items-center gap-1"
+                disabled={busy}
+                onClick={() => setConfirmLogoutAll(true)}
+              >
+                <LogOut size={13} /> Đăng xuất mọi thiết bị
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="opacity-85">Thu hồi mọi phiên?</span>
+                <button
+                  type="button"
+                  className="primary small"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmLogoutAll(false);
+                    void handleLogoutAll();
+                  }}
+                >
+                  Xác nhận
+                </button>
+                <button
+                  type="button"
+                  className="quiet small"
+                  disabled={busy}
+                  onClick={() => setConfirmLogoutAll(false)}
+                >
+                  Hủy
+                </button>
+              </div>
+            )}
             <button type="submit" className="primary small" disabled={busy}>
               {busy ? "Đang lưu…" : "Cập nhật mật khẩu"}
             </button>

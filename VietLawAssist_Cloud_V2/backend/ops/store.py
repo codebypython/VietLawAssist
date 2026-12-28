@@ -1101,6 +1101,36 @@ class OpsStore:
         out.sort(key=lambda o: float(o.get("created_ts") or 0.0), reverse=True)
         return out
 
+    def cancel_order(self, order_id: str, username: str) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        if not uname:
+            raise OpsError(401, "auth_required", "Vui lòng đăng nhập.")
+        with self._kv.key_lock("stats", "upgrade_orders"):
+            orders = list(self._get(self._stats, "upgrade_orders", []))
+            target_idx = next((i for i, o in enumerate(orders) if o.get("order_id") == order_id), -1)
+            if target_idx < 0:
+                raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
+            order = dict(orders[target_idx])
+            if str(order.get("username") or "").strip().lower() != uname:
+                raise OpsError(403, "order_forbidden", "Bạn không có quyền hủy đơn hàng này.")
+            if order.get("status") != "PENDING":
+                status_vi = {
+                    "APPROVED": "đã duyệt",
+                    "REJECTED": "đã từ chối",
+                    "CANCELLED": "đã hủy",
+                }.get(str(order.get("status") or ""), "đã xử lý")
+                raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({status_vi}).")
+
+            now_ts = time.time()
+            now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
+            order["status"] = "CANCELLED"
+            order["reviewed_at"] = now_iso
+            order["reviewed_ts"] = now_ts
+            order["admin_note"] = "Người dùng tự hủy đơn"
+            orders[target_idx] = order
+            self._set(self._stats, "upgrade_orders", orders[-300:])
+            return order
+
     def review_order(
         self, order_id: str, action: str, admin_note: str = "", *, actor: str = "admin"
     ) -> Dict[str, Any]:
@@ -1119,7 +1149,11 @@ class OpsStore:
                 raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
             order = dict(orders[target_idx])
             if order.get("status") != "PENDING":
-                status_vi = {"APPROVED": "đã duyệt", "REJECTED": "đã từ chối"}.get(str(order.get("status") or ""), "đã xử lý")
+                status_vi = {
+                    "APPROVED": "đã duyệt",
+                    "REJECTED": "đã từ chối",
+                    "CANCELLED": "đã hủy",
+                }.get(str(order.get("status") or ""), "đã xử lý")
                 raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({status_vi}).")
 
             now_ts = time.time()

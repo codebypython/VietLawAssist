@@ -642,11 +642,16 @@ def build_chat_router(
             or (requested_mode in {"AUTO", "CIVIL_INHERIT"}
                 and detect_archetype_mode(route_query, "AUTO") != ArchetypeMode.CIVIL_INHERIT)
         ):
-            follow_up = plan_follow_up(s_store, session_id, route_query, req.inheritance_case_action)
-            if follow_up.case is not None or follow_up.rejection is not None:
-                resolved_mode = ArchetypeMode.CIVIL_INHERIT
-                if scope.kind != "mixed":
-                    scope = StudyScope("default")
+            prior_turns = await run_blocking(s_store.get_recent_turns, session_id, limit=1)
+            if not prior_turns:
+                # Session DB row missing (e.g., ephemeral /tmp DB reset after container restart): fall back to fresh analysis.
+                follow_up = FollowUpPlan(route_query)
+            else:
+                follow_up = plan_follow_up(s_store, session_id, route_query, req.inheritance_case_action)
+                if follow_up.case is not None or follow_up.rejection is not None:
+                    resolved_mode = ArchetypeMode.CIVIL_INHERIT
+                    if scope.kind != "mixed":
+                        scope = StudyScope("default")
         if strict and scope.kind == "inheritance_delta":
             scope = StudyScope("missing_context")
             resolved_mode = ArchetypeMode.FREE_CHAT

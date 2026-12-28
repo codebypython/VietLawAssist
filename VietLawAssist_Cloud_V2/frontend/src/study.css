@@ -2439,9 +2439,11 @@ body #account-strip :is(a, button) {
   padding: 6px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: var(--paper);
+  background: rgb(var(--color-frost-surface));
+  background-color: rgb(var(--color-frost-surface));
   color: var(--ink);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.1);
+  max-width: calc(100vw - 24px);
   max-height: min(360px, 60dvh);
   overflow-y: auto;
   animation: vlPopIn 0.12s ease-out;
@@ -2638,10 +2640,10 @@ body #account-strip :is(a, button) {
   flex: 1 1 0;
   min-width: 0;
   height: 28px;
-  padding: 0 4px;
-  gap: 3px;
+  padding: 0 3px;
+  gap: 2px;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 10px;
   white-space: nowrap;
   overflow: hidden;
 }

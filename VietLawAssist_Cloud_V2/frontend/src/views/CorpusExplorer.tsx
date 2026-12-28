@@ -99,6 +99,7 @@ export default function CorpusExplorer({
           open={lawMenuOpen && !related}
           onOpenChange={(next) => !related && setLawMenuOpen(next)}
           openUp={false}
+          align="right"
           triggerAriaLabel="Bộ luật"
           triggerTitle={
             lawCode

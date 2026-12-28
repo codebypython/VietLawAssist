@@ -715,3 +715,40 @@ export function reconcileDeletedSession(latest: string, removed: Session) {
   if (notebook.activeId === removed.id) notebook.activeId = rest[0].id;
   return JSON.stringify({ ...notebook, sessions: rest });
 }
+
+export type HistoryModelFilter = "ALL" | "7B" | "14B" | "COMPARE" | "BETA";
+
+export function sessionMatchesModelFilter(session: Session, filter: HistoryModelFilter): boolean {
+  if (filter === "ALL") return true;
+  if (!session.turns.length) return false;
+  return session.turns.some((t) => {
+    const tel = t.telemetry as Record<string, unknown> | undefined;
+    const modelType = String(t.modelType || tel?.model_type || "").toLowerCase();
+    const modelLabel = String(tel?.model_label || "").toLowerCase();
+    if (filter === "COMPARE") {
+      return Boolean(t.compareResult) || modelType === "compare";
+    }
+    if (filter === "14B") {
+      return (
+        modelType === "vietlaw-14b" ||
+        modelLabel.includes("14b") ||
+        Boolean(t.compareResult?.results?.some((r) => r.model_key === "vietlaw-14b"))
+      );
+    }
+    if (filter === "7B") {
+      return (
+        modelType === "vietlaw-7b" ||
+        modelLabel.includes("7b - tiêu chuẩn") ||
+        Boolean(t.compareResult?.results?.some((r) => r.model_key === "vietlaw-7b"))
+      );
+    }
+    if (filter === "BETA") {
+      return (
+        /beta|3b|7b-beta/.test(modelType) ||
+        modelLabel.includes("beta") ||
+        Boolean(t.compareResult?.results?.some((r) => /beta|3b/.test(String(r.model_key || "").toLowerCase())))
+      );
+    }
+    return false;
+  });
+}

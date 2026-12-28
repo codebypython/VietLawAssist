@@ -509,6 +509,7 @@ if _MODAL_AVAILABLE:
             model_first=True,
             legacy_evidence_rules=False,
             hybrid_symbolic_parser=True,
+            inheritance_follow_up=True,
             v3_enabled=False,
             load_neural_models=False,
             corpus_db_path=Path("/app/VietLawAssist_Cloud_V2/runtime_data/vietlaw_v2.db"),

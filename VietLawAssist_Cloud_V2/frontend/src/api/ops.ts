@@ -332,6 +332,12 @@ export const opsApi = {
       body: JSON.stringify({ target_plan, payment_method }),
     });
   },
+  cancelOrder(orderId: string) {
+    return opsFetch<{ ok: boolean; order: UpgradeOrder }>(
+      `/api/v1/billing/orders/${encodeURIComponent(orderId)}/cancel`,
+      { method: "POST" },
+    );
+  },
   adminLogin(password: string, username?: string) {
     return opsFetch<{ ok: boolean; actor?: PortalActor }>("/api/v1/admin/login", {
       method: "POST",

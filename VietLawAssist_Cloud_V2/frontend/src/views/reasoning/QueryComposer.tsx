@@ -395,7 +395,7 @@ export function QueryComposer() {
           </ThemedDropdown>
         )}
 
-        {inheritance && last && features.inheritance_follow_up !== false && (
+        {inheritance && last && last.state === "done" && features.inheritance_follow_up === true && (
           <ThemedDropdown
             open={inheritMenuOpen}
             onOpenChange={(v) => {
@@ -459,17 +459,6 @@ export function QueryComposer() {
           </button>
         )}
       </div>
-      {inheritance && last && features.inheritance_follow_up === false && (
-        <p className="sub">Máy chủ chưa bật ghép dữ kiện. Hãy gửi lại đề đầy đủ.</p>
-      )}
-      {inheritance &&
-        last &&
-        features.inheritance_follow_up === undefined &&
-        active.action === "continue" && (
-          <p className="sub">
-            Ghép dữ kiện cần máy chủ hỗ trợ. Nếu chưa bật, hãy gửi lại đề đầy đủ.
-          </p>
-        )}
     </form>
   );
 }

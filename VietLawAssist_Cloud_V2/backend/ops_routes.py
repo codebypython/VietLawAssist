@@ -613,6 +613,18 @@ def register_ops_routes(
             _raise_ops(exc)
         return {"ok": True, "order": order}
 
+    @fastapi_app.post("/api/v1/billing/orders/{order_id}/cancel", tags=["Billing"])
+    async def billing_cancel_order(order_id: str, request: Request) -> Dict[str, Any]:
+        verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))
+        user = _current_user(request)
+        if user is None:
+            raise HTTPException(status_code=401, detail={"code": "auth_required", "detail": "Vui lòng đăng nhập."})
+        try:
+            order = ops_store.cancel_order(order_id, user["username"])
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, "order": order}
+
     @fastapi_app.post("/api/v1/auth/register", tags=["OpsAuth"])
     async def auth_register(body: AuthCredentials, request: Request, response: Response) -> Dict[str, Any]:
         verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))

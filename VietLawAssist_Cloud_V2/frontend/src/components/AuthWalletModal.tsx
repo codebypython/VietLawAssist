@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Coins, Eye, EyeOff, LogIn, UserPlus } from "lucide-react";
 import { opsApi, type OpsUser } from "@/api/ops";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { evaluatePasswordStrength } from "@/lib/passwordStrength";
 
 function validateUsername(raw: string): string {
   const val = raw.trim();
@@ -203,6 +204,24 @@ export default function AuthWalletModal({
                 {passwordError}
               </span>
             )}
+            {tab === "register" && password.length > 0 && (() => {
+              const st = evaluatePasswordStrength(password);
+              const barColor =
+                st.level === "strong" ? "bg-emerald-400" : st.level === "medium" ? "bg-amber-400" : "bg-rose-400";
+              const pct = Math.max(15, (st.score / 4) * 100);
+              return (
+                <div className="mt-1 space-y-1 text-[11px]" aria-live="polite">
+                  <div className="flex items-center justify-between opacity-85">
+                    <span>Độ mạnh mật khẩu (tham khảo)</span>
+                    <span className="font-medium">{st.label}</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className={`h-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  {st.hints[0] && <p className="opacity-70">{st.hints[0]}</p>}
+                </div>
+              );
+            })()}
           </label>
           {tab === "register" && (
             <label className="flex flex-col gap-1 text-sm">

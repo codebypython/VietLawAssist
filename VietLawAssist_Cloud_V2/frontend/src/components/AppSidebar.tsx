@@ -17,7 +17,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
-import type { Session } from "@/context/history";
+import { sessionMatchesModelFilter, type HistoryModelFilter, type Session } from "@/context/history";
 import { describeError } from "@/api/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { focusEditor, modes } from "@/views/reasoning/constants";
@@ -161,11 +161,15 @@ export default function AppSidebar({
     exportAllHistory,
     importHistory,
     clearLocalHistory,
+    reloadFromStorage,
+    remoteSyncNotice,
+    clearRemoteSyncNotice,
     storageInfo,
   } = useWorkspaceSessions();
   const [edit, manage] = useState<Session | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [modeFilter, setModeFilter] = useState("ALL");
+  const [modelFilter, setModelFilter] = useState<HistoryModelFilter>("ALL");
   const [historyNotice, setHistoryNotice] = useState("");
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -177,6 +181,7 @@ export default function AppSidebar({
         const hasMode = s.mode === modeFilter || s.turns.some((t) => (t.provenance?.mode || t.mode) === modeFilter);
         if (!hasMode) return false;
       }
+      if (!sessionMatchesModelFilter(s, modelFilter)) return false;
       if (!normalizedSearch) return true;
       if (s.title.toLowerCase().includes(normalizedSearch)) return true;
       if (s.draft.toLowerCase().includes(normalizedSearch)) return true;
@@ -316,6 +321,21 @@ export default function AppSidebar({
           {historyNotice}
         </p>
       )}
+      {!portal && remoteSyncNotice && (
+        <div className="mx-1 mb-1.5 flex items-center justify-between gap-1.5 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 text-[11px]" role="status">
+          <span className="truncate">{remoteSyncNotice}</span>
+          <button
+            type="button"
+            className="quiet small shrink-0"
+            onClick={() => {
+              reloadFromStorage();
+              clearRemoteSyncNotice();
+            }}
+          >
+            Tải lại từ bộ nhớ
+          </button>
+        </div>
+      )}
       <div className="history-filter">
         <div className="history-search-box">
           <Search size={13} aria-hidden="true" />
@@ -341,10 +361,21 @@ export default function AppSidebar({
               </option>
             ))}
         </select>
+        <select
+          aria-label="Lọc theo mô hình AI"
+          value={modelFilter}
+          onChange={(e) => setModelFilter(e.target.value as HistoryModelFilter)}
+        >
+          <option value="ALL">Tất cả mô hình</option>
+          <option value="7B">VietLaw 7B</option>
+          <option value="14B">VietLaw 14B</option>
+          <option value="COMPARE">So sánh nhiều mô hình</option>
+          <option value="BETA">Beta (3B / 7B-beta)</option>
+        </select>
       </div>
       <div className="history">
         {!list.length && (
-          <p>{normalizedSearch || modeFilter !== "ALL" ? "Không tìm thấy bài phù hợp." : "Bài học của bạn sẽ hiện ở đây."}</p>
+          <p>{normalizedSearch || modeFilter !== "ALL" || modelFilter !== "ALL" ? "Không tìm thấy bài phù hợp." : "Bài học của bạn sẽ hiện ở đây."}</p>
         )}
         {list.map((s) => (
           <div key={s.id} className={"session " + (active === s && path === "/" ? "active" : "")}>
