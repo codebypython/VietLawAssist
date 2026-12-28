@@ -169,15 +169,15 @@ export default function PlanUpgradeModal() {
         </div>
 
         {/* Real Benchmark Proof Bar */}
-        <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs">
+        <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold flex items-center gap-1.5">
-              <Sparkles size={14} /> Kết quả kiểm thử trên bộ đề Pháp luật Đại cương (50 đề thực tế &amp; 140 đề chuẩn):
+              <Sparkles size={14} /> Đối chứng thực nghiệm Blind Judge (50 đề thực tế &amp; 140 đề chuẩn):
             </span>
             <span className="opacity-80">
               <Zap size={12} className="inline mr-1" />
-              <strong>VietLaw 7B - Tiêu chuẩn:</strong> 7,41/10 (50% đạt từ 8đ) ·{" "}
-              <strong>VietLaw 14B - Chuyên sâu:</strong> 9,45/10 (92% đạt từ 8đ · Không bịa điều luật)
+              <strong>VietLaw 7B - Tiêu chuẩn:</strong> 7,41/10 (50% ≥ 8đ) ·{" "}
+              <strong>VietLaw 14B - Chuyên sâu:</strong> 9,45/10 (92% ≥ 8đ · 10/10 Thừa kế · 0 bịa điều luật)
             </span>
           </div>
         </div>

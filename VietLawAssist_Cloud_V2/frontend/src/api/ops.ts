@@ -205,6 +205,8 @@ export interface AdminDashboardData {
   orders?: UpgradeOrder[];
   users?: OpsUser[];
   business_analytics?: BusinessAnalytics;
+  feedback_summary?: { total: number; positive: number; negative: number };
+  benchmark?: Record<string, unknown>;
   recent_errors: Array<{
     ts: string;
     status: number;
@@ -352,6 +354,11 @@ export const opsApi = {
   },
   adminDashboard() {
     return opsFetch<AdminDashboardData>("/api/v1/admin/dashboard");
+  },
+  getFeedbackSummary() {
+    return opsFetch<{ feedback_summary: { total: number; positive: number; negative: number } }>(
+      "/api/v1/admin/feedback-summary",
+    );
   },
   adminUpdateConfig(patch: Partial<OpsConfig>) {
     return opsFetch<{ ok: boolean; config: OpsConfig }>("/api/v1/admin/config", {

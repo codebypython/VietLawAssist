@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, LogOut, RefreshCw } from "lucide-react";
 import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId, type RoleId } from "@/api/ops";
+import { useOpsAuth } from "@/context/OpsAuthContext";
+import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { roleLabel } from "@/lib/displayLabels";
 import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
+import { AdminModelShowcaseSection } from "./ops-admin/AdminModelShowcaseSection";
 import { buildCleanConfigPatch, validateOpsConfigDraft } from "./ops-admin/AdminConfigRules";
 import { AdminGpuAndConfigSection } from "./ops-admin/AdminGpuAndConfigSection";
 import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
@@ -13,6 +16,8 @@ import { AdminUsersSection } from "./ops-admin/AdminUsersSection";
 import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
 
 export default function OpsAdmin({ onBack }: { onBack: () => void }) {
+  const { setModelMode } = useOpsAuth();
+  const { create } = useWorkspaceSessions();
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [adminUsername, setAdminUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -467,6 +472,17 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         <div className="callout" role="status">
           {notice}
         </div>
+      )}
+
+      {data && (
+        <AdminModelShowcaseSection
+          data={data}
+          onLaunchDemoCompare={(query, mode) => {
+            setModelMode("compare");
+            create(query, mode);
+            onBack();
+          }}
+        />
       )}
 
       {data && canViewAnalytics && (

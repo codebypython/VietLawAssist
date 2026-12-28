@@ -735,12 +735,59 @@ def register_ops_routes(
         actor = _require_portal(request, PERM_VIEW_DASHBOARD)
         return {"authenticated": True, "actor": actor}
 
+    _BENCHMARK_SUMMARY: Dict[str, Any] = {
+        "7b": {
+            "label": "VietLaw 7B - Tiêu chuẩn",
+            "qa50_mean": 7.41,
+            "qa50_pass_pct": 50.0,
+            "eval140_pass_pct": 57.9,
+        },
+        "14b": {
+            "label": "VietLaw 14B - Chuyên sâu",
+            "qa50_mean": 9.45,
+            "qa50_pass_pct": 92.0,
+            "eval140_pass_pct": 90.0,
+            "inherit_pass": "10/10",
+            "hallucinations": 0,
+        },
+        "retrieval": {
+            "hit_at_5_pct": 96.3,
+            "abstain_f1": 1.0,
+        },
+        "beta": {
+            "models": ["VietLaw 3B - beta", "VietLaw 7B - beta"],
+            "method": "QLoRA r=16",
+            "prompt_format": "Chuẩn 4 mục (nhóm PBL6)",
+        },
+    }
+
+    def _safe_feedback_summary() -> Dict[str, int]:
+        s_store = getattr(fastapi_app.state, "session_store", None)
+        if s_store is not None and hasattr(s_store, "get_feedback_summary"):
+            try:
+                raw = s_store.get_feedback_summary() or {}
+                return {
+                    "total": int(raw.get("total", 0)),
+                    "positive": int(raw.get("positive", 0)),
+                    "negative": int(raw.get("negative", 0)),
+                }
+            except Exception:
+                pass
+        return {"total": 0, "positive": 0, "negative": 0}
+
+    @fastapi_app.get("/api/v1/admin/feedback-summary", tags=["AdminOps"])
+    async def admin_feedback_summary(request: Request) -> Dict[str, Any]:
+        _require_portal(request, PERM_VIEW_DASHBOARD)
+        return {"feedback_summary": _safe_feedback_summary()}
+
     @fastapi_app.get("/api/v1/admin/dashboard", tags=["AdminOps"])
     async def admin_dashboard(request: Request) -> Dict[str, Any]:
         actor = _require_portal(request, PERM_VIEW_DASHBOARD)
         perms = set(actor.get("permissions") or [])
         dash = ops_store.get_dashboard_data()
         dash["actor"] = actor
+        dash["feedback_summary"] = _safe_feedback_summary()
+        dash["benchmark"] = _BENCHMARK_SUMMARY
         if PERM_MANAGE_ALL_MODELS not in perms and PERM_VIEW_ANALYTICS not in perms:
             dash["custom_models"] = [
                 m for m in dash.get("custom_models", [])
