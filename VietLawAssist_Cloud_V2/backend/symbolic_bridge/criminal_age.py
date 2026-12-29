@@ -108,6 +108,61 @@ _AGE_PENALTY_CEILING_LIST = re.compile(
 )
 
 
+def _is_barehanded_art134_clause1(low: str) -> bool:
+    """Detect simple intentional injury (11-30%, bare-handed, no aggravating factors) -> Clause 1 Art 134."""
+    pcts = [int(m.group(1)) for m in re.finditer(r"\b(\d{1,2})\s*%", low)]
+    if not pcts or any(p < 11 or p > 30 for p in pcts):
+        return False
+    has_no_weapon = bool(
+        re.search(
+            r"\b(?:không\s+(?:có|dùng|sử\s+dụng)\s+hung\s+khí(?:\s+nguy\s+hiểm)?|"
+            r"(?:bằng\s+)?tay\s+chân\s+không|dùng\s+tay\s+không|không\s+có\s+tình\s+tiết\s+định\s+khung)\b",
+            low,
+        )
+    )
+    if not has_no_weapon:
+        return False
+    aggravating = re.search(
+        r"\b(?:a[\-\s]?xít|axit|hóa\s+chất|có\s+tính\s+chất\s+côn\s+đồ|côn\s+đồ|có\s+tổ\s+chức|"
+        r"thuê\s+gây\s+thương\s+tích|làm\s+chết\s+người|từ\s+31%|từ\s+61%)\b",
+        low,
+    )
+    return aggravating is None
+
+
+def _build_civil_liability_anchor(low: str, age_years: float) -> Optional[Dict[str, Any]]:
+    """Build BLDS 2015 Art 586 civil compensation guidance when the query asks about civil liability."""
+    if not re.search(r"\b(?:trách\s+nhiệm\s+dân\s+sự|bồi\s+thường(?:\s+thiệt\s+hại)?|dân\s+sự)\b", low):
+        return None
+    if age_years < 15:
+        clause = 2
+        rule_vi = (
+            "Người chưa đủ 15 tuổi gây thiệt hại thì cha, mẹ phải bồi thường toàn bộ thiệt hại; "
+            "nếu tài sản của cha, mẹ không đủ mà con chưa thành niên có tài sản riêng thì lấy tài sản đó "
+            "để bồi thường phần còn thiếu (Khoản 2 Điều 586 BLDS 2015)."
+        )
+    elif age_years < 18:
+        clause = 2
+        rule_vi = (
+            "Người từ đủ 15 tuổi đến dưới 18 tuổi gây thiệt hại thì phải bồi thường bằng tài sản của mình; "
+            "nếu không đủ tài sản để bồi thường thì cha, mẹ phải bồi thường phần còn thiếu bằng tài sản của mình "
+            "(Khoản 2 Điều 586 BLDS 2015)."
+        )
+    else:
+        clause = 1
+        rule_vi = (
+            "Người từ đủ 18 tuổi trở lên có năng lực hành vi dân sự đầy đủ phải tự bồi thường thiệt hại "
+            "do mình gây ra (Khoản 1 Điều 586 BLDS 2015)."
+        )
+    return {
+        "article": "BLDS2015_D586",
+        "clause": clause,
+        "citation": f"Khoản {clause} Điều 586 Bộ luật Dân sự 2015",
+        "age_years": age_years,
+        "rule_vi": rule_vi,
+    }
+
+
 def _extract_age_penalty_options(text: str, *, rules: Tuple[int, ...] = ()) -> _AgePenaltyOptions:
     references = [
         match for match in _AGE_ARTICLE_REFERENCE.finditer(text)
@@ -258,6 +313,8 @@ def extract_criminal_age_from_query(
                     if isinstance(ref.clause_number, str):
                         raise IncompleteLegalFacts("khoản Bộ luật Hình sự áp dụng và mức cao nhất của khung hình phạt")
                     offense_clause = ref.clause_number
+    if offense_article == 134 and offense_clause is None and _is_barehanded_art134_clause1(low):
+        offense_clause = 1
     if offense_article in ART_12_CLAUSE_2_CATALOG:
         offense_name = ART_12_CLAUSE_2_CATALOG[offense_article].official_name
     if offense_article is None and offense_name == clean_q:
@@ -624,6 +681,14 @@ def run_criminal_age_verification(
     catalog_labels = [
         f"Điều {art} ({entry.official_name})" for art, entry in sorted(ART_12_CLAUSE_2_CATALOG.items())
     ]
+    civil_anchor = _build_civil_liability_anchor(clean_q.lower(), res.age_years)
+    final_articles = list(res.applicable_articles)
+    if civil_anchor and civil_anchor["citation"] not in final_articles:
+        final_articles.append(civil_anchor["citation"])
+    v2_dump = res.model_dump(mode="json")
+    if civil_anchor:
+        v2_dump["civil_liability_anchor"] = civil_anchor
+        v2_dump["applicable_articles"] = final_articles
     return {
         "normalized_query": clean_q,
         "extracted_dob": dob_iso,
@@ -644,15 +709,18 @@ def run_criminal_age_verification(
             if res.liable_for_criminal_responsibility
             else "Điều kiện tuổi: không đáp ứng đối với tội danh và khung đã nêu"
         ),
-        "citation": "; ".join(res.applicable_articles),
+        "citation": "; ".join(final_articles),
         "in_art_12_clause_2_catalog": res.in_art_12_clause_2_catalog,
         "art_417_applied": res.art_417_applied,
-        "applicable_articles": res.applicable_articles,
+        "applicable_articles": final_articles,
         "clause_2_article_12_catalog": catalog_labels,
         "classification_basis": basis,
-        "solution_text": " ".join(filter(None, (basis, res.reasoning_summary, supplemental_note))),
+        "solution_text": " ".join(
+            filter(None, (basis, res.reasoning_summary, supplemental_note, civil_anchor["rule_vi"] if civil_anchor else ""))
+        ),
         **({"penalty_classification": proof, "penalty_note": supplemental_note} if proof else {}),
-        "v2_result": res.model_dump(mode="json"),
+        **({"civil_liability_anchor": civil_anchor} if civil_anchor else {}),
+        "v2_result": v2_dump,
     }
 
 

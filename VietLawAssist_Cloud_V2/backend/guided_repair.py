@@ -84,6 +84,40 @@ def extract_tf_verdict(text: str) -> Optional[str]:
     return None
 
 
+def _filter_ambiguous_known_law_citations(
+    citations: List[Dict[str, Any]],
+    store: CorpusStore,
+    allowed_doc_ids: Optional[List[str]],
+    text: str,
+) -> List[str]:
+    """Keep unverified labels while never flagging AMBIGUOUS_REFERENCE when the law is already established."""
+    from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
+
+    known_laws: set[str] = {
+        doc_id.split("_", 1)[0]
+        for doc_id in (allowed_doc_ids or [])
+        if isinstance(doc_id, str) and "_" in doc_id
+    }
+    if text:
+        known_laws.update(parse_legal_query(text).mentioned_laws)
+
+    unverified: List[str] = []
+    for cit in citations:
+        if cit.get("verified"):
+            continue
+        if cit.get("reason") == "AMBIGUOUS_REFERENCE" and known_laws:
+            art_num = cit.get("article_number")
+            if art_num is not None and any(
+                store.exact_article_lookup(law, art_num, clause_number=cit.get("clause_number"))
+                for law in known_laws
+            ):
+                continue
+        label = cit.get("label")
+        if label:
+            unverified.append(str(label))
+    return unverified
+
+
 def inspect_answer_defects(
     answer: str,
     *,
@@ -98,10 +132,22 @@ def inspect_answer_defects(
 ) -> Dict[str, Any]:
     """Detect citation hallucinations, CJK/repetition leaks, and barem-structure defects in a draft answer."""
     text = (answer or "").strip()
-    audit = audit_citations_against_corpus(text, store)
+    allowed_set = set(allowed_doc_ids) if allowed_doc_ids else None
+    audit = audit_citations_against_corpus(
+        text,
+        store,
+        allowed_doc_ids=allowed_set,
+        allow_corpus_expansion=True,
+    )
     guardrail = audit.get("guardrail") or {}
+    raw_unverified = _filter_ambiguous_known_law_citations(
+        list(guardrail.get("citations") or []),
+        store,
+        allowed_doc_ids,
+        text,
+    )
     unverified_citations: List[str] = _filter_user_doc_citations(
-        list(guardrail.get("unverified_citations") or []),
+        raw_unverified,
         user_provided_text,
     )
 
@@ -402,6 +448,7 @@ def sanitize_unverified_citations_with_report(
     answer: str,
     store: CorpusStore,
     *,
+    allowed_doc_ids: Optional[List[str]] = None,
     user_provided_text: Optional[str] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Deterministic final safety net returning cleaned text and a structured change report."""
@@ -412,9 +459,21 @@ def sanitize_unverified_citations_with_report(
     if cjk_chars_removed > 0:
         text = _CJK_CHAR_RE.sub("", text)
         text = re.sub(r"[ \t]{2,}", " ", text).strip()
-    audit = audit_citations_against_corpus(text, store)
+    allowed_set = set(allowed_doc_ids) if allowed_doc_ids else None
+    audit = audit_citations_against_corpus(
+        text,
+        store,
+        allowed_doc_ids=allowed_set,
+        allow_corpus_expansion=True,
+    )
+    raw_unverified = _filter_ambiguous_known_law_citations(
+        list((audit.get("guardrail") or {}).get("citations") or []),
+        store,
+        allowed_doc_ids,
+        text,
+    )
     unverified = _filter_user_doc_citations(
-        list((audit.get("guardrail") or {}).get("unverified_citations") or []),
+        raw_unverified,
         user_provided_text,
     )
     if not unverified:
@@ -474,12 +533,14 @@ def sanitize_unverified_citations(
     answer: str,
     store: CorpusStore,
     *,
+    allowed_doc_ids: Optional[List[str]] = None,
     user_provided_text: Optional[str] = None,
 ) -> Tuple[str, List[str]]:
     """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations & stray CJK."""
     cleaned, report = sanitize_unverified_citations_with_report(
         answer,
         store,
+        allowed_doc_ids=allowed_doc_ids,
         user_provided_text=user_provided_text,
     )
     return cleaned, list(report["unverified_citations_removed"])

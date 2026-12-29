@@ -1981,6 +1981,7 @@ def build_chat_router(
                         sanitized_text, _removed = sanitize_unverified_citations(
                             base_text,
                             store,
+                            allowed_doc_ids=[d.doc_id for d in bundle.evidence],
                             user_provided_text=(req.message if bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT" else None),
                         )
                         if sanitized_text and len(sanitized_text) >= 120:

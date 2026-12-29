@@ -272,6 +272,12 @@ _MC_LINE_RE = re.compile(r"^(?:[A-D]|[a-d])[.)]\s+")
 _EXPLICIT_Q_PREFIX_RE = re.compile(r"^(?:câu(?:\s+hỏi)?\s+\d+|bài(?:\s+tập)?\s+\d+|\d+[.)]|[a-d][.)])\s+", re.IGNORECASE)
 
 
+_COMPARE_PREFIX_RE = re.compile(
+    r"^(?:hãy\s+)?(?:so\s+sánh|phân\s+biệt)\s+(?P<a>.+?)\s+(?:với|và)\s+(?P<b>.+?)(?:[.,;?]|$)",
+    re.IGNORECASE,
+)
+
+
 def split_independent_questions(query: str) -> List[str]:
     """Split multi-question prompts into independent sub-questions (capped at 6)."""
     raw = (query or "").strip()
@@ -287,6 +293,38 @@ def split_independent_questions(query: str) -> List[str]:
     prefixed_lines = [ln for ln in lines if _EXPLICIT_Q_PREFIX_RE.match(ln) and len(ln) >= 12]
     if len(qmark_lines) >= 2 or len(prefixed_lines) >= 2:
         return [ln for ln in lines if len(ln) >= 8][:6]
+    return [raw]
+
+
+def split_retrieval_subqueries(query: str) -> List[str]:
+    """Split comparison and multi-clause scenario queries into focused retrieval sub-queries."""
+    raw = (query or "").strip()
+    if not raw:
+        return []
+    explicit = split_independent_questions(raw)
+    if len(explicit) >= 2:
+        return explicit
+
+    cmp_m = _COMPARE_PREFIX_RE.match(raw)
+    if cmp_m:
+        part_a = cmp_m.group("a").strip(" ,;.")
+        part_b = cmp_m.group("b").strip(" ,;.")
+        if len(part_a) >= 8 and len(part_b) >= 8:
+            return [part_a, part_b]
+
+    # Split multi-sentence scenarios or compound clauses joined by strong conjunctions
+    clauses: List[str] = []
+    for sent in re.split(r"(?<=[.!?])\s+", raw):
+        sent = sent.strip()
+        if not sent:
+            continue
+        sub_parts = re.split(r"\s*(?:;\s*|,\s*(?:đồng\s+thời|mặt\s+khác)\s+)", sent, flags=re.IGNORECASE)
+        for sp in sub_parts:
+            sp = sp.strip()
+            if len(sp) >= 18:
+                clauses.append(sp)
+    if len(clauses) >= 2:
+        return clauses[:4]
     return [raw]
 
 

@@ -99,28 +99,94 @@ def _recognized_delay(query: str, notice, deceased: str) -> bool:
     )
 
 
+def _extract_opening_ymd(query: str, deceased: str) -> tuple[int, int | None, int | None] | None:
+    """Extract (year, month, day) for the decedent's opening date, supporting month/year phrasing."""
+    openings = {m.event_date for m in _notices(query, deceased) if m.event_date is not None}
+    if len(openings) == 1:
+        d = next(iter(openings))
+        return (d.year, d.month, d.day)
+    if len(openings) > 1:
+        raise DeathOrderUnclear(f"ngày qua đời duy nhất của {deceased} để xác định thời điểm mở thừa kế")
+
+    ym_patterns = (
+        re.compile(
+            rf"(?<![\w-]){re.escape(deceased)}(?![\w-])\s*[,(:]?\s*(?:(?:nay|đã|vừa|cũng|đều)\s+)*{_DEATH}"
+            r"\s*,?\s*(?:vào\s+)?tháng\s+(?P<m>\d{1,2})(?:\s+năm\s+|/)(?P<y>\d{4})\b",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:vào\s+)?tháng\s+(?P<m>\d{1,2})(?:\s+năm\s+|/)(?P<y>\d{4})\s*[, ]*(?:thì\s+)?"
+            rf"(?:(?:ông|bà|anh|chị)\s+)?{re.escape(deceased)}(?![\w-])\s*[,(:]?\s*(?:(?:nay|đã|vừa|cũng|đều)\s+)*{_DEATH}",
+            re.IGNORECASE,
+        ),
+    )
+    ym_hits = {
+        (int(m["y"]), int(m["m"]), None)
+        for pat in ym_patterns
+        for m in pat.finditer(query)
+        if 1 <= int(m["m"]) <= 12
+    }
+    if len(ym_hits) == 1:
+        return next(iter(ym_hits))
+    if len(ym_hits) > 1:
+        raise DeathOrderUnclear(f"thời điểm qua đời duy nhất của {deceased} để xác định thời điểm mở thừa kế")
+    return None
+
+
 def age_at_opening(query: str, deceased: str | None, person: str) -> int | None:
-    """Calculate integer age on the first opening date, when both dates are stated."""
+    """Calculate integer age on the first opening date, supporting month/year opening and birth year."""
     if deceased is None:
         return None
+    opening_ymd = _extract_opening_ymd(query, deceased)
+    if opening_ymd is None:
+        return None
+
     birth_marker = re.compile(
         rf"(?<![\w-]){re.escape(person)}(?![\w-])\s*[,(:]?\s*(?:được\s+)?sinh(?:\s+ra)?\s+",
         re.IGNORECASE,
     )
-    matches = [parsed for m in birth_marker.finditer(query) if (parsed := _DATE.match(query[m.end():]))]
-    if not matches:
+    birth_ymds: set[tuple[int, int | None, int | None]] = set()
+    ym_birth_re = re.compile(r"^\s*tháng\s+(?P<m>\d{1,2})(?:\s+năm\s+|/)(?P<y>\d{4})(?!\d)", re.IGNORECASE)
+    y_birth_re = re.compile(r"^\s*năm\s+(?P<y>\d{4})(?!\d)", re.IGNORECASE)
+    for m in birth_marker.finditer(query):
+        tail = query[m.end():]
+        if parsed := _DATE.match(tail):
+            try:
+                d = _calendar_date(parsed)
+                birth_ymds.add((d.year, d.month, d.day))
+            except ValueError as exc:
+                raise DeathOrderUnclear(f"ngày sinh hợp lệ của {person}") from exc
+        elif ym := ym_birth_re.match(tail):
+            mo, yr = int(ym["m"]), int(ym["y"])
+            if not 1 <= mo <= 12:
+                raise DeathOrderUnclear(f"tháng sinh hợp lệ của {person}")
+            birth_ymds.add((yr, mo, None))
+        elif yr_m := y_birth_re.match(tail):
+            birth_ymds.add((int(yr_m["y"]), None, None))
+    if not birth_ymds:
         return None
-    try:
-        births = {_calendar_date(m) for m in matches}
-    except ValueError as exc:
-        raise DeathOrderUnclear(f"ngày sinh hợp lệ của {person}") from exc
-    openings = {m.event_date for m in _notices(query, deceased) if m.event_date is not None}
-    if not openings:
-        return None
-    if len(openings) != 1 or len(births) != 1:
+    if len(birth_ymds) != 1:
         raise DeathOrderUnclear(f"ngày sinh của {person} và ngày qua đời duy nhất của {deceased}")
-    born, opening = next(iter(births)), next(iter(openings))
-    age = opening.year - born.year - ((opening.month, opening.day) < (born.month, born.day))
+
+    by, bm, bd = next(iter(birth_ymds))
+    oy, om, od = opening_ymd
+    if bm is not None and bd is not None and om is not None and od is not None:
+        age = oy - by - ((om, od) < (bm, bd))
+    elif bm is not None and om is not None:
+        if om < bm:
+            age = oy - by - 1
+        elif om > bm:
+            age = oy - by
+        else:
+            if oy - by == 18 and (bd is not None or od is None):
+                raise DeathOrderUnclear(f"ngày sinh của {person} và ngày qua đời cụ thể của {deceased} để xác định tuổi thành niên")
+            age = oy - by
+    else:
+        diff = oy - by
+        if diff == 18:
+            raise DeathOrderUnclear(f"ngày sinh của {person} và ngày qua đời cụ thể của {deceased} để xác định tuổi thành niên")
+        age = diff - 1 if diff > 18 else diff
+
     if not 0 <= age <= 150:
         raise DeathOrderUnclear(f"tuổi và tư cách của {person} vào lúc mở thừa kế")
     return age

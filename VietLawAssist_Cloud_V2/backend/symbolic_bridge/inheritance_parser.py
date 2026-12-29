@@ -92,7 +92,7 @@ def _parse_vnd_amount(query: str, label_pattern: str) -> Optional[int]:
 
 
 _PERSON = r"[A-ZÀ-ỸĐ][\w-]*"
-_CHILD_QUALIFIER = (r"(?:chung|riêng|đẻ|ruột|nuôi|trai|gái|(?:(?:đã\s+)?thành niên|trưởng thành)"
+_CHILD_QUALIFIER = (r"(?:chung|riêng|đẻ|ruột|nuôi(?:\s+hợp\s+pháp)?|hợp pháp|trai|gái|(?:(?:đã\s+)?thành niên|trưởng thành)"
                     r"(?:\s+(?:có|không có)\s+khả năng lao động)?|chưa thành niên|cả|trưởng|út|đầu|"
                     r"duy nhất|thứ\s+(?:hai|ba|bốn|\d+))")
 _CHILD_PREFIX = r"(?:anh|chị|cháu|bé)"
@@ -160,40 +160,51 @@ _STANDALONE_SON_OR_DAUGHTER = re.compile(
 def _children_from_text(text: str) -> List[HeirNode]:
     # Use names within an explicitly enumerated group or immediately following a stated child relation.
     matches: List[Tuple[str, Optional[int], str]] = []
-    count_match = re.search(
-        rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+(?:người\s+)?con(?P<qualifiers>(?:\s+{_CHILD_QUALIFIER})*)"
-        r"(?:\s+là)?\s*)(?P<list>[^.;!?]+)",
-        text,
+    count_matches = list(
+        re.finditer(
+            rf"(?i:\b(?P<count>\d+|một|hai|ba|bốn)\s+(?:người\s+)?con(?P<qualifiers>(?:\s+{_CHILD_QUALIFIER})*)"
+            r"(?P<intro>\s+(?:tên\s+là|tên|là))?\s*)(?P<list>(?:(?!\b(?:\d+|một|hai|ba|bốn)\s+(?:người\s+)?con\b)[^.;!?])*)",
+            text,
+        )
     )
-    if count_match:
-        label = count_match["count"].lower()
-        count = int(label) if label.isdecimal() else _CHILD_COUNT[label]
-        group_text = count_match["list"].strip()
+    named_count_matches = []
+    for cm in count_matches:
+        group_text = cm["list"].strip()
         if re.match(r"^\([^()]+\)(?:\s|$)", group_text) and not group_text.startswith("( "):
             group_text = group_text[1:group_text.index(")")]
-        child_parts = re.split(r"\s*(?:,|\bvà\b)\s*(?![^()]*\))", group_text)
-        for part in child_parts[:count]:
-            child = _named_child(part)
-            if child:
+        child_parts = re.split(r"\s*(?:,|\bvà\b)\s*(?![^()]*\))", group_text) if group_text else []
+        parsed_parts = [c for c in (_named_child(p) for p in child_parts) if c is not None]
+        if cm["intro"] or parsed_parts:
+            named_count_matches.append((cm, group_text, child_parts))
+
+    if named_count_matches:
+        for count_match, group_text, child_parts in named_count_matches:
+            label = count_match["count"].lower()
+            count = int(label) if label.isdecimal() else _CHILD_COUNT[label]
+            group_matches: List[Tuple[str, Optional[int], str]] = []
+            for part in child_parts[:count]:
+                child = _named_child(part)
+                if child:
+                    group_matches.append(child)
+            if len(group_matches) != count:
+                raise IncompleteLegalFacts("danh sách tên của từng người con")
+            matches.extend(group_matches)
+            # A count scoped to sons or daughters does not exhaust a separately
+            # declared child of the other kind. Never treat an unqualified total
+            # as a subset when it conflicts with another explicit declaration.
+            counted_names = {name.casefold() for name, _, _ in group_matches}
+            genders = set(count_match["qualifiers"].casefold().split()) & {"trai", "gái"}
+            for declaration in _STANDALONE_SON_OR_DAUGHTER.finditer(text):
+                child = _named_child(declaration["person"])
+                if child is None or child[0].casefold() in counted_names:
+                    continue
+                opposite = "gái" if declaration["gender"].casefold() == "trai" else "trai"
+                if genders != {opposite} and len(named_count_matches) == 1:
+                    raise IncompleteLegalFacts("số lượng và danh sách đầy đủ của từng người con")
                 matches.append(child)
-        if len(matches) != count:
-            raise IncompleteLegalFacts("danh sách tên của từng người con")
-        # A count scoped to sons or daughters does not exhaust a separately
-        # declared child of the other kind. Never treat an unqualified total
-        # as a subset when it conflicts with another explicit declaration.
-        counted_names = {name.casefold() for name, _, _ in matches}
-        genders = set(count_match["qualifiers"].casefold().split()) & {"trai", "gái"}
-        for declaration in _STANDALONE_SON_OR_DAUGHTER.finditer(text):
-            child = _named_child(declaration["person"])
-            if child is None or child[0].casefold() in counted_names:
-                continue
-            opposite = "gái" if declaration["gender"].casefold() == "trai" else "trai"
-            if genders != {opposite}:
-                raise IncompleteLegalFacts("số lượng và danh sách đầy đủ của từng người con")
-            matches.append(child)
     else:
         child_relation = re.compile(
-            rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+là)?\s+)"
+            rf"(?i:\bcon(?:\s+{_CHILD_QUALIFIER})*(?:\s+(?:tên\s+là|tên|là))?\s+)"
             rf"(?P<person>(?:(?i:{_CHILD_PREFIX})\s+)?{_PERSON}(?:\s*\(\d{{1,2}}\s*tuổi[^)]*\))?)"
         )
         for match in child_relation.finditer(text):
@@ -575,7 +586,7 @@ def _opening_roster_owner(query: str, declared: set[str]) -> str | None:
 
 _OWNED_SPOUSE = re.compile(
     rf"(?:^|[.;!?]\s*)(?:(?i:con\s+(?:trai|gái)(?:\s+là)?)\s+)?"
-    rf"{_PERSON_TITLE}(?P<owner>{_PERSON})\s+(?i:có\s+(?:vợ|chồng)\s+là)\s+"
+    rf"{_PERSON_TITLE}(?P<owner>{_PERSON})\s+(?i:(?:có|và)\s+(?:vợ|chồng)\s+là)\s+"
     rf"{_PERSON_TITLE}(?P<name>{_PERSON})"
 )
 _OPENING_SPOUSE_PRONOUN = re.compile(
@@ -591,7 +602,7 @@ _FORMER_SPOUSE_DIVORCE = re.compile(
     rf"(?:^|[.;!?]\s*){_PERSON_TITLE}{_PERSON}\s*,\s*"
     rf"(?i:(?:vợ|chồng) cũ,\s*đã ly hôn)(?=[.;!?]|$)"
 )
-_UNQUALIFIED_SPOUSE = re.compile(rf"(?i:\b(?:vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+)?)(?P<name>{_PERSON})")
+_UNQUALIFIED_SPOUSE = re.compile(rf"(?i:\b(?:vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+|anh\s+|chị\s+)?)(?P<name>{_PERSON})")
 
 
 def _spouse_from_query(query: str) -> str | None:
@@ -1308,10 +1319,17 @@ def _read_will_for_estate(query: str) -> tuple[bool, bool, bool, str]:
             part = sentence[start:end].lstrip()
             if not part:
                 continue
-            named = _WILL_SENTENCE_SUBJECT.match(part)
-            pronoun = _WILL_PRONOUN.match(part)
-            possessor = _WILL_POSSESSOR.match(part)
-            background = _ESTATE_WITH_BACKGROUND.match(part)
+            subject_part = re.sub(
+                r"^(?:(?:vào|từ|khi|lúc)\s+)?(?:(?:ngày\s+\d{1,2}[/-]\d{1,2}[/-]\d{4})|"
+                r"(?:tháng\s+\d{1,2}(?:\s+năm\s+|/)\d{4})|(?:năm\s+\d{4}))\s*,?\s*(?:thì\s+)?",
+                "",
+                part,
+                flags=re.IGNORECASE,
+            )
+            named = _WILL_SENTENCE_SUBJECT.match(subject_part)
+            pronoun = _WILL_PRONOUN.match(subject_part)
+            possessor = _WILL_POSSESSOR.match(subject_part)
+            background = _ESTATE_WITH_BACKGROUND.match(subject_part)
             if background:
                 speaker = (background["name"].casefold(), background["title"].casefold())
             elif net_subject := _NAMED_NET_DECLARATION.match(part):
@@ -1841,6 +1859,65 @@ _COUNT_ONLY_CONFLICT = re.compile(
 )
 
 
+_UNNAMED_JOINT_CHILDREN_RE = re.compile(
+    r"\b(?:có|để lại)\s+(?P<count>\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+"
+    r"(?:người\s+)?con(?:\s+(?:chung|đẻ|ruột))?(?:\s*\((?P<details>[^)]*)\))?"
+    r"(?=\s*(?:[,.;!?]|$))",
+    re.IGNORECASE,
+)
+
+
+_UNNAMED_CHILD_CONFLICT = re.compile(
+    r"\b(?:tranh chấp|thế vị|người thừa kế mới|từ chối|không đủ điều kiện|không được quyền hưởng|"
+    r"(?:chết|mất|qua đời)\s+(?:trước|cùng|sau)|(?:con|cháu)\s+"
+    r"(?:(?:đẻ|ruột|nuôi|trai|gái|cả|út)\s+)?(?:là|tên)\s+)",
+    re.IGNORECASE,
+)
+
+
+def _unnamed_joint_children(
+    query: str,
+    *,
+    no_will: bool,
+    has_descendant_groups: bool,
+    existing_children: List[HeirNode],
+) -> List[HeirNode]:
+    """Generate Con chung 1..N placeholders when total child count is explicit and unambiguous."""
+    if existing_children or has_descendant_groups:
+        return []
+    matches = list(_UNNAMED_JOINT_CHILDREN_RE.finditer(query))
+    if len(matches) != 1:
+        return []
+    m = matches[0]
+    details = (m["details"] or "").lower()
+    if not no_will and not re.search(r"\b(?:thành niên|trưởng thành|đủ điều kiện)\b", details):
+        return []
+    remaining = query[:m.start()] + query[m.end():]
+    if _UNNAMED_CHILD_CONFLICT.search(remaining):
+        return []
+    if any(
+        _OPEN_ROSTER.search(clause) and _UNCERTAIN_RELATIVE.search(clause)
+        for clause in re.split(r"[.!?;\n]", remaining)
+    ):
+        return []
+    raw_count = m["count"].casefold()
+    count = int(raw_count) if raw_count.isdecimal() else _COUNT_ONLY_WORDS.get(raw_count)
+    if count is None or not 1 <= count <= 20:
+        return []
+    is_minor = "chưa thành niên" in details
+    is_incapable = "mất khả năng lao động" in details or "không có khả năng lao động" in details
+    return [
+        HeirNode(
+            id=f"unnamed_joint_child_{i}",
+            name=f"Con chung {i}",
+            relation=HeirRelation.CHILD,
+            is_minor=is_minor,
+            is_incapable_of_work=is_incapable,
+        )
+        for i in range(1, count + 1)
+    ]
+
+
 def _closed_unnamed_roster(query: str) -> list[HeirNode]:
     matches = list(_COUNT_ONLY_CHILDREN.finditer(query))
     if not matches:
@@ -2064,6 +2141,13 @@ def extract_inheritance_state_from_query(
     if anonymous_children and (heirs or descendant_groups):
         raise IncompleteLegalFacts(_INTESTATE_ROSTER_FIELD)
     direct_children = anonymous_children or _children_from_text(_PARENT_CHILDREN.sub(" ", clean_q))
+    if not direct_children:
+        direct_children = _unnamed_joint_children(
+            clean_q,
+            no_will=no_will,
+            has_descendant_groups=bool(descendant_groups),
+            existing_children=direct_children,
+        )
     heirs.extend(direct_children)
     _attach_representative_children(descendant_groups, heirs)
     named_children = {child.name.casefold() for child in _descendants(direct_children)}

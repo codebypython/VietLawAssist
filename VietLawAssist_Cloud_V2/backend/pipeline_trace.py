@@ -552,6 +552,7 @@ async def run_pipeline_trace(
                     sanitized, san_report = sanitize_unverified_citations_with_report(
                         final_ans,
                         store,
+                        allowed_doc_ids=allowed_ids,
                         user_provided_text=user_doc_text,
                     )
                     san_ms = round((time.perf_counter() - t_san0) * 1000.0, 2)
@@ -626,7 +627,12 @@ async def run_pipeline_trace(
                     }
 
             t_guard_ms = (time.perf_counter() - t_guard0) * 1000.0
-            audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
+            audit = audit_citations_against_corpus(
+                final_ans,
+                store,
+                allowed_doc_ids=set(allowed_ids) if allowed_ids else None,
+                allow_corpus_expansion=True,
+            )["guardrail"]
             citations = list(audit.get("citations") or [])
             defect_cnt = len(initial_issues) if initial_issues else (
                 len(defects.get("unverified_citations") or []) + len(defects.get("barem_issues") or [])

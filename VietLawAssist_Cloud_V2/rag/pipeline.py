@@ -37,7 +37,12 @@ from VietLawAssist_Cloud_V2.rag.legal_topics import (
 )
 from VietLawAssist_Cloud_V2.rag.qppl_comparison import reward_contrast
 from VietLawAssist_Cloud_V2.rag.query_expansion import expand_legal_concepts
-from VietLawAssist_Cloud_V2.rag.query_parser import ParsedQuery, parse_legal_query, split_independent_questions
+from VietLawAssist_Cloud_V2.rag.query_parser import (
+    ParsedQuery,
+    parse_legal_query,
+    split_independent_questions,
+    split_retrieval_subqueries,
+)
 from VietLawAssist_Cloud_V2.rag.reranker import CrossEncoderReranker
 
 # Mode-aware minimum source balance in top-k final context when available
@@ -106,6 +111,8 @@ def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
         targets.extend(("BLLD2019_D14", "BLLD2019_D18"))
     if any(kw in norm_ascii for kw in ("ky luat lao dong", "sa thai", "khien trach", "cach chuc")):
         targets.append("BLLD2019_D124")
+    if any(kw in norm_ascii for kw in ("duoi viec", "don phuong cham dut", "cham dut hop dong lao dong", "khong bao truoc")):
+        targets.extend(("BLLD2019_D36", "BLLD2019_D41"))
     if any(kw in norm_ascii for kw in ("chua du 15 tuoi", "duoi 15 tuoi")) and any(
         kw in norm_ascii for kw in ("lao dong", "viec lam", "hop dong", "tuyen dung")
     ):
@@ -116,6 +123,8 @@ def _topic_targeted_articles(norm_ascii: str) -> Tuple[str, ...]:
         targets.append("BLHS2015_D178")
     if any(kw in norm_ascii for kw in ("khong cuu giup", "tinh trang nguy hiem den tinh mang")):
         targets.append("BLHS2015_D132")
+    if any(kw in norm_ascii for kw in ("tam giu phuong tien", "giam xe", "nong do con")):
+        targets.append("XLVPHC2012_D125")
     return tuple(dict.fromkeys(targets))
 
 
@@ -135,8 +144,8 @@ def _multi_domain_supplements(parsed: ParsedQuery) -> Tuple[Tuple[str, str], ...
 
     # Juvenile injury / damage -> criminal age + civil parental compensation (Điều 585, 586 BLDS)
     if (
-        any(kw in t for kw in ("tuoi", "chua thanh nien", "13 tuoi", "14 tuoi", "15 tuoi"))
-        and any(kw in t for kw in ("danh", "thuong tich", "ton hai", "boi thuong", "suc khoe"))
+        re.search(r"\b(?:tuoi|chua thanh nien|13 tuoi|14 tuoi|15 tuoi)\b", t)
+        and re.search(r"\b(?:danh(?!\s+gia)|thuong tich|ton hai|boi thuong|suc khoe|vien phi)\b", t)
     ):
         supps.extend([("BLDS2015_D586", "article"), ("BLDS2015_D585", "article")])
 
@@ -168,13 +177,15 @@ def _multi_domain_supplements(parsed: ParsedQuery) -> Tuple[Tuple[str, str], ...
 
     # Concealing / non-reporting crime (Điều 18, 19, 389, 390 BLHS)
     if any(kw in t for kw in ("che giau toi pham", "khong to giac toi pham")) or (
-        any(kw in t for kw in ("cho trốn", "tro tron", "tron len bien gioi", "im lang khong bao cong an", "chay ve nha ke het"))
+        any(kw in t for kw in ("cho tron", "tro tron", "tron len bien gioi", "im lang khong bao cong an", "chay ve nha ke het"))
     ):
         supps.extend([("BLHS2015_D18", "article"), ("BLHS2015_D19", "article"), ("BLHS2015_D389", "article"), ("BLHS2015_D390", "article")])
 
     # Retroactive / increased administrative penalty principle (Điều 152, 156 VBQPPL 2015)
-    if any(kw in t for kw in ("nghi dinh moi nang muc phat", "nguyen tac ap dung vbqppl", "hieu luc tro ve truoc", "hieu luc hoi to")):
+    if any(kw in t for kw in ("nghi dinh moi nang muc phat", "nguyen tac ap dung vbqppl", "hieu luc tro ve truoc", "hieu luc hoi to", "ap dung van ban quy pham")):
         supps.extend([("VBQPPL2015_D152", "article"), ("VBQPPL2015_D156", "article")])
+    if "van ban quy pham phap luat" in t and any(kw in t for kw in ("van ban ap dung phap luat", "van ban ca biet")):
+        supps.extend([("VBQPPL2015_D4", "article"), ("TB_CH02_2.3.1_2.3.3", "textbook")])
 
     # Bodily injury percentage + VPPL 4 elements (Điều 134 BLHS + Điều 584 BLDS + TB_CH05_5.1_5.2)
     if any(kw in t for kw in ("ty le ton thuong co the", "gay thuong tich")) and any(kw in t for kw in ("cau thanh vi pham", "4 yeu to", "vppl")):
@@ -185,16 +196,50 @@ def _multi_domain_supplements(parsed: ParsedQuery) -> Tuple[Tuple[str, str], ...
         supps.extend([("BLHS2015_D23", "article"), ("BLDS2015_D595", "article"), ("BLDS2015_D584", "article")])
 
     # Force majeure (sự kiện bất khả kháng — Điều 156 BLDS + Điều 584 BLDS)
-    if any(kw in t for kw in ("su kien bat kha khang", "bao lu", "sat lo")):
+    if any(kw in t for kw in ("su kien bat kha khang", "bat kha khang", "bao lu", "sat lo")):
         supps.extend([("BLDS2015_D156", "article"), ("BLDS2015_D584", "article")])
 
     # Minor civil transaction (15-17 years old — Điều 19, 20, 21, 117 BLDS)
-    if any(kw in t for kw in ("16 tuoi", "17 tuoi", "chua du 18 tuoi")) and any(kw in t for kw in ("giao dich", "hop dong", "mua tra gop")):
+    if any(kw in t for kw in ("15 tuoi", "16 tuoi", "17 tuoi", "chua du 18 tuoi")) and any(kw in t for kw in ("giao dich", "hop dong", "mua tra gop")):
         supps.extend([("BLDS2015_D21", "article"), ("BLDS2015_D19", "article"), ("BLDS2015_D20", "article"), ("BLDS2015_D117", "article")])
 
     # Loan default (vay tiền không chịu trả / lãi chậm trả — Điều 463, 466, 357 BLDS)
     if any(kw in t for kw in ("vay tien", "giay tay")) and any(kw in t for kw in ("khong chiu tra", "chay i", "tra goc va lai", "cham tra")):
         supps.extend([("BLDS2015_D463", "article"), ("BLDS2015_D466", "article"), ("BLDS2015_D357", "article")])
+
+    # Marital separate / common property (HNGD2014_D33, D43 + BLDS2015_D457)
+    if any(kw in t for kw in ("trong thoi ky hon nhan", "truoc khi cuoi", "ly hon")) and any(kw in t for kw in ("tang cho rieng", "tang rieng", "chia doi", "tai san rieng", "tai san chung")):
+        supps.extend([("HNGD2014_D43", "article"), ("HNGD2014_D33", "article")])
+
+    # Sham transaction (giao dịch giả tạo hai giá — BLDS2015_D124)
+    if any(kw in t for kw in ("hai gia", "giao dich gia tao", "gia tao")):
+        supps.append(("BLDS2015_D124", "article"))
+
+    # Reclaiming property / theft / borrowing (BLDS2015_D166/167/168, D494/589, BLHS2015_D173)
+    if any(kw in t for kw in ("doi lai xe", "doi lai tai san", "dong san", "bat dong san")) and any(kw in t for kw in ("ban", "chiem huu", "ngay tinh", "khong dang ky")):
+        supps.extend([("BLDS2015_D166", "article"), ("BLDS2015_D167", "article"), ("BLDS2015_D168", "article")])
+    if any(kw in t for kw in ("muon", "cho muon")) and any(kw in t for kw in ("lam mat", "hu hong", "khong tra", "cam do")):
+        supps.extend([("BLDS2015_D494", "article"), ("BLDS2015_D589", "article")])
+    if any(kw in t for kw in ("lay trom", "trom cap")) and any(kw in t for kw in ("boi thuong", "nhan vien", "cong ty", "sa thai")):
+        supps.extend([("BLHS2015_D173", "article"), ("BLDS2015_D584", "article")])
+
+    # Legal entity / environmental tort liability (BLDS2015_D74, D584, D602)
+    if any(kw in t for kw in ("xa nuoc thai", "o nhiem", "phap nhan")) and any(kw in t for kw in ("boi thuong", "thiet hai", "ca chet", "ca nuoi")):
+        supps.extend([("BLDS2015_D74", "article"), ("BLDS2015_D584", "article"), ("BLDS2015_D602", "article")])
+
+    # Matrimonial common property + inheritance (HNGD2014_D33 + BLDS2015_D651 / D644)
+    if (
+        any(kw in t for kw in ("tai san chung", "khoi tai san chung"))
+        and any(kw in t for kw in ("vo chong", "la vo", "vo la", "chong la"))
+        and any(kw in t for kw in ("thua ke", "di san", "di chuc", "qua doi", "chet"))
+    ):
+        supps.extend([("HNGD2014_D33", "article"), ("BLDS2015_D651", "article")])
+        if "di chuc" in t:
+            supps.append(("BLDS2015_D644", "article"))
+
+    # Deposit vs advance payment in sale contract (BLDS2015_D328 + D430)
+    if any(kw in t for kw in ("dat coc", "tien dat coc")) and any(kw in t for kw in ("chuyen truoc", "tra truoc", "mua ban", "lo dat")):
+        supps.extend([("BLDS2015_D328", "article"), ("BLDS2015_D430", "article")])
 
     # State forms theory (hình thức nhà nước, chính thể — TB_CH01_1.1.4_1.1.5_1.1.6)
     if "hinh thuc nha nuoc" in t and any(kw in t for kw in ("chinh the", "quan chu", "cong hoa")):
@@ -897,6 +942,17 @@ class RAGPipelineV2:
                 candidates.setdefault(doc_id, doc)
                 rubric_ids.add(doc_id)
 
+        # Protect cross-domain supplements in rubric_ids for scenario/comparison/criminal-age modes
+        # (For CRIMINAL_AGE, only protect BLDS2015_D585/586 when civil compensation is actually asked.)
+        asks_civil_comp = bool(re.search(r"\b(?:boi thuong|trach nhiem dan su|vien phi|den)\b", parsed.normalized_ascii))
+        if mode not in {ArchetypeMode.QHPL_STRUCTURE, ArchetypeMode.VPPL_ELEMENTS, ArchetypeMode.TRUE_FALSE}:
+            for s_id, s_type in supp_pairs:
+                if s_id in {d.doc_id for d in fts_combined}:
+                    if s_id in ("BLDS2015_D585", "BLDS2015_D586") and mode == ArchetypeMode.CRIMINAL_AGE and not asks_civil_comp:
+                        continue
+                    if s_type == "article" or not any(st == "article" for _, st in supp_pairs):
+                        rubric_ids.add(s_id)
+
         # Multi-question per-sub-question retrieval (preserves 1-turn = 1-GPU-call)
         sub_qs = split_independent_questions(query)
         if len(sub_qs) >= 2:
@@ -922,6 +978,39 @@ class RAGPipelineV2:
                     rubric_ids.add(doc.doc_id)
             if top_k is None:
                 k = max(k, min(10, 2 * len(sub_qs) + 2))
+        else:
+            clause_qs = split_retrieval_subqueries(query)
+            if (
+                len(clause_qs) >= 2
+                and not parsed.out_of_corpus_law_mentioned
+                and mode not in {
+                    ArchetypeMode.TRUE_FALSE,
+                    ArchetypeMode.VPPL_ELEMENTS,
+                    ArchetypeMode.QPPL_STRUCTURE,
+                    ArchetypeMode.QHPL_STRUCTURE,
+                }
+            ):
+                for cq in clause_qs:
+                    sub_parsed = parse_legal_query(cq, mode=mode)
+                    sub_hits = []
+                    for doc_id in _topic_targeted_articles(sub_parsed.normalized_ascii):
+                        doc = self.store.get_doc_by_id(doc_id, doc_type="article")
+                        if doc is not None and doc.is_active:
+                            sub_hits.append(doc)
+                    fts_sub = self.store.search_fts_articles(
+                        sub_parsed.normalized_nfc,
+                        top_k=3,
+                        include_inactive=sub_parsed.include_inactive_laws,
+                    )
+                    seen_sub = {d.doc_id for d in sub_hits}
+                    sub_hits.extend(d for d in fts_sub if d.doc_id not in seen_sub)
+                    if mode in _TEXTBOOK_HEAVY_MODES:
+                        tb_sub = self.store.search_fts_textbook(sub_parsed.normalized_nfc, top_k=2)
+                        sub_hits.extend(d for d in tb_sub if d.doc_id not in seen_sub)
+                    for rank_sub, doc in enumerate(sub_hits[:3], start=1):
+                        if doc.doc_id not in candidates:
+                            candidates[doc.doc_id] = doc
+                        candidates[doc.doc_id].rrf_score += 0.5 / (self.rrf_k + rank_sub)
 
         fts_art_ranked = sorted(
             [d for d in fts_combined if d.doc_type == "article"],

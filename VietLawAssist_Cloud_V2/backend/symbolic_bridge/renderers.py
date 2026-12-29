@@ -225,13 +225,16 @@ def _render_criminal_age(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         f"**Tuổi:** {age_fact}",
         f"**Phân loại theo Điều 9 BLHS 2015:** Tội phạm {severity}. {data['classification_basis']}",
         f"**Đối chiếu Điều 12 BLHS 2015.** {age_reasons}",
-        "**Căn cứ:** " + "; ".join(citations) + ".",
     ]
+    if data.get("civil_liability_anchor"):
+        lines.append(f"**Trách nhiệm dân sự (bồi thường thiệt hại):** {data['civil_liability_anchor']['rule_vi']}")
+    lines.append("**Căn cứ:** " + "; ".join(citations) + ".")
     if data.get("penalty_classification"):
         lines.insert(2, data["penalty_note"])
     return "\n\n".join(lines), {
         "mode": ArchetypeMode.CRIMINAL_AGE.value,
         **({"penalty_classification": data["penalty_classification"]} if "penalty_classification" in data else {}),
+        **({"civil_liability_anchor": data["civil_liability_anchor"]} if "civil_liability_anchor" in data else {}),
         "status": "VERIFIED",
         "subject_name": outcome["subject_name"],
         "age_years": outcome["age_years"],
