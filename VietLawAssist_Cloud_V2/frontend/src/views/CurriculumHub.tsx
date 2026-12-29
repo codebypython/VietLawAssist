@@ -115,7 +115,8 @@ export default function CurriculumHub({
                   : "Chọn chương"
             }
             minWidth={260}
-            maxWidth={380}
+            maxWidth={420}
+            triggerMaxWidth={420}
           >
             <div className="vl-dropdown-header">Chương giáo trình</div>
             {data?.chapters.map((ch, i) => (

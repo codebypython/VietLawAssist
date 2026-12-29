@@ -33,7 +33,7 @@ export function DailyBarChart({ series }: { series: AdminDashboardData["daily_se
                 width={26}
                 height={barH}
                 rx={4}
-                fill={d.queries > 0 ? "var(--accent, #2563eb)" : "rgba(148,163,184,0.3)"}
+                fill={d.queries > 0 ? "var(--blue)" : "rgb(var(--color-frost-muted) / 0.25)"}
               />
               <text x={x + 13} y={y - 4} textAnchor="middle" fontSize="9" fill="currentColor">
                 {d.queries || ""}

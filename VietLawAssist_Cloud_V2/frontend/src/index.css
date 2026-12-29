@@ -102,6 +102,12 @@
   --color-frost-success: 9 116 84;
   --color-frost-warning: 146 76 8;
   --color-frost-danger: 220 38 38;
+  --tone-navy: #1B2A4A;
+  --tone-emerald: #14532D;
+  --tone-burgundy: #7F1D1D;
+  --tone-bronze: #92400E;
+  --tone-plum: #3B0764;
+  --tone-charcoal: #334155;
   color-scheme: light;
 }
 
@@ -120,6 +126,12 @@
   --color-frost-success: 52 211 153;
   --color-frost-warning: 251 191 36;
   --color-frost-danger: 248 113 113;
+  --tone-navy: #93C5FD;
+  --tone-emerald: #6EE7B7;
+  --tone-burgundy: #FCA5A5;
+  --tone-bronze: #FCD34D;
+  --tone-plum: #D8B4FE;
+  --tone-charcoal: #CBD5E1;
   color-scheme: dark;
 }
 
@@ -849,6 +861,11 @@ a:hover .fm-arrow-nudge {
   gap: 6px;
   margin: 6px 0 8px;
 }
+.history-filter-selects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
 .history-search-box {
   display: flex;
   align-items: center;
@@ -872,11 +889,15 @@ a:hover .fm-arrow-nudge {
 }
 .history-filter select {
   width: 100%;
-  padding: 5px 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 4px 5px 7px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--paper);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--ink);
 }
 .history-filter select option {

@@ -357,7 +357,7 @@ export function QueryComposer() {
                   </span>
                   <span className="vl-dropdown-item-meta">
                     <span className="vl-dropdown-check-slot">
-                      {isSelected ? <Check size={14} className="text-emerald-700" /> : null}
+                      {isSelected ? <Check size={14} className="tone-emerald" /> : null}
                     </span>
                     <span className="vl-dropdown-badge">{opt.cost} lượt</span>
                   </span>
@@ -383,7 +383,7 @@ export function QueryComposer() {
                   </span>
                   <span className="vl-dropdown-item-meta">
                     <span className="vl-dropdown-check-slot">
-                      {pendingModelMode === "compare" ? <Check size={14} className="text-emerald-700" /> : null}
+                      {pendingModelMode === "compare" ? <Check size={14} className="tone-emerald" /> : null}
                     </span>
                     <span className="vl-dropdown-badge">{costCompare} lượt</span>
                   </span>

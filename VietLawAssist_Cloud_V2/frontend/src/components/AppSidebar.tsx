@@ -337,11 +337,11 @@ export default function AppSidebar({
         </p>
       )}
       {!portal && remoteSyncNotice && (
-        <div className="mx-1 mb-1.5 flex items-center justify-between gap-1.5 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 text-[11px]" role="status">
+        <div className="history-sync-banner mx-1 mb-1.5 flex items-center justify-between gap-1.5 rounded-md px-2 py-1 text-[11px]" role="status">
           <span className="truncate">{remoteSyncNotice}</span>
           <button
             type="button"
-            className="quiet small shrink-0"
+            className="quiet small history-sync-btn"
             onClick={() => {
               reloadFromStorage();
               clearRemoteSyncNotice();
@@ -362,31 +362,33 @@ export default function AppSidebar({
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <select
-          aria-label="Lọc theo dạng bài"
-          value={modeFilter}
-          onChange={(e) => setModeFilter(e.target.value)}
-        >
-          <option value="ALL">Tất cả dạng bài</option>
-          {Object.entries(modes)
-            .filter(([k]) => k !== "AUTO")
-            .map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-        </select>
-        <select
-          aria-label="Lọc theo mô hình AI"
-          value={modelFilter}
-          onChange={(e) => setModelFilter(e.target.value as HistoryModelFilter)}
-        >
-          <option value="ALL">Tất cả mô hình</option>
-          <option value="7B">VietLaw 7B</option>
-          <option value="14B">VietLaw 14B</option>
-          <option value="COMPARE">So sánh nhiều mô hình</option>
-          <option value="BETA">Mô hình Beta / Nhóm</option>
-        </select>
+        <div className="history-filter-selects">
+          <select
+            aria-label="Lọc theo dạng bài"
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value)}
+          >
+            <option value="ALL">Tất cả dạng bài</option>
+            {Object.entries(modes)
+              .filter(([k]) => k !== "AUTO")
+              .map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="Lọc theo mô hình AI"
+            value={modelFilter}
+            onChange={(e) => setModelFilter(e.target.value as HistoryModelFilter)}
+          >
+            <option value="ALL">Tất cả mô hình</option>
+            <option value="7B">VietLaw 7B</option>
+            <option value="14B">VietLaw 14B</option>
+            <option value="COMPARE">So sánh nhiều mô hình</option>
+            <option value="BETA">Mô hình Beta / Nhóm</option>
+          </select>
+        </div>
       </div>
       <div className="history">
         {!list.length && (
@@ -394,15 +396,16 @@ export default function AppSidebar({
         )}
         {list.map((s) => (
           <div key={s.id} className={"session " + (active === s && path === "/" ? "active" : "")}>
-            <DelayedTooltip content={s.title} className="min-w-0 flex-1">
+            <DelayedTooltip content={s.title} className="session-tooltip min-w-0 flex-1 block">
               <button
+                className="session-btn"
                 onClick={() => {
                   select(s.id);
                   go("/");
                 }}
               >
                 {s.pinned ? <Pin /> : <MessageSquare />}
-                <span>{s.title}</span>
+                <span className="session-title">{s.title}</span>
                 {s.turns.some((t) => t.state === "waiting") && <i aria-label="Đang nhận" />}
               </button>
             </DelayedTooltip>

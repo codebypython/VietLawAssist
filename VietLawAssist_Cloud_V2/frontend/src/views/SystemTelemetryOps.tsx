@@ -37,50 +37,49 @@ export default function SystemTelemetryOps({
               Mô hình AI sẵn sàng và tự khởi động khi bạn gửi câu hỏi.
             </p>
           )}
-          <dl className="health-list">
+          <dl className="health-grid">
             {Object.entries({
               "Kho luật": data.corpus_db?.ok,
               "Lưu phiên": data.sessions_db?.ok,
               "Mô hình AI": data.cloud_llm?.ready,
-            }).map(([name, ok]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd className={ok || (name === "Mô hình AI" && serviceState(data) === "demand") ? "good" : "sub"}>
-                  {name === "Mô hình AI" && serviceState(data) === "demand"
-                    ? "Sẵn sàng theo yêu cầu"
-                    : ok === true
-                      ? "Hoạt động"
-                      : "Đang khởi tạo"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {(data.corpus_stats || data.gpu_workers) && (
-            <dl className="health-list mt-3">
-              {data.corpus_stats && (
-                <div>
-                  <dt>Dữ liệu pháp luật</dt>
-                  <dd className="good">
-                    {data.corpus_stats.articles.toLocaleString("vi-VN")} điều · {data.corpus_stats.codes} bộ luật ·{" "}
-                    {data.corpus_stats.textbook_chunks} mục giáo trình
+            }).map(([name, ok]) => {
+              const isReady = Boolean(ok || (name === "Mô hình AI" && serviceState(data) === "demand"));
+              return (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd className={isReady ? "tone-emerald" : "text-[var(--sub)]"}>
+                    {name === "Mô hình AI" && serviceState(data) === "demand"
+                      ? "Sẵn sàng theo yêu cầu"
+                      : ok === true
+                        ? "Hoạt động"
+                        : "Đang khởi tạo"}
                   </dd>
                 </div>
-              )}
-              {data.gpu_workers &&
-                Object.entries(data.gpu_workers).map(([key, info]) => {
-                  const st = String(info?.state ?? info?.status ?? "sleeping").toLowerCase();
-                  const label = key === "14b" ? "Worker 14B (Chuyên sâu)" : key === "7b" ? "Worker 7B (Tiêu chuẩn)" : `Worker ${key}`;
-                  const statusLabel =
-                    st === "ready" ? "Đang sẵn sàng" : st === "warming" ? "Đang khởi động" : "Ngủ tiết kiệm (Tự bật khi hỏi)";
-                  return (
-                    <div key={key}>
-                      <dt>{label}</dt>
-                      <dd className={st === "ready" ? "good" : "sub"}>{statusLabel}</dd>
-                    </div>
-                  );
-                })}
-            </dl>
-          )}
+              );
+            })}
+            {data.corpus_stats && (
+              <div>
+                <dt>Dữ liệu pháp luật</dt>
+                <dd className="tone-emerald">
+                  {data.corpus_stats.articles.toLocaleString("vi-VN")} điều · {data.corpus_stats.codes} bộ luật ·{" "}
+                  {data.corpus_stats.textbook_chunks} mục giáo trình
+                </dd>
+              </div>
+            )}
+            {data.gpu_workers &&
+              Object.entries(data.gpu_workers).map(([key, info]) => {
+                const st = String(info?.state ?? info?.status ?? "sleeping").toLowerCase();
+                const label = key === "14b" ? "Worker 14B (Chuyên sâu)" : key === "7b" ? "Worker 7B (Tiêu chuẩn)" : `Worker ${key}`;
+                const statusLabel =
+                  st === "ready" ? "Đang sẵn sàng" : st === "warming" ? "Đang khởi động" : "Ngủ tiết kiệm (Tự bật khi hỏi)";
+                return (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd className={st === "ready" ? "tone-emerald" : "text-[var(--sub)]"}>{statusLabel}</dd>
+                  </div>
+                );
+              })}
+          </dl>
         </>
       )}
       <details>

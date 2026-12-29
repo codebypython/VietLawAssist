@@ -12,6 +12,7 @@ export interface ThemedDropdownProps {
   openUp?: boolean;
   minWidth?: number;
   maxWidth?: number;
+  triggerMaxWidth?: number | string;
   children: ReactNode;
 }
 
@@ -26,6 +27,7 @@ export function ThemedDropdown({
   openUp = true,
   minWidth = 240,
   maxWidth = 340,
+  triggerMaxWidth,
   children,
 }: ThemedDropdownProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -57,6 +59,7 @@ export function ThemedDropdown({
       <button
         type="button"
         className="vl-dropdown-trigger"
+        style={triggerMaxWidth ? { maxWidth: triggerMaxWidth } : undefined}
         aria-label={triggerAriaLabel}
         aria-haspopup="menu"
         aria-expanded={open}

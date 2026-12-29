@@ -187,7 +187,7 @@ export default function CorpusExplorer({
           Tìm nguồn liên quan
         </label>
       </form>
-      <details className="corpus-scope-note mt-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] px-3 py-2 text-xs">
+      <details className="corpus-scope-note mt-2 rounded-lg border border-[var(--line)] bg-[var(--rail)]/40 px-3 py-2 text-xs">
         <summary className="cursor-pointer font-semibold">
           Vì sao kho luật có 913 điều tinh tuyển trên 19 văn bản?
         </summary>
@@ -205,8 +205,8 @@ export default function CorpusExplorer({
             <div className="flex items-center gap-2 flex-wrap">
               <h2>{data.total} kết quả</h2>
               {data.searchMode && (
-                <span className="rounded-full border border-[var(--line)] bg-[var(--rail)] px-2.5 py-0.5 text-[11px] font-medium">
-                  {data.searchMode === "neural_hybrid" ? "Tìm ngữ nghĩa AI" : "Tìm nhanh FTS5"}
+                <span className="text-xs text-[var(--sub)]">
+                  · {data.searchMode === "neural_hybrid" ? "Tìm ngữ nghĩa AI" : "Tìm nhanh FTS5"}
                 </span>
               )}
             </div>

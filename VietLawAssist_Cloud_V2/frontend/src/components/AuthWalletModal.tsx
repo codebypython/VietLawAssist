@@ -149,7 +149,7 @@ export default function AuthWalletModal({
           <div className="mt-4 space-y-3">
             <a
               href="/api/v1/auth/google/login"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#111111] bg-[var(--paper)] px-3 py-2 text-sm font-medium text-[var(--ink)] no-underline transition-opacity hover:opacity-90"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm font-medium text-[var(--ink)] no-underline transition-opacity hover:opacity-90"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -200,11 +200,11 @@ export default function AuthWalletModal({
               }}
             />
             {showUserErr ? (
-              <span className="text-xs text-red-400" role="status">
+              <span className="text-xs tone-burgundy" role="status">
                 {usernameError}
               </span>
             ) : tab === "register" && username.length > 0 && !usernameError ? (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+              <span className="inline-flex items-center gap-1 text-xs tone-emerald">
                 <CheckCircle2 size={12} /> Tên tài khoản hợp lệ
               </span>
             ) : tab === "register" ? (
@@ -240,14 +240,18 @@ export default function AuthWalletModal({
               </button>
             </div>
             {showPassErr && (
-              <span className="text-xs text-red-400" role="status">
+              <span className="text-xs tone-burgundy" role="status">
                 {passwordError}
               </span>
             )}
             {tab === "register" && password.length > 0 && (() => {
               const st = evaluatePasswordStrength(password);
               const barColor =
-                st.level === "strong" ? "bg-emerald-400" : st.level === "medium" ? "bg-amber-400" : "bg-rose-400";
+                st.level === "strong"
+                  ? "bg-[var(--tone-emerald)]"
+                  : st.level === "medium"
+                    ? "bg-[var(--tone-bronze)]"
+                    : "bg-[var(--tone-burgundy)]";
               const pct = Math.max(15, (st.score / 4) * 100);
               return (
                 <div className="mt-1 space-y-1 text-[11px]" aria-live="polite">
@@ -255,7 +259,7 @@ export default function AuthWalletModal({
                     <span>Độ mạnh mật khẩu (tham khảo)</span>
                     <span className="font-medium">{st.label}</span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
                     <div className={`h-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
                   </div>
                   {st.hints[0] && <p className="opacity-70">{st.hints[0]}</p>}
@@ -283,11 +287,11 @@ export default function AuthWalletModal({
                 }}
               />
               {showConfirmErr ? (
-                <span className="text-xs text-red-400" role="status">
+                <span className="text-xs tone-burgundy" role="status">
                   {confirmError}
                 </span>
               ) : confirmPassword.length > 0 && !confirmError ? (
-                <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-xs tone-emerald">
                   <CheckCircle2 size={12} /> Khớp mật khẩu
                 </span>
               ) : null}

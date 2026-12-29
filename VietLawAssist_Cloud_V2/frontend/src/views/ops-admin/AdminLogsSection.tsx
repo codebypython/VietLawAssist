@@ -15,11 +15,11 @@ interface AdminLogsSectionProps {
 export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSectionProps) {
   return (
     <section className="grid gap-4 md:grid-cols-2">
-      <div className="callout p-4">
+      <div className="admin-surface p-4">
         <h2 className="font-semibold">Lượt hỏi 14 ngày gần nhất</h2>
         <DailyBarChart series={data.daily_series} />
       </div>
-      <div className="callout p-4">
+      <div className="admin-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Nhật ký hệ thống & Giao dịch</h2>
           <div className="flex gap-1.5 text-xs">
@@ -45,13 +45,14 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
               {data.recent_errors.slice(0, 15).map((e, idx) => {
                 const meta = errorStatusMeta(e.status);
                 return (
-                  <div key={idx} className="border-b border-[#111111]/20 py-1.5 space-y-0.5">
+                  <div key={idx} className="border-b border-[var(--line)] py-1.5 space-y-0.5 last:border-b-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.toneClass}`}>
+                      <span className={`inline-flex items-center gap-1.5 text-[11px] ${meta.toneClass}`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                         {meta.label}
                       </span>
-                      <span className="sub">{formatLogTimestamp(e.ts)}</span>
-                      <span className="font-medium">{e.username}</span>
+                      <span className="sub">· {formatLogTimestamp(e.ts)}</span>
+                      <span className="font-medium">· {e.username}</span>
                     </div>
                     <div className="text-[var(--ink)]">{formatVietnameseErrorDetail(e.status, e.detail)}</div>
                   </div>
@@ -62,12 +63,8 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
           ) : (
             <>
               {data.recent_txns.slice(0, 20).map((t, idx) => (
-                <div key={idx} className="border-b border-[#111111]/20 py-1.5">
-                  <span
-                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
-                      t.delta >= 0 ? "bg-[#14532D]" : "bg-[#92400E]"
-                    }`}
-                  >
+                <div key={idx} className="border-b border-[var(--line)] py-1.5 last:border-b-0">
+                  <span className={`font-mono font-semibold ${t.delta >= 0 ? "tone-emerald" : "tone-bronze"}`}>
                     {t.delta >= 0 ? `+${t.delta}` : t.delta}
                   </span>{" "}
                   · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {formatLogTimestamp(t.ts)} — {t.note}

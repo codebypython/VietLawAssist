@@ -47,7 +47,7 @@ export function AdminGpuAndConfigSection({
       required: true,
       "aria-label": ariaLabel ?? rule.label,
       "aria-invalid": hasErr || undefined,
-      className: `field${hasErr ? " border-rose-500 text-rose-700" : ""}`,
+      className: `field compact-num-input${hasErr ? " tone-burgundy" : ""}`,
       value: val === undefined || Number.isNaN(val) ? "" : val,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
         const raw = e.target.value;
@@ -65,13 +65,13 @@ export function AdminGpuAndConfigSection({
   ];
   return (
     <section className="grid gap-4 md:grid-cols-2">
-      <div className="callout space-y-3 p-4">
+      <div className="admin-surface space-y-3 p-4">
         <h2 className="flex items-center gap-2 font-semibold">
           <Flame size={16} /> Điều khiển Máy chủ AI &amp; Chế độ giữ ấm
         </h2>
         {gpu?.workers && (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded border p-2">
+            <div className="admin-inset border-0 p-2">
               <div className="flex items-center gap-1 font-semibold">
                 <Sparkles size={13} /> VietLaw 14B - Chuyên sâu
               </div>
@@ -80,7 +80,7 @@ export function AdminGpuAndConfigSection({
                 {gpu.workers["14b"]?.scaledown_window ?? 360} giây
               </div>
             </div>
-            <div className="rounded border p-2">
+            <div className="admin-inset border-0 p-2">
               <div className="flex items-center gap-1 font-semibold">
                 <Zap size={13} /> VietLaw 7B - Tiêu chuẩn
               </div>
@@ -215,7 +215,7 @@ export function AdminGpuAndConfigSection({
         </div>
       </div>
 
-      <div className="callout space-y-3 p-4">
+      <div className="admin-surface space-y-3 p-4">
         <h2 className="font-semibold">Cấu hình Gói dịch vụ, Giới hạn &amp; Tỷ giá</h2>
         <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-3">
           <label className="flex flex-col gap-1">
@@ -266,39 +266,41 @@ export function AdminGpuAndConfigSection({
             <span>Giới hạn ĐK mới / giờ / IP</span>
             <input {...numInputProps("register_ip_hr_limit", "Giới hạn đăng ký mới theo giờ/IP")} />
           </label>
-          <label className="flex flex-col gap-1">
-            <span>Phí 14B / So sánh (PRO)</span>
-            <div className="flex gap-1">
-              <input {...numInputProps("pro_14b_cost", "Phí 14B gói PRO")} className={`field w-1/2${configValidation.fieldErrors.pro_14b_cost ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("pro_ab_cost", "Phí A/B gói PRO")} className={`field w-1/2${configValidation.fieldErrors.pro_ab_cost ? " border-red-500 text-red-300" : ""}`} />
-            </div>
-          </label>
-          <label className="flex flex-col gap-1">
+          <div className="col-span-2 md:col-span-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              <span>Phí 14B / So sánh (PRO)</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <input {...numInputProps("pro_14b_cost", "Phí 14B gói PRO")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.pro_14b_cost ? " tone-burgundy" : ""}`} />
+                <input {...numInputProps("pro_ab_cost", "Phí A/B gói PRO")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.pro_ab_cost ? " tone-burgundy" : ""}`} />
+              </div>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span>PRO (phút/giờ)</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <input {...numInputProps("pro_min_limit", "PRO lượt/phút")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.pro_min_limit ? " tone-burgundy" : ""}`} />
+                <input {...numInputProps("pro_hr_limit", "PRO lượt/giờ")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.pro_hr_limit ? " tone-burgundy" : ""}`} />
+              </div>
+            </label>
+          </div>
+          <label className="col-span-2 md:col-span-3 flex flex-col gap-1">
             <span>FREE (phút/giờ/phiên)</span>
-            <div className="flex gap-1">
-              <input {...numInputProps("free_min_limit", "FREE lượt/phút")} className={`field w-1/3${configValidation.fieldErrors.free_min_limit ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("free_hr_limit", "FREE lượt/giờ")} className={`field w-1/3${configValidation.fieldErrors.free_hr_limit ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("free_max_sessions", "FREE tối đa phiên")} className={`field w-1/3${configValidation.fieldErrors.free_max_sessions ? " border-red-500 text-red-300" : ""}`} />
+            <div className="grid grid-cols-3 gap-1.5">
+              <input {...numInputProps("free_min_limit", "FREE lượt/phút")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.free_min_limit ? " tone-burgundy" : ""}`} />
+              <input {...numInputProps("free_hr_limit", "FREE lượt/giờ")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.free_hr_limit ? " tone-burgundy" : ""}`} />
+              <input {...numInputProps("free_max_sessions", "FREE tối đa phiên")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.free_max_sessions ? " tone-burgundy" : ""}`} />
             </div>
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="col-span-2 md:col-span-3 flex flex-col gap-1">
             <span>PLUS (phút/giờ/phiên)</span>
-            <div className="flex gap-1">
-              <input {...numInputProps("plus_min_limit", "PLUS lượt/phút")} className={`field w-1/3${configValidation.fieldErrors.plus_min_limit ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("plus_hr_limit", "PLUS lượt/giờ")} className={`field w-1/3${configValidation.fieldErrors.plus_hr_limit ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("plus_max_sessions", "PLUS tối đa phiên")} className={`field w-1/3${configValidation.fieldErrors.plus_max_sessions ? " border-red-500 text-red-300" : ""}`} />
-            </div>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span>PRO (phút/giờ)</span>
-            <div className="flex gap-1">
-              <input {...numInputProps("pro_min_limit", "PRO lượt/phút")} className={`field w-1/2${configValidation.fieldErrors.pro_min_limit ? " border-red-500 text-red-300" : ""}`} />
-              <input {...numInputProps("pro_hr_limit", "PRO lượt/giờ")} className={`field w-1/2${configValidation.fieldErrors.pro_hr_limit ? " border-red-500 text-red-300" : ""}`} />
+            <div className="grid grid-cols-3 gap-1.5">
+              <input {...numInputProps("plus_min_limit", "PLUS lượt/phút")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.plus_min_limit ? " tone-burgundy" : ""}`} />
+              <input {...numInputProps("plus_hr_limit", "PLUS lượt/giờ")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.plus_hr_limit ? " tone-burgundy" : ""}`} />
+              <input {...numInputProps("plus_max_sessions", "PLUS tối đa phiên")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.plus_max_sessions ? " tone-burgundy" : ""}`} />
             </div>
           </label>
         </div>
         {allConfigErrors.length > 0 && (
-          <div className="space-y-0.5 rounded border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300" role="alert">
+          <div className="space-y-0.5 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-2.5 text-xs tone-burgundy" role="alert">
             {allConfigErrors.slice(0, 5).map((msg, idx) => (
               <p key={idx}>{msg}</p>
             ))}

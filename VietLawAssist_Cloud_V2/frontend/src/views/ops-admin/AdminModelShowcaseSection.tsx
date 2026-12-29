@@ -51,61 +51,61 @@ export function AdminModelShowcaseSection({
     fb.total > 0 ? Math.round((fb.positive / fb.total) * 100) : null;
 
   return (
-    <section className="space-y-4 rounded-xl border border-[#111111] bg-[var(--rail)] p-4">
+    <section className="admin-surface space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Award size={17} /> Chỉ số đánh giá mô hình &amp; Kịch bản kiểm thử
           </h2>
-          <p className="text-xs opacity-75">
+          <p className="sub text-xs">
             Tổng hợp kết quả thực nghiệm Blind Judge, thống kê vận hành thực tế và kịch bản kiểm thử nhanh.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold text-white border-0">
+        <span className="inline-flex items-center gap-1 text-[11px] tone-emerald">
           <ShieldCheck size={12} /> 0 bịa điều luật (14B)
         </span>
       </div>
 
       {/* 1. Blind Judge Benchmark Matrix */}
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-xs">
-        <div className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
           <div className="font-semibold">VietLaw 7B - Tiêu chuẩn</div>
           <div className="text-xl font-bold">7,41 / 10</div>
-          <p className="opacity-80">50% đề đạt ≥ 8đ · Eval140: 57,9%</p>
+          <p className="sub text-xs">50% đề đạt ≥ 8đ · Eval140: 57,9%</p>
         </div>
 
-        <div className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#14532D]">VietLaw 14B - Chuyên sâu</span>
-            <Sparkles size={13} className="text-[#14532D]" />
+            <span className="font-semibold tone-emerald">VietLaw 14B - Chuyên sâu</span>
+            <Sparkles size={13} className="tone-emerald" />
           </div>
-          <div className="text-xl font-bold text-[#14532D]">9,44 / 10</div>
+          <div className="text-xl font-bold tone-emerald">9,44 / 10</div>
           <p className="text-[var(--ink)]">
             94% đạt ≥ 8đ · Bộ khó 145: 8,32/10 (93,8% đúng) · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong>
           </p>
         </div>
 
-        <div className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
           <div className="font-semibold">Phase 10 Retrieval &amp; Abstain</div>
           <div className="text-xl font-bold">Hit@5: 99,26%</div>
-          <p className="opacity-80">Recall@5: 88,68% · Abstain F1 = 1,000 · Multi-Hop FTS5 + BGE-M3</p>
+          <p className="sub text-xs">Recall@5: 88,68% · Abstain F1 = 1,000 · Multi-Hop FTS5 + BGE-M3</p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
           <div className="font-semibold">Hồ sơ Beta (3B / 7B-beta)</div>
           <div className="text-sm font-semibold pt-0.5">QLoRA r=16 · Chuẩn 4 mục</div>
-          <p className="opacity-80">VietLaw 3B - beta &amp; VietLaw 7B - beta phục vụ đối chứng nhanh.</p>
+          <p className="sub text-xs">VietLaw 3B - beta &amp; VietLaw 7B - beta phục vụ đối chứng nhanh.</p>
         </div>
       </div>
 
       {/* 2. Live Operational Metrics */}
       <div className="grid gap-3 sm:grid-cols-3 text-xs">
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-3 py-2.5">
-          <div className="opacity-70">Tổng lượt hỏi đã ghi nhận</div>
+        <div className="admin-inset border-0 px-3 py-2.5">
+          <div className="sub text-xs">Tổng lượt hỏi đã ghi nhận</div>
           <div className="mt-0.5 text-lg font-bold">{totalQueries.toLocaleString("vi-VN")} lượt</div>
         </div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-3 py-2.5">
-          <div className="flex items-center gap-1 opacity-70">
+        <div className="admin-inset border-0 px-3 py-2.5">
+          <div className="sub flex items-center gap-1 text-xs">
             <ThumbsUp size={12} /> Tỷ lệ hài lòng (Hữu ích / Tổng)
           </div>
           <div className="mt-0.5 text-lg font-bold">
@@ -113,8 +113,8 @@ export function AdminModelShowcaseSection({
             {satisfactionPct !== null ? ` (${satisfactionPct}%)` : " (Chưa có đánh giá)"}
           </div>
         </div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-3 py-2.5">
-          <div className="opacity-70">Sự cố ghi nhận gần đây</div>
+        <div className="admin-inset border-0 px-3 py-2.5">
+          <div className="sub text-xs">Sự cố ghi nhận gần đây</div>
           <div className="mt-0.5 text-lg font-bold">{data.recent_errors.length} sự cố</div>
         </div>
       </div>
@@ -130,7 +130,7 @@ export function AdminModelShowcaseSection({
               className="soft flex flex-col items-start gap-1 p-3 text-left text-xs"
               onClick={() => onLaunchDemoCompare(sc.query, sc.mode)}
             >
-              <span className="rounded bg-[var(--paper)] text-[var(--ink)]/10 px-1.5 py-0.5 text-[10px] opacity-85">{sc.badge}</span>
+              <span className="text-[11px] font-medium text-[var(--sub)]">{sc.badge}</span>
               <span className="font-semibold">{sc.label}</span>
               <span className="inline-flex items-center gap-1 text-[11px] opacity-80">
                 <Play size={11} /> Nạp vào khung So sánh

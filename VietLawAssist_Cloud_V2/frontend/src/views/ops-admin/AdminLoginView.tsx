@@ -1,8 +1,10 @@
 import type { FormEvent } from "react";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Moon, ShieldCheck, Sun } from "lucide-react";
 
 interface AdminLoginViewProps {
   onBack: () => void;
+  dark?: boolean;
+  onToggleTheme?: () => void;
   username: string;
   onUsernameChange: (value: string) => void;
   password: string;
@@ -15,6 +17,8 @@ interface AdminLoginViewProps {
 
 export function AdminLoginView({
   onBack,
+  dark,
+  onToggleTheme,
   username,
   onUsernameChange,
   password,
@@ -26,10 +30,23 @@ export function AdminLoginView({
 }: AdminLoginViewProps) {
   return (
     <main className="mx-auto max-w-md p-6">
-      <button type="button" className="quiet mb-4" onClick={onBack}>
-        <ArrowLeft size={16} /> Về trang giải đề
-      </button>
-      <section className="callout p-6">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <button type="button" className="quiet" onClick={onBack}>
+          <ArrowLeft size={16} /> Về trang giải đề
+        </button>
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+            title={dark ? "Giao diện sáng" : "Giao diện tối"}
+            onClick={onToggleTheme}
+          >
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+        )}
+      </div>
+      <section className="admin-surface p-6">
         <h1 className="flex items-center gap-2 text-lg font-semibold">
           <ShieldCheck size={20} /> Quản trị & Nghiên cứu VietLaw
         </h1>
@@ -59,7 +76,7 @@ export function AdminLoginView({
             onChange={(e) => onPasswordChange(e.target.value)}
           />
           {authError && (
-            <p className="caution text-sm" role="alert">
+            <p className="tone-burgundy text-sm" role="alert">
               {authError}
             </p>
           )}

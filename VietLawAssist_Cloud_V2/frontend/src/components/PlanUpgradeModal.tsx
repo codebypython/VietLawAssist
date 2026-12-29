@@ -120,7 +120,7 @@ export default function PlanUpgradeModal() {
 
   return (
     <Dialog open={upgradeModalOpen} onOpenChange={(v) => (!v ? closeUpgradeModal() : undefined)}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
@@ -145,7 +145,7 @@ export default function PlanUpgradeModal() {
         </div>
 
         {/* 3-step visual progress bar */}
-        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[#111111] bg-[var(--rail)] p-2.5 text-xs">
+        <div className="mt-3 grid grid-cols-3 gap-2 border-b border-[var(--line)] pb-3 text-xs">
           {[
             { num: 1, label: "1. Chọn gói" },
             { num: 2, label: "2. Chuyển khoản VietQR" },
@@ -155,11 +155,15 @@ export default function PlanUpgradeModal() {
             return (
               <div
                 key={s.num}
-                className={`flex items-center gap-1.5 rounded px-2 py-1 border-0 ${
-                  reached ? "bg-[#1B2A4A] text-white font-semibold" : "bg-[#1F2937] text-white/85"
+                className={`flex items-center gap-1.5 px-1 py-0.5 ${
+                  reached ? "font-semibold text-[var(--blue)]" : "text-[var(--sub)]"
                 }`}
               >
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[10px]">
+                <span
+                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                    reached ? "border-[var(--blue)] text-[var(--blue)]" : "border-[var(--line)] text-[var(--sub)]"
+                  }`}
+                >
                   {reached ? <Check size={10} /> : s.num}
                 </span>
                 <span className="truncate">{s.label}</span>
@@ -199,18 +203,14 @@ export default function PlanUpgradeModal() {
                 return (
                   <div
                     key={p.id}
-                    className={`flex flex-col justify-between rounded-xl border p-4 ${
-                      isCurrent
-                        ? "border-2 border-[#111111] bg-[var(--paper)] text-[var(--ink)]"
-                        : isHighlighted
-                          ? "border-2 border-[#111111] bg-[var(--rail)] text-[var(--ink)]"
-                          : "border-[#111111] bg-[var(--rail)] text-[var(--ink)]"
+                    className={`flex flex-col justify-between rounded-xl border bg-[var(--paper)] text-[var(--ink)] p-4 ${
+                      isCurrent || isHighlighted ? "border-[var(--blue)] shadow-sm" : "border-[var(--line)]"
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-base">{p.name}</span>
-                        <span className="rounded px-2 py-0.5 text-[11px] bg-white/10">
+                        <span className={isCurrent ? "text-[11px] tone-emerald" : "text-[11px] font-medium text-[var(--sub)]"}>
                           {isCurrent ? "Gói hiện tại" : p.badge}
                         </span>
                       </div>
@@ -292,7 +292,7 @@ export default function PlanUpgradeModal() {
             </div>
 
             {activeOrder && activeOrder.status === "PENDING" && (
-              <div className="mt-4 rounded-xl border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-4">
+              <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1.5 text-xs">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -381,23 +381,24 @@ export default function PlanUpgradeModal() {
                   </thead>
                   <tbody>
                     {orders.map((o) => (
-                      <tr key={o.order_id} className="border-b border-white/5">
+                      <tr key={o.order_id} className="border-b border-[var(--line)] last:border-b-0">
                         <td className="py-1.5 pr-2 font-mono">{o.order_id}</td>
                         <td className="py-1.5 pr-2">{o.target_plan}</td>
                         <td className="py-1.5 pr-2">{formatVnd(o.amount_vnd)}</td>
                         <td className="py-1.5 pr-2">+{o.credits_grant}</td>
                         <td className="py-1.5 pr-2">
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
+                            className={`inline-flex items-center gap-1.5 text-[11px] border-0 ${
                               o.status === "APPROVED"
-                                ? "bg-[#14532D]"
+                                ? "tone-emerald"
                                 : o.status === "PENDING"
-                                  ? "bg-[#92400E]"
+                                  ? "tone-bronze"
                                   : o.status === "REJECTED"
-                                    ? "bg-[#7F1D1D]"
-                                    : "bg-[#1F2937]"
+                                    ? "tone-burgundy"
+                                    : "tone-charcoal"
                             }`}
                           >
+                            <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                             {orderStatusLabel(o.status)}
                           </span>
                         </td>
@@ -477,9 +478,9 @@ export default function PlanUpgradeModal() {
                   </thead>
                   <tbody>
                     {txnsNewestFirst.map((tx, idx) => (
-                      <tr key={`${tx.ts}-${idx}`} className="border-b border-white/5">
+                      <tr key={`${tx.ts}-${idx}`} className="border-b border-[var(--line)] last:border-b-0">
                         <td className="py-1.5 pr-2">{tx.ts.slice(0, 16).replace("T", " ")}</td>
-                        <td className={`py-1.5 pr-2 font-semibold ${tx.delta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        <td className={`py-1.5 pr-2 font-mono font-semibold ${tx.delta >= 0 ? "tone-emerald" : "tone-burgundy"}`}>
                           {tx.delta >= 0 ? `+${tx.delta}` : tx.delta}
                         </td>
                         <td className="py-1.5 pr-2">{tx.balance_after} lượt</td>

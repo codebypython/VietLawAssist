@@ -84,9 +84,24 @@ function Shell() {
     dismissToast,
   } = useOpsAuth();
   const [securityOpen, setSecurityOpen] = useState(false);
-  const [appearance, setAppearance] = useState<"dark" | "light" | "system">("system");
+  const [appearance, setAppearance] = useState<"dark" | "light" | "system">(() => {
+    try {
+      const saved = localStorage.getItem("vietlaw.appearance");
+      if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return "system";
+  });
   const [night, setNight] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   const dark = appearance === "system" ? night : appearance === "dark";
+  useEffect(() => {
+    try {
+      localStorage.setItem("vietlaw.appearance", appearance);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [appearance]);
   useEffect(() => {
     const query = matchMedia("(prefers-color-scheme: dark)");
     const sync = () => setNight(query.matches);
@@ -237,7 +252,11 @@ function Shell() {
     return (
       <ErrorBoundary>
         <Suspense fallback={<p role="status">Đang mở trang quản trị…</p>}>
-          <OpsAdmin onBack={() => go("/")} />
+          <OpsAdmin
+            onBack={() => go("/")}
+            dark={dark}
+            onToggleTheme={() => setAppearance(dark ? "light" : "dark")}
+          />
         </Suspense>
       </ErrorBoundary>
     );

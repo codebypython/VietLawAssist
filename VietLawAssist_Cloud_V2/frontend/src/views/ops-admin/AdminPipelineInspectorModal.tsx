@@ -30,28 +30,28 @@ const ARCHETYPE_OPTIONS = [
 function StepStatusBadge({ status }: { status: PipelineTraceStep["status"] }) {
   if (status === "ok") {
     return (
-      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#14532D] text-white border-0">
-        <CheckCircle2 size={11} /> Đạt
+      <span className="inline-flex items-center gap-1 text-[11px] tone-emerald border-0">
+        <CheckCircle2 size={12} /> Đạt
       </span>
     );
   }
   if (status === "warning") {
     return (
-      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#92400E] text-white border-0">
-        <AlertTriangle size={11} /> Lưu ý
+      <span className="inline-flex items-center gap-1 text-[11px] tone-bronze border-0">
+        <AlertTriangle size={12} /> Lưu ý
       </span>
     );
   }
   if (status === "error") {
     return (
-      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#7F1D1D] text-white border-0">
-        <XCircle size={11} /> Lỗi
+      <span className="inline-flex items-center gap-1 text-[11px] tone-burgundy border-0">
+        <XCircle size={12} /> Lỗi
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#1F2937] text-white border-0">
-      <SkipForward size={11} /> Bỏ qua
+    <span className="inline-flex items-center gap-1 text-[11px] tone-charcoal border-0">
+      <SkipForward size={12} /> Bỏ qua
     </span>
   );
 }
@@ -177,7 +177,7 @@ export function AdminPipelineInspectorModal({
                   </option>
                 ))}
               </select>
-              <span className="rounded border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-2 py-1 font-medium">
+              <span className="whitespace-nowrap rounded border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-2 py-1 font-medium">
                 {isBreakGlass
                   ? "Tài khoản gốc (0 lượt)"
                   : `Phí: ${estimatedCost} lượt · Số dư: ${opsState?.user?.credits ?? "—"} lượt`}
@@ -224,7 +224,7 @@ export function AdminPipelineInspectorModal({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
                   Dạng đề nhận diện:{" "}
-                  <span className="rounded bg-[#1B2A4A] px-2 py-0.5 text-[11px] font-semibold text-white border-0">
+                  <span className="font-mono text-[11px] tone-navy border-0">
                     {trace.mode}
                   </span>{" "}
                   · Số nhánh: {trace.results.length}
@@ -244,11 +244,11 @@ export function AdminPipelineInspectorModal({
                   {trace.results.map((branch) => (
                     <div
                       key={branch.model_key}
-                      className="rounded-xl border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3.5 space-y-2 text-xs"
+                      className="rounded-xl border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3.5 space-y-2 text-xs"
                     >
-                      <div className="flex items-center justify-between gap-2 border-b border-[#111111] pb-2">
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
                         <span className="font-semibold text-sm">{branch.model_label}</span>
-                        <span className="rounded bg-[#1F2937] px-2 py-0.5 text-[10px] font-semibold text-white border-0">
+                        <span className="font-mono text-[11px] text-[var(--sub)]">
                           {branch.total_ms} ms
                         </span>
                       </div>
@@ -256,12 +256,12 @@ export function AdminPipelineInspectorModal({
                         <LegalMarkdownRenderer content={branch.answer} />
                       </div>
                       {branch.citations.length > 0 && (
-                        <div className="flex flex-wrap gap-1 border-t border-[#111111] pt-2">
+                        <div className="flex flex-wrap gap-x-2.5 gap-y-1 border-t border-[var(--line)] pt-2">
                           {branch.citations.map((c, idx) => (
                             <span
                               key={idx}
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
-                                c.verified ? "bg-[#14532D]" : "bg-[#1F2937]"
+                              className={`text-[11px] font-medium border-0 ${
+                                c.verified ? "tone-emerald" : "text-[var(--sub)]"
                               }`}
                             >
                               {c.label}
@@ -283,65 +283,65 @@ export function AdminPipelineInspectorModal({
                   {trace.results.map((branch) => (
                     <div
                       key={branch.model_key}
-                      className="rounded-xl border border-[#111111] bg-[var(--rail)] p-3 space-y-2 text-xs"
+                      className="rounded-xl border border-[var(--line)] bg-[var(--rail)] p-3 space-y-2 text-xs"
                     >
-                      <div className="font-semibold border-b border-[#111111] pb-1.5">
+                      <div className="font-semibold border-b border-[var(--line)] pb-1.5">
                         {branch.model_label}
                       </div>
                       {branch.steps.map((st) => (
                         <div
                           key={st.id}
-                          className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-2.5 space-y-2"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-2.5 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold">{st.title_vi}</span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="sub">{st.latency_ms} ms</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="sub font-mono text-[11px]">{st.latency_ms} ms</span>
                               <StepStatusBadge status={st.status} />
                             </div>
                           </div>
                           <div className="space-y-1 text-[11px] leading-relaxed">
                             <div className="flex items-start gap-1.5">
-                              <span className="mt-0.5 shrink-0 rounded bg-[#1B2A4A] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
-                                Đầu vào
+                              <span className="shrink-0 text-[11px] tone-navy border-0">
+                                Đầu vào:
                               </span>
                               <span>{st.input_vi || st.summary_vi}</span>
                             </div>
                             <div className="flex items-start gap-1.5">
-                              <span className="mt-0.5 shrink-0 rounded bg-[#3B0764] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
-                                Xử lý
+                              <span className="shrink-0 text-[11px] tone-plum border-0">
+                                Xử lý:
                               </span>
                               <span>{st.process_vi || "—"}</span>
                             </div>
                             <div className="flex items-start gap-1.5">
-                              <span className="mt-0.5 shrink-0 rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
-                                Đầu ra
+                              <span className="shrink-0 text-[11px] tone-emerald border-0">
+                                Đầu ra:
                               </span>
                               <span>{st.output_vi || st.summary_vi}</span>
                             </div>
                           </div>
 
                           {Array.isArray(st.detected_issues) && st.detected_issues.length > 0 && (
-                            <div className="space-y-1.5 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                            <div className="space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
                               <div className="font-semibold">
                                 Lỗi / cảnh báo phát hiện ({st.detected_issues.length})
                               </div>
                               {st.detected_issues.map((issue, idx) => {
                                 const sev = issueSeverityMeta(issue.severity);
                                 return (
-                                  <div key={idx} className="space-y-1 border-t border-[#111111] pt-1.5 first:border-t-0 first:pt-0">
+                                  <div key={idx} className="space-y-1 border-t border-[var(--line)] pt-1.5 first:border-t-0 first:pt-0">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${sev.badgeClass}`}>
+                                      <span className={`text-[11px] ${sev.badgeClass}`}>
                                         {sev.label}
                                       </span>
-                                      <span className="rounded bg-[#1F2937] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
-                                        {issueCategoryLabel(issue.category)}
+                                      <span className="text-[11px] font-medium text-[var(--sub)]">
+                                        · {issueCategoryLabel(issue.category)}
                                       </span>
-                                      <span className="font-semibold">{issue.title_vi}</span>
+                                      <span className="font-semibold">· {issue.title_vi}</span>
                                     </div>
                                     <p className="opacity-90">{issue.detail_vi}</p>
                                     {issue.evidence_snippet && (
-                                      <pre className="overflow-x-auto rounded border border-[#111111] bg-[var(--paper)] p-1.5 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                      <pre className="overflow-x-auto rounded border border-[var(--line)] bg-[var(--paper)] p-1.5 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                         {issue.evidence_snippet}
                                       </pre>
                                     )}
@@ -352,7 +352,7 @@ export function AdminPipelineInspectorModal({
                           )}
 
                           {Array.isArray(st.repair_actions) && st.repair_actions.length > 0 && (
-                            <div className="space-y-1.5 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                            <div className="space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
                               <div className="font-semibold">
                                 Quá trình thực hiện sửa ({st.repair_actions.length} bước)
                               </div>
@@ -360,22 +360,22 @@ export function AdminPipelineInspectorModal({
                                 const stg = repairStageMeta(act.stage);
                                 const rstat = repairStatusMeta(act.status);
                                 return (
-                                  <div key={idx} className="space-y-1 border-t border-[#111111] pt-1.5 first:border-t-0 first:pt-0">
+                                  <div key={idx} className="space-y-1 border-t border-[var(--line)] pt-1.5 first:border-t-0 first:pt-0">
                                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                                       <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${stg.badgeClass}`}>
+                                        <span className={`text-[11px] ${stg.badgeClass}`}>
                                           {stg.label}
                                         </span>
-                                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${rstat.badgeClass}`}>
-                                          {rstat.label}
+                                        <span className={`text-[11px] ${rstat.badgeClass}`}>
+                                          · {rstat.label}
                                         </span>
-                                        <span className="font-semibold">{act.title_vi}</span>
+                                        <span className="font-semibold">· {act.title_vi}</span>
                                       </div>
-                                      <span className="sub">{act.latency_ms} ms</span>
+                                      <span className="sub font-mono text-[11px]">{act.latency_ms} ms</span>
                                     </div>
                                     <p className="opacity-90">{act.detail_vi}</p>
                                     {act.prompt_instruction && (
-                                      <div className="rounded border border-[#111111] bg-[var(--paper)] p-1.5 text-[10px] text-[var(--ink)]">
+                                      <div className="rounded border border-[var(--line)] bg-[var(--paper)] p-1.5 text-[10px] text-[var(--ink)]">
                                         <span className="font-semibold">Chỉ dẫn sửa: </span>
                                         {act.prompt_instruction}
                                       </div>
@@ -394,12 +394,12 @@ export function AdminPipelineInspectorModal({
                           )}
 
                           {st.post_check && (
-                            <div className="space-y-1 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                            <div className="space-y-1 rounded-md border border-[var(--line)] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="font-semibold">Tái kiểm tra sau sửa</span>
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold text-white border-0 ${
-                                    st.post_check.remaining_count === 0 ? "bg-[#14532D]" : "bg-[#7F1D1D]"
+                                  className={`text-[11px] border-0 ${
+                                    st.post_check.remaining_count === 0 ? "tone-emerald" : "tone-burgundy"
                                   }`}
                                 >
                                   {st.post_check.remaining_count === 0
@@ -427,18 +427,18 @@ export function AdminPipelineInspectorModal({
                               </summary>
                               <div className="mt-1.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
                                 <div>
-                                  <div className="mb-0.5 inline-block rounded bg-[#7F1D1D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                  <div className="mb-0.5 text-[11px] tone-burgundy">
                                     Trước khi sửa ({st.before_after.before_chars} ký tự)
                                   </div>
-                                  <pre className="max-h-48 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                  <pre className="max-h-48 overflow-auto rounded border border-[var(--line)] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                     {st.before_after.before_text}
                                   </pre>
                                 </div>
                                 <div>
-                                  <div className="mb-0.5 inline-block rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                  <div className="mb-0.5 text-[11px] tone-emerald">
                                     Sau khi sửa ({st.before_after.after_chars} ký tự)
                                   </div>
-                                  <pre className="max-h-48 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                  <pre className="max-h-48 overflow-auto rounded border border-[var(--line)] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                     {st.before_after.after_text}
                                   </pre>
                                 </div>
@@ -452,18 +452,18 @@ export function AdminPipelineInspectorModal({
                             </summary>
                             <div className="mt-1.5 space-y-1.5">
                               <div>
-                                <div className="mb-0.5 inline-block rounded bg-[#1B2A4A] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                <div className="mb-0.5 text-[11px] tone-navy">
                                   Dữ liệu đầu vào
                                 </div>
-                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                <pre className="max-h-40 overflow-auto rounded border border-[var(--line)] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                   {JSON.stringify(st.input_data ?? {}, null, 2)}
                                 </pre>
                               </div>
                               <div>
-                                <div className="mb-0.5 inline-block rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                <div className="mb-0.5 text-[11px] tone-emerald">
                                   Dữ liệu đầu ra
                                 </div>
-                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                <pre className="max-h-40 overflow-auto rounded border border-[var(--line)] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                   {JSON.stringify(st.output_data ?? st.details ?? {}, null, 2)}
                                 </pre>
                               </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Activity, Download, LogOut, RefreshCw } from "lucide-react";
+import { ArrowLeft, Activity, Download, LogOut, Moon, RefreshCw, Sun } from "lucide-react";
 import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId, type RoleId } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
@@ -17,7 +17,15 @@ import { AdminUsersSection } from "./ops-admin/AdminUsersSection";
 import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
 import { DownloadConfirmDialog } from "@/components/DownloadConfirmDialog";
 
-export default function OpsAdmin({ onBack }: { onBack: () => void }) {
+export default function OpsAdmin({
+  onBack,
+  dark,
+  onToggleTheme,
+}: {
+  onBack: () => void;
+  dark?: boolean;
+  onToggleTheme?: () => void;
+}) {
   const { setModelMode } = useOpsAuth();
   const { create } = useWorkspaceSessions();
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -395,6 +403,8 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
     return (
       <AdminLoginView
         onBack={onBack}
+        dark={dark}
+        onToggleTheme={onToggleTheme}
         username={adminUsername}
         onUsernameChange={(val) => {
           setAdminUsername(val);
@@ -432,7 +442,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         : "Đang nghỉ (tiết kiệm chi phí)";
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <main className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" className="soft" onClick={onBack}>
@@ -442,8 +452,8 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
             <h1 className="text-xl font-semibold">
               Bảng điều khiển Quản trị VietLaw{" "}
               {data?.actor && (
-                <span className="rounded bg-white/10 px-2 py-0.5 text-xs font-normal">
-                  {data.actor.username} · {roleLabel(data.actor.role)}
+                <span className="text-xs font-normal text-[var(--sub)]">
+                  · {data.actor.username} · {roleLabel(data.actor.role)}
                 </span>
               )}
             </h1>
@@ -486,6 +496,17 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
               link.remove();
             }}
           />
+          {onToggleTheme && (
+            <button
+              type="button"
+              className="icon"
+              aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+              title={dark ? "Giao diện sáng" : "Giao diện tối"}
+              onClick={onToggleTheme}
+            >
+              {dark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          )}
           <button type="button" className="quiet" onClick={handleLogout}>
             <LogOut size={14} /> Đăng xuất
           </button>

@@ -88,7 +88,7 @@ export function AdminUsersSection({
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
   const detailUser = detailTarget ? users.find((u) => u.username === detailTarget) ?? null : null;
   return (
-    <section className="callout space-y-4 p-4">
+    <section className="admin-surface space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Coins size={16} /> Quản lý Tài khoản, Gói & Nạp Lượt
@@ -103,26 +103,28 @@ export function AdminUsersSection({
           >
             <Crown size={14} /> Tạo bộ tài khoản mẫu
           </button>
-          <Search size={14} />
-          <input
-            type="search"
-            className="field w-56"
-            placeholder="Tìm tài khoản hoặc email…"
-            value={searchQ}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
+          <div className="relative flex items-center">
+            <Search size={14} className="pointer-events-none absolute left-2.5 text-[var(--sub)]" />
+            <input
+              type="search"
+              className="field w-56 pl-8"
+              placeholder="Tìm tài khoản hoặc email…"
+              value={searchQ}
+              onChange={(e) => onSearchChange(e.target.value)}
+            />
+          </div>
         </div>
       </div>
 
-      <form noValidate onSubmit={onCreateUser} className="grid gap-2 rounded border p-3 md:grid-cols-5">
+      <form noValidate onSubmit={onCreateUser} className="grid gap-2 rounded-lg border border-[var(--line)] p-3 md:grid-cols-12">
         <input
           type="text"
           required
           minLength={3}
           maxLength={32}
           pattern="[a-zA-Z0-9_.\-]{3,32}"
-          className="field"
-          placeholder="Tên tài khoản mới (3-32 ký tự)"
+          className="field md:col-span-3"
+          placeholder="Tên tài khoản (3–32 ký tự)"
           value={newUsername}
           onChange={(e) => onNewUsernameChange(e.target.value)}
         />
@@ -131,7 +133,7 @@ export function AdminUsersSection({
           required
           minLength={6}
           maxLength={128}
-          className="field"
+          className="field md:col-span-3"
           placeholder="Mật khẩu (>=6 ký tự)"
           value={newPassword}
           onChange={(e) => onNewPasswordChange(e.target.value)}
@@ -141,7 +143,7 @@ export function AdminUsersSection({
           min={0}
           max={10000}
           step={1}
-          className="field"
+          className="field compact-num-input md:col-span-2"
           placeholder="Số lượt nạp đầu"
           value={Number.isNaN(newCredits) ? "" : newCredits}
           onChange={(e) => onNewCreditsChange(e.target.value === "" ? Number.NaN : Number(e.target.value))}
@@ -149,17 +151,17 @@ export function AdminUsersSection({
         <input
           type="text"
           maxLength={120}
-          className="field"
+          className="field md:col-span-2"
           placeholder="Ghi chú"
           value={newNote}
           onChange={(e) => onNewNoteChange(e.target.value)}
         />
-        <button type="submit" className="primary" disabled={!canCreateUser}>
+        <button type="submit" className="primary md:col-span-2" disabled={!canCreateUser}>
           <UserPlus size={14} /> Tạo & Nạp
         </button>
       </form>
       {createInlineError && (
-        <p className="text-xs text-red-400" role="status">
+        <p className="text-xs tone-burgundy" role="status">
           {createInlineError}
         </p>
       )}
@@ -183,11 +185,13 @@ export function AdminUsersSection({
                   <div className="flex flex-wrap items-center gap-1.5 font-medium">
                     <span>{u.username}</span>
                     <span
-                      className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                        u.auth_provider === "google" ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
-                      }`}
+                      className={
+                        u.auth_provider === "google"
+                          ? "tone-navy text-[11px]"
+                          : "text-[11px] font-medium text-[var(--sub)]"
+                      }
                     >
-                      {u.auth_provider === "google" ? "Google" : "Nội bộ"}
+                      · {u.auth_provider === "google" ? "Google" : "Nội bộ"}
                     </span>
                   </div>
                   {u.email && <div className="mt-0.5 text-[11px] opacity-75">{u.email}</div>}
@@ -278,7 +282,7 @@ export function AdminUsersSection({
                   </button>
                   <button
                     type="button"
-                    className="quiet text-red-400"
+                    className="quiet tone-burgundy"
                     onClick={() => {
                       setDeleteTarget(u);
                       setDeleteConfirmInput("");
@@ -346,7 +350,7 @@ export function AdminUsersSection({
             </button>
           </div>
           {!customDeltaValid && (
-            <p className="text-xs text-red-400">Nhập số lượt khác 0 (dương để nạp, âm để trừ).</p>
+            <p className="text-xs tone-burgundy">Nhập số lượt khác 0 (dương để nạp, âm để trừ).</p>
           )}
         </div>
       )}
@@ -381,7 +385,7 @@ export function AdminUsersSection({
             </button>
           </div>
           {resetPass.length > 0 && !resetPassValid && (
-            <p className="text-xs text-red-400">Mật khẩu mới phải dài từ 6 đến 128 ký tự.</p>
+            <p className="text-xs tone-burgundy">Mật khẩu mới phải dài từ 6 đến 128 ký tự.</p>
           )}
         </form>
       )}
@@ -401,9 +405,11 @@ export function AdminUsersSection({
             <div>
               Nguồn xác thực:{" "}
               <span
-                className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                  detailUser.auth_provider === "google" ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
-                }`}
+                className={
+                  detailUser.auth_provider === "google"
+                    ? "tone-navy text-[11px]"
+                    : "text-[11px] font-medium text-[var(--sub)]"
+                }
               >
                 {detailUser.auth_provider === "google" ? "Google" : "Nội bộ"}
               </span>
@@ -426,8 +432,8 @@ export function AdminUsersSection({
         </div>
       )}
       {deleteTarget && (
-        <div className="space-y-2 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm" role="alertdialog" aria-label="Xác nhận xóa tài khoản">
-          <p>
+        <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-sm" role="alertdialog" aria-label="Xác nhận xóa tài khoản">
+          <p className="tone-burgundy font-medium">
             Xóa vĩnh viễn tài khoản <strong>{deleteTarget.username}</strong> (Gói{" "}
             <strong>{deleteTarget.plan ?? "FREE"}</strong>, còn <strong>{deleteTarget.credits} lượt</strong>)?
             Thao tác này không thể hoàn tác.

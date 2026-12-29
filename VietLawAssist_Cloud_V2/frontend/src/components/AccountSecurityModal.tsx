@@ -105,11 +105,13 @@ export default function AccountSecurityModal({
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-semibold">
               <span>{user?.username ?? "—"}</span>
               <span
-                className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                  isGoogleUser ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
-                }`}
+                className={
+                  isGoogleUser
+                    ? "tone-navy text-[11px]"
+                    : "text-[11px] font-medium text-[var(--sub)]"
+                }
               >
-                {isGoogleUser ? "Google" : "Nội bộ"}
+                · {isGoogleUser ? "Google" : "Nội bộ"}
               </span>
             </div>
             {user?.email && <div className="mt-0.5 truncate text-[11px] opacity-75">{user.email}</div>}
@@ -130,7 +132,7 @@ export default function AccountSecurityModal({
             <div className="mt-0.5 font-semibold">{user?.credits ?? 0} lượt hỏi</div>
           </div>
           <div className="col-span-2 border-t border-[var(--line)] pt-2">
-            <div className="flex items-center gap-1.5 font-medium text-emerald-700">
+            <div className="flex items-center gap-1.5 font-medium tone-emerald">
               <ShieldCheck size={13} /> Trạng thái phiên: Đang hoạt động
             </div>
             <p className="mt-0.5 opacity-75">
@@ -184,7 +186,11 @@ export default function AccountSecurityModal({
           {newPassword.length > 0 && (() => {
             const st = evaluatePasswordStrength(newPassword);
             const barColor =
-              st.level === "strong" ? "bg-emerald-400" : st.level === "medium" ? "bg-amber-400" : "bg-rose-400";
+              st.level === "strong"
+                ? "bg-[var(--tone-emerald)]"
+                : st.level === "medium"
+                  ? "bg-[var(--tone-bronze)]"
+                  : "bg-[var(--tone-burgundy)]";
             const pct = Math.max(15, (st.score / 4) * 100);
             return (
               <div className="space-y-1 text-[11px]" aria-live="polite">
@@ -192,7 +198,7 @@ export default function AccountSecurityModal({
                   <span>Độ mạnh mật khẩu (tham khảo)</span>
                   <span className="font-medium">{st.label}</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
                   <div className={`h-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
                 </div>
                 {st.hints[0] && <p className="opacity-70">{st.hints[0]}</p>}
@@ -212,7 +218,7 @@ export default function AccountSecurityModal({
             </p>
           )}
           {notice && (
-            <p className="text-xs font-medium text-emerald-700" role="status">
+            <p className="text-xs font-medium tone-emerald" role="status">
               {notice}
             </p>
           )}

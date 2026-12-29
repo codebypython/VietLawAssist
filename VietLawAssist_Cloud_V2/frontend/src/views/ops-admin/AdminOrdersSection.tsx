@@ -20,7 +20,7 @@ export function AdminOrdersSection({
   const filtered = orders.filter((o) => orderFilter === "ALL" || o.status === orderFilter);
 
   return (
-    <section className="callout space-y-3 p-4">
+    <section className="admin-surface space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Crown size={16} /> Hàng đợi Duyệt đơn Nâng cấp ({orders.filter((o) => o.status === "PENDING").length} chờ duyệt)
@@ -53,7 +53,7 @@ export function AdminOrdersSection({
           </thead>
           <tbody>
             {filtered.slice(0, 30).map((o) => (
-              <tr key={o.order_id} className="border-b last:border-0">
+              <tr key={o.order_id} className="border-b border-[var(--line)] last:border-0">
                 <td className="py-2 pr-3 font-mono text-xs">{o.order_id}</td>
                 <td className="py-2 pr-3 font-medium">{o.username}</td>
                 <td className="py-2 pr-3">
@@ -63,8 +63,18 @@ export function AdminOrdersSection({
                   {formatVnd(o.amount_vnd)} (+{o.credits_grant})
                 </td>
                 <td className="py-2 pr-3 font-mono text-xs">{o.transfer_note}</td>
-                <td className="py-2 pr-3 text-xs font-semibold">
-                  {o.status === "PENDING" ? "Chờ duyệt" : o.status === "APPROVED" ? "Đã duyệt" : "Từ chối"}
+                <td className="py-2 pr-3 text-xs">
+                  <span
+                    className={
+                      o.status === "APPROVED"
+                        ? "tone-emerald"
+                        : o.status === "PENDING"
+                          ? "tone-bronze"
+                          : "tone-burgundy"
+                    }
+                  >
+                    {o.status === "PENDING" ? "Chờ duyệt" : o.status === "APPROVED" ? "Đã duyệt" : "Từ chối"}
+                  </span>
                 </td>
                 <td className="flex flex-wrap gap-1.5 py-2">
                   {o.status === "PENDING" ? (

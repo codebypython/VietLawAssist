@@ -216,7 +216,7 @@ export function AdminModelsSection({
   const disabled = busy || localBusy;
 
   return (
-    <section className="space-y-4 rounded-xl border border-[var(--line)] p-4">
+    <section className="admin-surface space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -244,19 +244,31 @@ export function AdminModelsSection({
             <div key={m.id} className="rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <strong className="text-sm">{m.label}</strong>
-                    <code className="rounded bg-white/10 px-1.5 py-0.5">{m.id}</code>
-                    <span className="rounded bg-white/10 px-1.5 py-0.5">{promptFormatLabel(m.profile.prompt_format)}</span>
-                    <span className="rounded bg-white/10 px-1.5 py-0.5">{visibilityLabel(m.visibility)}</span>
-                    {m.has_api_key && <span className="rounded bg-emerald-500/20 px-1.5 py-0.5">Đã cấu hình khóa bảo mật</span>}
-                    {!m.enabled && <span className="rounded bg-rose-500/20 px-1.5 py-0.5">Đang tắt</span>}
+                    <code className="font-mono text-[11px] text-[var(--sub)]">{m.id}</code>
+                    <span className="text-[var(--sub)]">· {promptFormatLabel(m.profile.prompt_format)}</span>
+                    <span className="text-[var(--sub)]">· {visibilityLabel(m.visibility)}</span>
+                    {m.has_api_key && <span className="tone-emerald">· Đã cấu hình khóa bảo mật</span>}
+                    {!m.enabled && <span className="tone-burgundy">· Đang tắt</span>}
                   </div>
                   <div className="sub">
                     Mô hình nền: {m.base_model || "—"} · Tác giả: {m.author || "—"} · Tên trên máy chủ: <code>{m.served_model_name}</code> · Địa chỉ:{" "}
                     <code>{m.base_url}</code>
                   </div>
-                  {probeMap[m.id] && <div className="mt-1 font-medium text-emerald-700">{probeMap[m.id]}</div>}
+                  {probeMap[m.id] && (
+                    <div
+                      className={`mt-1 text-xs ${
+                        probeMap[m.id].startsWith("Kết nối thành công")
+                          ? "tone-emerald"
+                          : probeMap[m.id].startsWith("Đang kiểm tra")
+                            ? "text-[var(--sub)]"
+                            : "tone-burgundy"
+                      }`}
+                    >
+                      {probeMap[m.id]}
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button type="button" className="soft small" disabled={disabled} onClick={() => void handleProbe(m.id)}>
@@ -348,7 +360,7 @@ export function AdminModelsSection({
                 onChange={(e) => setDraft({ ...draft, base_url: e.target.value })}
               />
               {draft.base_url && urlUnsafe && (
-                <span className="block text-[11px] text-red-400">
+                <span className="block text-[11px] tone-burgundy">
                   URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ (localhost/LAN/metadata).
                 </span>
               )}
