@@ -51,7 +51,7 @@ export function AdminModelShowcaseSection({
     fb.total > 0 ? Math.round((fb.positive / fb.total) * 100) : null;
 
   return (
-    <section className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--rail)] p-4">
+    <section className="space-y-4 rounded-xl border border-[#111111] bg-[var(--rail)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -61,26 +61,26 @@ export function AdminModelShowcaseSection({
             Tổng hợp kết quả thực nghiệm Blind Judge, thống kê vận hành thực tế và kịch bản kiểm thử nhanh.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold text-white border-0">
           <ShieldCheck size={12} /> 0 bịa điều luật (14B)
         </span>
       </div>
 
       {/* 1. Blind Judge Benchmark Matrix */}
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-xs">
-        <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-1">
+        <div className="rounded-lg border border-[#111111] bg-white p-3 space-y-1">
           <div className="font-semibold">VietLaw 7B - Tiêu chuẩn</div>
           <div className="text-xl font-bold">7,41 / 10</div>
           <p className="opacity-80">50% đề đạt ≥ 8đ · Eval140: 57,9%</p>
         </div>
 
-        <div className="rounded-lg border border-emerald-600/40 bg-emerald-50 p-3 space-y-1">
+        <div className="rounded-lg border border-[#111111] bg-white p-3 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-emerald-900">VietLaw 14B - Chuyên sâu</span>
-            <Sparkles size={13} className="text-emerald-700" />
+            <span className="font-semibold text-[#14532D]">VietLaw 14B - Chuyên sâu</span>
+            <Sparkles size={13} className="text-[#14532D]" />
           </div>
-          <div className="text-xl font-bold text-emerald-800">9,45 / 10</div>
-          <p className="text-emerald-950/90">92% đạt ≥ 8đ · Eval140: 90,0% · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong></p>
+          <div className="text-xl font-bold text-[#14532D]">9,45 / 10</div>
+          <p className="text-slate-800">92% đạt ≥ 8đ · Eval140: 90,0% · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong></p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-1">

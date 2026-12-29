@@ -145,7 +145,7 @@ export default function PlanUpgradeModal() {
         </div>
 
         {/* 3-step visual progress bar */}
-        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-2.5 text-xs">
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[#111111] bg-[var(--rail)] p-2.5 text-xs">
           {[
             { num: 1, label: "1. Chọn gói" },
             { num: 2, label: "2. Chuyển khoản VietQR" },
@@ -155,10 +155,8 @@ export default function PlanUpgradeModal() {
             return (
               <div
                 key={s.num}
-                className={`flex items-center gap-1.5 rounded px-2 py-1 ${
-                  reached
-                    ? "bg-[var(--blue)] text-white font-semibold shadow-sm"
-                    : "border border-slate-300 bg-slate-100 text-slate-700"
+                className={`flex items-center gap-1.5 rounded px-2 py-1 border-0 ${
+                  reached ? "bg-[#1B2A4A] text-white font-semibold" : "bg-[#1F2937] text-white/85"
                 }`}
               >
                 <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[10px]">
@@ -203,10 +201,10 @@ export default function PlanUpgradeModal() {
                     key={p.id}
                     className={`flex flex-col justify-between rounded-xl border p-4 ${
                       isCurrent
-                        ? "border-emerald-400/60 bg-emerald-500/5"
+                        ? "border-2 border-[#111111] bg-white"
                         : isHighlighted
-                          ? "border-amber-400/70 bg-amber-500/5"
-                          : "border-[var(--line)] bg-[var(--rail)]"
+                          ? "border-2 border-[#111111] bg-[#FAF9F6]"
+                          : "border-[#111111] bg-[var(--rail)]"
                     }`}
                   >
                     <div>
@@ -294,7 +292,7 @@ export default function PlanUpgradeModal() {
             </div>
 
             {activeOrder && activeOrder.status === "PENDING" && (
-              <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4">
+              <div className="mt-4 rounded-xl border border-[#111111] bg-[#FAF9F6] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1.5 text-xs">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -389,7 +387,19 @@ export default function PlanUpgradeModal() {
                         <td className="py-1.5 pr-2">{formatVnd(o.amount_vnd)}</td>
                         <td className="py-1.5 pr-2">+{o.credits_grant}</td>
                         <td className="py-1.5 pr-2">
-                          <span className="rounded px-1.5 py-0.5 bg-white/10">{orderStatusLabel(o.status)}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
+                              o.status === "APPROVED"
+                                ? "bg-[#14532D]"
+                                : o.status === "PENDING"
+                                  ? "bg-[#92400E]"
+                                  : o.status === "REJECTED"
+                                    ? "bg-[#7F1D1D]"
+                                    : "bg-[#1F2937]"
+                            }`}
+                          >
+                            {orderStatusLabel(o.status)}
+                          </span>
                         </td>
                         <td className="py-1.5 pr-2">{o.created_at.slice(0, 16).replace("T", " ")}</td>
                         <td className="py-1.5">

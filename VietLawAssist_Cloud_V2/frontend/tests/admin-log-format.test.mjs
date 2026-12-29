@@ -31,8 +31,20 @@ test("formatVietnameseErrorDetail translates legacy English errors concisely", (
   );
 });
 
-test("errorStatusMeta returns Vietnamese labels and high-contrast badge classes", () => {
-  assert.equal(errorStatusMeta(500).label, "500 · Lỗi hệ thống");
-  assert.equal(errorStatusMeta(429).label, "429 · Giới hạn tốc độ");
-  assert.equal(errorStatusMeta(403).label, "403 · Từ chối quyền");
+test("errorStatusMeta returns Vietnamese labels and Rich Royal solid badge classes", () => {
+  const m500 = errorStatusMeta(500);
+  const m429 = errorStatusMeta(429);
+  const m403 = errorStatusMeta(403);
+  assert.equal(m500.label, "500 · Lỗi hệ thống");
+  assert.equal(m429.label, "429 · Giới hạn tốc độ");
+  assert.equal(m403.label, "403 · Từ chối quyền");
+  for (const [meta, expectedBg] of [
+    [m500, "bg-[#7F1D1D]"],
+    [m429, "bg-[#92400E]"],
+    [m403, "bg-[#1F2937]"],
+  ]) {
+    assert.ok(meta.toneClass.includes(expectedBg));
+    assert.ok(meta.toneClass.includes("border-0"));
+    assert.ok(!/border-(rose|amber|emerald)-/.test(meta.toneClass));
+  }
 });

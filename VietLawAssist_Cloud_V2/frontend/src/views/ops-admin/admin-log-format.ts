@@ -47,23 +47,23 @@ export function errorStatusMeta(status: number): { label: string; toneClass: str
   if (status >= 500) {
     return {
       label: `${status} · Lỗi hệ thống`,
-      toneClass: "bg-rose-100 text-rose-800 border border-rose-300",
+      toneClass: "bg-[#7F1D1D] text-white border-0",
     };
   }
   if (status === 429) {
     return {
       label: "429 · Giới hạn tốc độ",
-      toneClass: "bg-amber-100 text-amber-900 border border-amber-300",
+      toneClass: "bg-[#92400E] text-white border-0",
     };
   }
   if (status === 401 || status === 403) {
     return {
       label: `${status} · Từ chối quyền`,
-      toneClass: "bg-slate-200 text-slate-800 border border-slate-300",
+      toneClass: "bg-[#1F2937] text-white border-0",
     };
   }
   return {
     label: `${status} · Cảnh báo`,
-    toneClass: "bg-slate-100 text-slate-800 border border-slate-300",
+    toneClass: "bg-[#1B2A4A] text-white border-0",
   };
 }

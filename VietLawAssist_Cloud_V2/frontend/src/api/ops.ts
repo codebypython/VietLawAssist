@@ -200,6 +200,11 @@ export interface PipelineTraceStep {
   status: "ok" | "skipped" | "warning" | "error";
   latency_ms: number;
   summary_vi: string;
+  input_vi?: string;
+  process_vi?: string;
+  output_vi?: string;
+  input_data?: Record<string, unknown>;
+  output_data?: Record<string, unknown>;
   details: Record<string, unknown>;
 }
 

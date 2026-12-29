@@ -18,13 +18,13 @@ from VietLawAssist_Cloud_V2.backend.model_registry import (
     slice_evidence_bundle,
     strip_reasoning_blocks,
 )
+from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode, resolve_temperature
 from VietLawAssist_Cloud_V2.backend.routers.chat import _resolve_backend_entry
 from VietLawAssist_Cloud_V2.backend.symbolic_bridge import (
     audit_citations_against_corpus,
     run_hybrid_symbolic_analysis,
 )
 from VietLawAssist_Cloud_V2.contracts.solver_models import ArchetypeMode
-from VietLawAssist_Cloud_V2.backend.prompts import detect_archetype_mode, resolve_temperature
 from VietLawAssist_Cloud_V2.rag.fts_search import CorpusStore
 from VietLawAssist_Cloud_V2.rag.pipeline import EvidenceBundle, RAGPipelineV2
 
@@ -36,6 +36,12 @@ def _make_step(
     latency_ms: float,
     summary_vi: str,
     details: Optional[Dict[str, Any]] = None,
+    *,
+    input_vi: str = "",
+    process_vi: str = "",
+    output_vi: str = "",
+    input_data: Optional[Dict[str, Any]] = None,
+    output_data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     return {
         "id": step_id,
@@ -43,6 +49,11 @@ def _make_step(
         "status": status,
         "latency_ms": round(latency_ms, 2),
         "summary_vi": summary_vi,
+        "input_vi": input_vi,
+        "process_vi": process_vi,
+        "output_vi": output_vi,
+        "input_data": input_data or {},
+        "output_data": output_data or {},
         "details": details or {},
     }
 
@@ -103,6 +114,19 @@ async def run_pipeline_trace(
         profile: ModelProfile = b.get("profile") or ModelProfile()
         steps: List[Dict[str, Any]] = []
 
+        # 1. Preprocess
+        pre_in = {
+            "query_preview": query[:300],
+            "query_length": len(query),
+            "requested_mode": archetype_mode or "AUTO",
+        }
+        pre_out = {
+            "resolved_mode": mode.value,
+            "use_rag": profile.use_rag,
+            "rag_top_k": profile.rag_top_k,
+            "slot_extractor": profile.slot_extractor,
+            "enable_guided_repair": profile.enable_guided_repair,
+        }
         steps.append(
             _make_step(
                 "preprocess",
@@ -110,11 +134,21 @@ async def run_pipeline_trace(
                 "ok",
                 t_pre_ms,
                 f"Nhận diện dạng đề: {mode.value} ({len(query)} ký tự).",
-                {"requested_mode": archetype_mode or "AUTO", "resolved_mode": mode.value, "query_length": len(query)},
+                {**pre_in, **pre_out},
+                input_vi=f"Câu hỏi gốc ({len(query)} ký tự), chế độ yêu cầu: {archetype_mode or 'AUTO'}.",
+                process_vi=f"Phân tích từ khóa/cấu trúc đề để nhận diện dạng bài và ánh xạ hồ sơ mô hình {b_label}.",
+                output_vi=(
+                    f"Chốt dạng đề {mode.value}; cấu hình nhánh: use_rag={profile.use_rag}, "
+                    f"top_k={profile.rag_top_k}, slot_extractor={profile.slot_extractor}, "
+                    f"guided_repair={profile.enable_guided_repair}."
+                ),
+                input_data=pre_in,
+                output_data=pre_out,
             )
         )
 
         try:
+            # 2. RAG Retrieve
             t_slice0 = time.perf_counter()
             branch_bundle = slice_evidence_bundle(
                 shared_bundle,
@@ -135,6 +169,23 @@ async def run_pipeline_trace(
                 }
                 for d in branch_bundle.evidence
             ]
+            scores = [s["score"] for s in rag_sources]
+            max_score = max(scores) if scores else 0.0
+            min_score = min(scores) if scores else 0.0
+            rag_in = {
+                "query_preview": query[:240],
+                "mode": mode.value,
+                "top_k": profile.rag_top_k,
+                "max_context_chars": profile.rag_max_context_chars,
+            }
+            rag_out = {
+                "use_rag": profile.use_rag,
+                "dense_degraded": bool(shared_bundle.telemetry.get("dense_degraded")),
+                "source_count": len(rag_sources),
+                "max_score": max_score,
+                "min_score": min_score,
+                "sources": rag_sources,
+            }
             steps.append(
                 _make_step(
                     "rag_retrieve",
@@ -144,30 +195,57 @@ async def run_pipeline_trace(
                     f"Thu được {len(branch_bundle.evidence)} nguồn cho hồ sơ {b_label}."
                     if profile.use_rag
                     else "Hồ sơ mô hình tắt truy xuất RAG.",
-                    {
-                        "use_rag": profile.use_rag,
-                        "top_k": profile.rag_top_k,
-                        "dense_degraded": bool(shared_bundle.telemetry.get("dense_degraded")),
-                        "sources": rag_sources,
-                    },
+                    rag_out,
+                    input_vi=f"Truy vấn ({len(query)} ký tự), dạng đề {mode.value}, giới hạn top_k={profile.rag_top_k}.",
+                    process_vi=(
+                        f"Truy xuất kết hợp SQLite FTS5 + Dense BGE-M3 (dense_degraded={rag_out['dense_degraded']}) "
+                        f"và cắt lát ngữ cảnh tối đa {profile.rag_max_context_chars} ký tự."
+                        if profile.use_rag
+                        else "Bỏ qua truy xuất RAG theo cấu hình hồ sơ mô hình."
+                    ),
+                    output_vi=(
+                        f"Thu được {len(rag_sources)} điều luật/giáo trình (điểm cao nhất {max_score}, thấp nhất {min_score})."
+                        if rag_sources
+                        else "Không có nguồn RAG nào được đưa vào ngữ cảnh."
+                    ),
+                    input_data=rag_in,
+                    output_data=rag_out,
                 )
             )
 
+            # 3. Rerank & Abstain Gate
             abstained = bool(profile.abstain_on_missing_rag and branch_bundle.abstain.should_abstain)
+            packed_chars = sum(len(d.content or "") for d in branch_bundle.evidence)
+            rerank_ms = float(shared_bundle.telemetry.get("latency_ms", {}).get("rerank", 0.0))
+            rerank_in = {
+                "raw_source_count": len(shared_bundle.evidence),
+                "branch_source_count": len(branch_bundle.evidence),
+                "abstain_on_missing_rag": profile.abstain_on_missing_rag,
+            }
+            rerank_out = {
+                "should_abstain": abstained,
+                "reason": branch_bundle.abstain.reason.value,
+                "packed_context_chars": packed_chars,
+                "missing_citations": branch_bundle.missing_citations,
+            }
             steps.append(
                 _make_step(
                     "rerank_abstain",
                     "3. Reranker & Cổng phạm vi",
                     "warning" if abstained else "ok",
-                    float(shared_bundle.telemetry.get("latency_ms", {}).get("rerank", 0.0)),
+                    rerank_ms,
                     f"Cổng phạm vi từ chối: {branch_bundle.abstain.reason.value}"
                     if abstained
                     else f"Đủ ngữ cảnh pháp lý ({len(branch_bundle.missing_citations)} trích dẫn thiếu).",
-                    {
-                        "should_abstain": abstained,
-                        "reason": branch_bundle.abstain.reason.value,
-                        "missing_citations": branch_bundle.missing_citations,
-                    },
+                    rerank_out,
+                    input_vi=f"{len(branch_bundle.evidence)} nguồn đã lọc và danh sách trích dẫn kiểm tra.",
+                    process_vi="Chấm điểm Cross-Encoder Reranker và đối chiếu điều kiện Cổng phạm vi (Abstain Gate).",
+                    output_vi=(
+                        f"Quyết định: {'TỪ CHỐI' if abstained else 'CHO QUA'} ({branch_bundle.abstain.reason.value}); "
+                        f"độ dài ngữ cảnh {packed_chars} ký tự; thiếu {len(branch_bundle.missing_citations)} trích dẫn."
+                    ),
+                    input_data=rerank_in,
+                    output_data=rerank_out,
                 )
             )
 
@@ -204,6 +282,16 @@ async def run_pipeline_trace(
                     conditional_guidance = hyb.get("conditional_guidance")
             t_sym_ms = (time.perf_counter() - t_sym0) * 1000.0
             sym_ran = symbolic_status != "NOT_APPLICABLE"
+            sym_in = {
+                "mode": mode.value,
+                "slot_extractor": profile.slot_extractor,
+                "query_preview": query[:240],
+            }
+            sym_out = {
+                "symbolic_status": symbolic_status,
+                "symbolic_anchor": symbolic_anchor,
+                "conditional_guidance": conditional_guidance,
+            }
             steps.append(
                 _make_step(
                     "symbolic",
@@ -213,12 +301,20 @@ async def run_pipeline_trace(
                     f"Trạng thái bộ giải: {symbolic_status}."
                     if sym_ran
                     else f"Không áp dụng bộ giải tất định cho dạng {mode.value}.",
-                    {
-                        "symbolic_status": symbolic_status,
-                        "slot_extractor": profile.slot_extractor,
-                        "symbolic_anchor": symbolic_anchor,
-                        "conditional_guidance": conditional_guidance,
-                    },
+                    sym_out,
+                    input_vi=f"Đề bài dạng {mode.value}, cấu hình slot_extractor={profile.slot_extractor}.",
+                    process_vi=(
+                        "Trích xuất thực thể/slot (regex + LLM extractor nếu bật) và chạy bộ giải tất định (BLDS 2015 / BLHS 2015)."
+                        if sym_ran
+                        else "Bỏ qua bộ giải tất định do dạng đề hoặc cấu hình hồ sơ không áp dụng."
+                    ),
+                    output_vi=(
+                        f"Trạng thái {symbolic_status}; đã có kết quả tính toán tất định."
+                        if symbolic_status == "VERIFIED"
+                        else f"Trạng thái {symbolic_status} (không dùng ghi đè tất định)."
+                    ),
+                    input_data=sym_in,
+                    output_data=sym_out,
                 )
             )
 
@@ -239,6 +335,11 @@ async def run_pipeline_trace(
                         0.0,
                         "Bỏ qua gọi LLM do Cổng phạm vi đã từ chối câu hỏi ngoài kho.",
                         {},
+                        input_vi="Không gửi prompt vì đã kích hoạt từ chối ở Bước 3.",
+                        process_vi="Bỏ qua gọi LLM để tránh suy diễn ngoài phạm vi.",
+                        output_vi=f"Trả về thông báo từ chối chuẩn ({len(final_ans)} ký tự).",
+                        input_data={"abstained": True},
+                        output_data={"abstain_message": final_ans},
                     )
                 )
             elif (
@@ -252,14 +353,20 @@ async def run_pipeline_trace(
                 draft = final_ans
                 used_symbolic_override = True
                 status = "answer"
+                llm_ms = (time.perf_counter() - t_llm0) * 1000.0
                 steps.append(
                     _make_step(
                         "llm_generate",
                         "5. Sinh nháp từ mô hình LLM",
                         "ok",
-                        (time.perf_counter() - t_llm0) * 1000.0,
+                        llm_ms,
                         "Dùng lời giải tất định 5 bước đã xác minh từ Bộ giải Thừa kế.",
                         {"override": True, "draft_preview": final_ans[:600]},
+                        input_vi=f"Kết quả tất định VERIFIED từ Bước 4 (ngữ cảnh RAG {packed_chars} ký tự).",
+                        process_vi="Dùng trực tiếp lời giải 5 bước đã xác minh từ Bộ giải Thừa kế (use_symbolic_override=True).",
+                        output_vi=f"Bản nháp tất định {len(draft)} ký tự.",
+                        input_data={"use_symbolic_override": True, "context_chars": packed_chars},
+                        output_data={"override": True, "draft_length": len(draft), "draft_preview": draft[:600]},
                     )
                 )
             else:
@@ -281,14 +388,35 @@ async def run_pipeline_trace(
                 draft = strip_reasoning_blocks(str(raw_draft or ""), profile)
                 final_ans = draft
                 status = "answer"
+                llm_ms = (time.perf_counter() - t_llm0) * 1000.0
+                llm_in = {
+                    "message_count": len(msgs),
+                    "temperature": temp,
+                    "max_tokens": max_toks,
+                    "context_chars": packed_chars,
+                    "has_symbolic_anchor": bool(symbolic_anchor and profile.use_symbolic_override),
+                }
+                llm_out = {
+                    "draft_length": len(draft),
+                    "draft_preview": draft[:600],
+                    "draft_text": draft,
+                }
                 steps.append(
                     _make_step(
                         "llm_generate",
                         "5. Sinh nháp từ mô hình LLM",
                         "ok",
-                        (time.perf_counter() - t_llm0) * 1000.0,
+                        llm_ms,
                         f"Sinh bản nháp {len(draft)} ký tự (temp={temp}, max_tokens={max_toks}).",
                         {"temperature": temp, "max_tokens": max_toks, "draft_text": draft},
+                        input_vi=(
+                            f"{len(msgs)} thông điệp prompt, temp={temp}, max_tokens={max_toks}, "
+                            f"ngữ cảnh RAG {packed_chars} ký tự."
+                        ),
+                        process_vi=f"Gọi đồng bộ mô hình {b_label} và lọc bỏ khối suy luận nội bộ.",
+                        output_vi=f"Bản nháp câu trả lời {len(draft)} ký tự.",
+                        input_data=llm_in,
+                        output_data=llm_out,
                     )
                 )
 
@@ -296,8 +424,8 @@ async def run_pipeline_trace(
             t_guard0 = time.perf_counter()
             defects: Dict[str, Any] = {}
             has_defects = False
+            allowed_ids = [d.doc_id for d in branch_bundle.evidence]
             if not abstained and not used_symbolic_override and profile.enable_guided_repair and status == "answer":
-                allowed_ids = [d.doc_id for d in branch_bundle.evidence]
                 is_user_doc = branch_bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
                 user_doc_text = query if is_user_doc else None
                 defects = inspect_answer_defects(
@@ -340,22 +468,55 @@ async def run_pipeline_trace(
                     if sanitized and len(sanitized) >= 80:
                         final_ans = sanitized
             t_guard_ms = (time.perf_counter() - t_guard0) * 1000.0
+            audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
+            citations = list(audit.get("citations") or [])
+            defect_cnt = len(defects.get("unverified_citations") or []) + len(defects.get("barem_issues") or [])
+            guard_in = {
+                "draft_length": len(draft),
+                "allowed_doc_ids": allowed_ids,
+                "enable_guided_repair": profile.enable_guided_repair,
+            }
+            guard_out = {
+                "initial_defect_count": defect_cnt,
+                "repaired": repaired,
+                "defects": defects,
+                "verified_citations": citations,
+            }
             steps.append(
                 _make_step(
                     "guardrail_repair",
                     "6. Hậu kiểm & Tự sửa trích dẫn",
-                    "warning" if has_defects else ("ok" if profile.enable_guided_repair else "skipped"),
+                    "warning" if has_defects else ("ok" if profile.enable_guided_repair and not abstained else "skipped"),
                     t_guard_ms,
                     f"Phát hiện lỗi trích dẫn và đã tự sửa={repaired}."
                     if has_defects
                     else ("Không phát hiện lỗi trích dẫn." if profile.enable_guided_repair else "Hồ sơ tắt tự sửa trích dẫn."),
                     {"repaired": repaired, "defects": defects},
+                    input_vi=f"Bản nháp ({len(draft)} ký tự) và {len(allowed_ids)} mã điều luật hợp lệ.",
+                    process_vi=(
+                        "Chạy inspect_answer_defects kiểm tra trích dẫn/barem; nếu có lỗi thì gọi build_self_repair_messages và sanitize_unverified_citations."
+                        if profile.enable_guided_repair and not abstained and not used_symbolic_override
+                        else "Bỏ qua hậu kiểm tự sửa theo trạng thái từ chối/ghi đè tất định hoặc cấu hình hồ sơ."
+                    ),
+                    output_vi=(
+                        f"Phát hiện {defect_cnt} lỗi ban đầu, tự sửa={repaired}; còn {len(citations)} trích dẫn đã đối chiếu."
+                    ),
+                    input_data=guard_in,
+                    output_data=guard_out,
                 )
             )
 
-            audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
-            citations = list(audit.get("citations") or [])
             total_ms = (time.perf_counter() - t_branch0) * 1000.0
+            final_in = {
+                "answer_length": len(final_ans),
+                "citation_count": len(citations),
+            }
+            final_out = {
+                "status": status,
+                "total_ms": round(total_ms, 1),
+                "answer_chars": len(final_ans),
+                "citations": citations,
+            }
             steps.append(
                 _make_step(
                     "final_output",
@@ -363,7 +524,12 @@ async def run_pipeline_trace(
                     "ok" if status == "answer" else "warning",
                     0.0,
                     f"Hoàn tất trong {round(total_ms)} ms · {len(citations)} trích dẫn hợp lệ.",
-                    {"status": status, "citations": citations, "answer_chars": len(final_ans)},
+                    final_out,
+                    input_vi=f"Văn bản sau hậu kiểm ({len(final_ans)} ký tự) và {len(citations)} trích dẫn.",
+                    process_vi=f"Tổng hợp trạng thái nhánh ({status}) và tính tổng thời gian thực thi {round(total_ms)} ms.",
+                    output_vi=f"Đầu ra hoàn chỉnh {len(final_ans)} ký tự, {len(citations)} trích dẫn hợp lệ trong {round(total_ms)} ms.",
+                    input_data=final_in,
+                    output_data=final_out,
                 )
             )
             return {
@@ -381,10 +547,34 @@ async def run_pipeline_trace(
             while len(steps) < 6:
                 idx = len(steps) + 1
                 steps.append(
-                    _make_step(f"step_{idx}", f"Bước {idx}", "error", 0.0, f"Dừng do lỗi: {err_msg}", {"error": err_msg})
+                    _make_step(
+                        f"step_{idx}",
+                        f"Bước {idx}",
+                        "error",
+                        0.0,
+                        f"Dừng do lỗi: {err_msg}",
+                        {"error": err_msg},
+                        input_vi="Dữ liệu từ bước trước.",
+                        process_vi="Thực thi bước bị gián đoạn do ngoại lệ.",
+                        output_vi=f"Lỗi: {err_msg}",
+                        input_data={},
+                        output_data={"error": err_msg},
+                    )
                 )
             steps.append(
-                _make_step("final_output", "7. Kết quả đầu ra cuối cùng", "error", 0.0, f"Lỗi: {err_msg}", {"error": err_msg})
+                _make_step(
+                    "final_output",
+                    "7. Kết quả đầu ra cuối cùng",
+                    "error",
+                    0.0,
+                    f"Lỗi: {err_msg}",
+                    {"error": err_msg},
+                    input_vi="Trạng thái lỗi từ nhánh thực thi.",
+                    process_vi="Ghi nhận lỗi nhánh và kích hoạt cơ chế hoàn lượt nếu toàn bộ nhánh lỗi.",
+                    output_vi=f"Thất bại trong {round(total_ms)} ms: {err_msg}",
+                    input_data={},
+                    output_data={"status": "error", "error": err_msg, "total_ms": round(total_ms, 1)},
+                )
             )
             return {
                 "model_key": branch_key,

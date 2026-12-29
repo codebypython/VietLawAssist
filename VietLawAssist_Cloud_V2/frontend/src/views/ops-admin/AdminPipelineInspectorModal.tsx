@@ -24,27 +24,27 @@ const ARCHETYPE_OPTIONS = [
 function StepStatusBadge({ status }: { status: PipelineTraceStep["status"] }) {
   if (status === "ok") {
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 border border-emerald-300">
+      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#14532D] text-white border-0">
         <CheckCircle2 size={11} /> Đạt
       </span>
     );
   }
   if (status === "warning") {
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 border border-amber-300">
+      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#92400E] text-white border-0">
         <AlertTriangle size={11} /> Lưu ý
       </span>
     );
   }
   if (status === "error") {
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 border border-rose-300">
+      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#7F1D1D] text-white border-0">
         <XCircle size={11} /> Lỗi
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-300">
+    <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#1F2937] text-white border-0">
       <SkipForward size={11} /> Bỏ qua
     </span>
   );
@@ -216,8 +216,12 @@ export function AdminPipelineInspectorModal({
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold">
-                  Dạng đề nhận diện: <code>{trace.mode}</code> · Số nhánh: {trace.results.length}
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  Dạng đề nhận diện:{" "}
+                  <span className="rounded bg-[#1B2A4A] px-2 py-0.5 text-[11px] font-semibold text-white border-0">
+                    {trace.mode}
+                  </span>{" "}
+                  · Số nhánh: {trace.results.length}
                 </span>
                 <span>
                   Đã trừ: <strong>{trace.credits_charged} lượt</strong>
@@ -234,24 +238,24 @@ export function AdminPipelineInspectorModal({
                   {trace.results.map((branch) => (
                     <div
                       key={branch.model_key}
-                      className="rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2 text-xs"
+                      className="rounded-xl border border-[#111111] bg-white p-3.5 space-y-2 text-xs"
                     >
-                      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#111111] pb-2">
                         <span className="font-semibold text-sm">{branch.model_label}</span>
-                        <span className="sub">{branch.total_ms} ms</span>
+                        <span className="rounded bg-[#1F2937] px-2 py-0.5 text-[10px] font-semibold text-white border-0">
+                          {branch.total_ms} ms
+                        </span>
                       </div>
                       <div className="prose prose-sm max-w-none text-xs">
                         <LegalMarkdownRenderer content={branch.answer} />
                       </div>
                       {branch.citations.length > 0 && (
-                        <div className="flex flex-wrap gap-1 border-t border-[var(--line)] pt-2">
+                        <div className="flex flex-wrap gap-1 border-t border-[#111111] pt-2">
                           {branch.citations.map((c, idx) => (
                             <span
                               key={idx}
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                                c.verified
-                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                  : "bg-slate-100 text-slate-700 border border-slate-300"
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
+                                c.verified ? "bg-[#14532D]" : "bg-[#1F2937]"
                               }`}
                             >
                               {c.label}
@@ -273,15 +277,15 @@ export function AdminPipelineInspectorModal({
                   {trace.results.map((branch) => (
                     <div
                       key={branch.model_key}
-                      className="rounded-xl border border-[var(--line)] bg-[var(--rail)] p-3 space-y-2 text-xs"
+                      className="rounded-xl border border-[#111111] bg-[var(--rail)] p-3 space-y-2 text-xs"
                     >
-                      <div className="font-semibold border-b border-[var(--line)] pb-1.5">
+                      <div className="font-semibold border-b border-[#111111] pb-1.5">
                         {branch.model_label}
                       </div>
                       {branch.steps.map((st) => (
                         <div
                           key={st.id}
-                          className="rounded-lg border border-[var(--line)] bg-white p-2.5 space-y-1.5"
+                          className="rounded-lg border border-[#111111] bg-white p-2.5 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold">{st.title_vi}</span>
@@ -290,14 +294,44 @@ export function AdminPipelineInspectorModal({
                               <StepStatusBadge status={st.status} />
                             </div>
                           </div>
-                          <p className="text-[var(--ink)]">{st.summary_vi}</p>
+                          <div className="space-y-1 text-[11px] leading-relaxed">
+                            <div className="flex items-start gap-1.5">
+                              <span className="mt-0.5 shrink-0 rounded bg-[#1B2A4A] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                Đầu vào
+                              </span>
+                              <span>{st.input_vi || st.summary_vi}</span>
+                            </div>
+                            <div className="flex items-start gap-1.5">
+                              <span className="mt-0.5 shrink-0 rounded bg-[#3B0764] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                Xử lý
+                              </span>
+                              <span>{st.process_vi || "—"}</span>
+                            </div>
+                            <div className="flex items-start gap-1.5">
+                              <span className="mt-0.5 shrink-0 rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                Đầu ra
+                              </span>
+                              <span>{st.output_vi || st.summary_vi}</span>
+                            </div>
+                          </div>
                           <details className="text-[11px]">
-                            <summary className="cursor-pointer font-medium text-[var(--blue)]">
-                              Xem dữ liệu bước này
+                            <summary className="cursor-pointer font-semibold text-[#1B2A4A]">
+                              Xem dữ liệu chi tiết (Đầu vào / Đầu ra)
                             </summary>
-                            <pre className="mt-1.5 max-h-48 overflow-auto rounded border border-[var(--line)] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
-                              {JSON.stringify(st.details, null, 2)}
-                            </pre>
+                            <div className="mt-1.5 space-y-1.5">
+                              <div>
+                                <div className="mb-0.5 text-[10px] font-semibold text-[#1B2A4A]">Dữ liệu đầu vào</div>
+                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
+                                  {JSON.stringify(st.input_data ?? {}, null, 2)}
+                                </pre>
+                              </div>
+                              <div>
+                                <div className="mb-0.5 text-[10px] font-semibold text-[#14532D]">Dữ liệu đầu ra</div>
+                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
+                                  {JSON.stringify(st.output_data ?? st.details ?? {}, null, 2)}
+                                </pre>
+                              </div>
+                            </div>
                           </details>
                         </div>
                       ))}

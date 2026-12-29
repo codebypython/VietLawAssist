@@ -45,7 +45,7 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
               {data.recent_errors.slice(0, 15).map((e, idx) => {
                 const meta = errorStatusMeta(e.status);
                 return (
-                  <div key={idx} className="border-b border-[var(--line)] py-1.5 space-y-0.5">
+                  <div key={idx} className="border-b border-[#111111]/20 py-1.5 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.toneClass}`}>
                         {meta.label}
@@ -62,8 +62,12 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
           ) : (
             <>
               {data.recent_txns.slice(0, 20).map((t, idx) => (
-                <div key={idx} className="border-b border-[var(--line)] py-1.5">
-                  <span className={t.delta >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-800"}>
+                <div key={idx} className="border-b border-[#111111]/20 py-1.5">
+                  <span
+                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold border-0 text-white ${
+                      t.delta >= 0 ? "bg-[#14532D]" : "bg-[#92400E]"
+                    }`}
+                  >
                     {t.delta >= 0 ? `+${t.delta}` : t.delta}
                   </span>{" "}
                   · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {formatLogTimestamp(t.ts)} — {t.note}

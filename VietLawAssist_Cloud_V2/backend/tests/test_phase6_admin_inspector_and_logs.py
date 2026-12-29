@@ -146,6 +146,12 @@ def test_pipeline_trace_single_compare_and_refund(tmp_path: Path) -> None:
             "guardrail_repair",
             "final_output",
         ]
+        for step in d1["results"][0]["steps"]:
+            assert isinstance(step["input_vi"], str) and step["input_vi"].strip()
+            assert isinstance(step["process_vi"], str) and step["process_vi"].strip()
+            assert isinstance(step["output_vi"], str) and step["output_vi"].strip()
+            assert isinstance(step["input_data"], dict)
+            assert isinstance(step["output_data"], dict)
 
         # Compare 2 models -> deducts 3 credits & returns 2 branches
         r_cmp = client.post(
