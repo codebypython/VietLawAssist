@@ -6,7 +6,7 @@
 [![Models](https://img.shields.io/badge/Models-Qwen2.5%2014B%20%26%207B%20AWQ-2563eb.svg)](https://huggingface.co/Qwen)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Pure%20ASGI-009688.svg)](https://fastapi.tiangolo.com)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev)
-[![Tests](https://img.shields.io/badge/Tests-246%20Pytest%20%2B%20190%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
+[![Tests](https://img.shields.io/badge/Tests-248%20Pytest%20%2B%20194%20Frontend-brightgreen.svg)](#6-hướng-dẫn-cài-đặt-kiểm-thử--triển-khai)
 
 > **Trải nghiệm trực tiếp (Live Web):** https://kien1152005--vietlaw.us-east.modal.run  
 > Người dùng mới có thể **tự đăng ký tài khoản miễn phí (`FREE`, tặng 5 lượt)** ngay trên trang chủ, hoặc liên hệ nhóm để nhận tài khoản demo theo phân tầng (`demo_free`, `demo_plus`, `demo_pro`) khi chấm thi.
@@ -19,7 +19,7 @@ Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng y�
 
 1. **Hybrid RAG Pháp lý chuyên sâu (`913` điều luật · `19` văn bản + `77` mục giáo trình / `10` chương DUT):**
    - Kết hợp **SQLite FTS5** (từ khóa chính xác điều/khoản) + **Dense Retrieval (`BAAI/bge-m3`)** + **Cross-Encoder Reranker (`BAAI/bge-reranker-v2-m3`)**, giúp kéo đúng căn cứ pháp lý quyết định vào ngữ cảnh.
-   - Hỗ trợ tìm kiếm thông minh **`FTS5-fast` (`~17–32ms` khi GPU 14B nghỉ)**, `ETag`/`Cache-Control` (`304 Not Modified`), bộ nhớ đệm client `TtlCache` và điều hướng `← Điều trước / Điều sau →` kèm nút sao chép 1 chạm trong `StatuteDrawer`.
+   - Hỗ trợ tìm kiếm thông minh **`FTS5-fast` (`~17–32ms` khi GPU 14B nghỉ)**, phân tầng minh bạch **19 văn bản luật** (trọng tâm PLĐC / bổ trợ đề thi / hết hiệu lực đối chiếu), `ETag`/`Cache-Control` (`304 Not Modified`), bộ nhớ đệm client `TtlCache` và điều hướng `← Điều trước / Điều sau →` kèm nút sao chép 1 chạm trong `StatuteDrawer`.
 2. **Tầng Toán-Logic Tất định (Deterministic Symbolic Engine):**
    - **Thừa kế (`CIVIL_INHERIT`, BLDS 2015):** Bộ giải 5 bước tất định (`render_verified_inheritance_5step`) hỗ trợ thừa kế thế vị (Điều 652), thai nhi rẽ 2 trường hợp (Điều 613 & Khoản 1 Điều 660), di chúc một phần bằng tiền và trích bắt buộc $2/3$ suất (Điều 644) — **0% sai số số học**; tích hợp **hỏi tiếp ghép dữ kiện đa lượt (`inheritance_follow_up`)** và mô phỏng **Thử thay đổi dữ kiện (`What-If`)**.
    - **Tuổi chịu TNHS (`CRIMINAL_AGE`, BLHS 2015):** Đối chiếu tự động Điều 9 (Phân loại tội phạm) & Điều 12 (Độ tuổi & danh mục tội phạm).
@@ -27,9 +27,9 @@ Môn **Pháp luật Đại cương (PLĐC)** tại ĐH Bách Khoa Đà Nẵng y�
    - Middleware `OpsGateMiddleware` thuần ASGI giải phóng từng token SSE ngay khi vLLM sinh (**TTFT ~2,9s khi warm**), tự động lọc khối `<think>...</think>`, sau đó chạy `Citation Guardrail` đối soát CSDL SQLite và `Guided Self-Repair` 1 bước ở cuối luồng để khóa cứng **0 bịa điều luật**.
 4. **Kiến trúc Thương mại hóa SaaS & 2 Worker GPU L4 Độc lập (`@modal.concurrent`):**
    - Tách riêng `VietLaw 14B - Chuyên sâu` (`m5_14b_awq`, `min_containers=0`, `max_inputs=6`) và `VietLaw 7B - Tiêu chuẩn` (`m4_v2_awq`, `min_containers=0`, `max_inputs=10`) — người dùng gói `FREE` chạy 7B không đánh thức container 14B, tối ưu chi phí vận hành serverless (`$0` khi rảnh).
-   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR 3 bước (kèm hủy đơn chờ duyệt, hóa đơn & tab **Biến động ví lượt**), duyệt đơn 1-click, Popover thông tin gói & ví lượt trực quan, bảng điều khiển `/quan-tri-vl` đầy đủ CRUD tài khoản (tạo, sửa, khóa, thu hồi phiên, xóa an toàn), **Model Showcase & 3 bộ đề Demo Hội đồng 1 chạm**, kiểm soát ngưỡng Min/Max, đồng bộ autoscaler nóng và thống kê **MRR / GPU Unit Economics**.
+   - 3 gói dịch vụ: **`FREE` (`0đ`)** · **`PLUS` (`30.000đ/30 ngày`)** · **`PRO` (`60.000đ/30 ngày`)**, hỗ trợ tạo đơn nâng cấp VietQR 3 bước (kèm hủy đơn chờ duyệt, hóa đơn & tab **Biến động ví lượt**), duyệt đơn 1-click, Popover thông tin gói & ví lượt trực quan, bảng điều khiển `/quan-tri-vl` đầy đủ CRUD tài khoản, **Chỉ số đánh giá mô hình & Kịch bản kiểm thử nhanh**, **Panel kiểm tra luồng 7 bước (`Đầu vào / Xử lý / Đầu ra`)** cho 1 hoặc 2–4 mô hình, nhật ký hệ thống tiếng Việt chuẩn **Rich Royal**, kiểm soát ngưỡng Min/Max, đồng bộ autoscaler nóng và thống kê **MRR / GPU Unit Economics**.
 5. **Trải nghiệm Đọc, So sánh 2–4 Mô hình (SSE Realtime) & Lưu lịch sử theo Tài khoản:**
-   - **Chọn mô hình & Dạng bài bằng Custom Dropdown đồng bộ giao diện:** Hỗ trợ 4 mô hình (`VietLaw 3B - beta`, `VietLaw 7B - beta`, `VietLaw 7B - Tiêu chuẩn`, `VietLaw 14B - Chuyên sâu`) cùng chế độ **So sánh nhiều mô hình (2–4)** qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero).
+   - **Chọn mô hình & Dạng bài bằng Custom Dropdown đồng bộ giao diện:** Hỗ trợ 4 mô hình (`VietLaw 3B - beta`, `VietLaw 7B - beta`, `VietLaw 7B - Tiêu chuẩn`, `VietLaw 14B - Chuyên sâu`, chọn mượt giữ mở menu & commit khi đóng) cùng chế độ **So sánh nhiều mô hình (2–4)** qua worker Multi-LoRA độc lập (`modal_team_lora.py`, scale-to-zero), kèm hộp thoại mô tả & xác nhận trước khi tải tệp (`.html`, `.docx`, `.json`).
    - **Reading Modal (`Lời giải hoàn chỉnh`) & Bảng So sánh Kiểu Thẻ:** Trình bày phân tích/tóm tắt + dẫn chứng luật bấm được ngay trong luồng chat, mở **Reading Modal ~90%** tối ưu cho đọc và chép tay (`A-`/`A+`, `Chép tay`, `Nền giấy`, xuất Word/PDF); khi so sánh 2–4 mô hình sẽ mở **Stage So sánh kiểu thẻ** cập nhật realtime qua SSE (`asyncio.as_completed`) và cho phép phóng to từng lời giải.
    - **Lịch sử trình duyệt cô lập theo tài khoản:** Lưu gọn theo từng tài khoản (`localStorage` riêng biệt + nén dữ liệu thông minh), hỗ trợ lọc theo từ khóa, dạng bài & mô hình AI, đồng bộ đa tab (`Tải lại từ bộ nhớ`), **Sao lưu / Khôi phục JSON** và dọn dẹp cục bộ trên máy dùng chung.
 6. **Bảo mật Xác thực, Phân quyền RBAC & Chống SSRF/Injection:**
