@@ -49,7 +49,7 @@ export function AdminAnalyticsSection({ data, usdRate }: AdminAnalyticsSectionPr
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="rounded border p-3">
               <div className="sub text-xs">Doanh thu định kỳ tháng / Tổng thu</div>
-              <div className="mt-1 text-lg font-semibold text-emerald-400">
+              <div className="mt-1 text-lg font-semibold text-emerald-700">
                 {formatVnd(data.business_analytics.mrr_vnd)}
               </div>
               <div className="sub text-xs">

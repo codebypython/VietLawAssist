@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
 import { sessionMatchesModelFilter, type HistoryModelFilter, type Session } from "@/context/history";
+import { DelayedTooltip } from "@/components/ui/DelayedTooltip";
+import { DownloadConfirmDialog } from "@/components/DownloadConfirmDialog";
 import { describeError } from "@/api/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { focusEditor, modes } from "@/views/reasoning/constants";
@@ -172,6 +174,7 @@ export default function AppSidebar({
   const [modelFilter, setModelFilter] = useState<HistoryModelFilter>("ALL");
   const [historyNotice, setHistoryNotice] = useState("");
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmBackupOpen, setConfirmBackupOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const list = sessions
@@ -235,7 +238,9 @@ export default function AppSidebar({
       </nav>
       <div className="history-head">
         <History size={15} />
-        <span className="truncate">{storageInfo.scopeLabel}</span>
+        <DelayedTooltip content={storageInfo.scopeLabel} className="min-w-0 flex-1">
+          <span className="block truncate">{storageInfo.scopeLabel}</span>
+        </DelayedTooltip>
         {!portal && (
           <small className="sub ml-auto text-[11px]">
             {storageInfo.maxSessions
@@ -250,13 +255,23 @@ export default function AppSidebar({
             type="button"
             className="quiet small"
             title="Tải xuống toàn bộ lịch sử dạng JSON"
-            onClick={() => {
-              exportAllHistory();
-              setHistoryNotice("Đã xuất tệp sao lưu JSON.");
-            }}
+            onClick={() => setConfirmBackupOpen(true)}
           >
             <Download size={12} /> Sao lưu
           </button>
+          <DownloadConfirmDialog
+            open={confirmBackupOpen}
+            onOpenChange={setConfirmBackupOpen}
+            title="Sao lưu lịch sử học tập"
+            fileName="vietlaw-lich-su.json"
+            formatLabel="JSON (.json)"
+            description={`Xuất toàn bộ ${storageInfo.sessionCount} bài học đang lưu trên trình duyệt để dự phòng hoặc chuyển sang máy khác.`}
+            scopeNote="Chỉ bao gồm nội dung phiên hỏi đáp cục bộ, không chứa mật khẩu hay thông tin thanh toán."
+            onConfirm={() => {
+              exportAllHistory();
+              setHistoryNotice("Đã xuất tệp sao lưu JSON.");
+            }}
+          />
           <button
             type="button"
             className="quiet small"
@@ -379,17 +394,18 @@ export default function AppSidebar({
         )}
         {list.map((s) => (
           <div key={s.id} className={"session " + (active === s && path === "/" ? "active" : "")}>
-            <button
-              title={s.title}
-              onClick={() => {
-                select(s.id);
-                go("/");
-              }}
-            >
-              {s.pinned ? <Pin /> : <MessageSquare />}
-              <span>{s.title}</span>
-              {s.turns.some((t) => t.state === "waiting") && <i aria-label="Đang nhận" />}
-            </button>
+            <DelayedTooltip content={s.title} className="min-w-0 flex-1">
+              <button
+                onClick={() => {
+                  select(s.id);
+                  go("/");
+                }}
+              >
+                {s.pinned ? <Pin /> : <MessageSquare />}
+                <span>{s.title}</span>
+                {s.turns.some((t) => t.state === "waiting") && <i aria-label="Đang nhận" />}
+              </button>
+            </DelayedTooltip>
             <button className="icon" aria-label={"Quản lý " + s.title} onClick={() => manage(s)}>
               <Ellipsis />
             </button>

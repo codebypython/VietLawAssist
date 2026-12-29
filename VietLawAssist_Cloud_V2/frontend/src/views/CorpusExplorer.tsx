@@ -2,7 +2,7 @@ import { useState } from "react";
 import { parseLookup, lookupRows, locationLabel } from "@/context/article-lookup";
 import { ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import { apiClient } from "@/api/client";
-import { formatLawOptionLabel } from "@/lib/displayLabels";
+import { classifyCorpusLaw, formatLawOptionLabel } from "@/lib/displayLabels";
 import { ThemedDropdown } from "@/components/ui/ThemedDropdown";
 import type { ArticleList, Hit, StatuteArticle } from "@/api/types";
 import { dateClarification, legalUpdate, sharedLegalUpdate } from "@/context/legal-update";
@@ -129,21 +129,49 @@ export default function CorpusExplorer({
           >
             <span className="vl-dropdown-item-main">Tất cả văn bản</span>
           </button>
-          {codes.data?.codes.map((c) => (
-            <button
-              key={c.law_code}
-              type="button"
-              className={`vl-dropdown-item${lawCode === c.law_code ? " is-active" : ""}`}
-              title={`${c.law_name} (${c.article_count})`}
-              onClick={() => {
-                choose(c.law_code);
-                page(0);
-                setLawMenuOpen(false);
-              }}
-            >
-              <span className="vl-dropdown-item-main">{formatLawOptionLabel(c.law_name, c.article_count)}</span>
-            </button>
-          ))}
+          {(() => {
+            const allCodes = codes.data?.codes ?? [];
+            const groups: Array<{
+              tier: "core" | "supplement" | "historical";
+              title: string;
+              items: Array<typeof allCodes[number] & { countLabel: string }>;
+            }> = [
+              { tier: "core", title: "Văn bản trọng tâm môn PLĐC", items: [] },
+              { tier: "supplement", title: "Điều luật trích dẫn bổ trợ đề thi", items: [] },
+              { tier: "historical", title: "Văn bản hết hiệu lực (đối chiếu đề cũ)", items: [] },
+            ];
+            for (const c of allCodes) {
+              const info = classifyCorpusLaw(c.law_code, c.law_name, c.article_count);
+              const g = groups.find((x) => x.tier === info.tier);
+              if (g) g.items.push({ ...c, countLabel: info.countLabel });
+            }
+            return groups
+              .filter((g) => g.items.length > 0)
+              .map((g) => (
+                <div key={g.tier}>
+                  <div className="vl-dropdown-divider" />
+                  <div className="vl-dropdown-header">{g.title}</div>
+                  {g.items.map((c) => (
+                    <button
+                      key={c.law_code}
+                      type="button"
+                      className={`vl-dropdown-item${lawCode === c.law_code ? " is-active" : ""}`}
+                      title={`${c.law_name} (${c.countLabel})`}
+                      onClick={() => {
+                        choose(c.law_code);
+                        page(0);
+                        setLawMenuOpen(false);
+                      }}
+                    >
+                      <span className="vl-dropdown-item-main">{c.law_name}</span>
+                      <span className="vl-dropdown-item-meta">
+                        <span className="vl-dropdown-badge">{c.countLabel}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ));
+          })()}
         </ThemedDropdown>
         <label>
           <input
@@ -159,6 +187,17 @@ export default function CorpusExplorer({
           Tìm nguồn liên quan
         </label>
       </form>
+      <details className="corpus-scope-note mt-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] px-3 py-2 text-xs">
+        <summary className="cursor-pointer font-semibold">
+          Vì sao kho luật có 913 điều tinh tuyển trên 19 văn bản?
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 pl-4 opacity-90">
+          <li><strong>6 bộ luật cốt lõi</strong> (BLDS 2015, BLHS 2015, Hiến pháp 2013, BLLĐ 2019, Luật HNGĐ 2014, Luật XLVPHC 2012) chiếm <strong>95,4% (871/913 điều)</strong>.</li>
+          <li><strong>10 văn bản bổ trợ</strong> trích chọn đúng các điều khoản thường xuất hiện trong đề thi môn Pháp luật Đại cương.</li>
+          <li><strong>3 văn bản hết hiệu lực</strong> được giữ lại để cảnh báo đối chiếu khi sinh viên tra cứu hoặc hỏi đề cũ.</li>
+          <li>Các câu hỏi ngoài phạm vi kho luật sẽ được <strong>Abstain Gate</strong> từ chối an toàn, đảm bảo <strong>0 bịa điều luật</strong>.</li>
+        </ul>
+      </details>
       {result.status}
       {data && (
         <>
@@ -166,7 +205,7 @@ export default function CorpusExplorer({
             <div className="flex items-center gap-2 flex-wrap">
               <h2>{data.total} kết quả</h2>
               {data.searchMode && (
-                <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] opacity-85">
+                <span className="rounded-full border border-[var(--line)] bg-[var(--rail)] px-2.5 py-0.5 text-[11px] font-medium">
                   {data.searchMode === "neural_hybrid" ? "Tìm ngữ nghĩa AI" : "Tìm nhanh FTS5"}
                 </span>
               )}

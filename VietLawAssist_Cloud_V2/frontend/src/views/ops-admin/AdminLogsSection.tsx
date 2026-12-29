@@ -48,7 +48,7 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
             <>
               {data.recent_txns.slice(0, 20).map((t, idx) => (
                 <div key={idx} className="border-b py-1">
-                  <span className={t.delta >= 0 ? "font-semibold text-emerald-400" : "font-semibold text-amber-400"}>
+                  <span className={t.delta >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-800"}>
                     {t.delta >= 0 ? `+${t.delta}` : t.delta}
                   </span>{" "}
                   · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {t.ts} — {t.note}

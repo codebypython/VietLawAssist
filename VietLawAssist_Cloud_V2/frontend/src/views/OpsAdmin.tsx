@@ -14,6 +14,7 @@ import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
 import { AdminOrdersSection } from "./ops-admin/AdminOrdersSection";
 import { AdminUsersSection } from "./ops-admin/AdminUsersSection";
 import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
+import { DownloadConfirmDialog } from "@/components/DownloadConfirmDialog";
 
 export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const { setModelMode } = useOpsAuth();
@@ -31,6 +32,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const [countdown, setCountdown] = useState(0);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmExportOpen, setConfirmExportOpen] = useState(false);
 
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -459,9 +461,26 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
           <button type="button" className="soft" onClick={() => void loadAll(searchQ)} disabled={busy}>
             <RefreshCw size={14} /> Làm mới
           </button>
-          <a className="soft inline-flex items-center gap-1" href="/api/v1/admin/export" download="vietlaw-ops-export.json">
+          <button type="button" className="soft inline-flex items-center gap-1" onClick={() => setConfirmExportOpen(true)}>
             <Download size={14} /> Tải báo cáo dữ liệu
-          </a>
+          </button>
+          <DownloadConfirmDialog
+            open={confirmExportOpen}
+            onOpenChange={setConfirmExportOpen}
+            title="Tải báo cáo vận hành hệ thống"
+            fileName="vietlaw-ops-export.json"
+            formatLabel="JSON (.json)"
+            description="Xuất dữ liệu thống kê vận hành, đơn nâng cấp và nhật ký tổng hợp từ cổng quản trị."
+            scopeNote="Không bao gồm mật khẩu tài khoản hay khóa bí mật máy chủ."
+            onConfirm={() => {
+              const link = document.createElement("a");
+              link.href = "/api/v1/admin/export";
+              link.download = "vietlaw-ops-export.json";
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+            }}
+          />
           <button type="button" className="quiet" onClick={handleLogout}>
             <LogOut size={14} /> Đăng xuất
           </button>

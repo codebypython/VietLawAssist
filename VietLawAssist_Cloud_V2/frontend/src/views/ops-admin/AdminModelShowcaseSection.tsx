@@ -51,7 +51,7 @@ export function AdminModelShowcaseSection({
     fb.total > 0 ? Math.round((fb.positive / fb.total) * 100) : null;
 
   return (
-    <section className="space-y-4 rounded-xl border border-white/15 bg-black/15 p-4">
+    <section className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--rail)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -61,35 +61,35 @@ export function AdminModelShowcaseSection({
             Đối chứng thực nghiệm Blind Judge, chỉ số vận hành thực tế và bộ đề kiểm thử 1 chạm chế độ So sánh 2–4 mô hình.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
           <ShieldCheck size={12} /> 0 bịa điều luật (14B)
         </span>
       </div>
 
       {/* 1. Blind Judge Benchmark Matrix */}
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-xs">
-        <div className="rounded-lg border border-white/10 bg-black/20 p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-1">
           <div className="font-semibold">VietLaw 7B - Tiêu chuẩn</div>
           <div className="text-xl font-bold">7,41 / 10</div>
           <p className="opacity-80">50% đề đạt ≥ 8đ · Eval140: 57,9%</p>
         </div>
 
-        <div className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-3 space-y-1">
+        <div className="rounded-lg border border-emerald-600/40 bg-emerald-50 p-3 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="font-semibold">VietLaw 14B - Chuyên sâu</span>
-            <Sparkles size={13} className="text-emerald-300" />
+            <span className="font-semibold text-emerald-900">VietLaw 14B - Chuyên sâu</span>
+            <Sparkles size={13} className="text-emerald-700" />
           </div>
-          <div className="text-xl font-bold text-emerald-300">9,45 / 10</div>
-          <p className="opacity-90">92% đạt ≥ 8đ · Eval140: 90,0% · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong></p>
+          <div className="text-xl font-bold text-emerald-800">9,45 / 10</div>
+          <p className="text-emerald-950/90">92% đạt ≥ 8đ · Eval140: 90,0% · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong></p>
         </div>
 
-        <div className="rounded-lg border border-white/10 bg-black/20 p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-1">
           <div className="font-semibold">Phase 2.1 Retrieval &amp; Abstain</div>
           <div className="text-xl font-bold">Hit@5: 96,3%</div>
           <p className="opacity-80">Abstain F1 = 1,000 · Hybrid FTS5 + BGE-M3</p>
         </div>
 
-        <div className="rounded-lg border border-white/10 bg-black/20 p-3 space-y-1">
+        <div className="rounded-lg border border-[var(--line)] bg-white p-3 space-y-1">
           <div className="font-semibold">Hồ sơ Beta (3B / 7B-beta)</div>
           <div className="text-sm font-semibold pt-0.5">QLoRA r=16 · Chuẩn 4 mục</div>
           <p className="opacity-80">VietLaw 3B - beta &amp; VietLaw 7B - beta phục vụ đối chứng nhanh.</p>
@@ -98,11 +98,11 @@ export function AdminModelShowcaseSection({
 
       {/* 2. Live Operational Metrics */}
       <div className="grid gap-3 sm:grid-cols-3 text-xs">
-        <div className="rounded-lg border border-white/10 bg-black/15 px-3 py-2.5">
+        <div className="rounded-lg border border-[var(--line)] bg-white px-3 py-2.5">
           <div className="opacity-70">Tổng lượt hỏi đã ghi nhận</div>
           <div className="mt-0.5 text-lg font-bold">{totalQueries.toLocaleString("vi-VN")} lượt</div>
         </div>
-        <div className="rounded-lg border border-white/10 bg-black/15 px-3 py-2.5">
+        <div className="rounded-lg border border-[var(--line)] bg-white px-3 py-2.5">
           <div className="flex items-center gap-1 opacity-70">
             <ThumbsUp size={12} /> Tỷ lệ hài lòng (Hữu ích / Tổng)
           </div>
@@ -111,9 +111,9 @@ export function AdminModelShowcaseSection({
             {satisfactionPct !== null ? ` (${satisfactionPct}%)` : " (Chưa có đánh giá)"}
           </div>
         </div>
-        <div className="rounded-lg border border-white/10 bg-black/15 px-3 py-2.5">
+        <div className="rounded-lg border border-[var(--line)] bg-white px-3 py-2.5">
           <div className="opacity-70">Trạng thái ổn định hệ thống</div>
-          <div className="mt-0.5 text-lg font-bold text-emerald-400">Ổn định · Sẵn sàng trình bày</div>
+          <div className="mt-0.5 text-lg font-bold text-emerald-700">Ổn định · Sẵn sàng trình bày</div>
         </div>
       </div>
 

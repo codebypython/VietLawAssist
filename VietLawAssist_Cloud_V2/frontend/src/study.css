@@ -206,7 +206,7 @@ button svg,
   color: var(--blue);
 }
 .side {
-  width: 252px;
+  width: 276px;
   padding: 24px 15px 14px;
   background: var(--rail);
   border-right: 1px solid var(--line);
@@ -2526,6 +2526,13 @@ body #account-strip :is(a, button) {
   gap: 5px;
   flex-shrink: 0;
 }
+.vl-dropdown-check-slot {
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .vl-dropdown-badge {
   padding: 1px 6px;
   border-radius: 999px;
@@ -2635,15 +2642,20 @@ body #account-strip :is(a, button) {
   gap: 4px;
 }
 
+.history-head small {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .side .history-actions button {
   width: auto;
   flex: 1 1 0;
   min-width: 0;
   height: 28px;
-  padding: 0 3px;
-  gap: 2px;
+  padding: 0 5px;
+  gap: 4px;
   justify-content: center;
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -2655,6 +2667,9 @@ body #account-strip :is(a, button) {
 }
 
 @media (max-width: 1120px) {
+  .side {
+    width: 244px;
+  }
   .bar {
     flex-wrap: nowrap;
     gap: 6px;

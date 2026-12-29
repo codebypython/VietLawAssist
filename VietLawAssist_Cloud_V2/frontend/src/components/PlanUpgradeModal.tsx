@@ -145,7 +145,7 @@ export default function PlanUpgradeModal() {
         </div>
 
         {/* 3-step visual progress bar */}
-        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-white/10 bg-black/15 p-2.5 text-xs">
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-2.5 text-xs">
           {[
             { num: 1, label: "1. Chọn gói" },
             { num: 2, label: "2. Chuyển khoản VietQR" },
@@ -156,7 +156,9 @@ export default function PlanUpgradeModal() {
               <div
                 key={s.num}
                 className={`flex items-center gap-1.5 rounded px-2 py-1 ${
-                  reached ? "bg-emerald-500/15 text-emerald-300 font-semibold" : "opacity-60"
+                  reached
+                    ? "bg-[var(--blue)] text-white font-semibold shadow-sm"
+                    : "border border-slate-300 bg-slate-100 text-slate-700"
                 }`}
               >
                 <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[10px]">
@@ -169,7 +171,7 @@ export default function PlanUpgradeModal() {
         </div>
 
         {/* Real Benchmark Proof Bar */}
-        <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs space-y-2">
+        <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold flex items-center gap-1.5">
               <Sparkles size={14} /> Đối chứng thực nghiệm Blind Judge (50 đề thực tế &amp; 140 đề chuẩn):
@@ -204,7 +206,7 @@ export default function PlanUpgradeModal() {
                         ? "border-emerald-400/60 bg-emerald-500/5"
                         : isHighlighted
                           ? "border-amber-400/70 bg-amber-500/5"
-                          : "border-white/15 bg-black/15"
+                          : "border-[var(--line)] bg-[var(--rail)]"
                     }`}
                   >
                     <div>
@@ -369,7 +371,7 @@ export default function PlanUpgradeModal() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 opacity-75">
+                    <tr className="border-b border-[var(--line)] text-[var(--sub)]">
                       <th className="py-1.5 pr-2">Mã đơn</th>
                       <th className="py-1.5 pr-2">Gói</th>
                       <th className="py-1.5 pr-2">Số tiền</th>
@@ -433,7 +435,7 @@ export default function PlanUpgradeModal() {
                 </div>
                 <ul className="space-y-1 opacity-85">
                   {user.invoices.map((inv) => (
-                    <li key={inv.order_id} className="rounded border border-white/10 bg-black/15 px-2.5 py-1.5">
+                    <li key={inv.order_id} className="rounded border border-[var(--line)] bg-[var(--rail)] px-2.5 py-1.5">
                       <code>{inv.order_id}</code> · {planLabel(inv.plan)} · {formatVnd(inv.amount_vnd)} · +{inv.credits_grant} lượt · Cấp lúc:{" "}
                       {inv.issued_at.slice(0, 16).replace("T", " ")} · Hết hạn: {inv.expires_at.slice(0, 16).replace("T", " ")}
                     </li>
@@ -456,7 +458,7 @@ export default function PlanUpgradeModal() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 opacity-75">
+                    <tr className="border-b border-[var(--line)] text-[var(--sub)]">
                       <th className="py-1.5 pr-2">Thời gian</th>
                       <th className="py-1.5 pr-2">Biến động</th>
                       <th className="py-1.5 pr-2">Số dư sau</th>
@@ -467,7 +469,7 @@ export default function PlanUpgradeModal() {
                     {txnsNewestFirst.map((tx, idx) => (
                       <tr key={`${tx.ts}-${idx}`} className="border-b border-white/5">
                         <td className="py-1.5 pr-2">{tx.ts.slice(0, 16).replace("T", " ")}</td>
-                        <td className={`py-1.5 pr-2 font-semibold ${tx.delta >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                        <td className={`py-1.5 pr-2 font-semibold ${tx.delta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
                           {tx.delta >= 0 ? `+${tx.delta}` : tx.delta}
                         </td>
                         <td className="py-1.5 pr-2">{tx.balance_after} lượt</td>

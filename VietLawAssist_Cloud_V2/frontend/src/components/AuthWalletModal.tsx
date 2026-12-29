@@ -164,7 +164,7 @@ export default function AuthWalletModal({
                 {usernameError}
               </span>
             ) : tab === "register" && username.length > 0 && !usernameError ? (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-400">
+              <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
                 <CheckCircle2 size={12} /> Tên tài khoản hợp lệ
               </span>
             ) : tab === "register" ? (
@@ -247,7 +247,7 @@ export default function AuthWalletModal({
                   {confirmError}
                 </span>
               ) : confirmPassword.length > 0 && !confirmError ? (
-                <span className="inline-flex items-center gap-1 text-xs text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
                   <CheckCircle2 size={12} /> Khớp mật khẩu
                 </span>
               ) : null}

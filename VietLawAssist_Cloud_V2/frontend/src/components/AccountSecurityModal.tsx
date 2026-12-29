@@ -93,7 +93,7 @@ export default function AccountSecurityModal({
           </DialogDescription>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/15 bg-black/15 p-3 text-xs">
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
           <div>
             <div className="opacity-70">Tên tài khoản</div>
             <div className="mt-0.5 font-semibold">{user?.username ?? "—"}</div>
@@ -113,19 +113,19 @@ export default function AccountSecurityModal({
             <div className="opacity-70">Số dư hiện tại</div>
             <div className="mt-0.5 font-semibold">{user?.credits ?? 0} lượt hỏi</div>
           </div>
-          <div className="col-span-2 border-t border-white/10 pt-2">
-            <div className="flex items-center gap-1.5 font-medium text-emerald-400">
+          <div className="col-span-2 border-t border-[var(--line)] pt-2">
+            <div className="flex items-center gap-1.5 font-medium text-emerald-700">
               <ShieldCheck size={13} /> Trạng thái phiên: Đang hoạt động
             </div>
             <p className="mt-0.5 opacity-75">
               {expiresText ? `Gói hiện tại có hiệu lực đến ${expiresText}. ` : ""}
-              Nếu phiên hết hạn trên trình duyệt (`vietlaw:expired`), hãy đăng nhập lại để khôi phục quyền và ví lượt.
+              Khi phiên đăng nhập trên trình duyệt hết hạn, hãy đăng nhập lại để khôi phục quyền truy cập và ví lượt.
             </p>
           </div>
         </div>
 
         {hasPortalRole && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-black/15 px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] px-3 py-2 text-xs">
             <span>Tài khoản của bạn có quyền truy cập Trang Quản trị &amp; Nghiên cứu.</span>
             <button
               type="button"
@@ -189,7 +189,7 @@ export default function AccountSecurityModal({
             </p>
           )}
           {notice && (
-            <p className="text-xs text-emerald-400" role="status">
+            <p className="text-xs font-medium text-emerald-700" role="status">
               {notice}
             </p>
           )}

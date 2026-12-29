@@ -216,7 +216,7 @@ export function AdminModelsSection({
   const disabled = busy || localBusy;
 
   return (
-    <section className="space-y-4 rounded-xl border border-white/10 p-4">
+    <section className="space-y-4 rounded-xl border border-[var(--line)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -241,7 +241,7 @@ export function AdminModelsSection({
       {models.length > 0 ? (
         <div className="space-y-2">
           {models.map((m) => (
-            <div key={m.id} className="rounded-lg border border-white/10 bg-black/15 p-3 text-xs">
+            <div key={m.id} className="rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -256,7 +256,7 @@ export function AdminModelsSection({
                     Mô hình nền: {m.base_model || "—"} · Tác giả: {m.author || "—"} · Tên trên máy chủ: <code>{m.served_model_name}</code> · Địa chỉ:{" "}
                     <code>{m.base_url}</code>
                   </div>
-                  {probeMap[m.id] && <div className="mt-1 text-emerald-300">{probeMap[m.id]}</div>}
+                  {probeMap[m.id] && <div className="mt-1 font-medium text-emerald-700">{probeMap[m.id]}</div>}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button type="button" className="soft small" disabled={disabled} onClick={() => void handleProbe(m.id)}>
@@ -289,7 +289,7 @@ export function AdminModelsSection({
       )}
 
       {editing && (
-        <form className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs" onSubmit={(e) => void handleSave(e)}>
+        <form className="space-y-3 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs" onSubmit={(e) => void handleSave(e)}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">Mẫu nhanh:</span>
             <button type="button" className="soft small" onClick={() => applyPreset("xml_4part")}>

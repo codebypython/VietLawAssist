@@ -9,6 +9,7 @@ import {
   suggestedWordName,
 } from "./answer-document";
 import { useMarkdownReady } from "./LegalMarkdownRenderer";
+import { DownloadConfirmDialog } from "./DownloadConfirmDialog";
 import "./answer-document.css";
 
 type Action = "text" | "html" | "print" | "word";
@@ -22,6 +23,7 @@ export function AnswerActions({ rootId, copyRootId, title, originalQuestion }: {
   const ready = useMarkdownReady();
   const [working, setWorking] = useState<Action>();
   const [notice, setNotice] = useState("");
+  const [confirmWordOpen, setConfirmWordOpen] = useState(false);
 
   async function run(action: Action) {
     setNotice("");
@@ -81,10 +83,21 @@ export function AnswerActions({ rootId, copyRootId, title, originalQuestion }: {
         <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("print")}>
           <Printer aria-hidden="true" /> In hoặc lưu PDF
         </button>
-        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => void run("word")}>
+        <button type="button" className="quiet" disabled={!ready || !!working} onClick={() => setConfirmWordOpen(true)}>
           <Download aria-hidden="true" /> Tải Word
         </button>
       </div>
+      <DownloadConfirmDialog
+        open={confirmWordOpen}
+        onOpenChange={setConfirmWordOpen}
+        title="Tải lời giải dạng Word"
+        fileName={suggestedWordName(title)}
+        formatLabel="Microsoft Word (.docx)"
+        description="Xuất câu hỏi, phần phân tích pháp lý, trích dẫn điều luật và lời giải hoàn chỉnh sang tài liệu Word."
+        scopeNote="Tài liệu được tạo trực tiếp trên trình duyệt từ nội dung câu trả lời hiện tại."
+        busy={working === "word"}
+        onConfirm={() => run("word")}
+      />
       <div className="sub" role="status">
         {!ready
           ? "Có thể sao chép và xuất tài liệu sau khi định dạng xong."

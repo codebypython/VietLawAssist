@@ -16,6 +16,8 @@ export function QueryComposer() {
   const lastWarmupRef = useRef<number>(0);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [pendingModelMode, setPendingModelMode] = useState<ModelMode>(modelMode);
+  const [pendingCompareKeys, setPendingCompareKeys] = useState<string[]>(compareModelKeys);
   const [inheritMenuOpen, setInheritMenuOpen] = useState(false);
   const last = active.turns[active.turns.length - 1];
   const busy = last?.state === "waiting";
@@ -53,6 +55,19 @@ export function QueryComposer() {
   );
   const opsBlocked = isMaintenance || isLocked || noCredits;
 
+  function commitModelSelection() {
+    if (pendingModelMode !== modelMode) {
+      setModelMode(pendingModelMode);
+    }
+    const keysChanged =
+      pendingCompareKeys.length !== compareModelKeys.length ||
+      pendingCompareKeys.some((k, i) => k !== compareModelKeys[i]);
+    if (keysChanged) {
+      setCompareModelKeys(pendingCompareKeys);
+    }
+    setModelMenuOpen(false);
+  }
+
   function selectModel(next: ModelMode) {
     if (next === "vietlaw-14b" && !allow14B) {
       setModelMenuOpen(false);
@@ -64,10 +79,7 @@ export function QueryComposer() {
       openUpgradeModal("PRO");
       return;
     }
-    setModelMode(next);
-    if (next !== "compare") {
-      setModelMenuOpen(false);
-    }
+    setPendingModelMode(next);
   }
 
   const singleModelOptions = [
@@ -111,14 +123,14 @@ export function QueryComposer() {
   };
 
   function toggleCompareKey(key: string) {
-    const exists = compareModelKeys.includes(key);
+    const exists = pendingCompareKeys.includes(key);
     if (exists) {
-      if (compareModelKeys.length <= 2) return;
-      setCompareModelKeys(compareModelKeys.filter((k) => k !== key));
+      if (pendingCompareKeys.length <= 2) return;
+      setPendingCompareKeys(pendingCompareKeys.filter((k) => k !== key));
       return;
     }
-    if (compareModelKeys.length >= 4) return;
-    setCompareModelKeys([...compareModelKeys, key]);
+    if (pendingCompareKeys.length >= 4) return;
+    setPendingCompareKeys([...pendingCompareKeys, key]);
   }
 
   function handleSend() {
@@ -304,21 +316,30 @@ export function QueryComposer() {
           <ThemedDropdown
             open={modelMenuOpen}
             onOpenChange={(v) => {
-              setModelMenuOpen(v);
               if (v) {
+                setPendingModelMode(modelMode);
+                setPendingCompareKeys(compareModelKeys);
+                setModelMenuOpen(true);
                 setModeMenuOpen(false);
                 setInheritMenuOpen(false);
+              } else {
+                commitModelSelection();
               }
             }}
             triggerLabel={activeModelTriggerLabel}
             triggerIcon={activeModelTriggerIcon}
             triggerAriaLabel="Chọn mô hình AI"
-            minWidth={290}
-            maxWidth={360}
+            minWidth={300}
+            maxWidth={370}
           >
-            <div className="vl-dropdown-header">Chọn mô hình AI</div>
+            <div className="vl-dropdown-header flex items-center justify-between">
+              <span>Chọn mô hình AI</span>
+              <button type="button" className="quiet small" onClick={commitModelSelection}>
+                Xong
+              </button>
+            </div>
             {singleModelOptions.map((opt) => {
-              const isSelected = modelMode === opt.id;
+              const isSelected = pendingModelMode === opt.id;
               return (
                 <button
                   key={opt.id}
@@ -335,8 +356,10 @@ export function QueryComposer() {
                     {opt.isBeta && <span className="vl-dropdown-beta">beta</span>}
                   </span>
                   <span className="vl-dropdown-item-meta">
+                    <span className="vl-dropdown-check-slot">
+                      {isSelected ? <Check size={14} className="text-emerald-700" /> : null}
+                    </span>
                     <span className="vl-dropdown-badge">{opt.cost} lượt</span>
-                    {isSelected && <Check size={14} className="text-emerald-400" />}
                   </span>
                 </button>
               );
@@ -349,9 +372,9 @@ export function QueryComposer() {
                 <button
                   type="button"
                   role="menuitemradio"
-                  aria-checked={modelMode === "compare"}
+                  aria-checked={pendingModelMode === "compare"}
                   title={!allowCompare ? "Nâng cấp gói PRO để mở khóa So sánh nhiều mô hình" : undefined}
-                  className={`vl-dropdown-item${modelMode === "compare" ? " is-active" : ""}${!allowCompare ? " is-locked" : ""}`}
+                  className={`vl-dropdown-item${pendingModelMode === "compare" ? " is-active" : ""}${!allowCompare ? " is-locked" : ""}`}
                   onClick={() => selectModel("compare")}
                 >
                   <span className="vl-dropdown-item-main">
@@ -359,23 +382,25 @@ export function QueryComposer() {
                     <span>So sánh nhiều mô hình (2–4)</span>
                   </span>
                   <span className="vl-dropdown-item-meta">
+                    <span className="vl-dropdown-check-slot">
+                      {pendingModelMode === "compare" ? <Check size={14} className="text-emerald-700" /> : null}
+                    </span>
                     <span className="vl-dropdown-badge">{costCompare} lượt</span>
-                    {modelMode === "compare" && <Check size={14} className="text-emerald-400" />}
                   </span>
                 </button>
 
-                {modelMode === "compare" && allowCompare && availableModels.length >= 2 && (
+                {pendingModelMode === "compare" && allowCompare && availableModels.length >= 2 && (
                   <div className="vl-compare-checklist">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="sub">Đã chọn {compareModelKeys.length}/4 mô hình:</span>
-                      <button type="button" className="quiet small" onClick={() => setModelMenuOpen(false)}>
+                      <span className="sub">Đã chọn {pendingCompareKeys.length}/4 mô hình:</span>
+                      <button type="button" className="quiet small" onClick={commitModelSelection}>
                         Xong
                       </button>
                     </div>
                     {availableModels.map((m) => {
-                      const checked = compareModelKeys.includes(m.id);
+                      const checked = pendingCompareKeys.includes(m.id);
                       const disabled =
-                        (!checked && compareModelKeys.length >= 4) || (checked && compareModelKeys.length <= 2);
+                        (!checked && pendingCompareKeys.length >= 4) || (checked && pendingCompareKeys.length <= 2);
                       return (
                         <label key={m.id} className="vl-compare-check-row">
                           <input

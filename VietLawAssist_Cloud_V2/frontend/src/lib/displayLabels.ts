@@ -185,3 +185,52 @@ export function sanitizeDisplayText(
   if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(raw)) return fallback;
   return raw;
 }
+
+export type CorpusTier = "core" | "supplement" | "historical";
+
+export interface CorpusLawClassification {
+  tier: CorpusTier;
+  tierLabel: string;
+  countLabel: string;
+  isExpired: boolean;
+}
+
+const CORE_LAW_CODES = new Set([
+  "BLDS2015",
+  "BLHS2015",
+  "HP2013",
+  "BLLD2019",
+  "HNGD2014",
+  "XLVPHC2012",
+]);
+
+export function classifyCorpusLaw(
+  lawCode: string,
+  lawName: string,
+  articleCount: number,
+): CorpusLawClassification {
+  const codeNorm = (lawCode ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const nameNorm = (lawName ?? "").toLowerCase();
+  if (nameNorm.includes("hết hiệu lực")) {
+    return {
+      tier: "historical",
+      tierLabel: "Văn bản hết hiệu lực (đối chiếu đề cũ)",
+      countLabel: `${articleCount} điều · Hết hiệu lực`,
+      isExpired: true,
+    };
+  }
+  if (CORE_LAW_CODES.has(codeNorm)) {
+    return {
+      tier: "core",
+      tierLabel: "Văn bản trọng tâm môn PLĐC",
+      countLabel: `${articleCount} điều`,
+      isExpired: false,
+    };
+  }
+  return {
+    tier: "supplement",
+    tierLabel: "Điều luật trích dẫn bổ trợ đề thi",
+    countLabel: `${articleCount} điều trọng tâm`,
+    isExpired: false,
+  };
+}

@@ -129,12 +129,12 @@ export default function SubscriptionInfoPopover({
             </div>
             <ul className="space-y-1 opacity-90">
               <li className="flex items-start gap-1.5">
-                <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                <Check size={12} className="mt-0.5 shrink-0 text-emerald-700" />
                 <span>VietLaw 7B - Tiêu chuẩn ({caps?.cost_7b ?? 1} lượt/câu)</span>
               </li>
               <li className="flex items-start gap-1.5">
                 {caps?.cost_14b != null ? (
-                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-700" />
                 ) : (
                   <Lock size={12} className="mt-0.5 shrink-0 opacity-60" />
                 )}
@@ -146,7 +146,7 @@ export default function SubscriptionInfoPopover({
               </li>
               <li className="flex items-start gap-1.5">
                 {caps?.allow_compare ? (
-                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                  <Check size={12} className="mt-0.5 shrink-0 text-emerald-700" />
                 ) : (
                   <Lock size={12} className="mt-0.5 shrink-0 opacity-60" />
                 )}
@@ -157,13 +157,13 @@ export default function SubscriptionInfoPopover({
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
-                <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                <Check size={12} className="mt-0.5 shrink-0 text-emerald-700" />
                 <span>
                   Tốc độ: {caps?.min_limit ?? 3} lượt/phút · {caps?.hr_limit ?? 15} lượt/giờ
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
-                <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
+                <Check size={12} className="mt-0.5 shrink-0 text-emerald-700" />
                 <span>
                   Lưu lịch sử trên máy:{" "}
                   {caps?.max_sessions ? `tối đa ${caps.max_sessions} phiên` : "Không giới hạn"}
@@ -172,7 +172,7 @@ export default function SubscriptionInfoPopover({
             </ul>
           </div>
 
-          <div className="pt-1 border-t border-white/10">
+          <div className="pt-1 border-t border-[var(--line)]">
             <button
               type="button"
               className="soft small w-full"
