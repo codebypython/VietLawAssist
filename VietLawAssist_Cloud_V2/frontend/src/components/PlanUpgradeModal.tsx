@@ -201,10 +201,10 @@ export default function PlanUpgradeModal() {
                     key={p.id}
                     className={`flex flex-col justify-between rounded-xl border p-4 ${
                       isCurrent
-                        ? "border-2 border-[#111111] bg-white"
+                        ? "border-2 border-[#111111] bg-[var(--paper)] text-[var(--ink)]"
                         : isHighlighted
-                          ? "border-2 border-[#111111] bg-[#FAF9F6]"
-                          : "border-[#111111] bg-[var(--rail)]"
+                          ? "border-2 border-[#111111] bg-[var(--rail)] text-[var(--ink)]"
+                          : "border-[#111111] bg-[var(--rail)] text-[var(--ink)]"
                     }`}
                   >
                     <div>
@@ -292,7 +292,7 @@ export default function PlanUpgradeModal() {
             </div>
 
             {activeOrder && activeOrder.status === "PENDING" && (
-              <div className="mt-4 rounded-xl border border-[#111111] bg-[#FAF9F6] p-4">
+              <div className="mt-4 rounded-xl border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1.5 text-xs">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">

@@ -171,7 +171,7 @@ export function AdminPipelineInspectorModal({
                   </option>
                 ))}
               </select>
-              <span className="rounded border border-[var(--line)] bg-white px-2 py-1 font-medium">
+              <span className="rounded border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] px-2 py-1 font-medium">
                 {isBreakGlass
                   ? "Tài khoản gốc (0 lượt)"
                   : `Phí: ${estimatedCost} lượt · Số dư: ${opsState?.user?.credits ?? "—"} lượt`}
@@ -238,7 +238,7 @@ export function AdminPipelineInspectorModal({
                   {trace.results.map((branch) => (
                     <div
                       key={branch.model_key}
-                      className="rounded-xl border border-[#111111] bg-white p-3.5 space-y-2 text-xs"
+                      className="rounded-xl border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3.5 space-y-2 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-[#111111] pb-2">
                         <span className="font-semibold text-sm">{branch.model_label}</span>
@@ -285,7 +285,7 @@ export function AdminPipelineInspectorModal({
                       {branch.steps.map((st) => (
                         <div
                           key={st.id}
-                          className="rounded-lg border border-[#111111] bg-white p-2.5 space-y-2"
+                          className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-2.5 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold">{st.title_vi}</span>
