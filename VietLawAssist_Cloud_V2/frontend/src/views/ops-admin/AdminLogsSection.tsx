@@ -1,5 +1,10 @@
 import type { AdminDashboardData } from "@/api/ops";
 import { DailyBarChart } from "./AdminHelpers";
+import {
+  errorStatusMeta,
+  formatLogTimestamp,
+  formatVietnameseErrorDetail,
+} from "./admin-log-format";
 
 interface AdminLogsSectionProps {
   data: AdminDashboardData;
@@ -34,24 +39,34 @@ export function AdminLogsSection({ data, logTab, onLogTabChange }: AdminLogsSect
             </button>
           </div>
         </div>
-        <div className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs">
+        <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto text-xs">
           {logTab === "errors" ? (
             <>
-              {data.recent_errors.slice(0, 15).map((e, idx) => (
-                <div key={idx} className="border-b py-1">
-                  <span className="font-semibold">[{e.status}]</span> {e.ts} · {e.username} ({e.ip}) — {e.detail}
-                </div>
-              ))}
+              {data.recent_errors.slice(0, 15).map((e, idx) => {
+                const meta = errorStatusMeta(e.status);
+                return (
+                  <div key={idx} className="border-b border-[var(--line)] py-1.5 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.toneClass}`}>
+                        {meta.label}
+                      </span>
+                      <span className="sub">{formatLogTimestamp(e.ts)}</span>
+                      <span className="font-medium">{e.username}</span>
+                    </div>
+                    <div className="text-[var(--ink)]">{formatVietnameseErrorDetail(e.status, e.detail)}</div>
+                  </div>
+                );
+              })}
               {data.recent_errors.length === 0 && <p className="sub">Chưa ghi nhận sự cố nào.</p>}
             </>
           ) : (
             <>
               {data.recent_txns.slice(0, 20).map((t, idx) => (
-                <div key={idx} className="border-b py-1">
+                <div key={idx} className="border-b border-[var(--line)] py-1.5">
                   <span className={t.delta >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-800"}>
                     {t.delta >= 0 ? `+${t.delta}` : t.delta}
                   </span>{" "}
-                  · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {t.ts} — {t.note}
+                  · <strong>{t.username ?? "—"}</strong> (còn {t.balance_after} lượt) · {formatLogTimestamp(t.ts)} — {t.note}
                 </div>
               ))}
               {data.recent_txns.length === 0 && <p className="sub">Chưa có giao dịch nạp/trừ lượt nào.</p>}

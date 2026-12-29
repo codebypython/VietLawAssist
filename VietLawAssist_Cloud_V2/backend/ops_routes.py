@@ -1,10 +1,11 @@
 """FastAPI routes & middleware for User Auth/Wallet, GPU Warmup, and /admin Ops."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from http.cookies import SimpleCookie
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -154,6 +155,14 @@ class UpdateUserBody(BaseModel):
         if self.locked is None and self.new_password is None:
             raise ValueError("Cần cung cấp ít nhất một trường cập nhật (khóa tài khoản hoặc mật khẩu mới).")
         return self
+
+
+class PipelineTraceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(..., min_length=1, max_length=4000)
+    archetype_mode: Optional[str] = Field(default="AUTO", max_length=40)
+    model_keys: List[str] = Field(..., min_length=1, max_length=4)
 
 
 class DemoModeBody(BaseModel):
@@ -779,6 +788,74 @@ def register_ops_routes(
     async def admin_feedback_summary(request: Request) -> Dict[str, Any]:
         _require_portal(request, PERM_VIEW_DASHBOARD)
         return {"feedback_summary": _safe_feedback_summary()}
+
+    @fastapi_app.post("/api/v1/admin/pipeline-trace", tags=["AdminOps"])
+    async def admin_pipeline_trace(body: PipelineTraceRequest, request: Request) -> Dict[str, Any]:
+        verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))
+        actor = _require_portal(request, PERM_VIEW_DASHBOARD)
+
+        from VietLawAssist_Cloud_V2.backend.pipeline_trace import run_pipeline_trace
+
+        cfg = ops_store.get_config()
+        keys = [str(k or "").strip() for k in body.model_keys if str(k or "").strip()]
+        if not keys or len(keys) > 4:
+            raise HTTPException(status_code=422, detail="Cần chọn từ 1 đến 4 mô hình hợp lệ.")
+
+        if len(keys) >= 2:
+            cost = int(cfg.get("pro_ab_cost", 3) or 3)
+        elif keys[0] == "vietlaw-14b":
+            cost = int(cfg.get("pro_14b_cost", 1) or 1)
+        else:
+            custom = ops_store.get_custom_model(keys[0])
+            cost = int(custom.get("credit_cost", 1)) if custom else 1
+
+        charged = 0
+        credits_remaining: Optional[int] = None
+        actor_uname = str(actor.get("username") or "").strip().lower()
+        is_break_glass = bool(actor.get("is_break_glass"))
+
+        if not is_break_glass and actor_uname:
+            try:
+                user_after = ops_store.consume_credit(
+                    actor_uname,
+                    cost,
+                    note=f"Kiểm tra luồng ({len(keys)} mô hình)",
+                )
+                charged = cost
+                credits_remaining = int(user_after.get("credits", 0))
+            except OpsError as exc:
+                _raise_ops(exc)
+
+        async def _run_blocking(fn: Any, *args: Any, **kwargs: Any) -> Any:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+
+        try:
+            trace_res = await run_pipeline_trace(
+                fastapi_app,
+                query=body.query,
+                archetype_mode=body.archetype_mode,
+                model_keys=keys,
+                run_blocking=_run_blocking,
+            )
+        except Exception:
+            if charged > 0 and actor_uname:
+                ops_store.refund_credit(actor_uname, charged, note="Hoàn lượt do lỗi kiểm tra luồng")
+                charged = 0
+            raise
+
+        results = trace_res.get("results") or []
+        if charged > 0 and actor_uname and results and all(r.get("status") == "error" for r in results):
+            ops_store.refund_credit(actor_uname, charged, note="Hoàn lượt do tất cả nhánh kiểm tra luồng bị lỗi")
+            charged = 0
+            u_now = ops_store.get_user(actor_uname)
+            if u_now is not None:
+                credits_remaining = int(u_now.get("credits", 0))
+
+        return {
+            **trace_res,
+            "credits_charged": charged,
+            "credits_remaining": credits_remaining,
+        }
 
     @fastapi_app.get("/api/v1/admin/dashboard", tags=["AdminOps"])
     async def admin_dashboard(request: Request) -> Dict[str, Any]:

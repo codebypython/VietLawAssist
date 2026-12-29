@@ -55,10 +55,10 @@ export function AdminModelShowcaseSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Award size={17} /> Showcase Giá trị Mô hình Nhóm &amp; Demo Hội đồng
+            <Award size={17} /> Chỉ số đánh giá mô hình &amp; Kịch bản kiểm thử
           </h2>
           <p className="text-xs opacity-75">
-            Đối chứng thực nghiệm Blind Judge, chỉ số vận hành thực tế và bộ đề kiểm thử 1 chạm chế độ So sánh 2–4 mô hình.
+            Tổng hợp kết quả thực nghiệm Blind Judge, thống kê vận hành thực tế và kịch bản kiểm thử nhanh.
           </p>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -112,14 +112,14 @@ export function AdminModelShowcaseSection({
           </div>
         </div>
         <div className="rounded-lg border border-[var(--line)] bg-white px-3 py-2.5">
-          <div className="opacity-70">Trạng thái ổn định hệ thống</div>
-          <div className="mt-0.5 text-lg font-bold text-emerald-700">Ổn định · Sẵn sàng trình bày</div>
+          <div className="opacity-70">Sự cố ghi nhận gần đây</div>
+          <div className="mt-0.5 text-lg font-bold">{data.recent_errors.length} sự cố</div>
         </div>
       </div>
 
-      {/* 3. 1-Click Council Demo Scenarios */}
+      {/* 3. Quick Test Scenarios */}
       <div className="space-y-2">
-        <div className="text-xs font-semibold">Bộ đề Demo Chuẩn Hội đồng (1-Click chuyển sang So sánh 2–4 mô hình)</div>
+        <div className="text-xs font-semibold">Kịch bản kiểm thử nhanh (chuyển sang So sánh 2–4 mô hình)</div>
         <div className="grid gap-2 md:grid-cols-3">
           {DEMO_SCENARIOS.map((sc) => (
             <button

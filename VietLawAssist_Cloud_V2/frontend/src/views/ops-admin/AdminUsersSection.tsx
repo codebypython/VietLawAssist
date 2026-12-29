@@ -99,9 +99,9 @@ export function AdminUsersSection({
             className="soft"
             onClick={onSeedDemoAccounts}
             disabled={busy || !allowDemoSeed}
-            title={!allowDemoSeed ? "Bật tùy chọn 'Cho phép tạo bộ tài khoản Demo Hội đồng' trong mục Cấu hình để sử dụng." : undefined}
+            title={!allowDemoSeed ? "Bật tùy chọn 'Cho phép khởi tạo bộ tài khoản mẫu' trong mục Cấu hình để sử dụng." : undefined}
           >
-            <Crown size={14} /> Tạo bộ Demo Hội đồng
+            <Crown size={14} /> Tạo bộ tài khoản mẫu
           </button>
           <Search size={14} />
           <input

@@ -47,7 +47,7 @@ export function AdminGpuAndConfigSection({
       required: true,
       "aria-label": ariaLabel ?? rule.label,
       "aria-invalid": hasErr || undefined,
-      className: `field${hasErr ? " border-red-500 text-red-300" : ""}`,
+      className: `field${hasErr ? " border-rose-500 text-rose-700" : ""}`,
       value: val === undefined || Number.isNaN(val) ? "" : val,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
         const raw = e.target.value;
@@ -67,7 +67,7 @@ export function AdminGpuAndConfigSection({
     <section className="grid gap-4 md:grid-cols-2">
       <div className="callout space-y-3 p-4">
         <h2 className="flex items-center gap-2 font-semibold">
-          <Flame size={16} /> Điều khiển Máy chủ AI &amp; Chế độ Demo
+          <Flame size={16} /> Điều khiển Máy chủ AI &amp; Chế độ giữ ấm
         </h2>
         {gpu?.workers && (
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -102,7 +102,7 @@ export function AdminGpuAndConfigSection({
             Làm ấm cả 2
           </button>
           <select
-            aria-label="Thời lượng Demo"
+            aria-label="Thời lượng giữ ấm"
             className="field w-auto"
             value={demoMins}
             onChange={(e) => onDemoMinsChange(Number(e.target.value))}
@@ -113,11 +113,11 @@ export function AdminGpuAndConfigSection({
           </select>
           {gpu?.demo_active ? (
             <button type="button" className="soft" onClick={() => onToggleDemo(false)} disabled={busy}>
-              <PauseCircle size={14} /> Tắt Demo ({formatCountdown(countdown)})
+              <PauseCircle size={14} /> Tắt giữ ấm ({formatCountdown(countdown)})
             </button>
           ) : (
             <button type="button" className="soft" onClick={() => onToggleDemo(true)} disabled={busy}>
-              <PlayCircle size={14} /> Bật Demo (0s chờ)
+              <PlayCircle size={14} /> Bật giữ ấm GPU
             </button>
           )}
         </div>
@@ -152,7 +152,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.allow_demo_seed ?? false)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, allow_demo_seed: e.target.checked }))}
             />
-            <span>Cho phép tạo bộ tài khoản Demo Hội đồng</span>
+            <span>Cho phép khởi tạo bộ tài khoản mẫu</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -160,7 +160,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.demo_warm_14b ?? true)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, demo_warm_14b: e.target.checked }))}
             />
-            <span>Giữ ấm 14B khi bật Chế độ Demo</span>
+            <span>Giữ ấm 14B khi bật chế độ giữ ấm</span>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -168,7 +168,7 @@ export function AdminGpuAndConfigSection({
               checked={Boolean(cfgDraft.demo_warm_7b ?? false)}
               onChange={(e) => setCfgDraft((p) => ({ ...p, demo_warm_7b: e.target.checked }))}
             />
-            <span>Giữ ấm 7B khi bật Chế độ Demo (khi thử nghiệm so sánh)</span>
+            <span>Giữ ấm 7B khi bật chế độ giữ ấm (khi so sánh)</span>
           </label>
           <label className="flex items-center gap-2">
             <input

@@ -48,7 +48,7 @@ def main() -> None:
         RegisteredModelSpec(
             id="team-pbl6e-3b",
             label="VietLaw 3B - beta",
-            author="NhtPhmm56mm",
+            author="nhatpham",
             base_model="Qwen/Qwen2.5-3B-Instruct",
             transport="openai_http",
             base_url=args.url_3b,
@@ -63,7 +63,7 @@ def main() -> None:
         RegisteredModelSpec(
             id="team-thanh-7b",
             label="VietLaw 7B - beta",
-            author="huybong",
+            author="phuthanh",
             base_model="Qwen/Qwen2.5-7B-Instruct",
             transport="openai_http",
             base_url=args.url_7b,

@@ -194,6 +194,33 @@ export interface BusinessAnalytics {
   arpu_vnd: number;
 }
 
+export interface PipelineTraceStep {
+  id: string;
+  title_vi: string;
+  status: "ok" | "skipped" | "warning" | "error";
+  latency_ms: number;
+  summary_vi: string;
+  details: Record<string, unknown>;
+}
+
+export interface PipelineTraceBranchResult {
+  model_key: string;
+  model_label: string;
+  status: string;
+  answer: string;
+  total_ms: number;
+  citations: Array<{ label: string; verified: boolean; article_id?: string | null }>;
+  steps: PipelineTraceStep[];
+}
+
+export interface PipelineTraceResponse {
+  query: string;
+  mode: string;
+  credits_charged: number;
+  credits_remaining: number | null;
+  results: PipelineTraceBranchResult[];
+}
+
 export interface AdminDashboardData {
   actor?: PortalActor;
   config: OpsConfig;
@@ -359,6 +386,12 @@ export const opsApi = {
     return opsFetch<{ feedback_summary: { total: number; positive: number; negative: number } }>(
       "/api/v1/admin/feedback-summary",
     );
+  },
+  runPipelineTrace(payload: { query: string; archetype_mode?: string; model_keys: string[] }) {
+    return opsFetch<PipelineTraceResponse>("/api/v1/admin/pipeline-trace", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
   adminUpdateConfig(patch: Partial<OpsConfig>) {
     return opsFetch<{ ok: boolean; config: OpsConfig }>("/api/v1/admin/config", {

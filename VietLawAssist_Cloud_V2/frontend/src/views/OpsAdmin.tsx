@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Download, LogOut, RefreshCw } from "lucide-react";
+import { ArrowLeft, Activity, Download, LogOut, RefreshCw } from "lucide-react";
 import { opsApi, type AdminDashboardData, type OpsConfig, type OpsUser, type PlanId, type RoleId } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { useWorkspaceSessions } from "@/context/WorkspaceSessionContext";
@@ -8,6 +8,7 @@ import { formatCountdown, workerStateLabel } from "./ops-admin/AdminHelpers";
 import { AdminLoginView } from "./ops-admin/AdminLoginView";
 import { AdminAnalyticsSection } from "./ops-admin/AdminAnalyticsSection";
 import { AdminModelShowcaseSection } from "./ops-admin/AdminModelShowcaseSection";
+import { AdminPipelineInspectorModal } from "./ops-admin/AdminPipelineInspectorModal";
 import { buildCleanConfigPatch, validateOpsConfigDraft } from "./ops-admin/AdminConfigRules";
 import { AdminGpuAndConfigSection } from "./ops-admin/AdminGpuAndConfigSection";
 import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
@@ -33,6 +34,7 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmExportOpen, setConfirmExportOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
 
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -172,13 +174,13 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       setData((prev) => (prev ? { ...prev, gpu: res.gpu } : prev));
       setNotice(
         !enabled
-          ? "Đã tắt Chế độ Demo (các máy chủ AI sẽ tự động chuyển sang chế độ tiết kiệm khi không có người dùng)."
+          ? "Đã tắt Chế độ giữ ấm GPU (các máy chủ AI sẽ tự động chuyển sang chế độ tiết kiệm khi không có người dùng)."
           : res.gpu.state === "ready"
-            ? `Đã bật Chế độ Demo (${demoMins} phút, máy chủ AI đã sẵn sàng).`
-            : `Đã bật Chế độ Demo (${demoMins} phút). Đang khởi động máy chủ AI đã chọn (~35–50 giây).`,
+            ? `Đã bật Chế độ giữ ấm GPU (${demoMins} phút, máy chủ AI đã sẵn sàng).`
+            : `Đã bật Chế độ giữ ấm GPU (${demoMins} phút). Đang khởi động máy chủ AI đã chọn (~35–50 giây).`,
       );
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Lỗi đổi chế độ Demo.");
+      setNotice(err instanceof Error ? err.message : "Lỗi đổi chế độ giữ ấm GPU.");
     } finally {
       setBusy(false);
     }
@@ -274,10 +276,10 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
         for (const acc of res.accounts) byName.set(acc.username, acc);
         return Array.from(byName.values());
       });
-      setNotice(`Đã sẵn sàng bộ tài khoản Demo Hội đồng: ${res.accounts.map((a) => `${a.username} (${a.plan})`).join(", ")}.`);
+      setNotice(`Đã sẵn sàng bộ tài khoản mẫu: ${res.accounts.map((a) => `${a.username} (${a.plan})`).join(", ")}.`);
       void loadAll(searchQ);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Lỗi tạo bộ tài khoản demo.");
+      setNotice(err instanceof Error ? err.message : "Lỗi tạo bộ tài khoản mẫu.");
     } finally {
       setBusy(false);
     }
@@ -453,11 +455,14 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
                   {" · "}7B: <strong>{workerStateLabel(data.gpu.workers["7b"]?.state, data.gpu.workers["7b"]?.warming_elapsed_sec)}</strong>
                 </>
               )}
-              {countdown > 0 && ` · Demo còn ${formatCountdown(countdown)}`}
+              {countdown > 0 && ` · Giữ ấm còn ${formatCountdown(countdown)}`}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="primary small" onClick={() => setInspectorOpen(true)}>
+            <Activity size={14} /> Kiểm tra luồng xử lý
+          </button>
           <button type="button" className="soft" onClick={() => void loadAll(searchQ)} disabled={busy}>
             <RefreshCw size={14} /> Làm mới
           </button>
@@ -592,6 +597,12 @@ export default function OpsAdmin({ onBack }: { onBack: () => void }) {
       {data && canViewAnalytics && (
         <AdminLogsSection data={data} logTab={logTab} onLogTabChange={setLogTab} />
       )}
+
+      <AdminPipelineInspectorModal
+        open={inspectorOpen}
+        onOpenChange={setInspectorOpen}
+        dashboard={data}
+      />
     </main>
   );
 }

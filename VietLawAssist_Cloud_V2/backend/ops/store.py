@@ -318,7 +318,7 @@ class OpsStore:
             PLAN_PRO: {
                 "id": PLAN_PRO,
                 "name": "Pro — Chuyên sâu",
-                "badge": "Hội đồng / Pro",
+                "badge": "Chuyên sâu / Pro",
                 "price_vnd": int(c.get("pro_price_vnd", 60000)),
                 "cycle_days": 30,
                 "cycle_credits": int(c.get("pro_credits", 200)),
@@ -1275,7 +1275,7 @@ class OpsStore:
             raise OpsError(
                 403,
                 "demo_seed_disabled",
-                "Tính năng tạo bộ tài khoản Demo Hội đồng đang tắt. Hãy bật tùy chọn tương ứng trong mục Cấu hình khi cần sử dụng.",
+                "Tính năng tạo bộ tài khoản mẫu đang tắt. Hãy bật tùy chọn tương ứng trong mục Cấu hình khi cần sử dụng.",
             )
         catalog = self.get_plan_catalog(cfg)
         specs = [
@@ -1303,7 +1303,7 @@ class OpsStore:
                             "delta": _credits,
                             "balance_after": _credits,
                             "actor": "admin",
-                            "note": f"Tài khoản Demo Hội đồng ({_plan})",
+                            "note": f"Tài khoản mẫu ({_plan})",
                         }],
                         "invoices": [],
                     }
@@ -1435,9 +1435,38 @@ class OpsStore:
             default_factory=lambda: {"7b": 0, "14b": 0, "compare": 0},
         )
 
+    @staticmethod
+    def humanize_error_detail(status_code: int, detail: str) -> str:
+        raw = (detail or "").strip()
+        low = raw.lower()
+        if not raw:
+            if status_code == 429:
+                return "Vượt giới hạn tốc độ truy cập"
+            if status_code in (401, 403):
+                return "Không có quyền truy cập hoặc chưa đăng nhập"
+            return "Lỗi xử lý yêu cầu"
+        if "unhandled errors in a taskgroup" in low or "taskgroup" in low:
+            return "Lỗi xử lý đồng thời trên máy chủ"
+        if "readtimeout" in low or "connecttimeout" in low or "timed out" in low:
+            return "Hết thời gian phản hồi từ máy chủ AI"
+        if "connection refused" in low or "connecterror" in low or "failed to establish" in low:
+            return "Không kết nối được tới máy chủ mô hình"
+        if "rate limit" in low or "too many requests" in low:
+            return "Vượt giới hạn tốc độ truy cập"
+        if "unauthorized" in low:
+            return "Chưa đăng nhập hoặc phiên hết hạn"
+        if "forbidden" in low:
+            return "Không đủ quyền thực hiện thao tác"
+        if "bad gateway" in low:
+            return "Cổng kết nối máy chủ AI gặp sự cố"
+        if "service unavailable" in low:
+            return "Máy chủ AI tạm thời quá tải hoặc đang khởi động"
+        return raw[:140]
+
     def record_error(self, status_code: int, path: str, ip: str, username: Optional[str], detail: str) -> None:
         today = vn_today_str()
         day_key = f"day:{today}"
+        clean_detail = self.humanize_error_detail(status_code, detail)
 
         def _mutate_day(day: Any) -> Dict[str, Any]:
             d = dict(day or {})
@@ -1455,7 +1484,7 @@ class OpsStore:
                 "path": path,
                 "ip": ip,
                 "username": username or "guest",
-                "detail": detail[:220],
+                "detail": clean_detail,
             })
             return items[-100:]
 
@@ -1531,8 +1560,29 @@ class OpsStore:
         self._custom_models_cache_ts = now
         return out
 
+    def _normalize_team_model_authors(self, raw_map: Dict[str, Any]) -> Dict[str, Any]:
+        author_fixes = {
+            "team-pbl6e-3b": ("nhtphmm56mm", "nhatpham"),
+            "team-thanh-7b": ("huybong", "phuthanh"),
+        }
+        changed = False
+        updated_map = dict(raw_map)
+        for mid, (old_author_low, new_author) in author_fixes.items():
+            row = updated_map.get(mid)
+            if isinstance(row, dict) and str(row.get("author") or "").strip().lower() == old_author_low:
+                row_copy = dict(row)
+                row_copy["author"] = new_author
+                updated_map[mid] = row_copy
+                changed = True
+        if changed:
+            with self._kv.key_lock("config", "custom_models"):
+                self._set(self._config, "custom_models", updated_map)
+                self._custom_models_cache = dict(updated_map)
+                self._custom_models_cache_ts = time.monotonic()
+        return updated_map
+
     def list_custom_models(self, *, include_secrets: bool = False) -> List[Dict[str, Any]]:
-        raw_map = self._load_custom_models_map()
+        raw_map = self._normalize_team_model_authors(self._load_custom_models_map())
         items: List[Dict[str, Any]] = []
         for mid in sorted(raw_map.keys()):
             try:

@@ -1,0 +1,314 @@
+import { useState } from "react";
+import { Activity, CheckCircle2, AlertTriangle, SkipForward, XCircle, Play } from "lucide-react";
+import {
+  opsApi,
+  type AdminDashboardData,
+  type PipelineTraceResponse,
+  type PipelineTraceStep,
+} from "@/api/ops";
+import { useOpsAuth } from "@/context/OpsAuthContext";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
+import { modelDisplayLabel } from "@/lib/displayLabels";
+
+const ARCHETYPE_OPTIONS = [
+  { value: "AUTO", label: "Tự động nhận diện" },
+  { value: "TRUE_FALSE", label: "Nhận định Đúng / Sai" },
+  { value: "QPPL_STRUCTURE", label: "Cơ cấu Quy phạm pháp luật" },
+  { value: "VPPL_ELEMENTS", label: "Cấu thành Vi phạm pháp luật" },
+  { value: "CRIMINAL_AGE", label: "Tuổi chịu TNHS (Hình sự)" },
+  { value: "CIVIL_INHERIT", label: "Chia di sản thừa kế" },
+  { value: "FREE_CHAT", label: "Hỏi đáp tự do" },
+];
+
+function StepStatusBadge({ status }: { status: PipelineTraceStep["status"] }) {
+  if (status === "ok") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 border border-emerald-300">
+        <CheckCircle2 size={11} /> Đạt
+      </span>
+    );
+  }
+  if (status === "warning") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 border border-amber-300">
+        <AlertTriangle size={11} /> Lưu ý
+      </span>
+    );
+  }
+  if (status === "error") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 border border-rose-300">
+        <XCircle size={11} /> Lỗi
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-300">
+      <SkipForward size={11} /> Bỏ qua
+    </span>
+  );
+}
+
+export function AdminPipelineInspectorModal({
+  open,
+  onOpenChange,
+  dashboard,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  dashboard: AdminDashboardData | null;
+}) {
+  const { opsState, refreshOps } = useOpsAuth();
+  const [query, setQuery] = useState(
+    "Nhận định sau đây Đúng hay Sai? Giải thích: 'Mọi hành vi trái pháp luật đều là vi phạm pháp luật.'",
+  );
+  const [archetypeMode, setArchetypeMode] = useState("AUTO");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>(["vietlaw-7b", "vietlaw-14b"]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [trace, setTrace] = useState<PipelineTraceResponse | null>(null);
+
+  const modelChoices = [
+    { id: "vietlaw-7b", label: modelDisplayLabel("vietlaw-7b") },
+    { id: "vietlaw-14b", label: modelDisplayLabel("vietlaw-14b") },
+    ...(dashboard?.custom_models ?? [])
+      .filter((m) => m.enabled)
+      .map((m) => ({ id: m.id, label: modelDisplayLabel(m.id, m.label) })),
+  ];
+
+  const isBreakGlass = Boolean(dashboard?.actor?.is_break_glass);
+  const estimatedCost = isBreakGlass
+    ? 0
+    : selectedKeys.length >= 2
+      ? Number(dashboard?.config?.pro_ab_cost ?? 3)
+      : selectedKeys[0] === "vietlaw-14b"
+        ? Number(dashboard?.config?.pro_14b_cost ?? 1)
+        : 1;
+
+  function toggleModel(id: string) {
+    setSelectedKeys((prev) => {
+      if (prev.includes(id)) {
+        return prev.length <= 1 ? prev : prev.filter((k) => k !== id);
+      }
+      if (prev.length >= 4) return prev;
+      return [...prev, id];
+    });
+  }
+
+  async function runTrace() {
+    if (!query.trim() || selectedKeys.length === 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await opsApi.runPipelineTrace({
+        query: query.trim(),
+        archetype_mode: archetypeMode,
+        model_keys: selectedKeys,
+      });
+      setTrace(res);
+      refreshOps();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể chạy kiểm tra luồng.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const colCount = trace?.results.length ?? 1;
+  const gridColsClass =
+    colCount === 1
+      ? "grid-cols-1"
+      : colCount === 2
+        ? "grid-cols-1 md:grid-cols-2"
+        : colCount === 3
+          ? "grid-cols-1 md:grid-cols-3"
+          : "grid-cols-1 md:grid-cols-2 xl:grid-cols-4";
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[96vw] w-[1400px] h-[90vh] flex flex-col p-5">
+        <div className="pr-10 space-y-1 shrink-0">
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+            <Activity size={18} /> Kiểm tra luồng xử lý từng bước (Đơn &amp; So sánh 2–4 mô hình)
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Theo dõi chi tiết 7 bước từ đọc đề, truy xuất RAG, bộ giải tất định, sinh LLM đến hậu kiểm trích dẫn.
+          </DialogDescription>
+        </div>
+
+        {/* Input & Model Controls */}
+        <div className="mt-3 shrink-0 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">Chọn mô hình ({selectedKeys.length}/4):</span>
+              {modelChoices.map((m) => {
+                const active = selectedKeys.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={busy}
+                    className={active ? "primary small" : "soft small"}
+                    onClick={() => toggleModel(m.id)}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Dạng đề kiểm tra"
+                className="field w-auto"
+                value={archetypeMode}
+                disabled={busy}
+                onChange={(e) => setArchetypeMode(e.target.value)}
+              >
+                {ARCHETYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <span className="rounded border border-[var(--line)] bg-white px-2 py-1 font-medium">
+                {isBreakGlass
+                  ? "Tài khoản gốc (0 lượt)"
+                  : `Phí: ${estimatedCost} lượt · Số dư: ${opsState?.user?.credits ?? "—"} lượt`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <textarea
+              aria-label="Câu hỏi kiểm tra luồng"
+              rows={2}
+              className="field flex-1"
+              placeholder="Nhập câu hỏi hoặc bài tập pháp luật cần kiểm tra luồng..."
+              value={query}
+              disabled={busy}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="primary shrink-0 inline-flex items-center gap-1.5"
+              disabled={busy || !query.trim() || selectedKeys.length === 0}
+              onClick={() => void runTrace()}
+            >
+              <Play size={14} />
+              {busy ? "Đang chạy kiểm tra…" : "Chạy kiểm tra luồng"}
+            </button>
+          </div>
+          {error && (
+            <p className="caution text-xs" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+
+        {/* Shared Scrollable Area: Final Answers (Top) + 7-Step Execution Trace (Bottom) */}
+        <div className="mt-3 flex-1 overflow-y-auto space-y-5 pr-1">
+          {!trace ? (
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--rail)] p-6 text-center text-xs text-[var(--sub)]">
+              Chọn 1 mô hình (chạy đơn) hoặc 2–4 mô hình (chạy so sánh song song), nhập câu hỏi và bấm{" "}
+              <strong>Chạy kiểm tra luồng</strong> để xem kết quả và nhật ký từng bước.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold">
+                  Dạng đề nhận diện: <code>{trace.mode}</code> · Số nhánh: {trace.results.length}
+                </span>
+                <span>
+                  Đã trừ: <strong>{trace.credits_charged} lượt</strong>
+                  {trace.credits_remaining !== null && ` · Còn lại: ${trace.credits_remaining} lượt`}
+                </span>
+              </div>
+
+              {/* Top: Final Outputs */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--sub)]">
+                  Kết quả đầu ra cuối cùng
+                </h3>
+                <div className={`grid gap-3 ${gridColsClass}`}>
+                  {trace.results.map((branch) => (
+                    <div
+                      key={branch.model_key}
+                      className="rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                        <span className="font-semibold text-sm">{branch.model_label}</span>
+                        <span className="sub">{branch.total_ms} ms</span>
+                      </div>
+                      <div className="prose prose-sm max-w-none text-xs">
+                        <LegalMarkdownRenderer content={branch.answer} />
+                      </div>
+                      {branch.citations.length > 0 && (
+                        <div className="flex flex-wrap gap-1 border-t border-[var(--line)] pt-2">
+                          {branch.citations.map((c, idx) => (
+                            <span
+                              key={idx}
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                c.verified
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                  : "bg-slate-100 text-slate-700 border border-slate-300"
+                              }`}
+                            >
+                              {c.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Bottom: Step 1 -> Step 7 Aligned Columns */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--sub)]">
+                  Nhật ký thực thi từng bước (Bước 1 → Bước 7)
+                </h3>
+                <div className={`grid gap-3 ${gridColsClass}`}>
+                  {trace.results.map((branch) => (
+                    <div
+                      key={branch.model_key}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--rail)] p-3 space-y-2 text-xs"
+                    >
+                      <div className="font-semibold border-b border-[var(--line)] pb-1.5">
+                        {branch.model_label}
+                      </div>
+                      {branch.steps.map((st) => (
+                        <div
+                          key={st.id}
+                          className="rounded-lg border border-[var(--line)] bg-white p-2.5 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{st.title_vi}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="sub">{st.latency_ms} ms</span>
+                              <StepStatusBadge status={st.status} />
+                            </div>
+                          </div>
+                          <p className="text-[var(--ink)]">{st.summary_vi}</p>
+                          <details className="text-[11px]">
+                            <summary className="cursor-pointer font-medium text-[var(--blue)]">
+                              Xem dữ liệu bước này
+                            </summary>
+                            <pre className="mt-1.5 max-h-48 overflow-auto rounded border border-[var(--line)] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
+                              {JSON.stringify(st.details, null, 2)}
+                            </pre>
+                          </details>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
