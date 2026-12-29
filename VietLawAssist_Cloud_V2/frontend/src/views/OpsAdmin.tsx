@@ -12,7 +12,7 @@ import { AdminPipelineInspectorModal } from "./ops-admin/AdminPipelineInspectorM
 import { buildCleanConfigPatch, validateOpsConfigDraft } from "./ops-admin/AdminConfigRules";
 import { AdminGpuAndConfigSection } from "./ops-admin/AdminGpuAndConfigSection";
 import { AdminModelsSection } from "./ops-admin/AdminModelsSection";
-import { AdminOrdersSection } from "./ops-admin/AdminOrdersSection";
+import { AdminOrdersSection, type AdminOrderFilter } from "./ops-admin/AdminOrdersSection";
 import { AdminUsersSection } from "./ops-admin/AdminUsersSection";
 import { AdminLogsSection } from "./ops-admin/AdminLogsSection";
 import { DownloadConfirmDialog } from "@/components/DownloadConfirmDialog";
@@ -64,7 +64,7 @@ export default function OpsAdmin({
   const [resetTarget, setResetTarget] = useState<string | null>(null);
   const [resetPass, setResetPass] = useState("");
   const [logTab, setLogTab] = useState<"errors" | "txns">("errors");
-  const [orderFilter, setOrderFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL");
+  const [orderFilter, setOrderFilter] = useState<AdminOrderFilter>("ALL");
 
   const customDeltaValid =
     Number.isInteger(Number(customDelta)) &&
@@ -234,6 +234,24 @@ export default function OpsAdmin({
       void loadAll(searchQ);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Lỗi xử lý đơn nâng cấp.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testSepayWebhook(orderId: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await opsApi.adminTestSepayWebhook(orderId);
+      setNotice(
+        res.outcome === "approved"
+          ? `Test Webhook SePay thành công: đơn ${orderId} đã tự động kích hoạt (${res.order?.external_txn_id ?? "GD test"}).`
+          : `Test Webhook SePay trả về trạng thái: ${res.outcome}.`,
+      );
+      void loadAll(searchQ);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Lỗi chạy kiểm thử Webhook SePay.");
     } finally {
       setBusy(false);
     }
@@ -565,7 +583,12 @@ export default function OpsAdmin({
           orderFilter={orderFilter}
           onOrderFilterChange={setOrderFilter}
           busy={busy || !canManageBilling}
+          canTestSepayWebhook={
+            Boolean(cfgDraft.allow_sepay_test_webhook) &&
+            (data.actor?.role === "super_admin" || Boolean(data.actor?.is_break_glass))
+          }
           onReviewOrder={(id, act) => void reviewOrder(id, act)}
+          onTestSepayWebhook={(id) => void testSepayWebhook(id)}
         />
       )}
 

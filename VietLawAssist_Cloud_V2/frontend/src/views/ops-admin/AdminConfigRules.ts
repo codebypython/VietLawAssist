@@ -34,6 +34,7 @@ export const CONFIG_FIELD_RULES = {
   plus_max_sessions: { min: 1, max: 5000, fallback: 50, label: "PLUS tối đa phiên" },
   pro_min_limit: { min: 1, max: 240, fallback: 15, label: "PRO lượt/phút" },
   pro_hr_limit: { min: 1, max: 5000, fallback: 150, label: "PRO lượt/giờ" },
+  order_expiry_minutes: { min: 5, max: 60, fallback: 15, label: "Thời hạn đơn nâng cấp (phút)" },
 } as const satisfies Record<string, ConfigFieldRule>;
 
 export type NumericConfigKey = keyof typeof CONFIG_FIELD_RULES;
@@ -44,6 +45,7 @@ export const EDITABLE_BOOL_CONFIG_KEYS = [
   "allow_self_register",
   "allow_google_login",
   "allow_demo_seed",
+  "allow_sepay_test_webhook",
   "enable_7b_worker",
   "enable_14b_worker",
   "enable_ab_compare",

@@ -17,6 +17,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   APPROVED: "Đã duyệt",
   REJECTED: "Đã từ chối",
   CANCELLED: "Đã hủy",
+  EXPIRED: "Đã hết hạn",
 };
 
 export function orderStatusLabel(status?: string | null): string {
@@ -24,6 +25,19 @@ export function orderStatusLabel(status?: string | null): string {
   return Object.prototype.hasOwnProperty.call(ORDER_STATUS_LABELS, status)
     ? ORDER_STATUS_LABELS[status]
     : "Đang xử lý";
+}
+
+export const APPROVAL_SOURCE_LABELS: Record<string, string> = {
+  sepay_webhook: "Tự động SePay",
+  sepay_test_webhook: "Test Webhook SePay",
+  admin_manual: "Admin duyệt tay",
+};
+
+export function approvalSourceLabel(source?: string | null): string {
+  if (!source) return "—";
+  return Object.prototype.hasOwnProperty.call(APPROVAL_SOURCE_LABELS, source)
+    ? APPROVAL_SOURCE_LABELS[source]
+    : source;
 }
 
 export const PROMPT_FORMAT_LABELS: Record<string, string> = {

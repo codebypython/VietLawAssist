@@ -1,6 +1,7 @@
 """Operations, User Wallet, Rate-Limit, SaaS Billing & Admin Config Store."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -11,6 +12,13 @@ from datetime import datetime, timedelta
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .analytics import build_business_analytics, build_daily_series, build_gpu_status
+from .sepay_billing import (
+    SePayConfig,
+    SePayWebhookPayload,
+    extract_transfer_notes,
+    generate_transfer_note,
+    normalize_digits,
+)
 from .models import (
     ALL_PERMISSIONS,
     CONFIG_INT_BOUNDS,
@@ -1161,6 +1169,48 @@ class OpsStore:
     # ------------------------------------------------------------------
     # Upgrade Orders, Invoices & Demo Seeding
     # ------------------------------------------------------------------
+    @staticmethod
+    def _expire_stale_orders_in_list(orders: List[Dict[str, Any]], now_ts: float) -> bool:
+        changed = False
+        now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
+        for idx, raw in enumerate(orders):
+            if raw.get("status") != "PENDING":
+                continue
+            expires_ts = float(raw.get("expires_ts") or 0.0)
+            if expires_ts > 0.0 and now_ts >= expires_ts:
+                updated = dict(raw)
+                updated["status"] = "EXPIRED"
+                updated["reviewed_at"] = now_iso
+                updated["reviewed_ts"] = now_ts
+                if not updated.get("admin_note"):
+                    updated["admin_note"] = "Đơn hết hạn thanh toán"
+                orders[idx] = updated
+                changed = True
+        return changed
+
+    @staticmethod
+    def enrich_order_payment_view(
+        order: Dict[str, Any], sepay_cfg: Optional[SePayConfig] = None
+    ) -> Dict[str, Any]:
+        out = dict(order)
+        cfg = sepay_cfg or SePayConfig.from_env()
+        out["auto_confirm_enabled"] = cfg.is_fully_configured
+        if out.get("status") == "PENDING" and cfg.is_qr_configured:
+            amount_vnd = int(out.get("amount_vnd") or 0)
+            note = str(out.get("transfer_note") or out.get("order_id") or "")
+            out["qr_url"] = cfg.build_qr_url(amount_vnd, note)
+            out["qr_fallback_url"] = cfg.build_vietqr_fallback_url(amount_vnd, note)
+            out["bank_code"] = cfg.bank_code
+            out["account_number"] = cfg.account_number
+            out["account_name"] = cfg.account_name
+        else:
+            out.setdefault("qr_url", None)
+            out.setdefault("qr_fallback_url", None)
+            out.setdefault("bank_code", cfg.bank_code if cfg.is_qr_configured else None)
+            out.setdefault("account_number", cfg.account_number if cfg.is_qr_configured else None)
+            out.setdefault("account_name", cfg.account_name if cfg.is_qr_configured else None)
+        return out
+
     def create_upgrade_order(
         self,
         username: str,
@@ -1180,12 +1230,17 @@ class OpsStore:
         cfg = self.get_config(bypass_cache=True)
         catalog = self.get_plan_catalog(cfg)
         plan_info = catalog[plan_upper]
+        expiry_minutes = max(5, min(60, int(cfg.get("order_expiry_minutes") or 15)))
+        sepay_cfg = SePayConfig.from_env()
 
         created_order: Optional[Dict[str, Any]] = None
 
         def _mutate_orders(raw_orders: Any) -> List[Dict[str, Any]]:
             nonlocal created_order
             orders = list(raw_orders or [])
+            now_ts = time.time()
+            self._expire_stale_orders_in_list(orders, now_ts)
+
             for existing in orders:
                 if (
                     existing.get("username") == uname
@@ -1195,9 +1250,23 @@ class OpsStore:
                     created_order = dict(existing)
                     return orders[-300:]
 
-            now_ts = time.time()
             now_dt = datetime.fromtimestamp(now_ts, tz=VN_TZ)
+            expires_ts = now_ts + expiry_minutes * 60.0
+            expires_dt = datetime.fromtimestamp(expires_ts, tz=VN_TZ)
             order_id = f"VLA-{now_dt.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+            existing_notes = {
+                str(o.get("transfer_note") or "").strip().upper()
+                for o in orders
+            }
+            transfer_note = generate_transfer_note()
+            while transfer_note in existing_notes:
+                transfer_note = generate_transfer_note()
+
+            resolved_method = (
+                "sepay_vietqr"
+                if sepay_cfg.is_qr_configured
+                else (payment_method or "vietqr_demo").strip()[:40]
+            )
             order = {
                 "order_id": order_id,
                 "username": uname,
@@ -1206,14 +1275,22 @@ class OpsStore:
                 "amount_vnd": int(plan_info["price_vnd"]),
                 "credits_grant": int(plan_info["cycle_credits"]),
                 "duration_days": 30,
-                "payment_method": (payment_method or "vietqr_demo").strip()[:40],
-                "transfer_note": f"{order_id} {uname} {plan_upper}",
+                "payment_method": resolved_method,
+                "transfer_note": transfer_note,
                 "status": "PENDING",
                 "created_at": now_dt.isoformat(timespec="seconds"),
                 "created_ts": now_ts,
+                "expires_at": expires_dt.isoformat(timespec="seconds"),
+                "expires_ts": expires_ts,
                 "reviewed_at": None,
                 "reviewed_ts": 0.0,
                 "admin_note": "",
+                "approval_source": None,
+                "external_txn_id": None,
+                "reference_code": None,
+                "paid_amount_vnd": None,
+                "payment_gateway": None,
+                "payment_events": [],
             }
             orders.append(order)
             created_order = dict(order)
@@ -1222,7 +1299,7 @@ class OpsStore:
         self._kv.atomic_update(
             self._stats, "stats", "upgrade_orders", _mutate_orders, default_factory=list
         )
-        return dict(created_order or {})
+        return self.enrich_order_payment_view(created_order or {}, sepay_cfg)
 
     def list_orders(
         self,
@@ -1231,10 +1308,24 @@ class OpsStore:
         status: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         orders = list(self._get(self._stats, "upgrade_orders", []))
+        now_ts = time.time()
+        has_expired = any(
+            o.get("status") == "PENDING"
+            and float(o.get("expires_ts") or 0.0) > 0.0
+            and now_ts >= float(o.get("expires_ts") or 0.0)
+            for o in orders
+        )
+        if has_expired:
+            with self._kv.key_lock("stats", "upgrade_orders"):
+                orders = list(self._get(self._stats, "upgrade_orders", []))
+                if self._expire_stale_orders_in_list(orders, time.time()):
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
+
+        sepay_cfg = SePayConfig.from_env()
         u_filter = (username or "").strip().lower()
         s_filter = (status or "").strip().upper()
         out = [
-            dict(o)
+            self.enrich_order_payment_view(o, sepay_cfg)
             for o in orders
             if (not u_filter or o.get("username") == u_filter)
             and (not s_filter or str(o.get("status") or "").upper() == s_filter)
@@ -1248,21 +1339,29 @@ class OpsStore:
             raise OpsError(401, "auth_required", "Vui lòng đăng nhập.")
         with self._kv.key_lock("stats", "upgrade_orders"):
             orders = list(self._get(self._stats, "upgrade_orders", []))
+            now_ts = time.time()
+            changed_exp = self._expire_stale_orders_in_list(orders, now_ts)
             target_idx = next((i for i, o in enumerate(orders) if o.get("order_id") == order_id), -1)
             if target_idx < 0:
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
                 raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
             order = dict(orders[target_idx])
             if str(order.get("username") or "").strip().lower() != uname:
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
                 raise OpsError(403, "order_forbidden", "Bạn không có quyền hủy đơn hàng này.")
             if order.get("status") != "PENDING":
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
                 status_vi = {
                     "APPROVED": "đã duyệt",
                     "REJECTED": "đã từ chối",
                     "CANCELLED": "đã hủy",
+                    "EXPIRED": "đã hết hạn",
                 }.get(str(order.get("status") or ""), "đã xử lý")
                 raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({status_vi}).")
 
-            now_ts = time.time()
             now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
             order["status"] = "CANCELLED"
             order["reviewed_at"] = now_iso
@@ -1270,7 +1369,65 @@ class OpsStore:
             order["admin_note"] = "Người dùng tự hủy đơn"
             orders[target_idx] = order
             self._set(self._stats, "upgrade_orders", orders[-300:])
-            return order
+            return self.enrich_order_payment_view(order)
+
+    def _activate_order_for_user(
+        self,
+        order: Dict[str, Any],
+        *,
+        now_ts: float,
+        now_iso: str,
+        actor: str,
+        txn_note: str,
+        approval_source: str,
+        external_txn_id: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        uname = str(order["username"]).lower()
+        order_id = str(order["order_id"])
+        captured_txn: Optional[Dict[str, Any]] = None
+
+        def _mutate_user(record: Any) -> Dict[str, Any]:
+            nonlocal captured_txn
+            if record is None:
+                raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+            record, _ = self._apply_expiry_in_memory(record)
+            new_plan = str(order["target_plan"])
+            grant = int(order["credits_grant"])
+            days = int(order.get("duration_days") or 30)
+            old_exp = float(record.get("plan_expires_at") or 0.0)
+            base_ts = old_exp if (record.get("plan") == new_plan and old_exp > now_ts) else now_ts
+            record["plan"] = new_plan
+            record["plan_expires_at"] = base_ts + days * 86400.0
+            record["credits"] = int(record.get("credits", 0)) + grant
+
+            captured_txn = {
+                "ts": now_iso,
+                "username": uname,
+                "delta": grant,
+                "balance_after": record["credits"],
+                "actor": actor,
+                "note": txn_note,
+            }
+            txns = list(record.get("transactions") or [])
+            txns.append(captured_txn)
+            record["transactions"] = txns[-30:]
+
+            invoices = list(record.get("invoices") or [])
+            invoices.append({
+                "order_id": order_id,
+                "plan": new_plan,
+                "amount_vnd": int(order["amount_vnd"]),
+                "credits_grant": grant,
+                "issued_at": now_iso,
+                "expires_at": datetime.fromtimestamp(record["plan_expires_at"], tz=VN_TZ).isoformat(timespec="seconds"),
+                "approval_source": approval_source,
+                "external_txn_id": external_txn_id,
+            })
+            record["invoices"] = invoices[-20:]
+            return record
+
+        updated_rec = self._kv.atomic_update(self._users, "users", uname, _mutate_user)
+        return self._public_user(updated_rec), (captured_txn or {})
 
     def review_order(
         self, order_id: str, action: str, admin_note: str = "", *, actor: str = "admin"
@@ -1285,78 +1442,253 @@ class OpsStore:
 
         with self._kv.key_lock("stats", "upgrade_orders"):
             orders = list(self._get(self._stats, "upgrade_orders", []))
+            now_ts = time.time()
+            changed_exp = self._expire_stale_orders_in_list(orders, now_ts)
             target_idx = next((i for i, o in enumerate(orders) if o.get("order_id") == order_id), -1)
             if target_idx < 0:
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
                 raise OpsError(404, "order_not_found", f"Không tìm thấy đơn hàng '{order_id}'.")
             order = dict(orders[target_idx])
             if order.get("status") != "PENDING":
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
                 status_vi = {
                     "APPROVED": "đã duyệt",
                     "REJECTED": "đã từ chối",
                     "CANCELLED": "đã hủy",
+                    "EXPIRED": "đã hết hạn",
                 }.get(str(order.get("status") or ""), "đã xử lý")
                 raise OpsError(409, "order_already_reviewed", f"Đơn '{order_id}' đã được xử lý ({status_vi}).")
 
-            now_ts = time.time()
             now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
             order["reviewed_at"] = now_iso
             order["reviewed_ts"] = now_ts
             order["admin_note"] = (admin_note or "").strip()[:160]
 
             if act == "approve":
-                uname = str(order["username"]).lower()
-
-                def _mutate_user(record: Any) -> Dict[str, Any]:
-                    nonlocal captured_txn
-                    if record is None:
-                        raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
-                    record, _ = self._apply_expiry_in_memory(record)
-                    new_plan = str(order["target_plan"])
-                    grant = int(order["credits_grant"])
-                    days = int(order.get("duration_days") or 30)
-                    old_exp = float(record.get("plan_expires_at") or 0.0)
-                    base_ts = old_exp if (record.get("plan") == new_plan and old_exp > now_ts) else now_ts
-                    record["plan"] = new_plan
-                    record["plan_expires_at"] = base_ts + days * 86400.0
-                    record["credits"] = int(record.get("credits", 0)) + grant
-
-                    captured_txn = {
-                        "ts": now_iso,
-                        "username": uname,
-                        "delta": grant,
-                        "balance_after": record["credits"],
-                        "actor": actor,
-                        "note": f"Duyệt đơn {order_id} -> gói {new_plan} (+{grant} lượt)",
-                    }
-                    txns = list(record.get("transactions") or [])
-                    txns.append(captured_txn)
-                    record["transactions"] = txns[-30:]
-
-                    invoices = list(record.get("invoices") or [])
-                    invoices.append({
-                        "order_id": order_id,
-                        "plan": new_plan,
-                        "amount_vnd": int(order["amount_vnd"]),
-                        "credits_grant": grant,
-                        "issued_at": now_iso,
-                        "expires_at": datetime.fromtimestamp(record["plan_expires_at"], tz=VN_TZ).isoformat(timespec="seconds"),
-                    })
-                    record["invoices"] = invoices[-20:]
-                    return record
-
-                updated_rec = self._kv.atomic_update(self._users, "users", uname, _mutate_user)
-                updated_user = self._public_user(updated_rec)
+                new_plan = str(order["target_plan"])
+                grant = int(order["credits_grant"])
+                updated_user, captured_txn = self._activate_order_for_user(
+                    order,
+                    now_ts=now_ts,
+                    now_iso=now_iso,
+                    actor=actor,
+                    txn_note=f"Duyệt đơn {order_id} -> gói {new_plan} (+{grant} lượt)",
+                    approval_source="admin_manual",
+                )
                 order["status"] = "APPROVED"
+                order["approval_source"] = "admin_manual"
             else:
                 order["status"] = "REJECTED"
 
             orders[target_idx] = order
             self._set(self._stats, "upgrade_orders", orders[-300:])
-            result_order = order
+            result_order = self.enrich_order_payment_view(order)
 
-        if captured_txn is not None:
+        if captured_txn:
             self._append_recent_txn(captured_txn)
         return {"order": result_order, "user": updated_user}
+
+    def process_sepay_webhook(
+        self,
+        payload: SePayWebhookPayload,
+        *,
+        is_test: bool = False,
+        actor: str = "sepay_webhook",
+    ) -> Dict[str, Any]:
+        transfer_type = str(payload.transferType or "").strip().lower()
+        if transfer_type != "in":
+            return {"ok": True, "outcome": "ignored_outgoing"}
+
+        sepay_cfg = SePayConfig.from_env()
+        ext_id = str(payload.id).strip() if payload.id is not None and str(payload.id).strip() else ""
+        ref_code = str(payload.referenceCode or "").strip()
+        if ext_id:
+            txn_key = f"sepay_txn:{ext_id}"
+        elif ref_code:
+            txn_key = f"sepay_ref:{ref_code}"
+        else:
+            raw_sig = f"{payload.gateway}|{payload.transactionDate}|{payload.transferAmount}|{payload.content}|{payload.description}"
+            txn_key = f"sepay_hash:{hashlib.sha256(raw_sig.encode('utf-8')).hexdigest()[:24]}"
+
+        if not is_test and sepay_cfg.is_qr_configured:
+            incoming_acc = normalize_digits(payload.accountNumber)
+            expected_acc = normalize_digits(sepay_cfg.account_number)
+            if incoming_acc and expected_acc and incoming_acc != expected_acc:
+                self.record_error(
+                    422,
+                    "/api/v1/billing/webhook/sepay",
+                    "sepay",
+                    None,
+                    f"Webhook SePay sai số tài khoản nhận ({incoming_acc}).",
+                )
+                return {"ok": True, "outcome": "account_mismatch_ignored", "txn_key": txn_key}
+
+        codes = extract_transfer_notes(
+            payload.content or "",
+            payload.description or "",
+            payload.code or "",
+        )
+        paid_vnd = int(round(float(payload.transferAmount or 0)))
+        gateway = (payload.gateway or ("SePay Test" if is_test else "SePay")).strip()[:60]
+        external_txn_id = ext_id or ref_code or txn_key.split(":", 1)[-1]
+
+        captured_txn: Optional[Dict[str, Any]] = None
+        pending_error: Optional[Tuple[int, Optional[str], str]] = None
+        result: Dict[str, Any] = {"ok": True, "outcome": "unknown", "txn_key": txn_key}
+
+        with self._kv.key_lock("stats", "upgrade_orders"):
+            existing_txn = self._get(self._stats, txn_key, None)
+            if existing_txn is not None:
+                return {
+                    "ok": True,
+                    "outcome": "duplicate_ignored",
+                    "txn_key": txn_key,
+                    "previous_outcome": existing_txn.get("outcome"),
+                    "order_id": existing_txn.get("order_id"),
+                }
+
+            orders = list(self._get(self._stats, "upgrade_orders", []))
+            now_ts = time.time()
+            now_iso = datetime.fromtimestamp(now_ts, tz=VN_TZ).isoformat(timespec="seconds")
+            changed_exp = self._expire_stale_orders_in_list(orders, now_ts)
+
+            target_idx = -1
+            if codes:
+                code_set = set(codes)
+                for idx in range(len(orders) - 1, -1, -1):
+                    cand = orders[idx]
+                    note_norm = str(cand.get("transfer_note") or "").strip().upper()
+                    id_norm = re.sub(r"[^A-Z0-9]", "", str(cand.get("order_id") or "").upper())
+                    if note_norm in code_set or (id_norm and id_norm in code_set):
+                        target_idx = idx
+                        break
+
+            if target_idx < 0:
+                if changed_exp:
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
+                self._set(
+                    self._stats,
+                    txn_key,
+                    {"outcome": "order_not_found", "ts": now_iso, "amount_vnd": paid_vnd},
+                )
+                pending_error = (
+                    422,
+                    None,
+                    f"SePay nhận {paid_vnd:,}đ ({gateway}, GD {external_txn_id}) nhưng không khớp mã đơn nào.",
+                )
+                result = {"ok": True, "outcome": "order_not_found", "txn_key": txn_key, "codes": codes}
+            else:
+                order = dict(orders[target_idx])
+                order_id = str(order["order_id"])
+                uname = str(order["username"])
+                expected_vnd = int(order["amount_vnd"])
+                events = list(order.get("payment_events") or [])
+                events.append({
+                    "ts": now_iso,
+                    "external_txn_id": external_txn_id,
+                    "reference_code": ref_code or None,
+                    "amount_vnd": paid_vnd,
+                    "gateway": gateway,
+                    "is_test": is_test,
+                })
+                order["payment_events"] = events[-10:]
+
+                if order.get("status") != "PENDING":
+                    orders[target_idx] = order
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
+                    self._set(
+                        self._stats,
+                        txn_key,
+                        {"outcome": "order_not_pending", "order_id": order_id, "ts": now_iso, "amount_vnd": paid_vnd},
+                    )
+                    pending_error = (
+                        409,
+                        uname,
+                        f"SePay nhận {paid_vnd:,}đ cho đơn {order_id} đang ở trạng thái {order.get('status')} (GD {external_txn_id}).",
+                    )
+                    result = {
+                        "ok": True,
+                        "outcome": "order_not_pending",
+                        "txn_key": txn_key,
+                        "order_id": order_id,
+                        "order_status": order.get("status"),
+                    }
+                elif paid_vnd < expected_vnd:
+                    order["admin_note"] = (
+                        f"Chuyển thiếu: nhận {paid_vnd:,}đ / cần {expected_vnd:,}đ (GD {external_txn_id})"
+                    )[:160]
+                    orders[target_idx] = order
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
+                    self._set(
+                        self._stats,
+                        txn_key,
+                        {"outcome": "underpaid", "order_id": order_id, "ts": now_iso, "amount_vnd": paid_vnd},
+                    )
+                    pending_error = (
+                        422,
+                        uname,
+                        f"Đơn {order_id} chuyển thiếu: nhận {paid_vnd:,}đ / cần {expected_vnd:,}đ (GD {external_txn_id}).",
+                    )
+                    result = {
+                        "ok": True,
+                        "outcome": "underpaid",
+                        "txn_key": txn_key,
+                        "order_id": order_id,
+                        "paid_amount_vnd": paid_vnd,
+                        "expected_amount_vnd": expected_vnd,
+                    }
+                else:
+                    approval_source = "sepay_test_webhook" if is_test else "sepay_webhook"
+                    new_plan = str(order["target_plan"])
+                    grant = int(order["credits_grant"])
+                    updated_user, captured_txn = self._activate_order_for_user(
+                        order,
+                        now_ts=now_ts,
+                        now_iso=now_iso,
+                        actor=actor,
+                        txn_note=(
+                            f"Tự động kích hoạt đơn {order_id} qua {gateway} "
+                            f"(GD {external_txn_id}, {paid_vnd:,}đ) -> gói {new_plan} (+{grant} lượt)"
+                        ),
+                        approval_source=approval_source,
+                        external_txn_id=external_txn_id,
+                    )
+                    order["status"] = "APPROVED"
+                    order["reviewed_at"] = now_iso
+                    order["reviewed_ts"] = now_ts
+                    order["approval_source"] = approval_source
+                    order["external_txn_id"] = external_txn_id
+                    order["reference_code"] = ref_code or None
+                    order["paid_amount_vnd"] = paid_vnd
+                    order["payment_gateway"] = gateway
+                    order["admin_note"] = (
+                        f"Test Webhook SePay ({paid_vnd:,}đ · GD {external_txn_id})"
+                        if is_test
+                        else f"Tự động qua SePay ({gateway} · {paid_vnd:,}đ · GD {external_txn_id})"
+                    )[:160]
+                    orders[target_idx] = order
+                    self._set(self._stats, "upgrade_orders", orders[-300:])
+                    self._set(
+                        self._stats,
+                        txn_key,
+                        {"outcome": "approved", "order_id": order_id, "ts": now_iso, "amount_vnd": paid_vnd},
+                    )
+                    result = {
+                        "ok": True,
+                        "outcome": "approved",
+                        "txn_key": txn_key,
+                        "order": self.enrich_order_payment_view(order, sepay_cfg),
+                        "user": updated_user,
+                    }
+
+        if pending_error is not None:
+            st_code, err_user, err_msg = pending_error
+            self.record_error(st_code, "/api/v1/billing/webhook/sepay", "sepay", err_user, err_msg)
+        if captured_txn:
+            self._append_recent_txn(captured_txn)
+        return result
 
     def set_user_plan(
         self,

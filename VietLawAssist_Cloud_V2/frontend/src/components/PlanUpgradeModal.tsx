@@ -1,12 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { Check, Coins, Copy, Crown, Lock, QrCode, RefreshCw, ShieldCheck, Sparkles, XCircle, Zap } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, CheckCircle2, Clock, Coins, Copy, Crown, LoaderCircle, Lock, QrCode, RefreshCw, ShieldCheck, Sparkles, XCircle, Zap } from "lucide-react";
 import { opsApi, type PlanCapabilities, type PlanId, type UpgradeOrder } from "@/api/ops";
 import { useOpsAuth } from "@/context/OpsAuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { orderStatusLabel, planLabel } from "@/lib/displayLabels";
+import { approvalSourceLabel, orderStatusLabel, planLabel } from "@/lib/displayLabels";
 
 function formatVnd(amount: number): string {
   return amount === 0 ? "0đ" : `${amount.toLocaleString("vi-VN")}đ`;
+}
+
+function formatRemainingMmSs(expiresTs?: number | null, nowSec?: number): string | null {
+  if (!expiresTs || expiresTs <= 0) return null;
+  const diff = Math.max(0, Math.floor(expiresTs - (nowSec ?? Date.now() / 1000)));
+  const mm = String(Math.floor(diff / 60)).padStart(2, "0");
+  const ss = String(diff % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
 }
 
 function SimulatedQrSvg({ code }: { code: string }) {
@@ -39,10 +47,14 @@ export default function PlanUpgradeModal() {
   const [tab, setTab] = useState<"plans" | "orders" | "wallet">("plans");
   const [orders, setOrders] = useState<UpgradeOrder[]>([]);
   const [activeOrder, setActiveOrder] = useState<UpgradeOrder | null>(null);
+  const [activatedOrder, setActivatedOrder] = useState<UpgradeOrder | null>(null);
+  const [qrStage, setQrStage] = useState<"primary" | "fallback" | "simulated">("primary");
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const trackedPendingIdRef = useRef<string | null>(null);
 
   const plans = opsState?.plans;
   const user = opsState?.user;
@@ -54,18 +66,66 @@ export default function PlanUpgradeModal() {
       const res = await opsApi.listMyOrders();
       setOrders(res.orders);
       const pending = res.orders.find((o) => o.status === "PENDING") ?? null;
-      if (pending) setActiveOrder(pending);
+      if (pending) {
+        if (trackedPendingIdRef.current !== pending.order_id) {
+          setQrStage("primary");
+        }
+        trackedPendingIdRef.current = pending.order_id;
+        setActiveOrder(pending);
+      } else {
+        const prevId = trackedPendingIdRef.current;
+        if (prevId) {
+          const prevOrder = res.orders.find((o) => o.order_id === prevId);
+          if (prevOrder?.status === "APPROVED") {
+            setActivatedOrder(prevOrder);
+            setActiveOrder(null);
+            trackedPendingIdRef.current = null;
+            refreshOps();
+          } else if (prevOrder) {
+            setActiveOrder(null);
+            trackedPendingIdRef.current = null;
+            if (prevOrder.status === "EXPIRED") {
+              setNotice(`Đơn ${prevOrder.order_id} đã hết hạn thanh toán. Bạn có thể tạo đơn mới.`);
+            }
+          }
+        } else {
+          setActiveOrder(null);
+        }
+      }
     } catch {
       // Ignore transient errors
     }
-  }, [opsState?.authenticated]);
+  }, [opsState?.authenticated, refreshOps]);
 
   useEffect(() => {
     if (upgradeModalOpen) {
       setNotice("");
+      setActivatedOrder(null);
       void loadOrders();
     }
   }, [upgradeModalOpen, loadOrders]);
+
+  useEffect(() => {
+    if (!upgradeModalOpen || activeOrder?.status !== "PENDING") return;
+    const poll = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void loadOrders();
+    }, 4000);
+    return () => window.clearInterval(poll);
+  }, [upgradeModalOpen, activeOrder?.status, loadOrders]);
+
+  useEffect(() => {
+    if (!upgradeModalOpen || activeOrder?.status !== "PENDING" || !activeOrder.expires_ts) return;
+    setNowSec(Math.floor(Date.now() / 1000));
+    const tick = window.setInterval(() => {
+      const next = Math.floor(Date.now() / 1000);
+      setNowSec(next);
+      if (activeOrder.expires_ts && next >= activeOrder.expires_ts) {
+        void loadOrders();
+      }
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [upgradeModalOpen, activeOrder?.status, activeOrder?.expires_ts, loadOrders]);
 
   async function handleOrder(target: "PLUS" | "PRO") {
     if (!opsState?.authenticated) {
@@ -75,11 +135,18 @@ export default function PlanUpgradeModal() {
     }
     setBusy(true);
     setNotice("");
+    setActivatedOrder(null);
+    setQrStage("primary");
     try {
-      const res = await opsApi.createOrder(target, "vietqr_demo");
+      const res = await opsApi.createOrder(target, "sepay_vietqr");
+      trackedPendingIdRef.current = res.order.order_id;
       setActiveOrder(res.order);
       await loadOrders();
-      setNotice(`Đã tạo đơn nâng cấp gói ${target} (mã đơn ${res.order.order_id}). Yêu cầu đang chờ quản trị viên xác nhận.`);
+      setNotice(
+        res.order.auto_confirm_enabled
+          ? `Đã tạo đơn nâng cấp gói ${target} (${res.order.order_id}). Quét mã VietQR để hệ thống tự động kích hoạt sau 2–5 giây.`
+          : `Đã tạo đơn nâng cấp gói ${target} (mã đơn ${res.order.order_id}). Yêu cầu đang chờ xác nhận.`,
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Không thể tạo đơn nâng cấp.");
     } finally {
@@ -291,69 +358,137 @@ export default function PlanUpgradeModal() {
               })}
             </div>
 
-            {activeOrder && activeOrder.status === "PENDING" && (
-              <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                      <QrCode size={16} />
-                      Đơn nâng cấp đang chờ duyệt: <code>{activeOrder.order_id}</code>
-                      <button type="button" className="quiet small" onClick={() => copyText(activeOrder.order_id, "order")}>
-                        <Copy size={12} /> {copiedKey === "order" ? "Đã chép mã" : "Chép mã đơn"}
-                      </button>
-                    </div>
-                    <p>Gói nâng cấp: <strong>{activeOrder.target_plan}</strong> · Số tiền: <strong>{formatVnd(activeOrder.amount_vnd)}</strong> · Cộng: <strong>+{activeOrder.credits_grant} lượt</strong></p>
-                    <p className="flex flex-wrap items-center gap-2">
-                      Nội dung chuyển khoản: <code>{activeOrder.transfer_note}</code>
-                      <button type="button" className="quiet small" onClick={() => copyText(activeOrder.transfer_note, "ref")}>
-                        <Copy size={12} /> {copiedKey === "ref" ? "Đã chép" : "Chép nội dung"}
-                      </button>
-                    </p>
-                    <p className="opacity-80">
-                      <em>Thanh toán chuyển khoản mô phỏng phục vụ đồ án — Quản trị viên sẽ xác nhận kích hoạt gói sau khi đối chiếu.</em>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        className="soft small"
-                        onClick={() => {
-                          refreshOps();
-                          void loadOrders();
-                        }}
-                      >
-                        <RefreshCw size={12} /> Kiểm tra lại trạng thái đơn
-                      </button>
-                      {confirmCancelId === activeOrder.order_id ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="opacity-85">Hủy đơn này?</span>
-                          <button
-                            type="button"
-                            className="primary small"
-                            disabled={busy}
-                            onClick={() => void handleCancelOrder(activeOrder.order_id)}
-                          >
-                            Xác nhận hủy
-                          </button>
-                          <button type="button" className="quiet small" onClick={() => setConfirmCancelId(null)}>
-                            Giữ lại
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="quiet small inline-flex items-center gap-1"
-                          disabled={busy}
-                          onClick={() => setConfirmCancelId(activeOrder.order_id)}
-                        >
-                          <XCircle size={12} /> Hủy đơn
-                        </button>
-                      )}
-                    </div>
+            {activatedOrder && (
+              <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-4 text-xs" role="status">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold tone-emerald">
+                    <CheckCircle2 size={17} />
+                    Thanh toán thành công — Đã kích hoạt gói {activatedOrder.target_plan}!
                   </div>
-                  <SimulatedQrSvg code={activeOrder.order_id} />
+                  <span className="font-mono text-[11px] text-[var(--sub)]">
+                    {activatedOrder.order_id}
+                    {activatedOrder.external_txn_id ? ` · GD ${activatedOrder.external_txn_id}` : ""}
+                  </span>
                 </div>
+                <p className="mt-1.5 text-[var(--ink)]">
+                  Đã cộng <strong>+{activatedOrder.credits_grant} lượt hỏi</strong> vào tài khoản{" "}
+                  <strong>{user?.username}</strong> (số dư hiện tại: <strong>{user?.credits ?? "—"} lượt</strong>).
+                </p>
               </div>
             )}
+
+            {activeOrder && activeOrder.status === "PENDING" && (() => {
+              const remaining = formatRemainingMmSs(activeOrder.expires_ts, nowSec);
+              const imgSrc =
+                qrStage === "primary"
+                  ? activeOrder.qr_url
+                  : qrStage === "fallback"
+                    ? activeOrder.qr_fallback_url
+                    : null;
+              return (
+                <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1.5 text-xs flex-1 min-w-[260px]">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                        <QrCode size={16} />
+                        Đơn nâng cấp đang chờ thanh toán: <code>{activeOrder.order_id}</code>
+                        {remaining && (
+                          <span className="inline-flex items-center gap-1 text-xs tone-bronze">
+                            <Clock size={12} /> Còn {remaining}
+                          </span>
+                        )}
+                      </div>
+                      <p>
+                        Gói nâng cấp: <strong>{activeOrder.target_plan}</strong> · Số tiền:{" "}
+                        <strong>{formatVnd(activeOrder.amount_vnd)}</strong>
+                        <button type="button" className="quiet small ml-1" onClick={() => copyText(String(activeOrder.amount_vnd), "amount")}>
+                          <Copy size={11} /> {copiedKey === "amount" ? "Đã chép" : "Chép số tiền"}
+                        </button>
+                        {" · "}Cộng: <strong>+{activeOrder.credits_grant} lượt</strong>
+                      </p>
+                      {activeOrder.account_number && (
+                        <p className="flex flex-wrap items-center gap-2">
+                          Tài khoản nhận: <strong>{activeOrder.bank_code}</strong> ·{" "}
+                          <code>{activeOrder.account_number}</code>
+                          {activeOrder.account_name ? ` (${activeOrder.account_name})` : ""}
+                          <button type="button" className="quiet small" onClick={() => copyText(activeOrder.account_number || "", "acc")}>
+                            <Copy size={12} /> {copiedKey === "acc" ? "Đã chép" : "Chép STK"}
+                          </button>
+                        </p>
+                      )}
+                      <p className="flex flex-wrap items-center gap-2">
+                        Nội dung chuyển khoản (bắt buộc đúng mã): <code className="tone-navy">{activeOrder.transfer_note}</code>
+                        <button type="button" className="quiet small" onClick={() => copyText(activeOrder.transfer_note, "ref")}>
+                          <Copy size={12} /> {copiedKey === "ref" ? "Đã chép" : "Chép nội dung"}
+                        </button>
+                      </p>
+                      <p className="flex items-center gap-1.5 text-[var(--sub)]">
+                        <LoaderCircle size={12} className="animate-spin shrink-0" />
+                        {activeOrder.auto_confirm_enabled
+                          ? "Đang tự động kiểm tra giao dịch mỗi 4 giây — gói sẽ tự mở ngay khi tiền vào."
+                          : "Hệ thống đang kiểm tra trạng thái đơn mỗi 4 giây (chờ cấu hình tài khoản SePay hoặc Admin duyệt)."}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          className="soft small"
+                          onClick={() => {
+                            refreshOps();
+                            void loadOrders();
+                          }}
+                        >
+                          <RefreshCw size={12} /> Kiểm tra ngay
+                        </button>
+                        {confirmCancelId === activeOrder.order_id ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="opacity-85">Hủy đơn này?</span>
+                            <button
+                              type="button"
+                              className="primary small"
+                              disabled={busy}
+                              onClick={() => void handleCancelOrder(activeOrder.order_id)}
+                            >
+                              Xác nhận hủy
+                            </button>
+                            <button type="button" className="quiet small" onClick={() => setConfirmCancelId(null)}>
+                              Giữ lại
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="quiet small inline-flex items-center gap-1"
+                            disabled={busy}
+                            onClick={() => setConfirmCancelId(activeOrder.order_id)}
+                          >
+                            <XCircle size={12} /> Hủy đơn
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {imgSrc ? (
+                      <div className="flex flex-col items-center gap-1">
+                        <img
+                          src={imgSrc}
+                          alt={`Mã VietQR thanh toán đơn ${activeOrder.order_id}`}
+                          className="h-40 w-40 rounded-lg border border-[var(--line)] bg-white p-1.5 object-contain shadow-sm"
+                          onError={() => {
+                            setQrStage((prev) =>
+                              prev === "primary" && activeOrder.qr_fallback_url
+                                ? "fallback"
+                                : "simulated",
+                            );
+                          }}
+                        />
+                        <span className="text-[10px] text-[var(--sub)]">Quét bằng app Ngân hàng</span>
+                      </div>
+                    ) : (
+                      <SimulatedQrSvg code={activeOrder.order_id} />
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </>
         ) : tab === "orders" ? (
           <div className="mt-4 space-y-3 text-xs">
@@ -401,6 +536,9 @@ export default function PlanUpgradeModal() {
                             <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                             {orderStatusLabel(o.status)}
                           </span>
+                          {o.approval_source && (
+                            <div className="text-[10px] text-[var(--sub)]">{approvalSourceLabel(o.approval_source)}</div>
+                          )}
                         </td>
                         <td className="py-1.5 pr-2">{o.created_at.slice(0, 16).replace("T", " ")}</td>
                         <td className="py-1.5">

@@ -29,6 +29,7 @@ VOL_NAME = "vietlaw-v32-vol"
 ADMIN_SECRET_NAME = "vietlaw-admin-secret"
 SESSION_SECRET_NAME = "vietlaw-session-secret"
 GOOGLE_OAUTH_SECRET_NAME = "vietlaw-google-oauth"
+SEPAY_BILLING_SECRET_NAME = "vietlaw-sepay-billing"
 BASE_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
 MODEL_14B_NAME = "vietlaw-m5-14b"
 AWQ_14B_PATH = "/vol/checkpoints/m5_14b_awq"
@@ -474,6 +475,14 @@ if _MODAL_AVAILABLE:
                 return []
             return [float(x) for x in self.worker.rerank_passages.remote(query, list(passages))]
 
+    def _optional_secret(name: str):
+        try:
+            sec = modal.Secret.from_name(name)
+            sec.hydrate()
+            return [sec]
+        except Exception:
+            return []
+
     @app.function(
         name="web",
         image=web_image,
@@ -488,6 +497,7 @@ if _MODAL_AVAILABLE:
             modal.Secret.from_name(ADMIN_SECRET_NAME),
             modal.Secret.from_name(SESSION_SECRET_NAME),
             modal.Secret.from_name(GOOGLE_OAUTH_SECRET_NAME),
+            *_optional_secret(SEPAY_BILLING_SECRET_NAME),
         ],
     )
     @modal.concurrent(max_inputs=32)

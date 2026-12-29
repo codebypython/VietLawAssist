@@ -202,6 +202,14 @@ export function AdminGpuAndConfigSection({
             />
             <span>Cho phép đăng nhập / đăng ký bằng Google OAuth</span>
           </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(cfgDraft.allow_sepay_test_webhook ?? false)}
+              onChange={(e) => setCfgDraft((p) => ({ ...p, allow_sepay_test_webhook: e.target.checked }))}
+            />
+            <span>Cho phép nút kiểm thử Webhook SePay (chỉ Quản trị viên cao cấp)</span>
+          </label>
         </div>
         <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
           <label className="flex flex-col gap-1">
@@ -297,6 +305,10 @@ export function AdminGpuAndConfigSection({
               <input {...numInputProps("plus_hr_limit", "PLUS lượt/giờ")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.plus_hr_limit ? " tone-burgundy" : ""}`} />
               <input {...numInputProps("plus_max_sessions", "PLUS tối đa phiên")} className={`field compact-num-input min-w-[68px]${configValidation.fieldErrors.plus_max_sessions ? " tone-burgundy" : ""}`} />
             </div>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Thời hạn đơn nâng cấp (5–60 phút)</span>
+            <input {...numInputProps("order_expiry_minutes")} />
           </label>
         </div>
         {allConfigErrors.length > 0 && (

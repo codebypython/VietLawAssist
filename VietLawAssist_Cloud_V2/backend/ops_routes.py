@@ -40,6 +40,7 @@ from .ops.models import (
     AdminConfigPatch,
     sanitize_clean_text,
 )
+from .ops.sepay_billing import SePayConfig, SePayWebhookPayload, verify_sepay_api_key
 from .ops_store import MODEL_7B, MODEL_14B, MODEL_COMPARE, OpsError, OpsStore
 from .security import extract_client_ip, verify_admin_origin, verify_csrf_scope, verify_user_csrf
 
@@ -204,6 +205,12 @@ class ReviewOrderBody(BaseModel):
     @classmethod
     def _v_note(cls, v: Any) -> str:
         return sanitize_clean_text(v or "", max_length=160)
+
+
+class TestSepayWebhookBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_vnd: Optional[int] = Field(default=None, ge=0, le=50_000_000)
 
 
 class SetUserPlanBody(BaseModel):
@@ -583,6 +590,7 @@ def register_ops_routes(
             builtin_backends=getattr(fastapi_app.state, "model_backends", None),
         )
         g_cfg = GoogleOAuthConfig.from_env()
+        sepay_cfg = SePayConfig.from_env()
         return {
             "ops_enabled": True,
             "authenticated": user is not None,
@@ -599,6 +607,8 @@ def register_ops_routes(
             "allow_self_register": bool(cfg.get("allow_self_register", True)),
             "google_oauth_enabled": bool(cfg.get("allow_google_login", True)) and g_cfg.is_configured,
             "google_oauth_configured": g_cfg.is_configured,
+            "billing": sepay_cfg.public_bank_info(),
+            "order_expiry_minutes": int(cfg.get("order_expiry_minutes", 15)),
             "signup_bonus_credits": int(cfg.get("signup_bonus_credits", 5)),
             "auto_warmup_on_focus": bool(cfg.get("auto_warmup_on_focus", True)),
             "maintenance_mode": bool(cfg.get("maintenance_mode", False)),
@@ -638,6 +648,7 @@ def register_ops_routes(
         return {
             "orders": ops_store.list_orders(username=user["username"]),
             "invoices": user.get("invoices") or [],
+            "billing": SePayConfig.from_env().public_bank_info(),
         }
 
     @fastapi_app.post("/api/v1/billing/orders", tags=["Billing"])
@@ -650,7 +661,7 @@ def register_ops_routes(
             order = ops_store.create_upgrade_order(user["username"], body.target_plan, body.payment_method)
         except OpsError as exc:
             _raise_ops(exc)
-        return {"ok": True, "order": order}
+        return {"ok": True, "order": order, "billing": SePayConfig.from_env().public_bank_info()}
 
     @fastapi_app.post("/api/v1/billing/orders/{order_id}/cancel", tags=["Billing"])
     async def billing_cancel_order(order_id: str, request: Request) -> Dict[str, Any]:
@@ -663,6 +674,33 @@ def register_ops_routes(
         except OpsError as exc:
             _raise_ops(exc)
         return {"ok": True, "order": order}
+
+    @fastapi_app.post("/api/v1/billing/webhook/sepay", tags=["Billing"])
+    async def billing_sepay_webhook(payload: SePayWebhookPayload, request: Request) -> Dict[str, Any]:
+        sepay_cfg = SePayConfig.from_env()
+        if not sepay_cfg.is_webhook_configured:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "sepay_not_configured", "detail": "Webhook SePay chưa được cấu hình."},
+            )
+        auth_header = request.headers.get("authorization")
+        if not verify_sepay_api_key(auth_header, sepay_cfg.webhook_api_key):
+            ops_store.record_error(
+                401,
+                "/api/v1/billing/webhook/sepay",
+                _client_ip(request),
+                None,
+                "Webhook SePay bị từ chối do sai API Key.",
+            )
+            raise HTTPException(
+                status_code=401,
+                detail={"code": "invalid_webhook_key", "detail": "API Key SePay không hợp lệ."},
+            )
+        try:
+            res = ops_store.process_sepay_webhook(payload, is_test=False, actor="sepay_webhook")
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"success": True, **res}
 
     @fastapi_app.post("/api/v1/auth/register", tags=["OpsAuth"])
     async def auth_register(body: AuthCredentials, request: Request, response: Response) -> Dict[str, Any]:
@@ -1081,6 +1119,43 @@ def register_ops_routes(
         actor = _require_portal(request, PERM_MANAGE_BILLING)
         try:
             res = ops_store.review_order(order_id, body.action, admin_note=body.note, actor=actor["username"])
+        except OpsError as exc:
+            _raise_ops(exc)
+        return {"ok": True, **res}
+
+    @fastapi_app.post("/api/v1/admin/orders/{order_id}/test-sepay-webhook", tags=["AdminOps"])
+    async def admin_test_sepay_webhook(
+        order_id: str, body: TestSepayWebhookBody, request: Request
+    ) -> Dict[str, Any]:
+        actor = _require_portal(request, PERM_MANAGE_BILLING)
+        if actor.get("role") != ROLE_SUPER_ADMIN and not actor.get("is_break_glass"):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "super_admin_required", "detail": "Chỉ Quản trị viên cấp cao mới được chạy kiểm thử Webhook SePay."},
+            )
+        cfg = ops_store.get_config(bypass_cache=True)
+        if not bool(cfg.get("allow_sepay_test_webhook", False)):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "test_webhook_disabled", "detail": "Chức năng kiểm thử Webhook SePay đang tắt trong cấu hình."},
+            )
+        orders = ops_store.list_orders()
+        target = next((o for o in orders if o.get("order_id") == order_id), None)
+        if target is None:
+            raise HTTPException(status_code=404, detail={"code": "order_not_found", "detail": f"Không tìm thấy đơn hàng '{order_id}'."})
+        amount = int(body.amount_vnd) if body.amount_vnd is not None else int(target.get("amount_vnd") or 0)
+        synthetic = SePayWebhookPayload(
+            id=f"TEST-{secrets.token_hex(4).upper()}",
+            gateway="SePay-Test",
+            transactionDate=time.strftime("%Y-%m-%d %H:%M:%S"),
+            accountNumber=str(target.get("account_number") or "TEST"),
+            content=f"MBVCB.TEST.{target.get('transfer_note') or order_id}.CT",
+            transferType="in",
+            transferAmount=amount,
+            referenceCode=f"FT{secrets.token_hex(4).upper()}",
+        )
+        try:
+            res = ops_store.process_sepay_webhook(synthetic, is_test=True, actor=actor["username"])
         except OpsError as exc:
             _raise_ops(exc)
         return {"ok": True, **res}

@@ -31,6 +31,24 @@ export interface PlanCapabilities {
   export_ab_report: boolean;
 }
 
+export interface BillingPublicConfig {
+  provider: "sepay" | "vietqr_demo";
+  qr_configured: boolean;
+  auto_confirm_enabled: boolean;
+  bank_code?: string | null;
+  account_number?: string | null;
+  account_name?: string | null;
+}
+
+export interface UpgradeOrderPaymentEvent {
+  ts: string;
+  external_txn_id?: string | null;
+  reference_code?: string | null;
+  amount_vnd: number;
+  gateway?: string | null;
+  is_test?: boolean;
+}
+
 export interface UpgradeOrder {
   order_id: string;
   username: string;
@@ -41,10 +59,24 @@ export interface UpgradeOrder {
   duration_days: number;
   payment_method: string;
   transfer_note: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
   created_at: string;
+  expires_at?: string | null;
+  expires_ts?: number;
   reviewed_at?: string | null;
   admin_note?: string;
+  qr_url?: string | null;
+  qr_fallback_url?: string | null;
+  bank_code?: string | null;
+  account_number?: string | null;
+  account_name?: string | null;
+  auto_confirm_enabled?: boolean;
+  approval_source?: string | null;
+  external_txn_id?: string | null;
+  reference_code?: string | null;
+  paid_amount_vnd?: number | null;
+  payment_gateway?: string | null;
+  payment_events?: UpgradeOrderPaymentEvent[];
 }
 
 export interface OpsUser {
@@ -97,6 +129,8 @@ export interface AuthMeResponse {
   allow_self_register: boolean;
   google_oauth_enabled?: boolean;
   google_oauth_configured?: boolean;
+  billing?: BillingPublicConfig;
+  order_expiry_minutes?: number;
   allow_demo_seed?: boolean;
   register_ip_hr_limit?: number;
   signup_bonus_credits: number;
@@ -115,6 +149,7 @@ export interface OpsConfig {
   allow_self_register: boolean;
   allow_google_login?: boolean;
   allow_demo_seed?: boolean;
+  allow_sepay_test_webhook?: boolean;
   register_ip_hr_limit?: number;
   signup_bonus_credits: number;
   demo_mode_until: number;
@@ -143,6 +178,7 @@ export interface OpsConfig {
   plus_max_sessions?: number;
   pro_min_limit?: number;
   pro_hr_limit?: number;
+  order_expiry_minutes?: number;
 }
 
 export interface WorkerGpuState {
@@ -468,6 +504,15 @@ export const opsApi = {
       {
         method: "POST",
         body: JSON.stringify({ action, note }),
+      },
+    );
+  },
+  adminTestSepayWebhook(orderId: string, amountVnd?: number) {
+    return opsFetch<{ ok: boolean; outcome: string; order?: UpgradeOrder; user?: OpsUser }>(
+      `/api/v1/admin/orders/${encodeURIComponent(orderId)}/test-sepay-webhook`,
+      {
+        method: "POST",
+        body: JSON.stringify(amountVnd !== undefined ? { amount_vnd: amountVnd } : {}),
       },
     );
   },

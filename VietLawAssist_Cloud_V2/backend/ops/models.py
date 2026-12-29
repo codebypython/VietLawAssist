@@ -123,6 +123,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "plus_max_sessions": 50,
     "pro_min_limit": 15,
     "pro_hr_limit": 150,
+    # Automated Billing (SePay)
+    "order_expiry_minutes": 15,
+    "allow_sepay_test_webhook": False,
 }
 
 CONFIG_INT_BOUNDS = {
@@ -152,6 +155,7 @@ CONFIG_INT_BOUNDS = {
     "plus_max_sessions": (1, 5000),
     "pro_min_limit": (1, 240),
     "pro_hr_limit": (1, 5000),
+    "order_expiry_minutes": (5, 60),
 }
 
 INTERNAL_CONFIG_KEYS = frozenset({"demo_mode_until", "demo_started_ts"})
@@ -203,12 +207,14 @@ class AdminConfigPatch(BaseModel):
     plus_max_sessions: Optional[int] = None
     pro_min_limit: Optional[int] = None
     pro_hr_limit: Optional[int] = None
+    order_expiry_minutes: Optional[int] = None
 
     maintenance_mode: Optional[bool] = None
     auto_warmup_on_focus: Optional[bool] = None
     allow_self_register: Optional[bool] = None
     allow_google_login: Optional[bool] = None
     allow_demo_seed: Optional[bool] = None
+    allow_sepay_test_webhook: Optional[bool] = None
     enable_7b_worker: Optional[bool] = None
     enable_14b_worker: Optional[bool] = None
     enable_ab_compare: Optional[bool] = None
@@ -228,6 +234,7 @@ class AdminConfigPatch(BaseModel):
         "allow_self_register",
         "allow_google_login",
         "allow_demo_seed",
+        "allow_sepay_test_webhook",
         "enable_7b_worker",
         "enable_14b_worker",
         "enable_ab_compare",
