@@ -106,8 +106,8 @@ export function AdminUsersSection({
           <Search size={14} />
           <input
             type="search"
-            className="field w-48"
-            placeholder="Tìm tên tài khoản…"
+            className="field w-56"
+            placeholder="Tìm tài khoản hoặc email…"
             value={searchQ}
             onChange={(e) => onSearchChange(e.target.value)}
           />
@@ -179,7 +179,19 @@ export function AdminUsersSection({
           <tbody>
             {users.map((u) => (
               <tr key={u.username} className="border-b last:border-0">
-                <td className="py-2 pr-3 font-medium">{u.username}</td>
+                <td className="py-2 pr-3">
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <span>{u.username}</span>
+                    <span
+                      className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
+                        u.auth_provider === "google" ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
+                      }`}
+                    >
+                      {u.auth_provider === "google" ? "Google" : "Nội bộ"}
+                    </span>
+                  </div>
+                  {u.email && <div className="mt-0.5 text-[11px] opacity-75">{u.email}</div>}
+                </td>
                 <td className="py-2 pr-3">
                   <div className="flex flex-wrap items-center gap-1">
                     <select
@@ -386,6 +398,19 @@ export function AdminUsersSection({
             <div>Hoạt động cuối: <strong>{detailUser.last_active_at ?? "—"}</strong></div>
             <div>Hết hạn gói: <strong>{detailUser.plan_expires_iso ?? "Không giới hạn"}</strong></div>
             <div>Tổng lượt đã dùng: <strong>{detailUser.total_used}</strong></div>
+            <div>
+              Nguồn xác thực:{" "}
+              <span
+                className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
+                  detailUser.auth_provider === "google" ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
+                }`}
+              >
+                {detailUser.auth_provider === "google" ? "Google" : "Nội bộ"}
+              </span>
+            </div>
+            <div className="md:col-span-3">
+              Email: <strong>{detailUser.email ?? "—"}</strong>
+            </div>
           </div>
           {Array.isArray(detailUser.transactions) && detailUser.transactions.length > 0 && (
             <div className="max-h-36 space-y-1 overflow-y-auto border-t pt-2">

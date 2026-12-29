@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -255,6 +256,9 @@ class OpsStore:
             return None
         return {
             "username": rec["username"],
+            "auth_provider": str(rec.get("auth_provider") or "local"),
+            "email": rec.get("email") or None,
+            "has_password": bool(rec.get("has_password", bool(rec.get("password_hash")))),
             "role": role,
             "permissions": self._effective_permissions(rec),
             "is_break_glass": False,
@@ -392,6 +396,9 @@ class OpsStore:
         caps = self.get_plan_catalog().get(plan, self.get_plan_catalog()[PLAN_FREE])
         return {
             "username": rec["username"],
+            "auth_provider": str(rec.get("auth_provider") or "local"),
+            "email": rec.get("email") or None,
+            "has_password": bool(rec.get("has_password", bool(rec.get("password_hash")))),
             "role": role,
             "permissions": self._effective_permissions(rec),
             "token_version": max(1, int(rec.get("token_version", 1))),
@@ -576,21 +583,140 @@ class OpsStore:
             "token_version": self.get_admin_token_version(),
         }
 
-    def change_user_password(self, username: str, current_password: str, new_password: str) -> Dict[str, Any]:
+    def authenticate_or_register_google_user(
+        self,
+        *,
+        google_sub: str,
+        email: str,
+        display_name: str = "",
+        ip: str = "unknown",
+    ) -> Tuple[Dict[str, Any], bool]:
+        """Authenticate existing Google user by google_sub or register a strictly isolated new account."""
+        _ = display_name  # Reserved for future profile metadata; never trusted for username/merge.
+        sub = (google_sub or "").strip()
+        clean_email = (email or "").strip().lower()
+        if not sub or not clean_email or "@" not in clean_email:
+            raise OpsError(422, "invalid_google_identity", "Thông tin định danh Google không hợp lệ.")
+
+        sub_key = f"google_sub:{sub}"
+        with self._kv.key_lock("stats", sub_key):
+            existing_uname = self._get(self._stats, sub_key, None)
+            if isinstance(existing_uname, str) and existing_uname.strip():
+                uname = existing_uname.strip().lower()
+                existing_rec = self._get(self._users, uname, None)
+                if isinstance(existing_rec, dict):
+                    if existing_rec.get("locked"):
+                        raise OpsError(403, "account_locked", "Tài khoản này đã bị khóa bởi quản trị viên.")
+
+                    def _touch(cur: Any) -> Dict[str, Any]:
+                        if cur is None:
+                            raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+                        cur["last_active_at"] = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+                        cur["email"] = clean_email
+                        cur["auth_provider"] = str(cur.get("auth_provider") or "google")
+                        cur["google_sub"] = sub
+                        return cur
+
+                    updated = self._kv.atomic_update(self._users, "users", uname, _touch)
+                    return self._public_user(updated), False
+
+            cfg = self.get_config()
+            if not cfg.get("allow_self_register", True):
+                raise OpsError(
+                    403,
+                    "register_disabled",
+                    "Admin đã tạm tắt tính năng tự đăng ký. Vui lòng liên hệ Admin cấp tài khoản.",
+                )
+
+            if ip and ip != "unknown":
+                with self._kv.key_lock("stats", f"register_ip:{ip}"):
+                    check_and_hit_register_limit(
+                        ip=ip,
+                        limit_per_hour=int(cfg.get("register_ip_hr_limit", 5)),
+                        read_hits=lambda k: list(self._get(self._stats, k, []) or []),
+                        write_hits=lambda k, vals: self._set(self._stats, k, vals),
+                    )
+
+            prefix = clean_email.split("@", 1)[0].lower()
+            base = re.sub(r"[^a-z0-9_.-]+", "_", prefix)
+            base = re.sub(r"_+", "_", base).strip("_.-")
+            if len(base) < 3:
+                sub_tail = re.sub(r"[^a-z0-9]", "", sub.lower())[:6] or "acc"
+                base = f"{base or 'user'}_{sub_tail}"
+            base = base[:24].strip("_.-")
+            if not USERNAME_RE.match(base):
+                base = f"guser_{secrets.token_hex(4)}"
+
+            bonus = int(cfg.get("signup_bonus_credits", 5))
+            now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+            txns = []
+            if bonus > 0:
+                txns.append({
+                    "ts": now_iso,
+                    "delta": bonus,
+                    "balance_after": bonus,
+                    "actor": "system",
+                    "note": "Quà tặng đăng ký mới qua Google",
+                })
+
+            for suffix_idx in range(1, 200):
+                if suffix_idx == 1:
+                    candidate = base
+                else:
+                    suffix = f"_{suffix_idx}"
+                    candidate = f"{base[: 32 - len(suffix)]}{suffix}"
+                if not USERNAME_RE.match(candidate):
+                    continue
+                with self._kv.key_lock("users", candidate):
+                    if self._get(self._users, candidate, None) is not None:
+                        continue
+                    record = UserRecord(
+                        username=candidate,
+                        password_hash="",
+                        auth_provider="google",
+                        google_sub=sub,
+                        email=clean_email,
+                        has_password=False,
+                        role=ROLE_STUDENT,
+                        permissions=[],
+                        token_version=1,
+                        plan=PLAN_FREE,
+                        plan_expires_at=0.0,
+                        credits=bonus,
+                        total_used=0,
+                        locked=False,
+                        created_at=now_iso,
+                        last_active_at=now_iso,
+                        transactions=txns,
+                        invoices=[],
+                    ).to_dict(version=1)
+                    self._set(self._users, candidate, record)
+                    self._set(self._stats, sub_key, candidate)
+                    return self._public_user(record), True
+
+            raise OpsError(409, "username_exists", "Không thể tạo tên tài khoản tự động. Vui lòng thử lại.")
+
+    def change_user_password(self, username: str, current_password: Optional[str], new_password: str) -> Dict[str, Any]:
         uname = (username or "").strip().lower()
         if not new_password or not new_password.strip() or len(new_password) < 6 or len(new_password) > 128:
             raise OpsError(422, "invalid_password", "Mật khẩu mới phải dài 6–128 ký tự và không chỉ gồm khoảng trắng.")
         if any(ch in new_password for ch in ("\x00", "\r", "\n")):
             raise OpsError(422, "invalid_password", "Mật khẩu mới chứa ký tự điều khiển không hợp lệ.")
-        if current_password == new_password:
-            raise OpsError(422, "same_password", "Mật khẩu mới phải khác mật khẩu hiện tại.")
 
         def _mutate(record: Any) -> Dict[str, Any]:
             if record is None:
                 raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
-            if not verify_password(current_password, record.get("password_hash", "")):
-                raise OpsError(401, "invalid_credentials", "Mật khẩu hiện tại không đúng.")
+            currently_has_password = bool(record.get("has_password", bool(record.get("password_hash")))) and bool(record.get("password_hash"))
+            if currently_has_password:
+                if not current_password or not verify_password(current_password, record.get("password_hash", "")):
+                    raise OpsError(401, "invalid_credentials", "Mật khẩu hiện tại không đúng.")
+                if current_password == new_password:
+                    raise OpsError(422, "same_password", "Mật khẩu mới phải khác mật khẩu hiện tại.")
+                note = "Đổi mật khẩu (thu hồi mọi phiên cũ)"
+            else:
+                note = "Thiết lập mật khẩu nội bộ lần đầu"
             record["password_hash"] = hash_password(new_password)
+            record["has_password"] = True
             record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
             now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
             txns = list(record.get("transactions") or [])
@@ -599,7 +725,7 @@ class OpsStore:
                 "delta": 0,
                 "balance_after": int(record.get("credits", 0)),
                 "actor": uname,
-                "note": "Đổi mật khẩu (thu hồi mọi phiên cũ)",
+                "note": note,
             })
             record["transactions"] = txns[-30:]
             return record
@@ -696,7 +822,12 @@ class OpsStore:
             self._kv.users_cache_ts = now
         if not q:
             return list(all_users)
-        return [u for u in all_users if q in str(u.get("username") or "").lower()]
+        return [
+            u
+            for u in all_users
+            if q in str(u.get("username") or "").lower()
+            or q in str(u.get("email") or "").lower()
+        ]
 
     def _append_recent_txn(self, txn: Dict[str, Any]) -> None:
         def _mutate_ledger(ledger: Any) -> List[Dict[str, Any]]:
@@ -914,6 +1045,7 @@ class OpsStore:
                 if any(ch in new_password for ch in ("\x00", "\r", "\n")):
                     raise OpsError(422, "invalid_password", "Mật khẩu mới chứa ký tự điều khiển không hợp lệ.")
                 record["password_hash"] = hash_password(new_password)
+                record["has_password"] = True
                 bump_tv = True
             if bump_tv:
                 record["token_version"] = max(1, int(record.get("token_version", 1))) + 1
@@ -967,12 +1099,21 @@ class OpsStore:
 
             prev_plan = str(record.get("plan") or PLAN_FREE)
             prev_credits = int(record.get("credits", 0))
+            google_sub = str(record.get("google_sub") or "").strip()
             try:
                 del self._users[uname]
             except KeyError as exc:
                 raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.") from exc
             with self._kv._lock:
                 self._kv.users_cache = None
+
+        if google_sub:
+            sub_key = f"google_sub:{google_sub}"
+            with self._kv.key_lock("stats", sub_key):
+                try:
+                    del self._stats[sub_key]
+                except KeyError:
+                    pass
 
         # Clean up durable session ownership entries for this user
         try:

@@ -32,6 +32,8 @@ export default function AccountSecurityModal({
 
   const role = user?.role ?? "student";
   const hasPortalRole = role === "reviewer" || role === "team_member" || role === "super_admin";
+  const hasLocalPassword = user?.has_password !== false;
+  const isGoogleUser = user?.auth_provider === "google";
   const expiresText = user?.plan_expires_iso
     ? user.plan_expires_iso.slice(0, 10).split("-").reverse().join("/")
     : null;
@@ -40,7 +42,7 @@ export default function AccountSecurityModal({
     e.preventDefault();
     setError("");
     setNotice("");
-    if (!currentPassword) {
+    if (hasLocalPassword && !currentPassword) {
       setError("Vui lòng nhập mật khẩu hiện tại.");
       return;
     }
@@ -54,11 +56,15 @@ export default function AccountSecurityModal({
     }
     setBusy(true);
     try {
-      const res = await opsApi.changePassword(currentPassword, newPassword);
+      const res = await opsApi.changePassword(hasLocalPassword ? currentPassword : null, newPassword);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setNotice("Đã đổi mật khẩu và thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác.");
+      setNotice(
+        hasLocalPassword
+          ? "Đã đổi mật khẩu và thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác."
+          : "Đã thiết lập mật khẩu nội bộ và thu hồi các phiên đăng nhập cũ.",
+      );
       onPasswordChanged(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể đổi mật khẩu.");
@@ -96,7 +102,17 @@ export default function AccountSecurityModal({
         <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
           <div>
             <div className="opacity-70">Tên tài khoản</div>
-            <div className="mt-0.5 font-semibold">{user?.username ?? "—"}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-semibold">
+              <span>{user?.username ?? "—"}</span>
+              <span
+                className={`inline-flex items-center rounded border-0 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
+                  isGoogleUser ? "bg-[#1B2A4A]" : "bg-[#1F2937]"
+                }`}
+              >
+                {isGoogleUser ? "Google" : "Nội bộ"}
+              </span>
+            </div>
+            {user?.email && <div className="mt-0.5 truncate text-[11px] opacity-75">{user.email}</div>}
           </div>
           <div>
             <div className="opacity-70">Vai trò</div>
@@ -142,15 +158,22 @@ export default function AccountSecurityModal({
 
         <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-2.5 text-sm">
           <div className="flex items-center gap-1.5 font-medium">
-            <KeyRound size={14} /> Đổi mật khẩu
+            <KeyRound size={14} /> {hasLocalPassword ? "Đổi mật khẩu" : "Thiết lập mật khẩu nội bộ"}
           </div>
-          <input
-            type="password"
-            className="field"
-            placeholder="Mật khẩu hiện tại"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-          />
+          {!hasLocalPassword && (
+            <p className="text-xs opacity-75">
+              Tài khoản Google này chưa có mật khẩu nội bộ. Bạn có thể đặt thêm mật khẩu nếu muốn đăng nhập bằng tên tài khoản (không bắt buộc).
+            </p>
+          )}
+          {hasLocalPassword && (
+            <input
+              type="password"
+              className="field"
+              placeholder="Mật khẩu hiện tại"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+          )}
           <input
             type="password"
             className="field"
@@ -184,7 +207,7 @@ export default function AccountSecurityModal({
             onChange={(e) => setConfirmPassword(e.target.value)}
           />
           {error && (
-            <p className="caution text-xs" role="alert">
+            <p className="rounded-md border-0 bg-[#7F1D1D] px-3 py-2 text-xs text-white" role="alert">
               {error}
             </p>
           )}

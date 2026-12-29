@@ -89,6 +89,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "maintenance_mode": False,
     "auto_warmup_on_focus": True,
     "allow_self_register": True,
+    "allow_google_login": True,
     "allow_demo_seed": False,
     "register_ip_hr_limit": 5,
     "signup_bonus_credits": 5,
@@ -206,6 +207,7 @@ class AdminConfigPatch(BaseModel):
     maintenance_mode: Optional[bool] = None
     auto_warmup_on_focus: Optional[bool] = None
     allow_self_register: Optional[bool] = None
+    allow_google_login: Optional[bool] = None
     allow_demo_seed: Optional[bool] = None
     enable_7b_worker: Optional[bool] = None
     enable_14b_worker: Optional[bool] = None
@@ -224,6 +226,7 @@ class AdminConfigPatch(BaseModel):
         "maintenance_mode",
         "auto_warmup_on_focus",
         "allow_self_register",
+        "allow_google_login",
         "allow_demo_seed",
         "enable_7b_worker",
         "enable_14b_worker",
@@ -305,7 +308,11 @@ class PlanCapabilitiesModel(BaseModel):
 
 class UserRecord(BaseModel):
     username: str
-    password_hash: str
+    password_hash: str = ""
+    auth_provider: str = "local"
+    google_sub: Optional[str] = None
+    email: Optional[str] = None
+    has_password: bool = True
     role: str = ROLE_STUDENT
     permissions: List[str] = Field(default_factory=list)
     token_version: int = Field(default=1, ge=1)

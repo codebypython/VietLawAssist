@@ -2,16 +2,29 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
+import secrets
 import time
 from http.cookies import SimpleCookie
 from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 
 from .model_registry import validate_safe_model_url
+from .ops.google_oauth import (
+    OAUTH_STATE_COOKIE,
+    GoogleOAuthConfig,
+    GoogleOAuthError,
+    build_google_authorize_url,
+    exchange_code_for_google_identity,
+    generate_pkce_pair,
+    sign_oauth_state,
+    verify_oauth_state,
+)
 from .ops.models import (
     ALL_PERMISSIONS,
     PERM_MANAGE_ALL_MODELS,
@@ -71,7 +84,7 @@ class AdminLoginBody(BaseModel):
 class ChangePasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    current_password: str = Field(..., min_length=1, max_length=128)
+    current_password: Optional[str] = Field(default=None, max_length=128)
     new_password: str = Field(..., min_length=6, max_length=128)
 
     @field_validator("new_password", mode="before")
@@ -569,6 +582,7 @@ def register_ops_routes(
             permissions=(user or {}).get("permissions"),
             builtin_backends=getattr(fastapi_app.state, "model_backends", None),
         )
+        g_cfg = GoogleOAuthConfig.from_env()
         return {
             "ops_enabled": True,
             "authenticated": user is not None,
@@ -583,6 +597,8 @@ def register_ops_routes(
             },
             "pending_orders_count": pending_orders,
             "allow_self_register": bool(cfg.get("allow_self_register", True)),
+            "google_oauth_enabled": bool(cfg.get("allow_google_login", True)) and g_cfg.is_configured,
+            "google_oauth_configured": g_cfg.is_configured,
             "signup_bonus_credits": int(cfg.get("signup_bonus_credits", 5)),
             "auto_warmup_on_focus": bool(cfg.get("auto_warmup_on_focus", True)),
             "maintenance_mode": bool(cfg.get("maintenance_mode", False)),
@@ -692,6 +708,113 @@ def register_ops_routes(
         tok = ops_store.sign_user_token(updated["username"])
         response.set_cookie(USER_COOKIE, tok, **_cookie_kwargs(request, 86400 * 7))
         return {"ok": True, "user": updated}
+
+    def _google_redirect_error(code: str, *, clear_state: bool = True) -> RedirectResponse:
+        resp = RedirectResponse(url=f"/?auth_error={quote(code, safe='')}", status_code=302)
+        if clear_state:
+            resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
+        return resp
+
+    @fastapi_app.get("/api/v1/auth/google/login", tags=["OpsAuth"])
+    async def auth_google_login(request: Request) -> RedirectResponse:
+        cfg = ops_store.get_config()
+        if not bool(cfg.get("allow_google_login", True)):
+            return _google_redirect_error("google_login_disabled", clear_state=False)
+        g_cfg = GoogleOAuthConfig.from_env()
+        if not g_cfg.is_configured:
+            return _google_redirect_error("google_not_configured", clear_state=False)
+
+        state = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(24)
+        code_verifier, code_challenge = generate_pkce_pair()
+        try:
+            cookie_val = sign_oauth_state(
+                ops_store._signing_secret,
+                state=state,
+                nonce=nonce,
+                code_verifier=code_verifier,
+                ttl_sec=600,
+            )
+        except GoogleOAuthError as exc:
+            ops_store.record_error(500, "/api/v1/auth/google/login", _client_ip(request), None, exc.detail)
+            return _google_redirect_error(exc.code, clear_state=False)
+
+        auth_url = build_google_authorize_url(
+            g_cfg,
+            state=state,
+            nonce=nonce,
+            code_challenge=code_challenge,
+        )
+        resp = RedirectResponse(url=auth_url, status_code=302)
+        resp.set_cookie(OAUTH_STATE_COOKIE, cookie_val, **_cookie_kwargs(request, 600, samesite="lax"))
+        return resp
+
+    @fastapi_app.get("/api/v1/auth/google/callback", tags=["OpsAuth"])
+    async def auth_google_callback(request: Request) -> RedirectResponse:
+        ip = _client_ip(request)
+        oauth_err = (request.query_params.get("error") or "").strip()
+        if oauth_err:
+            code = "access_denied" if oauth_err == "access_denied" else "google_auth_failed"
+            return _google_redirect_error(code, clear_state=True)
+
+        cfg = ops_store.get_config()
+        if not bool(cfg.get("allow_google_login", True)):
+            return _google_redirect_error("google_login_disabled", clear_state=True)
+        g_cfg = GoogleOAuthConfig.from_env()
+        if not g_cfg.is_configured:
+            return _google_redirect_error("google_not_configured", clear_state=True)
+
+        code = (request.query_params.get("code") or "").strip()
+        state = (request.query_params.get("state") or "").strip()
+        if not code or not state:
+            return _google_redirect_error("oauth_state_invalid", clear_state=True)
+
+        try:
+            state_payload = verify_oauth_state(
+                ops_store._signing_secret,
+                request.cookies.get(OAUTH_STATE_COOKIE),
+                expected_state=state,
+            )
+            exchanger = getattr(fastapi_app.state, "google_token_exchanger", None)
+            if exchanger is not None:
+                res = exchanger(
+                    g_cfg,
+                    code=code,
+                    code_verifier=str(state_payload["code_verifier"]),
+                    expected_nonce=str(state_payload["nonce"]),
+                )
+                ident = await res if inspect.isawaitable(res) else res
+            else:
+                ident = await exchange_code_for_google_identity(
+                    g_cfg,
+                    code=code,
+                    code_verifier=str(state_payload["code_verifier"]),
+                    expected_nonce=str(state_payload["nonce"]),
+                )
+        except GoogleOAuthError as exc:
+            ops_store.record_error(401, "/api/v1/auth/google/callback", ip, None, exc.detail)
+            return _google_redirect_error(exc.code, clear_state=True)
+        except Exception as exc:
+            ops_store.record_error(500, "/api/v1/auth/google/callback", ip, None, str(exc))
+            return _google_redirect_error("google_exchange_failed", clear_state=True)
+
+        try:
+            user, is_new = ops_store.authenticate_or_register_google_user(
+                google_sub=str(ident.get("sub") or ""),
+                email=str(ident.get("email") or ""),
+                display_name=str(ident.get("name") or ""),
+                ip=ip,
+            )
+        except OpsError as exc:
+            ops_store.record_error(exc.status_code, "/api/v1/auth/google/callback", ip, None, exc.detail)
+            return _google_redirect_error(exc.code, clear_state=True)
+
+        tok = ops_store.sign_user_token(user["username"])
+        dest = "/?auth_google=registered" if is_new else "/?auth_google=signed_in"
+        resp = RedirectResponse(url=dest, status_code=302)
+        resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
+        resp.set_cookie(USER_COOKIE, tok, **_cookie_kwargs(request, 86400 * 7, samesite="lax"))
+        return resp
 
     @fastapi_app.post("/api/v1/warmup", tags=["OpsAuth"])
     async def user_warmup(request: Request, body: Optional[WarmupBody] = None) -> Dict[str, Any]:

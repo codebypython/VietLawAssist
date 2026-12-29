@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { opsApi, type AuthMeResponse, type ModelMode, type OpsUser, type PlanId } from "@/api/ops";
+import { parseGoogleAuthQuery, stripGoogleAuthParamsFromUrl } from "@/lib/googleAuthMessages";
 
 const SYNC_KEY = "vietlaw_ops_sync";
 
 interface OpsAuthContextValue {
   opsState: AuthMeResponse | null;
   authModalOpen: boolean;
+  authModalInitialError: string;
   upgradeModalOpen: boolean;
   upgradeHighlightPlan: "PLUS" | "PRO" | null;
   modelMode: ModelMode;
@@ -28,6 +30,7 @@ const OpsAuthContext = createContext<OpsAuthContextValue | null>(null);
 export function OpsAuthProvider({ children }: { children: ReactNode }) {
   const [opsState, setOpsState] = useState<AuthMeResponse | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalInitialError, setAuthModalInitialError] = useState("");
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeHighlightPlan, setUpgradeHighlightPlan] = useState<"PLUS" | "PRO" | null>(null);
   const [modelMode, setModelMode] = useState<ModelMode>("vietlaw-7b");
@@ -77,6 +80,21 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === SYNC_KEY) sync();
     };
+    const googleCb = parseGoogleAuthQuery(typeof window !== "undefined" ? window.location.search : "");
+    if (googleCb) {
+      stripGoogleAuthParamsFromUrl();
+      if (googleCb.kind === "error") {
+        setAuthModalInitialError(googleCb.message);
+        setAuthModalOpen(true);
+      } else {
+        setToast(googleCb.message);
+        try {
+          localStorage.setItem(SYNC_KEY, String(Date.now()));
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+    }
     sync();
     window.addEventListener("vietlaw:ops-refresh", sync);
     window.addEventListener("vietlaw:auth-required", openAuth);
@@ -134,6 +152,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
       value={{
         opsState,
         authModalOpen,
+        authModalInitialError,
         upgradeModalOpen,
         upgradeHighlightPlan,
         modelMode,
@@ -142,7 +161,10 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
         setCompareModelKeys,
         toast,
         openAuthModal: () => setAuthModalOpen(true),
-        closeAuthModal: () => setAuthModalOpen(false),
+        closeAuthModal: () => {
+          setAuthModalOpen(false);
+          setAuthModalInitialError("");
+        },
         openUpgradeModal: (highlight = null) => {
           setUpgradeHighlightPlan(highlight);
           setUpgradeModalOpen(true);
@@ -165,6 +187,7 @@ export function useOpsAuth(): OpsAuthContextValue {
     return {
       opsState: null,
       authModalOpen: false,
+      authModalInitialError: "",
       upgradeModalOpen: false,
       upgradeHighlightPlan: null,
       modelMode: "vietlaw-7b",

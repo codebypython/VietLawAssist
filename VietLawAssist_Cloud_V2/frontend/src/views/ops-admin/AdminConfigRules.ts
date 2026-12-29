@@ -42,6 +42,7 @@ export const EDITABLE_BOOL_CONFIG_KEYS = [
   "maintenance_mode",
   "auto_warmup_on_focus",
   "allow_self_register",
+  "allow_google_login",
   "allow_demo_seed",
   "enable_7b_worker",
   "enable_14b_worker",

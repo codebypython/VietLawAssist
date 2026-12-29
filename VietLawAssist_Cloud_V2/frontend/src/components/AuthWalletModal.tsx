@@ -24,12 +24,16 @@ export default function AuthWalletModal({
   open,
   onOpenChange,
   allowSelfRegister,
+  googleOAuthEnabled = false,
+  initialError = "",
   signupBonusCredits,
   onAuthenticated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   allowSelfRegister: boolean;
+  googleOAuthEnabled?: boolean;
+  initialError?: string;
   signupBonusCredits: number;
   onAuthenticated: (user: OpsUser, action: "login" | "register") => void;
 }) {
@@ -48,8 +52,10 @@ export default function AuthWalletModal({
       setError("");
       setFailedKey(null);
       setTouched({ username: false, password: false, confirm: false });
+    } else if (initialError) {
+      setError(initialError);
     }
-  }, [open]);
+  }, [open, initialError]);
 
   const usernameError = validateUsername(username);
   const passwordError = validatePassword(password);
@@ -137,6 +143,40 @@ export default function AuthWalletModal({
           <p className="sub mt-3 text-xs">
             Quản trị viên đang tắt tự đăng ký. Vui lòng đăng nhập bằng tài khoản đã được cấp.
           </p>
+        )}
+
+        {googleOAuthEnabled && (
+          <div className="mt-4 space-y-3">
+            <a
+              href="/api/v1/auth/google/login"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#111111] bg-[var(--paper)] px-3 py-2 text-sm font-medium text-[var(--ink)] no-underline transition-opacity hover:opacity-90"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.25v3.09A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.25 14.27a7.2 7.2 0 0 1 0-4.54V6.64H1.25a12 12 0 0 0 0 10.72l4-3.09Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.23 0 12 0 7.31 0 3.25 2.69 1.25 6.64l4 3.09c.95-2.85 3.61-4.97 6.75-4.97Z"
+                />
+              </svg>
+              <span>Tiếp tục với Google</span>
+            </a>
+            <div className="flex items-center gap-2 text-[11px] opacity-65">
+              <span className="h-px flex-1 bg-[var(--line)]" />
+              <span>hoặc dùng tài khoản nội bộ</span>
+              <span className="h-px flex-1 bg-[var(--line)]" />
+            </div>
+          </div>
         )}
 
         <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-3">
@@ -254,7 +294,7 @@ export default function AuthWalletModal({
             </label>
           )}
           {error && (
-            <p className="caution text-sm" role="alert">
+            <p className="rounded-md border-0 bg-[#7F1D1D] px-3 py-2 text-sm text-white" role="alert">
               {error}
             </p>
           )}

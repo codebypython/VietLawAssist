@@ -49,6 +49,9 @@ export interface UpgradeOrder {
 
 export interface OpsUser {
   username: string;
+  auth_provider?: "local" | "google";
+  email?: string | null;
+  has_password?: boolean;
   role?: RoleId;
   permissions?: string[];
   plan?: PlanId;
@@ -92,6 +95,8 @@ export interface AuthMeResponse {
   };
   pending_orders_count?: number;
   allow_self_register: boolean;
+  google_oauth_enabled?: boolean;
+  google_oauth_configured?: boolean;
   allow_demo_seed?: boolean;
   register_ip_hr_limit?: number;
   signup_bonus_credits: number;
@@ -108,6 +113,7 @@ export interface OpsConfig {
   maintenance_mode: boolean;
   auto_warmup_on_focus: boolean;
   allow_self_register: boolean;
+  allow_google_login?: boolean;
   allow_demo_seed?: boolean;
   register_ip_hr_limit?: number;
   signup_bonus_credits: number;
@@ -334,7 +340,7 @@ export const opsApi = {
   logoutAll() {
     return opsFetch<{ ok: boolean }>("/api/v1/auth/logout-all", { method: "POST" });
   },
-  changePassword(current_password: string, new_password: string) {
+  changePassword(current_password: string | null, new_password: string) {
     return opsFetch<{ ok: boolean; user: OpsUser }>("/api/v1/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),

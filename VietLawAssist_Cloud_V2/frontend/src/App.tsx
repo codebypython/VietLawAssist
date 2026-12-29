@@ -73,6 +73,7 @@ function Shell() {
   const {
     opsState,
     authModalOpen,
+    authModalInitialError,
     toast,
     openAuthModal,
     closeAuthModal,
@@ -492,6 +493,8 @@ function Shell() {
             open={authModalOpen}
             onOpenChange={(openState) => (openState ? openAuthModal() : closeAuthModal())}
             allowSelfRegister={opsState.allow_self_register}
+            googleOAuthEnabled={Boolean(opsState.google_oauth_enabled)}
+            initialError={authModalInitialError}
             signupBonusCredits={opsState.signup_bonus_credits}
             onAuthenticated={handleAuthenticated}
           />

@@ -194,6 +194,14 @@ export function AdminGpuAndConfigSection({
             />
             <span>Cho phép người dùng tự đăng ký tài khoản mới</span>
           </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(cfgDraft.allow_google_login ?? true)}
+              onChange={(e) => setCfgDraft((p) => ({ ...p, allow_google_login: e.target.checked }))}
+            />
+            <span>Cho phép đăng nhập / đăng ký bằng Google OAuth</span>
+          </label>
         </div>
         <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
           <label className="flex flex-col gap-1">
