@@ -612,7 +612,21 @@ def register_ops_routes(
             "plans": ops_store.get_plan_catalog(cfg),
             "benchmark": {
                 "7b": {"label": "VietLaw 7B - Tiêu chuẩn", "qa50_mean": 7.41, "qa50_pass_pct": 50.0, "eval140_pass_pct": 57.9},
-                "14b": {"label": "VietLaw 14B - Chuyên sâu", "qa50_mean": 9.45, "qa50_pass_pct": 92.0, "eval140_pass_pct": 90.0},
+                "14b": {
+                    "label": "VietLaw 14B - Chuyên sâu",
+                    "qa50_mean": 9.44,
+                    "qa50_pass_pct": 94.0,
+                    "eval140_pass_pct": 90.0,
+                    "inherit_pass": "10/10",
+                    "hallucinations": 0,
+                    "hard145_mean": 8.32,
+                    "hard145_conclusion_pct": 93.8,
+                },
+                "retrieval": {
+                    "hit_at_5_pct": 99.26,
+                    "recall_at_5_pct": 88.68,
+                    "abstain_f1": 1.0,
+                },
             },
         }
 
@@ -876,14 +890,17 @@ def register_ops_routes(
         },
         "14b": {
             "label": "VietLaw 14B - Chuyên sâu",
-            "qa50_mean": 9.45,
-            "qa50_pass_pct": 92.0,
+            "qa50_mean": 9.44,
+            "qa50_pass_pct": 94.0,
             "eval140_pass_pct": 90.0,
             "inherit_pass": "10/10",
             "hallucinations": 0,
+            "hard145_mean": 8.32,
+            "hard145_conclusion_pct": 93.8,
         },
         "retrieval": {
-            "hit_at_5_pct": 96.3,
+            "hit_at_5_pct": 99.26,
+            "recall_at_5_pct": 88.68,
             "abstain_f1": 1.0,
         },
         "beta": {

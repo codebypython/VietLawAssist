@@ -80,9 +80,9 @@ def test_admin_feedback_summary_and_dashboard_benchmark(tmp_path: Path) -> None:
         assert r_dash.status_code == 200
         dash = r_dash.json()
         assert dash["feedback_summary"]["positive"] == 1
-        assert dash["benchmark"]["14b"]["qa50_mean"] == 9.45
+        assert dash["benchmark"]["14b"]["qa50_mean"] == 9.44
         assert dash["benchmark"]["14b"]["hallucinations"] == 0
-        assert dash["benchmark"]["retrieval"]["hit_at_5_pct"] == 96.3
+        assert dash["benchmark"]["retrieval"]["hit_at_5_pct"] == 99.26
 
         # Also verify super_admin login works
         super_client = TestClient(app, base_url="http://testserver")

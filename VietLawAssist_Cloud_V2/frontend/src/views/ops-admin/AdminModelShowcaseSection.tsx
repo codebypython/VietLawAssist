@@ -79,14 +79,16 @@ export function AdminModelShowcaseSection({
             <span className="font-semibold text-[#14532D]">VietLaw 14B - Chuyên sâu</span>
             <Sparkles size={13} className="text-[#14532D]" />
           </div>
-          <div className="text-xl font-bold text-[#14532D]">9,45 / 10</div>
-          <p className="text-[var(--ink)]">92% đạt ≥ 8đ · Eval140: 90,0% · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong></p>
+          <div className="text-xl font-bold text-[#14532D]">9,44 / 10</div>
+          <p className="text-[var(--ink)]">
+            94% đạt ≥ 8đ · Bộ khó 145: 8,32/10 (93,8% đúng) · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong>
+          </p>
         </div>
 
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
-          <div className="font-semibold">Phase 2.1 Retrieval &amp; Abstain</div>
-          <div className="text-xl font-bold">Hit@5: 96,3%</div>
-          <p className="opacity-80">Abstain F1 = 1,000 · Hybrid FTS5 + BGE-M3</p>
+        <div className="rounded-lg border border-[#111111] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
+          <div className="font-semibold">Phase 10 Retrieval &amp; Abstain</div>
+          <div className="text-xl font-bold">Hit@5: 99,26%</div>
+          <p className="opacity-80">Recall@5: 88,68% · Abstain F1 = 1,000 · Multi-Hop FTS5 + BGE-M3</p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">

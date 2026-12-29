@@ -57,16 +57,17 @@ flowchart LR
 
 | Bộ đánh giá | Chỉ số | VietLaw 7B (`M4-v2 AWQ`) | VietLaw 14B (`M5 AWQ`) | Ghi chú |
 | :--- | :--- | :---: | :---: | :--- |
-| **QA-50** (50 câu thực tế) | Điểm trung bình | `7,41 / 10` | **`9,45 / 10`** | Tăng `+2,04` điểm |
-| **QA-50** | Tỷ lệ bài đạt $\ge 8/10$ | `50,0%` | **`92,0%` (`46/50`)** | Vượt ngưỡng $\ge 90\%$ |
-| **QA-50** | Đúng kết luận & đủ căn cứ | — | **`98,0%`** | `10/10` bài Thừa kế đạt `10,00/10` |
+| **QA-50** (50 câu thực tế) | Điểm trung bình | `7,41 / 10` | **`9,44 / 10`** | Tăng `+2,03` điểm |
+| **QA-50** | Tỷ lệ bài đạt $\ge 8/10$ | `50,0%` | **`94,0%` (`47/50`)** | Vượt ngưỡng $\ge 90\%$ |
+| **QA-50** | Đúng kết luận & đủ căn cứ | — | **`98,0%`** | `10/10` bài Thừa kế đạt $\ge 8/10$ (`9,95/10`) |
 | **140-case** (`blind_eval_40` + `holdout_v2`) | Điểm trung bình | — | **`9,04 / 10`** | — |
 | **140-case** | Tỷ lệ bài đạt $\ge 8/10$ | `57,9%` | **`90,0%` (`126/140`)** | Nhận diện đúng dạng bài **`100%`** |
 | **An toàn pháp lý & Số học** | Bịa điều luật / Sai số thừa kế | `0` (sau hậu kiểm) | **`0` / `0`** | Khóa cứng bởi Guardrail + Symbolic |
 
-> **Đánh giá Phase 2.1 trên bộ kiểm thử mở rộng (`150` Retrieval + `145` LLM E2E, `2026-12-25`):**  
-> - **Retrieval (`hybrid_rerank`, 150 câu):** `Hit@5 = 96,30%` · `EXACT_STATUTE_LOOKUP = 100%` · `Abstain F1 = 1,000` (`15/15` OOS, `0` False Abstain) · `0` thiếu hụt KB.  
-> - **LLM E2E (`14B`, 145 mẫu):** Điểm Blind Judge **`8,132 / 10`** (tăng `+1,01` so với Baseline `7,12`), **`90,3%`** đúng kết luận, **`0`** bịa luật (Guardrail), **`0`** rò rỉ CJK, **`0`** False Abstain.
+> **Đánh giá Phase 10 (`14B_M5_PLUS_10AB`) trên bộ kiểm thử mở rộng (`150` Retrieval + `145` LLM E2E + `QA-50`):**  
+> - **Retrieval (`hybrid_rerank`, 150 câu):** `Hit@5 = 99,26%` · `Recall@5 = 88,68%` (`CASE_STUDY_SCENARIO: 78,89%`) · `Abstain F1 = 1,000` (`15/15` OOS, `0` False Abstain).  
+> - **LLM E2E (`14B`, 145 mẫu):** Điểm Blind Judge **`8,32 / 10`** (`75,9%` đạt $\ge 8$đ), **`93,8%`** đúng kết luận, **`0`** bịa luật (Guardrail), **`0`** rò rỉ CJK, **`0`** False Abstain.  
+> - **QA-50 (`14B`):** Điểm trung bình **`9,44 / 10` (`94,0%` đạt $\ge 8$đ)**, Thừa kế **`9,95 / 10`** (`10/10` đạt $\ge 8$đ).
 
 ---
 

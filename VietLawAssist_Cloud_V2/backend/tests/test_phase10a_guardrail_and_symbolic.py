@@ -53,6 +53,22 @@ def test_phase10a_guardrail_preserves_short_citation_in_allowed_doc_ids() -> Non
         assert "Điều 12" in cleaned_amb
         assert "Điều 999" in str(rep_amb["unverified_citations_removed"])
 
+        # Real active DB articles (e.g. HP 2013 D27, BLDS 2015 D594, Khoản 1 Điều 19 BLDS 2015) are never replaced
+        real_ans = (
+            "Theo Điều 27 Hiến pháp 2013, Điều 594 BLDS 2015 và khoản 1 Điều 19 BLDS 2015, "
+            "công dân có quyền bầu cử và người gây thiệt hại trong phòng vệ chính đáng không phải bồi thường."
+        )
+        cleaned_real, rep_real = sanitize_unverified_citations_with_report(
+            real_ans,
+            store,
+            allowed_doc_ids=["BLHS2015_D22"],
+        )
+        assert "Điều 27" in cleaned_real
+        assert "Điều 594" in cleaned_real
+        assert "Điều 19" in cleaned_real
+        assert "quy định pháp luật liên quan trong hồ sơ" not in cleaned_real
+        assert rep_real["unverified_citations_removed"] == []
+
 
 def test_phase10a_inheritance_adopted_child_month_year_and_unnamed_children() -> None:
     db = _corpus_db()

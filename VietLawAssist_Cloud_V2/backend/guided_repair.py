@@ -89,6 +89,8 @@ def _filter_ambiguous_known_law_citations(
     store: CorpusStore,
     allowed_doc_ids: Optional[List[str]],
     text: str,
+    *,
+    preserve_existing_db_articles: bool = False,
 ) -> List[str]:
     """Keep unverified labels while never flagging AMBIGUOUS_REFERENCE when the law is already established."""
     from VietLawAssist_Cloud_V2.rag.query_parser import parse_legal_query
@@ -112,6 +114,13 @@ def _filter_ambiguous_known_law_citations(
                 for law in known_laws
             ):
                 continue
+        if preserve_existing_db_articles:
+            law_code = cit.get("law_code")
+            art_num = cit.get("article_number")
+            if law_code and art_num is not None and cit.get("reason") != "INSTRUMENT_NUMBER_MISMATCH":
+                db_hits = store.exact_article_lookup(law_code, art_num, clause_number=None)
+                if any(d.is_active for d in db_hits):
+                    continue
         label = cit.get("label")
         if label:
             unverified.append(str(label))
@@ -471,6 +480,7 @@ def sanitize_unverified_citations_with_report(
         store,
         allowed_doc_ids,
         text,
+        preserve_existing_db_articles=True,
     )
     unverified = _filter_user_doc_citations(
         raw_unverified,
