@@ -603,6 +603,10 @@ _FORMER_SPOUSE_DIVORCE = re.compile(
     rf"(?i:(?:vợ|chồng) cũ,\s*đã ly hôn)(?=[.;!?]|$)"
 )
 _UNQUALIFIED_SPOUSE = re.compile(rf"(?i:\b(?:vợ|chồng)\s+(?:là\s+)?(?:bà\s+|ông\s+|anh\s+|chị\s+)?)(?P<name>{_PERSON})")
+_MARRIED_PAIR = re.compile(
+    rf"{_PERSON_TITLE}(?P<first>{_PERSON})\s+(?i:và|với)\s+{_PERSON_TITLE}(?P<second>{_PERSON})\s+(?i:kết\s+hôn\b)"
+    rf"|{_PERSON_TITLE}(?P<first_alt>{_PERSON})\s+(?i:kết\s+hôn\s+(?:với\s+)?){_PERSON_TITLE}(?P<second_alt>{_PERSON})\b"
+)
 
 
 def _spouse_from_query(query: str) -> str | None:
@@ -610,19 +614,34 @@ def _spouse_from_query(query: str) -> str | None:
     pronouns = list(_OPENING_SPOUSE_PRONOUN.finditer(query))
     names = {}
     surviving = list(_SURVIVING_SPOUSE.finditer(query))
+    married = (
+        list(_MARRIED_PAIR.finditer(query))
+        if not re.search(r"\b(?:đã\s+)?ly\s+hôn\b", _FORMER_SPOUSE_DIVORCE.sub(" ", query), re.I)
+        else []
+    )
     opening_owner = None
-    if owned or pronouns or any(m["owner"] for m in surviving):
+    if owned or pronouns or married or any(m["owner"] for m in surviving):
         declared = {
             match["name"].casefold()
             for match in _DECLARED_CHILD.finditer(_PARENT_CHILDREN.sub(" ", query))
         }
         opening_owner = _opening_roster_owner(query, declared)
-        if opening_owner is None:
+        if opening_owner is None and (owned or pronouns or any(m["owner"] for m in surviving)):
             raise IncompleteLegalFacts("người phối ngẫu của người để lại di sản")
-        for match in [*pronouns, *(m for m in owned if m["owner"].casefold() == opening_owner)]:
-            name = match["name"]
-            if name not in _NAME_STOP:
-                names[name.casefold()] = name
+        if opening_owner is not None:
+            for match in [*pronouns, *(m for m in owned if m["owner"].casefold() == opening_owner)]:
+                name = match["name"]
+                if name not in _NAME_STOP:
+                    names[name.casefold()] = name
+            for match in married:
+                first = match["first"] or match["first_alt"]
+                second = match["second"] or match["second_alt"]
+                if not (first and second):
+                    continue
+                if first.casefold() == opening_owner and second not in _NAME_STOP:
+                    names[second.casefold()] = second
+                elif second.casefold() == opening_owner and first not in _NAME_STOP:
+                    names[first.casefold()] = first
 
     # An explicitly owned spouse statement must not be read as an unqualified
     # spouse declaration, even when it concerns someone outside this estate.

@@ -655,13 +655,17 @@ class RAGPipelineV2:
                 chosen_ids.add(d.doc_id)
 
         # Enforce max_context_chars budget (always keep at least 1 doc if available)
+        # Grant +2500 chars headroom for exact/rubric statutory anchors so long articles
+        # like BLHS2015_D134 don't evict short essential rubric articles like BLHS2015_D9.
         final: List[RetrievedDoc] = []
         used_chars = 0
+        rubric_budget = self.max_context_chars + 2500
         for d in chosen:
             block_len = len(d.title) + len(d.content) + 80
             if d.comparison_content:
                 block_len += len(_CONTRAST) + len(d.comparison_content) + 3
-            if final and used_chars + block_len > self.max_context_chars:
+            limit = rubric_budget if (d.exact_match or d.doc_id in rubric_ids) else self.max_context_chars
+            if final and used_chars + block_len > limit:
                 continue
             final.append(d)
             used_chars += block_len
@@ -1152,7 +1156,7 @@ class RAGPipelineV2:
             mode == ArchetypeMode.CRIMINAL_AGE
             and not parsed.out_of_corpus_law_mentioned
             and not parsed.historical_laws
-            and set(parsed.mentioned_laws) <= {"BLHS2015", "BLTTHS2015"}
+            and set(parsed.mentioned_laws) <= {"BLHS2015", "BLTTHS2015", "BLDS2015"}
             and any(
                 f" {phrase} " in f" {parsed.normalized_ascii} "
                 for phrase in ("trach nhiem hinh su", "tnhs")

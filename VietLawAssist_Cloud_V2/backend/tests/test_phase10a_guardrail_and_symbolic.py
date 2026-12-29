@@ -139,3 +139,61 @@ def test_phase10a_criminal_age_barehanded_art134_and_blds586_anchor() -> None:
     assert v2["civil_liability_anchor"]["article"] == "BLDS2015_D586"
     assert v2["civil_liability_anchor"]["clause"] == 2
     assert any("586" in art for art in v2["applicable_articles"])
+
+
+def test_phase10e_married_pair_spouse_without_wife_husband_noun() -> None:
+    db = _corpus_db()
+    qb = (
+        "Ông A và bà B kết hôn năm 1993, có 2 người con chung là C và D (đều đã thành niên, có khả năng lao động) "
+        "và nhận một người con nuôi hợp pháp là E. Tháng 5 năm 2020 bà B qua đời không để lại di chúc. "
+        "Tài sản chung của ông A và bà B là 2 tỷ đồng. Hãy chia thừa kế di sản của bà B."
+    )
+    rb = run_hybrid_symbolic_analysis(
+        ArchetypeMode.CIVIL_INHERIT,
+        qb,
+        db_path=db,
+        allow_llm_extractor=False,
+    )
+    assert rb["status"] == "VERIFIED"
+    v2 = rb["v2_result"]
+    assert v2["net_estate_vnd"] == 1_000_000_000
+    assert v2["conservation_verified"] is True
+    alloc_map = {a["heir_name"]: a["amount_vnd"] for a in v2["allocations"]}
+    assert set(alloc_map.keys()) == {"A", "C", "D", "E"}
+    assert all(v == 250_000_000 for v in alloc_map.values())
+
+    # Divorce negative case: former spouse must not inherit
+    q_div = (
+        "Ông A và bà B kết hôn năm 1993, năm 2010 hai người đã ly hôn. "
+        "Bà B qua đời không để lại di chúc, có tài sản riêng là 600 triệu đồng, có 2 người con là C và D. Chia thừa kế?"
+    )
+    r_div = run_hybrid_symbolic_analysis(
+        ArchetypeMode.CIVIL_INHERIT,
+        q_div,
+        db_path=db,
+        allow_llm_extractor=False,
+    )
+    assert r_div["status"] == "VERIFIED"
+    div_alloc = {a["heir_name"]: a["amount_vnd"] for a in r_div["v2_result"]["allocations"]}
+    assert "A" not in div_alloc
+    assert div_alloc == {"C": 300_000_000, "D": 300_000_000}
+
+
+def test_phase10e_criminal_age_rag_retains_blhs_d9_with_d134_and_blds_d586() -> None:
+    from VietLawAssist_Cloud_V2.rag.pipeline import RAGPipelineV2
+
+    with CorpusStore(_corpus_db()) as store:
+        rag = RAGPipelineV2(store=store)
+        q1 = (
+            "Nam 15 tuổi cố ý gây thương tích bằng tay chân không, tỷ lệ tổn thương cơ thể 15% theo khoản 1 Điều 134 BLHS 2015. "
+            "Căn cứ Điều 12 BLHS 2015, Nam có phải chịu trách nhiệm hình sự không? Trách nhiệm dân sự ra sao?"
+        )
+        q2 = (
+            "Nam 15 tuổi cố ý gây thương tích bằng tay chân không, tỷ lệ tổn thương cơ thể 15% theo khoản 1 Điều 134 BLHS 2015. "
+            "Căn cứ Điều 12 BLHS 2015, Nam có phải chịu trách nhiệm hình sự không? Trách nhiệm dân sự theo BLDS 2015 ra sao?"
+        )
+        for q in (q1, q2):
+            bundle = rag.retrieve(q, mode=ArchetypeMode.CRIMINAL_AGE)
+            doc_ids = {d.doc_id for d in bundle.evidence}
+            assert {"BLHS2015_D9", "BLHS2015_D12", "BLHS2015_D134", "BLDS2015_D586"} <= doc_ids
+            assert len(bundle.evidence) <= 5
