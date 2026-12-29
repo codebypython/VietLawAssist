@@ -45,6 +45,30 @@ def _format_vnd(amount: int | float) -> str:
     return f"{int(round(amount)):,}".replace(",", ".")
 
 
+def _extract_snippet(text: str, needle: str, radius: int = 35) -> str:
+    """Extract a single-line context window around needle in text."""
+    if not text:
+        return ""
+    clean_text = re.sub(r"\s+", " ", text).strip()
+    clean_needle = re.sub(r"\s+", " ", needle or "").strip()
+    if not clean_needle:
+        return clean_text[: radius * 2]
+    idx = clean_text.lower().find(clean_needle.lower())
+    if idx < 0:
+        art_m = re.search(r"điều\s+\d+[a-z]?", clean_needle, flags=re.IGNORECASE)
+        if art_m:
+            idx = clean_text.lower().find(art_m.group(0).lower())
+            if idx >= 0:
+                clean_needle = art_m.group(0)
+    if idx < 0:
+        return clean_text[: radius * 2]
+    start = max(0, idx - radius)
+    end = min(len(clean_text), idx + len(clean_needle) + radius)
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(clean_text) else ""
+    return f"{prefix}{clean_text[start:end]}{suffix}"
+
+
 def extract_tf_verdict(text: str) -> Optional[str]:
     """Extract 'DUNG' or 'SAI' from the first non-empty line, tolerating markdown and short lead-ins."""
     if not text:
@@ -82,13 +106,63 @@ def inspect_answer_defects(
     )
 
     barem_issues: List[str] = []
+    defect_items: List[Dict[str, Any]] = []
+    for raw_cite in unverified_citations:
+        defect_items.append(
+            {
+                "category": "unverified_citation",
+                "severity": "error",
+                "title_vi": f"Trích dẫn chưa xác minh: {raw_cite}",
+                "detail_vi": "Điều luật được viện dẫn không khớp với kho văn bản hoặc ngữ cảnh đã cấp.",
+                "evidence_snippet": _extract_snippet(text, raw_cite, radius=35),
+            }
+        )
+
     if not abstained:
         if len(text) < 120:
-            barem_issues.append("Câu trả lời quá ngắn (< 120 ký tự), thiếu lập luận căn cứ.")
+            msg = "Câu trả lời quá ngắn (< 120 ký tự), thiếu lập luận căn cứ."
+            barem_issues.append(msg)
+            defect_items.append(
+                {
+                    "category": "too_short",
+                    "severity": "warning",
+                    "title_vi": "Câu trả lời quá ngắn",
+                    "detail_vi": msg,
+                    "evidence_snippet": re.sub(r"\s+", " ", text)[:120],
+                }
+            )
 
-        if _CJK_CHAR_RE.search(text) or _REPETITION_LOOP_RE.search(text):
+        cjk_matches = list(re.finditer(r"[\u4e00-\u9fff\u3400-\u4dbf]+", text))
+        rep_match = _REPETITION_LOOP_RE.search(text)
+        if cjk_matches or rep_match:
             barem_issues.append(
                 "Câu trả lời chứa ký tự tiếng Trung hoặc lỗi lặp bất thường — phải viết lại hoàn toàn bằng tiếng Việt chuẩn mực."
+            )
+        if cjk_matches:
+            cjk_snippets = [
+                _extract_snippet(text, m.group(0), radius=20)
+                for m in cjk_matches[:5]
+            ]
+            total_cjk_chars = sum(len(m.group(0)) for m in cjk_matches)
+            defect_items.append(
+                {
+                    "category": "cjk_leak",
+                    "severity": "error",
+                    "title_vi": f"Lẫn {total_cjk_chars} ký tự tiếng Trung (CJK)",
+                    "detail_vi": "Phát hiện ký tự Hán tự/CJK rò rỉ trong bản nháp tiếng Việt.",
+                    "evidence_snippet": " | ".join(dict.fromkeys(cjk_snippets)),
+                }
+            )
+        if rep_match:
+            repeated_phrase = rep_match.group(1)
+            defect_items.append(
+                {
+                    "category": "repetition_loop",
+                    "severity": "error",
+                    "title_vi": "Lỗi lặp cụm từ bất thường",
+                    "detail_vi": f"Cụm từ '{repeated_phrase}' bị lặp lại liên tiếp nhiều lần.",
+                    "evidence_snippet": re.sub(r"\s+", " ", rep_match.group(0))[:140],
+                }
             )
 
         norm_mode = (mode or "").strip().upper()
@@ -96,9 +170,29 @@ def inspect_answer_defects(
 
         if norm_mode == "VPPL_ELEMENTS":
             if "lý trí" not in lower_text:
-                barem_issues.append("Thiếu phân tích yếu tố Lý trí trong Mặt chủ quan (Phần 2).")
+                msg = "Thiếu phân tích yếu tố Lý trí trong Mặt chủ quan (Phần 2)."
+                barem_issues.append(msg)
+                defect_items.append(
+                    {
+                        "category": "missing_barem",
+                        "severity": "warning",
+                        "title_vi": "Thiếu yếu tố Lý trí (VPPL)",
+                        "detail_vi": msg,
+                        "evidence_snippet": re.sub(r"\s+", " ", text)[:120],
+                    }
+                )
             if "ý chí" not in lower_text:
-                barem_issues.append("Thiếu phân tích yếu tố Ý chí trong Mặt chủ quan (Phần 2).")
+                msg = "Thiếu phân tích yếu tố Ý chí trong Mặt chủ quan (Phần 2)."
+                barem_issues.append(msg)
+                defect_items.append(
+                    {
+                        "category": "missing_barem",
+                        "severity": "warning",
+                        "title_vi": "Thiếu yếu tố Ý chí (VPPL)",
+                        "detail_vi": msg,
+                        "evidence_snippet": re.sub(r"\s+", " ", text)[:120],
+                    }
+                )
 
         elif norm_mode == "QHPL_STRUCTURE":
             for req_kw, label in (
@@ -107,16 +201,47 @@ def inspect_answer_defects(
                 ("nội dung", "Nội dung (quyền & nghĩa vụ)"),
             ):
                 if req_kw not in lower_text:
-                    barem_issues.append(f"Thiếu yếu tố {label} trong cấu trúc QHPL.")
+                    msg = f"Thiếu yếu tố {label} trong cấu trúc QHPL."
+                    barem_issues.append(msg)
+                    defect_items.append(
+                        {
+                            "category": "missing_barem",
+                            "severity": "warning",
+                            "title_vi": f"Thiếu yếu tố {label} (QHPL)",
+                            "detail_vi": msg,
+                            "evidence_snippet": re.sub(r"\s+", " ", text)[:120],
+                        }
+                    )
 
         elif norm_mode == "TRUE_FALSE":
+            first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")[:120]
             predicted = extract_tf_verdict(text)
             if predicted is None:
-                barem_issues.append("Dòng đầu tiên chưa kết luận rõ 'ĐÚNG.' hoặc 'SAI.'.")
+                msg = "Dòng đầu tiên chưa kết luận rõ 'ĐÚNG.' hoặc 'SAI.'."
+                barem_issues.append(msg)
+                defect_items.append(
+                    {
+                        "category": "missing_barem",
+                        "severity": "warning",
+                        "title_vi": "Thiếu kết luận ĐÚNG/SAI ở dòng đầu",
+                        "detail_vi": msg,
+                        "evidence_snippet": first_line,
+                    }
+                )
             elif expected_verdict:
                 gold = expected_verdict.strip().upper()
                 if predicted != gold:
-                    barem_issues.append(f"Kết luận dòng đầu ({predicted}) chưa khớp căn cứ pháp lý.")
+                    msg = f"Kết luận dòng đầu ({predicted}) chưa khớp căn cứ pháp lý."
+                    barem_issues.append(msg)
+                    defect_items.append(
+                        {
+                            "category": "missing_barem",
+                            "severity": "warning",
+                            "title_vi": f"Kết luận dòng đầu ({predicted}) chưa khớp",
+                            "detail_vi": msg,
+                            "evidence_snippet": first_line,
+                        }
+                    )
 
         if (
             not is_user_provided_doc
@@ -130,8 +255,16 @@ def inspect_answer_defects(
                 for doc_id in allowed_doc_ids
             )
             if has_article_context and not (norm_mode == "GENERAL_THEORY" and top_is_textbook):
-                barem_issues.append(
-                    "Ngữ cảnh có điều luật xác thực nhưng câu trả lời chưa viện dẫn điều luật nào."
+                msg = "Ngữ cảnh có điều luật xác thực nhưng câu trả lời chưa viện dẫn điều luật nào."
+                barem_issues.append(msg)
+                defect_items.append(
+                    {
+                        "category": "missing_citation",
+                        "severity": "warning",
+                        "title_vi": "Chưa viện dẫn điều luật từ ngữ cảnh",
+                        "detail_vi": msg,
+                        "evidence_snippet": ", ".join(allowed_doc_ids[:5]),
+                    }
                 )
 
         if norm_mode == "CIVIL_INHERIT" and isinstance(symbolic_anchor, dict):
@@ -147,8 +280,16 @@ def inspect_answer_defects(
                         if formatted not in text and str(int(round(amt))) not in text:
                             missing_amounts.append(f"{heir.get('heir_name', 'Người thừa kế')}: {formatted} đồng")
                 if missing_amounts:
-                    barem_issues.append(
-                        "Chưa khớp đầy đủ số tiền chia thừa kế từ bộ giải: " + "; ".join(missing_amounts[:4])
+                    msg = "Chưa khớp đầy đủ số tiền chia thừa kế từ bộ giải: " + "; ".join(missing_amounts[:4])
+                    barem_issues.append(msg)
+                    defect_items.append(
+                        {
+                            "category": "symbolic_mismatch",
+                            "severity": "error",
+                            "title_vi": "Sai lệch số tiền chia thừa kế",
+                            "detail_vi": msg,
+                            "evidence_snippet": "; ".join(missing_amounts[:4]),
+                        }
                     )
 
         elif norm_mode == "CRIMINAL_AGE" and isinstance(symbolic_anchor, dict):
@@ -157,7 +298,17 @@ def inspect_answer_defects(
                 liable = symbolic_anchor.get("liable_for_criminal_responsibility")
             if liable is True:
                 if "không phải chịu" in lower_text and "phải chịu" not in lower_text.replace("không phải chịu", ""):
-                    barem_issues.append("Kết luận TNHS mâu thuẫn với bộ giải (đối tượng PHẢI chịu TNHS).")
+                    msg = "Kết luận TNHS mâu thuẫn với bộ giải (đối tượng PHẢI chịu TNHS)."
+                    barem_issues.append(msg)
+                    defect_items.append(
+                        {
+                            "category": "symbolic_mismatch",
+                            "severity": "error",
+                            "title_vi": "Kết luận TNHS mâu thuẫn bộ giải",
+                            "detail_vi": msg,
+                            "evidence_snippet": _extract_snippet(text, "không phải chịu", radius=40),
+                        }
+                    )
             elif liable is False:
                 has_neg = (
                     ("không phải chịu" in lower_text)
@@ -166,7 +317,17 @@ def inspect_answer_defects(
                     or ("không bị truy cứu" in lower_text)
                 )
                 if not has_neg:
-                    barem_issues.append("Kết luận TNHS chưa khớp bộ giải (đối tượng KHÔNG phải chịu TNHS).")
+                    msg = "Kết luận TNHS chưa khớp bộ giải (đối tượng KHÔNG phải chịu TNHS)."
+                    barem_issues.append(msg)
+                    defect_items.append(
+                        {
+                            "category": "symbolic_mismatch",
+                            "severity": "error",
+                            "title_vi": "Kết luận TNHS chưa khớp bộ giải",
+                            "detail_vi": msg,
+                            "evidence_snippet": re.sub(r"\s+", " ", text)[:140],
+                        }
+                    )
 
     instruction_parts: List[str] = []
     if unverified_citations:
@@ -183,6 +344,7 @@ def inspect_answer_defects(
         "needs_repair": needs_repair,
         "unverified_citations": unverified_citations,
         "barem_issues": barem_issues,
+        "defect_items": defect_items,
         "repair_instruction": " ".join(instruction_parts).strip(),
         "guardrail": guardrail,
     }
@@ -236,15 +398,18 @@ def strip_malformed_citation_artifacts(text: str) -> str:
     return cleaned
 
 
-def sanitize_unverified_citations(
+def sanitize_unverified_citations_with_report(
     answer: str,
     store: CorpusStore,
     *,
     user_provided_text: Optional[str] = None,
-) -> Tuple[str, List[str]]:
-    """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations & stray CJK."""
-    text = strip_malformed_citation_artifacts(answer or "")
-    if _CJK_CHAR_RE.search(text):
+) -> Tuple[str, Dict[str, Any]]:
+    """Deterministic final safety net returning cleaned text and a structured change report."""
+    raw_input = answer or ""
+    malformed_hits = len(_MALFORMED_CITE_ARTIFACT_RE.findall(raw_input))
+    text = strip_malformed_citation_artifacts(raw_input)
+    cjk_chars_removed = len(_CJK_CHAR_RE.findall(text))
+    if cjk_chars_removed > 0:
         text = _CJK_CHAR_RE.sub("", text)
         text = re.sub(r"[ \t]{2,}", " ", text).strip()
     audit = audit_citations_against_corpus(text, store)
@@ -253,7 +418,13 @@ def sanitize_unverified_citations(
         user_provided_text,
     )
     if not unverified:
-        return text, []
+        report = {
+            "changed": text != raw_input,
+            "malformed_artifacts_removed": malformed_hits,
+            "cjk_chars_removed": cjk_chars_removed,
+            "unverified_citations_removed": [],
+        }
+        return text, report
 
     cleaned = text
     for raw_label in unverified:
@@ -290,7 +461,28 @@ def sanitize_unverified_citations(
 
     cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
-    return cleaned, unverified
+    report = {
+        "changed": cleaned != raw_input,
+        "malformed_artifacts_removed": malformed_hits,
+        "cjk_chars_removed": cjk_chars_removed,
+        "unverified_citations_removed": list(unverified),
+    }
+    return cleaned, report
+
+
+def sanitize_unverified_citations(
+    answer: str,
+    store: CorpusStore,
+    *,
+    user_provided_text: Optional[str] = None,
+) -> Tuple[str, List[str]]:
+    """Deterministic final safety net: cleanly strip or neutralize remaining unverified citations & stray CJK."""
+    cleaned, report = sanitize_unverified_citations_with_report(
+        answer,
+        store,
+        user_provided_text=user_provided_text,
+    )
+    return cleaned, list(report["unverified_citations_removed"])
 
 
 def compute_verifiable_reward(

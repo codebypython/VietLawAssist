@@ -10,6 +10,12 @@ import { useOpsAuth } from "@/context/OpsAuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import LegalMarkdownRenderer from "@/components/LegalMarkdownRenderer";
 import { modelDisplayLabel } from "@/lib/displayLabels";
+import {
+  issueCategoryLabel,
+  issueSeverityMeta,
+  repairStageMeta,
+  repairStatusMeta,
+} from "@/lib/pipelineTraceFormat";
 
 const ARCHETYPE_OPTIONS = [
   { value: "AUTO", label: "Tự động nhận diện" },
@@ -314,20 +320,150 @@ export function AdminPipelineInspectorModal({
                               <span>{st.output_vi || st.summary_vi}</span>
                             </div>
                           </div>
+
+                          {Array.isArray(st.detected_issues) && st.detected_issues.length > 0 && (
+                            <div className="space-y-1.5 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                              <div className="font-semibold">
+                                Lỗi / cảnh báo phát hiện ({st.detected_issues.length})
+                              </div>
+                              {st.detected_issues.map((issue, idx) => {
+                                const sev = issueSeverityMeta(issue.severity);
+                                return (
+                                  <div key={idx} className="space-y-1 border-t border-[#111111] pt-1.5 first:border-t-0 first:pt-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${sev.badgeClass}`}>
+                                        {sev.label}
+                                      </span>
+                                      <span className="rounded bg-[#1F2937] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                        {issueCategoryLabel(issue.category)}
+                                      </span>
+                                      <span className="font-semibold">{issue.title_vi}</span>
+                                    </div>
+                                    <p className="opacity-90">{issue.detail_vi}</p>
+                                    {issue.evidence_snippet && (
+                                      <pre className="overflow-x-auto rounded border border-[#111111] bg-[var(--paper)] p-1.5 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                        {issue.evidence_snippet}
+                                      </pre>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {Array.isArray(st.repair_actions) && st.repair_actions.length > 0 && (
+                            <div className="space-y-1.5 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                              <div className="font-semibold">
+                                Quá trình thực hiện sửa ({st.repair_actions.length} bước)
+                              </div>
+                              {st.repair_actions.map((act, idx) => {
+                                const stg = repairStageMeta(act.stage);
+                                const rstat = repairStatusMeta(act.status);
+                                return (
+                                  <div key={idx} className="space-y-1 border-t border-[#111111] pt-1.5 first:border-t-0 first:pt-0">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${stg.badgeClass}`}>
+                                          {stg.label}
+                                        </span>
+                                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${rstat.badgeClass}`}>
+                                          {rstat.label}
+                                        </span>
+                                        <span className="font-semibold">{act.title_vi}</span>
+                                      </div>
+                                      <span className="sub">{act.latency_ms} ms</span>
+                                    </div>
+                                    <p className="opacity-90">{act.detail_vi}</p>
+                                    {act.prompt_instruction && (
+                                      <div className="rounded border border-[#111111] bg-[var(--paper)] p-1.5 text-[10px] text-[var(--ink)]">
+                                        <span className="font-semibold">Chỉ dẫn sửa: </span>
+                                        {act.prompt_instruction}
+                                      </div>
+                                    )}
+                                    {Array.isArray(act.items_affected) && act.items_affected.length > 0 && (
+                                      <ul className="list-disc pl-4 text-[10px] opacity-90">
+                                        {act.items_affected.map((item, j) => (
+                                          <li key={j}>{item}</li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {st.post_check && (
+                            <div className="space-y-1 rounded-md border border-[#111111] bg-[var(--rail)] p-2 text-[11px] text-[var(--ink)]">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-semibold">Tái kiểm tra sau sửa</span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold text-white border-0 ${
+                                    st.post_check.remaining_count === 0 ? "bg-[#14532D]" : "bg-[#7F1D1D]"
+                                  }`}
+                                >
+                                  {st.post_check.remaining_count === 0
+                                    ? `Đã sạch (0 còn lại)`
+                                    : `Còn ${st.post_check.remaining_count} lỗi`}
+                                </span>
+                              </div>
+                              <p className="opacity-90">{st.post_check.summary_vi}</p>
+                              {st.post_check.remaining_issues.length > 0 && (
+                                <ul className="list-disc pl-4 text-[10px] opacity-90">
+                                  {st.post_check.remaining_issues.map((ri, idx) => (
+                                    <li key={idx}>
+                                      <strong>{ri.title_vi}</strong>: {ri.detail_vi}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+
+                          {st.before_after && (
+                            <details className="text-[11px]">
+                              <summary className="cursor-pointer font-semibold text-[var(--ink)]">
+                                So sánh Bản nháp trước sửa ({st.before_after.before_chars} ký tự) vs Bản sau khi sửa ({st.before_after.after_chars} ký tự)
+                              </summary>
+                              <div className="mt-1.5 grid grid-cols-1 gap-2 lg:grid-cols-2">
+                                <div>
+                                  <div className="mb-0.5 inline-block rounded bg-[#7F1D1D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                    Trước khi sửa ({st.before_after.before_chars} ký tự)
+                                  </div>
+                                  <pre className="max-h-48 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                    {st.before_after.before_text}
+                                  </pre>
+                                </div>
+                                <div>
+                                  <div className="mb-0.5 inline-block rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                    Sau khi sửa ({st.before_after.after_chars} ký tự)
+                                  </div>
+                                  <pre className="max-h-48 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
+                                    {st.before_after.after_text}
+                                  </pre>
+                                </div>
+                              </div>
+                            </details>
+                          )}
+
                           <details className="text-[11px]">
-                            <summary className="cursor-pointer font-semibold text-[#1B2A4A]">
+                            <summary className="cursor-pointer font-semibold text-[var(--ink)]">
                               Xem dữ liệu chi tiết (Đầu vào / Đầu ra)
                             </summary>
                             <div className="mt-1.5 space-y-1.5">
                               <div>
-                                <div className="mb-0.5 text-[10px] font-semibold text-[#1B2A4A]">Dữ liệu đầu vào</div>
-                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
+                                <div className="mb-0.5 inline-block rounded bg-[#1B2A4A] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                  Dữ liệu đầu vào
+                                </div>
+                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                   {JSON.stringify(st.input_data ?? {}, null, 2)}
                                 </pre>
                               </div>
                               <div>
-                                <div className="mb-0.5 text-[10px] font-semibold text-[#14532D]">Dữ liệu đầu ra</div>
-                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-slate-50 p-2 font-mono text-[10px] text-slate-900 whitespace-pre-wrap">
+                                <div className="mb-0.5 inline-block rounded bg-[#14532D] px-1.5 py-0.5 text-[10px] font-semibold text-white border-0">
+                                  Dữ liệu đầu ra
+                                </div>
+                                <pre className="max-h-40 overflow-auto rounded border border-[#111111] bg-[var(--rail)] p-2 font-mono text-[10px] text-[var(--ink)] whitespace-pre-wrap">
                                   {JSON.stringify(st.output_data ?? st.details ?? {}, null, 2)}
                                 </pre>
                               </div>

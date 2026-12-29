@@ -200,6 +200,39 @@ export interface BusinessAnalytics {
   arpu_vnd: number;
 }
 
+export interface PipelineTraceIssue {
+  category: string;
+  severity: "error" | "warning";
+  title_vi: string;
+  detail_vi: string;
+  evidence_snippet?: string;
+}
+
+export interface PipelineTraceRepairAction {
+  stage: "llm_self_repair" | "deterministic_sanitize" | string;
+  title_vi: string;
+  status: "applied" | "rejected" | "error" | "noop";
+  latency_ms: number;
+  detail_vi: string;
+  prompt_instruction?: string;
+  items_affected?: string[];
+}
+
+export interface PipelineTracePostCheck {
+  resolved_count: number;
+  remaining_count: number;
+  remaining_issues: PipelineTraceIssue[];
+  summary_vi: string;
+}
+
+export interface PipelineTraceBeforeAfter {
+  before_text: string;
+  after_text: string;
+  before_chars: number;
+  after_chars: number;
+  changed: boolean;
+}
+
 export interface PipelineTraceStep {
   id: string;
   title_vi: string;
@@ -211,6 +244,10 @@ export interface PipelineTraceStep {
   output_vi?: string;
   input_data?: Record<string, unknown>;
   output_data?: Record<string, unknown>;
+  detected_issues?: PipelineTraceIssue[];
+  repair_actions?: PipelineTraceRepairAction[];
+  post_check?: PipelineTracePostCheck | null;
+  before_after?: PipelineTraceBeforeAfter | null;
   details: Record<string, unknown>;
 }
 

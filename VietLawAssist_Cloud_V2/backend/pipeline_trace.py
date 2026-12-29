@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from VietLawAssist_Cloud_V2.backend.guided_repair import (
     build_self_repair_messages,
     inspect_answer_defects,
-    sanitize_unverified_citations,
+    sanitize_unverified_citations_with_report,
 )
 from VietLawAssist_Cloud_V2.backend.model_registry import (
     ModelProfile,
@@ -42,6 +42,10 @@ def _make_step(
     output_vi: str = "",
     input_data: Optional[Dict[str, Any]] = None,
     output_data: Optional[Dict[str, Any]] = None,
+    detected_issues: Optional[List[Dict[str, Any]]] = None,
+    repair_actions: Optional[List[Dict[str, Any]]] = None,
+    post_check: Optional[Dict[str, Any]] = None,
+    before_after: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     return {
         "id": step_id,
@@ -54,6 +58,10 @@ def _make_step(
         "output_vi": output_vi,
         "input_data": input_data or {},
         "output_data": output_data or {},
+        "detected_issues": detected_issues or [],
+        "repair_actions": repair_actions or [],
+        "post_check": post_check,
+        "before_after": before_after,
         "details": details or {},
     }
 
@@ -228,11 +236,32 @@ async def run_pipeline_trace(
                 "packed_context_chars": packed_chars,
                 "missing_citations": branch_bundle.missing_citations,
             }
+            step3_issues: List[Dict[str, Any]] = []
+            if abstained:
+                step3_issues.append(
+                    {
+                        "category": "abstain_gate",
+                        "severity": "warning",
+                        "title_vi": f"Cổng phạm vi từ chối ({branch_bundle.abstain.reason.value})",
+                        "detail_vi": branch_bundle.abstain.message_vi,
+                        "evidence_snippet": ", ".join(branch_bundle.missing_citations[:5]) if branch_bundle.missing_citations else "",
+                    }
+                )
+            elif branch_bundle.missing_citations:
+                step3_issues.append(
+                    {
+                        "category": "missing_corpus_citations",
+                        "severity": "warning",
+                        "title_vi": f"Thiếu {len(branch_bundle.missing_citations)} trích dẫn yêu cầu trong kho",
+                        "detail_vi": "Một số điều luật được nhắc trong câu hỏi chưa có bản ghi khớp trong kho văn bản.",
+                        "evidence_snippet": ", ".join(branch_bundle.missing_citations[:5]),
+                    }
+                )
             steps.append(
                 _make_step(
                     "rerank_abstain",
                     "3. Reranker & Cổng phạm vi",
-                    "warning" if abstained else "ok",
+                    "warning" if (abstained or branch_bundle.missing_citations) else "ok",
                     rerank_ms,
                     f"Cổng phạm vi từ chối: {branch_bundle.abstain.reason.value}"
                     if abstained
@@ -246,6 +275,7 @@ async def run_pipeline_trace(
                     ),
                     input_data=rerank_in,
                     output_data=rerank_out,
+                    detected_issues=step3_issues,
                 )
             )
 
@@ -292,6 +322,17 @@ async def run_pipeline_trace(
                 "symbolic_anchor": symbolic_anchor,
                 "conditional_guidance": conditional_guidance,
             }
+            step4_issues: List[Dict[str, Any]] = []
+            if symbolic_status == "CONDITIONAL" or conditional_guidance:
+                step4_issues.append(
+                    {
+                        "category": "symbolic_conditional",
+                        "severity": "warning",
+                        "title_vi": "Dữ kiện bài toán chưa đủ để giải tất định hoàn toàn",
+                        "detail_vi": "Bộ giải chuyển sang hướng dẫn có điều kiện để LLM giải thích các trường hợp.",
+                        "evidence_snippet": str(conditional_guidance or "")[:180],
+                    }
+                )
             steps.append(
                 _make_step(
                     "symbolic",
@@ -315,6 +356,7 @@ async def run_pipeline_trace(
                     ),
                     input_data=sym_in,
                     output_data=sym_out,
+                    detected_issues=step4_issues,
                 )
             )
 
@@ -423,9 +465,16 @@ async def run_pipeline_trace(
             # 6. Guardrail & Self-Repair
             t_guard0 = time.perf_counter()
             defects: Dict[str, Any] = {}
+            initial_issues: List[Dict[str, Any]] = []
+            repair_actions: List[Dict[str, Any]] = []
+            post_check: Optional[Dict[str, Any]] = None
+            before_after: Optional[Dict[str, Any]] = None
             has_defects = False
             allowed_ids = [d.doc_id for d in branch_bundle.evidence]
-            if not abstained and not used_symbolic_override and profile.enable_guided_repair and status == "answer":
+            should_run_guardrail = bool(
+                not abstained and not used_symbolic_override and profile.enable_guided_repair and status == "answer"
+            )
+            if should_run_guardrail:
                 is_user_doc = branch_bundle.abstain.reason.value == "PASS_USER_PROVIDED_DOCUMENT"
                 user_doc_text = query if is_user_doc else None
                 defects = inspect_answer_defects(
@@ -438,8 +487,11 @@ async def run_pipeline_trace(
                     is_user_provided_doc=is_user_doc,
                     user_provided_text=user_doc_text,
                 )
-                has_defects = bool(defects.get("unverified_citations") or defects.get("barem_issues"))
+                initial_issues = list(defects.get("defect_items") or [])
+                has_defects = bool(initial_issues or defects.get("unverified_citations") or defects.get("barem_issues"))
                 if has_defects:
+                    t_rep0 = time.perf_counter()
+                    repair_instruction = str(defects.get("repair_instruction") or "")
                     try:
                         repair_msgs = build_self_repair_messages(
                             msgs,
@@ -454,23 +506,137 @@ async def run_pipeline_trace(
                             max_tokens=profile.max_tokens,
                         )
                         repaired_text = strip_reasoning_blocks(str(repaired_raw or ""), profile)
+                        rep_ms = round((time.perf_counter() - t_rep0) * 1000.0, 2)
                         if repaired_text.strip() and len(repaired_text) >= 80:
                             final_ans = repaired_text
                             repaired = True
-                    except Exception:
-                        pass
+                            repair_actions.append(
+                                {
+                                    "stage": "llm_self_repair",
+                                    "title_vi": "Gọi LLM tự sửa 1 bước (Guided Repair)",
+                                    "status": "applied",
+                                    "latency_ms": rep_ms,
+                                    "detail_vi": f"LLM đã viết lại câu trả lời ({len(repaired_text)} ký tự) theo chỉ dẫn sửa lỗi.",
+                                    "prompt_instruction": repair_instruction,
+                                    "items_affected": [i.get("title_vi", "") for i in initial_issues[:6]],
+                                }
+                            )
+                        else:
+                            repair_actions.append(
+                                {
+                                    "stage": "llm_self_repair",
+                                    "title_vi": "Gọi LLM tự sửa 1 bước (Guided Repair)",
+                                    "status": "rejected",
+                                    "latency_ms": rep_ms,
+                                    "detail_vi": f"Bản sửa từ LLM quá ngắn hoặc rỗng ({len(repaired_text)} ký tự) nên bị từ chối.",
+                                    "prompt_instruction": repair_instruction,
+                                    "items_affected": [],
+                                }
+                            )
+                    except Exception as rep_exc:
+                        rep_ms = round((time.perf_counter() - t_rep0) * 1000.0, 2)
+                        repair_actions.append(
+                            {
+                                "stage": "llm_self_repair",
+                                "title_vi": "Gọi LLM tự sửa 1 bước (Guided Repair)",
+                                "status": "error",
+                                "latency_ms": rep_ms,
+                                "detail_vi": f"Lỗi khi gọi LLM tự sửa: {str(rep_exc)[:200]}",
+                                "prompt_instruction": repair_instruction,
+                                "items_affected": [],
+                            }
+                        )
+
                 if profile.enable_citation_sanitize:
-                    sanitized, _ = sanitize_unverified_citations(
+                    t_san0 = time.perf_counter()
+                    sanitized, san_report = sanitize_unverified_citations_with_report(
                         final_ans,
                         store,
                         user_provided_text=user_doc_text,
                     )
-                    if sanitized and len(sanitized) >= 80:
+                    san_ms = round((time.perf_counter() - t_san0) * 1000.0, 2)
+                    items_affected: List[str] = []
+                    if san_report.get("cjk_chars_removed", 0) > 0:
+                        items_affected.append(f"Xóa {san_report['cjk_chars_removed']} ký tự CJK")
+                    if san_report.get("malformed_artifacts_removed", 0) > 0:
+                        items_affected.append(f"Xóa {san_report['malformed_artifacts_removed']} token trích dẫn lỗi")
+                    for u_cite in san_report.get("unverified_citations_removed") or []:
+                        items_affected.append(f"Xử lý trích dẫn chưa xác minh: {u_cite}")
+                    if sanitized and len(sanitized) >= 80 and san_report.get("changed"):
                         final_ans = sanitized
+                        repair_actions.append(
+                            {
+                                "stage": "deterministic_sanitize",
+                                "title_vi": "Bộ lọc tất định (CJK & trích dẫn chưa xác minh)",
+                                "status": "applied",
+                                "latency_ms": san_ms,
+                                "detail_vi": f"Đã chuẩn hóa văn bản ({len(items_affected)} hạng mục).",
+                                "prompt_instruction": "",
+                                "items_affected": items_affected,
+                            }
+                        )
+                    else:
+                        repair_actions.append(
+                            {
+                                "stage": "deterministic_sanitize",
+                                "title_vi": "Bộ lọc tất định (CJK & trích dẫn chưa xác minh)",
+                                "status": "noop",
+                                "latency_ms": san_ms,
+                                "detail_vi": "Không cần chỉnh sửa thêm ở bộ lọc tất định.",
+                                "prompt_instruction": "",
+                                "items_affected": [],
+                            }
+                        )
+
+                post_defects = inspect_answer_defects(
+                    final_ans,
+                    mode=mode.value,
+                    store=store,
+                    symbolic_anchor=symbolic_anchor,
+                    abstained=False,
+                    allowed_doc_ids=allowed_ids,
+                    is_user_provided_doc=is_user_doc,
+                    user_provided_text=user_doc_text,
+                )
+                remaining_issues = list(post_defects.get("defect_items") or [])
+                initial_count = len(initial_issues)
+                remaining_count = len(remaining_issues)
+                resolved_count = max(0, initial_count - remaining_count)
+                if initial_count == 0 and remaining_count == 0:
+                    post_summary = "Không có lỗi nào cần sửa."
+                elif remaining_count == 0:
+                    post_summary = f"Đã khắc phục toàn bộ {initial_count}/{initial_count} lỗi sau tái kiểm tra."
+                else:
+                    post_summary = (
+                        f"Đã xử lý {resolved_count}/{initial_count} lỗi; còn {remaining_count} lỗi chưa được giải quyết triệt để."
+                    )
+                post_check = {
+                    "resolved_count": resolved_count,
+                    "remaining_count": remaining_count,
+                    "remaining_issues": remaining_issues,
+                    "summary_vi": post_summary,
+                }
+                if has_defects or final_ans != draft:
+                    before_after = {
+                        "before_text": draft,
+                        "after_text": final_ans,
+                        "before_chars": len(draft),
+                        "after_chars": len(final_ans),
+                        "changed": final_ans != draft,
+                    }
+
             t_guard_ms = (time.perf_counter() - t_guard0) * 1000.0
             audit = audit_citations_against_corpus(final_ans, store)["guardrail"]
             citations = list(audit.get("citations") or [])
-            defect_cnt = len(defects.get("unverified_citations") or []) + len(defects.get("barem_issues") or [])
+            defect_cnt = len(initial_issues) if initial_issues else (
+                len(defects.get("unverified_citations") or []) + len(defects.get("barem_issues") or [])
+            )
+            remaining_cnt = int((post_check or {}).get("remaining_count") or 0)
+            guard_status = (
+                "error"
+                if remaining_cnt > 0
+                else ("warning" if has_defects else ("ok" if should_run_guardrail else "skipped"))
+            )
             guard_in = {
                 "draft_length": len(draft),
                 "allowed_doc_ids": allowed_ids,
@@ -480,29 +646,42 @@ async def run_pipeline_trace(
                 "initial_defect_count": defect_cnt,
                 "repaired": repaired,
                 "defects": defects,
+                "post_check": post_check,
                 "verified_citations": citations,
             }
+            defect_titles = [str(i.get("title_vi") or "") for i in initial_issues if i.get("title_vi")]
+            if not should_run_guardrail:
+                guard_process_vi = "Bỏ qua hậu kiểm tự sửa theo trạng thái từ chối/ghi đè tất định hoặc cấu hình hồ sơ."
+                guard_output_vi = f"Giữ nguyên đầu ra ({len(citations)} trích dẫn đã đối chiếu)."
+            elif has_defects:
+                guard_process_vi = (
+                    f"Phát hiện {defect_cnt} lỗi ({', '.join(defect_titles[:4])}); "
+                    f"đã chạy {len(repair_actions)} bước sửa & tái kiểm tra."
+                )
+                guard_output_vi = (
+                    f"{(post_check or {}).get('summary_vi', '')} Còn {len(citations)} trích dẫn đã đối chiếu."
+                ).strip()
+            else:
+                guard_process_vi = "Chạy inspect_answer_defects kiểm tra trích dẫn/CJK/barem và bộ lọc tất định."
+                guard_output_vi = f"Bản nháp sạch (0 lỗi); còn {len(citations)} trích dẫn đã đối chiếu."
+
             steps.append(
                 _make_step(
                     "guardrail_repair",
                     "6. Hậu kiểm & Tự sửa trích dẫn",
-                    "warning" if has_defects else ("ok" if profile.enable_guided_repair and not abstained else "skipped"),
+                    guard_status,
                     t_guard_ms,
-                    f"Phát hiện lỗi trích dẫn và đã tự sửa={repaired}."
-                    if has_defects
-                    else ("Không phát hiện lỗi trích dẫn." if profile.enable_guided_repair else "Hồ sơ tắt tự sửa trích dẫn."),
-                    {"repaired": repaired, "defects": defects},
+                    guard_output_vi,
+                    {"repaired": repaired, "defects": defects, "post_check": post_check},
                     input_vi=f"Bản nháp ({len(draft)} ký tự) và {len(allowed_ids)} mã điều luật hợp lệ.",
-                    process_vi=(
-                        "Chạy inspect_answer_defects kiểm tra trích dẫn/barem; nếu có lỗi thì gọi build_self_repair_messages và sanitize_unverified_citations."
-                        if profile.enable_guided_repair and not abstained and not used_symbolic_override
-                        else "Bỏ qua hậu kiểm tự sửa theo trạng thái từ chối/ghi đè tất định hoặc cấu hình hồ sơ."
-                    ),
-                    output_vi=(
-                        f"Phát hiện {defect_cnt} lỗi ban đầu, tự sửa={repaired}; còn {len(citations)} trích dẫn đã đối chiếu."
-                    ),
+                    process_vi=guard_process_vi,
+                    output_vi=guard_output_vi,
                     input_data=guard_in,
                     output_data=guard_out,
+                    detected_issues=initial_issues,
+                    repair_actions=repair_actions,
+                    post_check=post_check,
+                    before_after=before_after,
                 )
             )
 

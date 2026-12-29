@@ -120,7 +120,7 @@ export function AdminUsersSection({
           required
           minLength={3}
           maxLength={32}
-          pattern="[a-zA-Z0-9_.-]{3,32}"
+          pattern="[a-zA-Z0-9_.\-]{3,32}"
           className="field"
           placeholder="Tên tài khoản mới (3-32 ký tự)"
           value={newUsername}

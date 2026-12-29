@@ -41,7 +41,7 @@ export function AdminLoginView({
             type="text"
             minLength={3}
             maxLength={32}
-            pattern="[a-zA-Z0-9_.-]{3,32}"
+            pattern="[a-zA-Z0-9_.\-]{3,32}"
             className="field"
             placeholder="Tên tài khoản quản trị (tùy chọn)…"
             value={username}

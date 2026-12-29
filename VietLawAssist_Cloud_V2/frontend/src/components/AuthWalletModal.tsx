@@ -187,7 +187,7 @@ export default function AuthWalletModal({
               required
               minLength={3}
               maxLength={32}
-              pattern="[a-zA-Z0-9_.-]{3,32}"
+              pattern="[a-zA-Z0-9_.\-]{3,32}"
               autoComplete="username"
               aria-invalid={showUserErr}
               className="field focus:outline-none"
