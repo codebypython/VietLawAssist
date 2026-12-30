@@ -248,3 +248,28 @@ def test_admin_test_sepay_webhook_requires_super_admin_and_toggle(monkeypatch):
     assert r_ok.json()["order"]["approval_source"] == "sepay_test_webhook"
     assert r_ok.json()["user"]["plan"] == "PRO"
     assert r_ok.json()["user"]["credits"] == 205
+
+
+def test_security_headers_csp_allows_sepay_and_vietqr_images():
+    from VietLawAssist_Cloud_V2.backend.security import SecurityHeadersMiddleware
+
+    app = FastAPI()
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    @app.get("/ping")
+    def _ping():
+        return {"ok": True}
+
+    client = TestClient(app)
+    res = client.get("/ping")
+    assert res.status_code == 200
+    csp = res.headers.get("content-security-policy", "")
+    assert csp
+    assert "default-src 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
+    img_src = next((part.strip() for part in csp.split(";") if part.strip().startswith("img-src ")), "")
+    assert "'self'" in img_src
+    assert "data:" in img_src
+    assert "blob:" in img_src
+    assert "https://qr.sepay.vn" in img_src
+    assert "https://img.vietqr.io" in img_src
