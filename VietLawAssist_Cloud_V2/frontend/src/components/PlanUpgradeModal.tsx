@@ -248,7 +248,7 @@ export default function PlanUpgradeModal() {
             <span className="opacity-80">
               <Zap size={12} className="inline mr-1" />
               <strong>VietLaw 7B - Tiêu chuẩn:</strong> 7,41/10 (50% ≥ 8đ) ·{" "}
-              <strong>VietLaw 14B - Chuyên sâu:</strong> 9,44/10 (94% ≥ 8đ · 10/10 Thừa kế · 0 bịa điều luật · Bộ khó 145: 93,8% đúng kết luận)
+              <strong>VietLaw 14B - Chuyên sâu:</strong> 9,44/10 (94% ≥ 8đ · 0 bịa điều luật · Bộ khó 145 câu: 93,8% đúng kết luận)
             </span>
           </div>
         </div>

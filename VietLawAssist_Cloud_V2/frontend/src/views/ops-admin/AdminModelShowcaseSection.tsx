@@ -82,7 +82,7 @@ export function AdminModelShowcaseSection({
           </div>
           <div className="text-xl font-bold tone-emerald">9,44 / 10</div>
           <p className="text-[var(--ink)]">
-            94% đạt ≥ 8đ · Bộ khó 145 câu: 8,32/10 (93,8% đúng) · <strong>10/10 Thừa kế</strong>
+            94% đạt ≥ 8đ · Bộ khó 145 câu: 8,32/10 (93,8% đúng kết luận)
           </p>
         </div>
 
