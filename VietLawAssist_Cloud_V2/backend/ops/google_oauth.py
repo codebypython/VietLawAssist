@@ -31,6 +31,13 @@ class GoogleOAuthError(Exception):
         self.detail = detail
 
 
+def _clean_env_value(raw: Optional[str]) -> str:
+    val = (raw or "").strip()
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        val = val[1:-1].strip()
+    return val
+
+
 @dataclass(frozen=True)
 class GoogleOAuthConfig:
     client_id: str
@@ -40,14 +47,54 @@ class GoogleOAuthConfig:
     @classmethod
     def from_env(cls) -> "GoogleOAuthConfig":
         return cls(
-            client_id=(os.environ.get("GOOGLE_CLIENT_ID") or "").strip(),
-            client_secret=(os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip(),
-            redirect_uri=(os.environ.get("GOOGLE_REDIRECT_URI") or "").strip(),
+            client_id=_clean_env_value(os.environ.get("GOOGLE_CLIENT_ID")),
+            client_secret=_clean_env_value(os.environ.get("GOOGLE_CLIENT_SECRET")),
+            redirect_uri=_clean_env_value(os.environ.get("GOOGLE_REDIRECT_URI")),
         )
 
     @property
+    def client_id_format_valid(self) -> bool:
+        cid = self.client_id
+        if not cid or any(c.isspace() for c in cid) or '"' in cid or "'" in cid:
+            return False
+        low = cid.lower()
+        if any(tok in low for tok in ("your_", "placeholder", "<", ">")):
+            return False
+        suffix = ".apps.googleusercontent.com"
+        return low.endswith(suffix) and len(cid) > len(suffix)
+
+    @property
+    def redirect_uri_valid(self) -> bool:
+        ruri = self.redirect_uri
+        return (ruri.startswith("https://") or ruri.startswith("http://")) and "/api/v1/auth/google/callback" in ruri
+
+    @property
     def is_configured(self) -> bool:
-        return bool(self.client_id and self.client_secret and self.redirect_uri)
+        return bool(self.client_id_format_valid and self.client_secret and self.redirect_uri_valid)
+
+    def public_diagnostics(self) -> Dict[str, Any]:
+        cid = self.client_id
+        preview = ""
+        if cid:
+            preview = f"{cid[:8]}…{cid[-28:]}" if len(cid) > 40 else (f"{cid[:4]}…" if len(cid) > 6 else "***")
+        issue_vi: Optional[str] = None
+        if not cid:
+            issue_vi = "Thiếu GOOGLE_CLIENT_ID trong Modal Secret."
+        elif not self.client_id_format_valid:
+            issue_vi = "GOOGLE_CLIENT_ID không đúng định dạng *.apps.googleusercontent.com."
+        elif not self.client_secret:
+            issue_vi = "Thiếu GOOGLE_CLIENT_SECRET trong Modal Secret."
+        elif not self.redirect_uri_valid:
+            issue_vi = "GOOGLE_REDIRECT_URI phải trỏ tới .../api/v1/auth/google/callback."
+        return {
+            "configured": self.is_configured,
+            "client_id_format_valid": self.client_id_format_valid,
+            "has_client_secret": bool(self.client_secret),
+            "redirect_uri_valid": self.redirect_uri_valid,
+            "client_id_preview": preview,
+            "redirect_uri": self.redirect_uri,
+            "issue_vi": issue_vi,
+        }
 
 
 def _b64url_encode(raw: bytes) -> str:

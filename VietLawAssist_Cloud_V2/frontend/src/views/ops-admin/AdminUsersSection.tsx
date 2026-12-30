@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Coins, Crown, Eye, Lock, LogOut, Search, Trash2, Unlock, UserPlus } from "lucide-react";
+import { Coins, Crown, Eye, KeyRound, Lock, LogOut, Search, SlidersHorizontal, Trash2, Unlock, UserPlus } from "lucide-react";
 import type { OpsUser, PlanId, RoleId } from "@/api/ops";
+import { ThemedDropdown } from "@/components/ui/ThemedDropdown";
 
 interface AdminUsersSectionProps {
   users: OpsUser[];
@@ -86,6 +87,7 @@ export function AdminUsersSection({
   const [detailTarget, setDetailTarget] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<OpsUser | null>(null);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [openMenuUser, setOpenMenuUser] = useState<string | null>(null);
   const detailUser = detailTarget ? users.find((u) => u.username === detailTarget) ?? null : null;
   return (
     <section className="admin-surface space-y-4 p-4">
@@ -170,37 +172,31 @@ export function AdminUsersSection({
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b opacity-80">
-              <th className="py-2 pr-3">Tài khoản</th>
-              <th className="py-2 pr-3">Gói</th>
-              <th className="py-2 pr-3">Số dư ví</th>
-              <th className="py-2 pr-3">Đã dùng</th>
-              <th className="py-2 pr-3">Trạng thái</th>
-              <th className="py-2">Nạp nhanh & Thao tác</th>
+              <th className="py-2 pr-3 whitespace-nowrap">Tài khoản</th>
+              <th className="py-2 pr-3 whitespace-nowrap">Gói &amp; Vai trò</th>
+              <th className="py-2 pr-3 whitespace-nowrap">Số dư ví</th>
+              <th className="py-2 pr-3 whitespace-nowrap">Đã dùng</th>
+              <th className="py-2 pr-3 whitespace-nowrap">Trạng thái</th>
+              <th className="py-2 whitespace-nowrap">Nạp nhanh &amp; Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {users.map((u, idx) => (
               <tr key={u.username} className="border-b last:border-0">
-                <td className="py-2 pr-3">
-                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                    <span>{u.username}</span>
-                    <span
-                      className={
-                        u.auth_provider === "google"
-                          ? "tone-navy text-[11px]"
-                          : "text-[11px] font-medium text-[var(--sub)]"
-                      }
-                    >
-                      · {u.auth_provider === "google" ? "Google" : "Nội bộ"}
+                <td className="py-2.5 pr-3 align-middle">
+                  <div className="font-medium whitespace-nowrap">{u.username}</div>
+                  <div className="mt-0.5 flex items-center gap-1 text-[11px] whitespace-nowrap">
+                    <span className={u.auth_provider === "google" ? "tone-navy" : "text-[var(--sub)]"}>
+                      {u.auth_provider === "google" ? "Google" : "Nội bộ"}
                     </span>
+                    {u.email && <span className="max-w-[180px] truncate text-[var(--sub)]">· {u.email}</span>}
                   </div>
-                  {u.email && <div className="mt-0.5 text-[11px] opacity-75">{u.email}</div>}
                 </td>
-                <td className="py-2 pr-3">
-                  <div className="flex flex-wrap items-center gap-1">
+                <td className="py-2.5 pr-3 align-middle">
+                  <div className="flex flex-nowrap items-center gap-1.5">
                     <select
                       aria-label={`Đổi gói cho ${u.username}`}
-                      className="field w-auto py-1 text-xs font-semibold"
+                      className="field compact-select text-xs font-semibold"
                       value={u.plan ?? "FREE"}
                       disabled={busy}
                       onChange={(e) => onChangeUserPlan(u.username, e.target.value as PlanId)}
@@ -212,7 +208,7 @@ export function AdminUsersSection({
                     {canManageRoles && (
                       <select
                         aria-label={`Đổi vai trò cho ${u.username}`}
-                        className="field w-auto py-1 text-xs"
+                        className="field compact-select text-xs"
                         value={u.role ?? "student"}
                         disabled={busy}
                         onChange={(e) => onChangeUserRole(u.username, e.target.value as RoleId)}
@@ -225,81 +221,128 @@ export function AdminUsersSection({
                     )}
                   </div>
                 </td>
-                <td className="py-2 pr-3 font-semibold">{u.credits} lượt</td>
-                <td className="py-2 pr-3">{u.total_used}</td>
-                <td className="py-2 pr-3">{u.locked ? "Đã khóa" : "Hoạt động"}</td>
-                <td className="flex flex-wrap items-center gap-1.5 py-2">
-                  <button type="button" className="soft" onClick={() => onQuickTopup(u.username, 5, "Nạp nhanh +5")} disabled={busy}>
-                    +5
-                  </button>
-                  <button type="button" className="soft" onClick={() => onQuickTopup(u.username, 20, "Nạp nhanh +20")} disabled={busy}>
-                    +20
-                  </button>
-                  <button type="button" className="soft" onClick={() => onQuickTopup(u.username, 50, "Nạp nhanh +50")} disabled={busy}>
-                    +50
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => {
-                      onSetCustomTarget(customTarget === u.username ? null : u.username);
-                      onSetCustomDelta(10);
-                    }}
-                  >
-                    Tùy chỉnh
-                  </button>
-                  <button type="button" className="quiet" onClick={() => onToggleLock(u)} disabled={busy}>
-                    {u.locked ? <Unlock size={13} /> : <Lock size={13} />} {u.locked ? "Mở" : "Khóa"}
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => {
-                      onSetResetTarget(resetTarget === u.username ? null : u.username);
-                      onSetResetPass("");
-                      onSetCustomTarget(null);
-                    }}
-                    disabled={busy}
-                  >
-                    Đổi MK
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => setDetailTarget(detailTarget === u.username ? null : u.username)}
-                    disabled={busy}
-                  >
-                    <Eye size={13} /> Chi tiết
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => onRevokeUserSessions(u.username)}
-                    disabled={busy}
-                    title="Đăng xuất tài khoản này khỏi mọi trình duyệt"
-                  >
-                    <LogOut size={13} /> Thu hồi phiên
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet tone-burgundy"
-                    onClick={() => {
-                      setDeleteTarget(u);
-                      setDeleteConfirmInput("");
-                    }}
-                    disabled={
-                      busy ||
-                      (Boolean(currentActorUsername) &&
-                        u.username.toLowerCase() === currentActorUsername!.toLowerCase())
-                    }
-                    title={
-                      currentActorUsername && u.username.toLowerCase() === currentActorUsername.toLowerCase()
-                        ? "Không thể tự xóa tài khoản đang đăng nhập"
-                        : "Xóa vĩnh viễn tài khoản"
-                    }
-                  >
-                    <Trash2 size={13} /> Xóa
-                  </button>
+                <td className="py-2.5 pr-3 align-middle font-semibold whitespace-nowrap tabular-nums">
+                  {u.credits} lượt
+                </td>
+                <td className="py-2.5 pr-3 align-middle whitespace-nowrap tabular-nums">{u.total_used}</td>
+                <td className="py-2.5 pr-3 align-middle whitespace-nowrap text-xs">
+                  <span className={u.locked ? "tone-burgundy" : "tone-emerald"}>
+                    {u.locked ? "Đã khóa" : "Hoạt động"}
+                  </span>
+                </td>
+                <td className="py-2.5 align-middle">
+                  <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+                    <button type="button" className="soft small" onClick={() => onQuickTopup(u.username, 5, "Nạp nhanh +5")} disabled={busy}>
+                      +5
+                    </button>
+                    <button type="button" className="soft small" onClick={() => onQuickTopup(u.username, 20, "Nạp nhanh +20")} disabled={busy}>
+                      +20
+                    </button>
+                    <button type="button" className="soft small" onClick={() => onQuickTopup(u.username, 50, "Nạp nhanh +50")} disabled={busy}>
+                      +50
+                    </button>
+                    <button
+                      type="button"
+                      className="quiet small"
+                      onClick={() => setDetailTarget(detailTarget === u.username ? null : u.username)}
+                      disabled={busy}
+                    >
+                      <Eye size={13} /> Chi tiết
+                    </button>
+                    <ThemedDropdown
+                      open={openMenuUser === u.username}
+                      onOpenChange={(v) => setOpenMenuUser(v ? u.username : null)}
+                      triggerLabel="Thao tác"
+                      triggerAriaLabel={`Thao tác cho ${u.username}`}
+                      align="right"
+                      openUp={users.length >= 3 && idx >= users.length - 2}
+                      minWidth={195}
+                    >
+                      <button
+                        type="button"
+                        className="vl-dropdown-item"
+                        onClick={() => {
+                          setOpenMenuUser(null);
+                          onSetCustomTarget(customTarget === u.username ? null : u.username);
+                          onSetCustomDelta(10);
+                        }}
+                      >
+                        <span className="vl-dropdown-item-main">
+                          <SlidersHorizontal size={13} />
+                          <span>Tùy chỉnh lượt</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="vl-dropdown-item"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpenMenuUser(null);
+                          onSetResetTarget(resetTarget === u.username ? null : u.username);
+                          onSetResetPass("");
+                          onSetCustomTarget(null);
+                        }}
+                      >
+                        <span className="vl-dropdown-item-main">
+                          <KeyRound size={13} />
+                          <span>Đổi mật khẩu</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="vl-dropdown-item"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpenMenuUser(null);
+                          onToggleLock(u);
+                        }}
+                      >
+                        <span className="vl-dropdown-item-main">
+                          {u.locked ? <Unlock size={13} /> : <Lock size={13} />}
+                          <span>{u.locked ? "Mở khóa tài khoản" : "Khóa tài khoản"}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="vl-dropdown-item"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpenMenuUser(null);
+                          onRevokeUserSessions(u.username);
+                        }}
+                      >
+                        <span className="vl-dropdown-item-main">
+                          <LogOut size={13} />
+                          <span>Thu hồi phiên</span>
+                        </span>
+                      </button>
+                      <div className="vl-dropdown-divider" />
+                      <button
+                        type="button"
+                        className="vl-dropdown-item tone-burgundy"
+                        disabled={
+                          busy ||
+                          (Boolean(currentActorUsername) &&
+                            u.username.toLowerCase() === currentActorUsername!.toLowerCase())
+                        }
+                        title={
+                          currentActorUsername && u.username.toLowerCase() === currentActorUsername.toLowerCase()
+                            ? "Không thể tự xóa tài khoản đang đăng nhập"
+                            : "Xóa vĩnh viễn tài khoản"
+                        }
+                        onClick={() => {
+                          setOpenMenuUser(null);
+                          setDeleteTarget(u);
+                          setDeleteConfirmInput("");
+                        }}
+                      >
+                        <span className="vl-dropdown-item-main">
+                          <Trash2 size={13} />
+                          <span>Xóa tài khoản</span>
+                        </span>
+                      </button>
+                    </ThemedDropdown>
+                  </div>
                 </td>
               </tr>
             ))}

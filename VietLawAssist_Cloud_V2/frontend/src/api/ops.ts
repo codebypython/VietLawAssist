@@ -305,6 +305,16 @@ export interface PipelineTraceResponse {
   results: PipelineTraceBranchResult[];
 }
 
+export interface GoogleOAuthDiagnostics {
+  configured: boolean;
+  client_id_format_valid: boolean;
+  has_client_secret: boolean;
+  redirect_uri_valid: boolean;
+  client_id_preview: string;
+  redirect_uri: string;
+  issue_vi?: string | null;
+}
+
 export interface AdminDashboardData {
   actor?: PortalActor;
   config: OpsConfig;
@@ -318,6 +328,7 @@ export interface AdminDashboardData {
   business_analytics?: BusinessAnalytics;
   feedback_summary?: { total: number; positive: number; negative: number };
   benchmark?: Record<string, unknown>;
+  google_oauth_status?: GoogleOAuthDiagnostics;
   recent_errors: Array<{
     ts: string;
     status: number;

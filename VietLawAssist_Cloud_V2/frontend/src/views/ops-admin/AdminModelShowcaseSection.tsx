@@ -49,6 +49,7 @@ export function AdminModelShowcaseSection({
   const fb = data.feedback_summary ?? { total: 0, positive: 0, negative: 0 };
   const satisfactionPct =
     fb.total > 0 ? Math.round((fb.positive / fb.total) * 100) : null;
+  const activeBetaCount = (data.custom_models ?? []).filter((m) => m.enabled).length || 2;
 
   return (
     <section className="admin-surface space-y-4 p-4">
@@ -71,7 +72,7 @@ export function AdminModelShowcaseSection({
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
           <div className="font-semibold">VietLaw 7B - Tiêu chuẩn</div>
           <div className="text-xl font-bold">7,41 / 10</div>
-          <p className="sub text-xs">50% đề đạt ≥ 8đ · Eval140: 57,9%</p>
+          <p className="sub text-xs">50% đề đạt ≥ 8đ · Bộ chuẩn 140 câu: 57,9%</p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
@@ -81,20 +82,20 @@ export function AdminModelShowcaseSection({
           </div>
           <div className="text-xl font-bold tone-emerald">9,44 / 10</div>
           <p className="text-[var(--ink)]">
-            94% đạt ≥ 8đ · Bộ khó 145: 8,32/10 (93,8% đúng) · <strong>10/10 Thừa kế</strong> · <strong>0 bịa luật</strong>
+            94% đạt ≥ 8đ · Bộ khó 145 câu: 8,32/10 (93,8% đúng) · <strong>10/10 Thừa kế</strong>
           </p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
-          <div className="font-semibold">Phase 10 Retrieval &amp; Abstain</div>
-          <div className="text-xl font-bold">Hit@5: 99,26%</div>
-          <p className="sub text-xs">Recall@5: 88,68% · Abstain F1 = 1,000 · Multi-Hop FTS5 + BGE-M3</p>
+          <div className="font-semibold">Truy xuất pháp lý &amp; Phạm vi</div>
+          <div className="text-xl font-bold">99,26% Hit@5</div>
+          <p className="sub text-xs">Recall@5: 88,68% · Kiểm soát phạm vi F1 = 1,00</p>
         </div>
 
         <div className="rounded-lg border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-3 space-y-1">
-          <div className="font-semibold">Hồ sơ Beta (3B / 7B-beta)</div>
-          <div className="text-sm font-semibold pt-0.5">QLoRA r=16 · Chuẩn 4 mục</div>
-          <p className="sub text-xs">VietLaw 3B - beta &amp; VietLaw 7B - beta phục vụ đối chứng nhanh.</p>
+          <div className="font-semibold">Mô hình mở rộng (Beta)</div>
+          <div className="text-xl font-bold">{activeBetaCount} mô hình</div>
+          <p className="sub text-xs">VietLaw 3B - beta &amp; 7B - beta · Chuẩn 4 mục đối chứng</p>
         </div>
       </div>
 

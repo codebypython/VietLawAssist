@@ -1043,6 +1043,8 @@ def register_ops_routes(
         dash["actor"] = actor
         dash["feedback_summary"] = _safe_feedback_summary()
         dash["benchmark"] = _BENCHMARK_SUMMARY
+        if PERM_MANAGE_CONFIG in perms or PERM_VIEW_ANALYTICS in perms:
+            dash["google_oauth_status"] = GoogleOAuthConfig.from_env().public_diagnostics()
         if PERM_MANAGE_ALL_MODELS not in perms and PERM_VIEW_ANALYTICS not in perms:
             dash["custom_models"] = [
                 m for m in dash.get("custom_models", [])

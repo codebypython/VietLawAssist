@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Activity, Flame, PauseCircle, PlayCircle, Sparkles, Zap } from "lucide-react";
-import type { GpuStatus, OpsConfig } from "@/api/ops";
+import type { GoogleOAuthDiagnostics, GpuStatus, OpsConfig } from "@/api/ops";
 import {
   CONFIG_FIELD_RULES,
   type ConfigValidationResult,
@@ -10,6 +10,7 @@ import { formatCountdown, workerStateLabel } from "./AdminHelpers";
 
 interface AdminGpuAndConfigSectionProps {
   gpu?: GpuStatus;
+  googleOAuthStatus?: GoogleOAuthDiagnostics;
   cfgDraft: Partial<OpsConfig>;
   setCfgDraft: Dispatch<SetStateAction<Partial<OpsConfig>>>;
   demoMins: number;
@@ -24,6 +25,7 @@ interface AdminGpuAndConfigSectionProps {
 
 export function AdminGpuAndConfigSection({
   gpu,
+  googleOAuthStatus,
   cfgDraft,
   setCfgDraft,
   demoMins,
@@ -202,6 +204,20 @@ export function AdminGpuAndConfigSection({
             />
             <span>Cho phép đăng nhập / đăng ký bằng Google OAuth</span>
           </label>
+          {googleOAuthStatus && (
+            <div className="pl-6 text-xs">
+              {googleOAuthStatus.configured ? (
+                <span className="tone-emerald">
+                  Cấu hình Google OAuth hợp lệ ({googleOAuthStatus.client_id_preview})
+                </span>
+              ) : (
+                <span className="tone-burgundy">
+                  {googleOAuthStatus.issue_vi || "Google OAuth chưa cấu hình hợp lệ."}
+                  {googleOAuthStatus.client_id_preview ? ` (${googleOAuthStatus.client_id_preview})` : ""}
+                </span>
+              )}
+            </div>
+          )}
           <label className="flex items-center gap-2">
             <input
               type="checkbox"

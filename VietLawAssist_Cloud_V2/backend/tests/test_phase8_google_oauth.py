@@ -323,3 +323,39 @@ def test_google_set_initial_password_delete_cleanup_and_access_denied(tmp_path: 
         assert r_denied.status_code == 302
         assert r_denied.headers["location"] == "/?auth_error=access_denied"
         assert client.cookies.get(OAUTH_STATE_COOKIE) in (None, "")
+
+
+def test_google_oauth_config_hardening_and_public_diagnostics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Quote stripping works cleanly
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", ' "12345-abc.apps.googleusercontent.com" ')
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", " 'secret-val-xyz' ")
+    monkeypatch.setenv("GOOGLE_REDIRECT_URI", "https://kien1152005--vietlaw.us-east.modal.run/api/v1/auth/google/callback")
+    cfg = GoogleOAuthConfig.from_env()
+    assert cfg.client_id == "12345-abc.apps.googleusercontent.com"
+    assert cfg.client_secret == "secret-val-xyz"
+    assert cfg.is_configured is True
+    diag = cfg.public_diagnostics()
+    assert diag["configured"] is True
+    assert diag["has_client_secret"] is True
+    assert "secret-val-xyz" not in json.dumps(diag)
+
+    # Malformed client_id disables Google OAuth cleanly
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "your_placeholder_client_id")
+    bad_cfg = GoogleOAuthConfig.from_env()
+    assert bad_cfg.client_id_format_valid is False
+    assert bad_cfg.is_configured is False
+    assert bad_cfg.public_diagnostics()["issue_vi"] is not None
+
+    app, ops = _build_app(tmp_path)
+    with TestClient(app, base_url="http://testserver") as client:
+        assert client.get("/api/v1/auth/me").json()["google_oauth_enabled"] is False
+        # Admin dashboard exposes safe diagnostics without leaking secret
+        r_adm = client.post(
+            "/api/v1/admin/login",
+            json={"password": "super_secret_admin_123"},
+            headers={"Origin": "http://testserver"},
+        )
+        assert r_adm.status_code == 200
+        dash = client.get("/api/v1/admin/dashboard").json()
+        assert dash["google_oauth_status"]["configured"] is False
+        assert "secret-val-xyz" not in json.dumps(dash["google_oauth_status"])

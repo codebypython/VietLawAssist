@@ -89,7 +89,7 @@ export default function AccountSecurityModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-md space-y-4">
+      <DialogContent className="max-w-lg space-y-4">
         <div className="space-y-1">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <UserCircle size={18} /> Tài khoản của tôi
@@ -99,7 +99,7 @@ export default function AccountSecurityModal({
           </DialogDescription>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] p-3 text-xs">
+        <div className="admin-inset border-0 grid grid-cols-2 gap-x-4 gap-y-2.5 p-3.5 text-xs">
           <div>
             <div className="opacity-70">Tên tài khoản</div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-semibold">
@@ -122,10 +122,10 @@ export default function AccountSecurityModal({
           </div>
           <div>
             <div className="opacity-70">Gói dịch vụ</div>
-            <div className="mt-0.5 font-semibold">
-              {planLabel(user?.plan)}
-              {expiresText ? ` (hết hạn ${expiresText})` : ""}
-            </div>
+            <div className="mt-0.5 font-semibold">{planLabel(user?.plan)}</div>
+            {expiresText && (
+              <div className="mt-0.5 text-[11px] text-[var(--sub)]">Hiệu lực đến {expiresText}</div>
+            )}
           </div>
           <div>
             <div className="opacity-70">Số dư hiện tại</div>
@@ -136,18 +136,17 @@ export default function AccountSecurityModal({
               <ShieldCheck size={13} /> Trạng thái phiên: Đang hoạt động
             </div>
             <p className="mt-0.5 opacity-75">
-              {expiresText ? `Gói hiện tại có hiệu lực đến ${expiresText}. ` : ""}
               Khi phiên đăng nhập trên trình duyệt hết hạn, hãy đăng nhập lại để khôi phục quyền truy cập và ví lượt.
             </p>
           </div>
         </div>
 
         {hasPortalRole && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--rail)] px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-3 border-y border-[var(--line)] py-3 text-xs">
             <span>Tài khoản của bạn có quyền truy cập Trang Quản trị &amp; Nghiên cứu.</span>
             <button
               type="button"
-              className="soft small shrink-0"
+              className="inline-flex shrink-0 items-center rounded-lg border border-[var(--blue)] bg-[var(--paper)] px-3 py-1.5 text-xs font-semibold text-[var(--blue)] transition-colors hover:bg-[var(--soft)]"
               onClick={() => {
                 onClose();
                 onOpenPortal();
