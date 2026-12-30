@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Activity, Flame, PauseCircle, PlayCircle, Sparkles, Zap } from "lucide-react";
-import type { GoogleOAuthDiagnostics, GpuStatus, OpsConfig } from "@/api/ops";
+import type { EmailSmtpDiagnostics, GoogleOAuthDiagnostics, GpuStatus, OpsConfig } from "@/api/ops";
 import {
   CONFIG_FIELD_RULES,
   type ConfigValidationResult,
@@ -11,6 +11,7 @@ import { formatCountdown, workerStateLabel } from "./AdminHelpers";
 interface AdminGpuAndConfigSectionProps {
   gpu?: GpuStatus;
   googleOAuthStatus?: GoogleOAuthDiagnostics;
+  emailSmtpStatus?: EmailSmtpDiagnostics;
   cfgDraft: Partial<OpsConfig>;
   setCfgDraft: Dispatch<SetStateAction<Partial<OpsConfig>>>;
   demoMins: number;
@@ -26,6 +27,7 @@ interface AdminGpuAndConfigSectionProps {
 export function AdminGpuAndConfigSection({
   gpu,
   googleOAuthStatus,
+  emailSmtpStatus,
   cfgDraft,
   setCfgDraft,
   demoMins,
@@ -214,6 +216,19 @@ export function AdminGpuAndConfigSection({
                 <span className="tone-burgundy">
                   {googleOAuthStatus.issue_vi || "Google OAuth chưa cấu hình hợp lệ."}
                   {googleOAuthStatus.client_id_preview ? ` (${googleOAuthStatus.client_id_preview})` : ""}
+                </span>
+              )}
+            </div>
+          )}
+          {emailSmtpStatus && (
+            <div className="pl-6 text-xs">
+              {emailSmtpStatus.configured ? (
+                <span className="tone-emerald">
+                  Cổng gửi email OTP ({emailSmtpStatus.provider === "resend" ? "Resend API" : "SMTP"}): {emailSmtpStatus.sender_preview}
+                </span>
+              ) : (
+                <span className="text-[var(--sub)]">
+                  {emailSmtpStatus.issue_vi || "Chưa cấu hình cổng gửi email OTP."}
                 </span>
               )}
             </div>

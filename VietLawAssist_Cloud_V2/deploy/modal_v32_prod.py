@@ -30,6 +30,7 @@ ADMIN_SECRET_NAME = "vietlaw-admin-secret"
 SESSION_SECRET_NAME = "vietlaw-session-secret"
 GOOGLE_OAUTH_SECRET_NAME = "vietlaw-google-oauth"
 SEPAY_BILLING_SECRET_NAME = "vietlaw-sepay-billing"
+EMAIL_SMTP_SECRET_NAME = "vietlaw-email-smtp"
 BASE_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
 MODEL_14B_NAME = "vietlaw-m5-14b"
 AWQ_14B_PATH = "/vol/checkpoints/m5_14b_awq"
@@ -498,6 +499,7 @@ if _MODAL_AVAILABLE:
             modal.Secret.from_name(SESSION_SECRET_NAME),
             modal.Secret.from_name(GOOGLE_OAUTH_SECRET_NAME),
             *_optional_secret(SEPAY_BILLING_SECRET_NAME),
+            *_optional_secret(EMAIL_SMTP_SECRET_NAME),
         ],
     )
     @modal.concurrent(max_inputs=32)

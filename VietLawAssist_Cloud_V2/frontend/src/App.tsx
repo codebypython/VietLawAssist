@@ -520,8 +520,10 @@ function Shell() {
           <AccountSecurityModal
             open={securityOpen}
             user={opsState.user ?? null}
+            emailVerificationEnabled={Boolean(opsState.email_verification_enabled)}
             onClose={() => setSecurityOpen(false)}
             onPasswordChanged={(u) => handleAuthenticated(u, "refresh")}
+            onUserUpdated={(u) => handleAuthenticated(u, "refresh")}
             onLoggedOutAll={() => refreshOps()}
             onOpenPortal={() => go("/quan-tri-vl")}
           />

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { KeyRound, LogOut, ShieldCheck, UserCircle } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { KeyRound, LogOut, Mail, ShieldCheck, UserCircle } from "lucide-react";
 import { opsApi, type OpsUser } from "@/api/ops";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { planLabel, roleLabel } from "@/lib/displayLabels";
@@ -8,8 +8,10 @@ import { evaluatePasswordStrength } from "@/lib/passwordStrength";
 interface AccountSecurityModalProps {
   open: boolean;
   user: OpsUser | null;
+  emailVerificationEnabled?: boolean;
   onClose: () => void;
   onPasswordChanged: (user: OpsUser) => void;
+  onUserUpdated?: (user: OpsUser) => void;
   onLoggedOutAll: () => void;
   onOpenPortal: () => void;
 }
@@ -17,8 +19,10 @@ interface AccountSecurityModalProps {
 export default function AccountSecurityModal({
   open,
   user,
+  emailVerificationEnabled = false,
   onClose,
   onPasswordChanged,
+  onUserUpdated,
   onLoggedOutAll,
   onOpenPortal,
 }: AccountSecurityModalProps) {
@@ -30,13 +34,104 @@ export default function AccountSecurityModal({
   const [busy, setBusy] = useState(false);
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
+  const [emailCooldown, setEmailCooldown] = useState(0);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
+
+  useEffect(() => {
+    if (!open) {
+      setEmailOpen(false);
+      setEmailError("");
+      setEmailNotice("");
+      setEmailPassword("");
+      setOtpInput("");
+      return;
+    }
+    if (user?.pending_email) {
+      setOtpSentEmail(user.pending_email);
+      setEmailInput(user.pending_email);
+      setEmailOpen(true);
+    } else {
+      setOtpSentEmail(null);
+      setEmailInput(user?.email ?? "");
+    }
+  }, [open, user?.pending_email, user?.email]);
+
+  useEffect(() => {
+    if (emailCooldown <= 0) return;
+    const t = window.setInterval(() => setEmailCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearInterval(t);
+  }, [emailCooldown]);
+
   const role = user?.role ?? "student";
   const hasPortalRole = role === "reviewer" || role === "team_member" || role === "super_admin";
   const hasLocalPassword = user?.has_password !== false;
   const isGoogleUser = user?.auth_provider === "google";
+  const isEmailVerified = Boolean(user?.email_verified) || (isGoogleUser && Boolean(user?.email));
+  const activePendingEmail = otpSentEmail || user?.pending_email || null;
   const expiresText = user?.plan_expires_iso
     ? user.plan_expires_iso.slice(0, 10).split("-").reverse().join("/")
     : null;
+
+  async function handleRequestEmailCode(e?: FormEvent) {
+    if (e) e.preventDefault();
+    const targetEmail = (emailInput || activePendingEmail || "").trim().toLowerCase();
+    setEmailError("");
+    setEmailNotice("");
+    if (!targetEmail || !targetEmail.includes("@")) {
+      setEmailError("Vui lòng nhập địa chỉ email hợp lệ.");
+      return;
+    }
+    if (isEmailVerified && hasLocalPassword && !emailPassword) {
+      setEmailError("Vui lòng nhập mật khẩu hiện tại để đổi email đã xác thực.");
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const res = await opsApi.requestEmailCode(
+        targetEmail,
+        isEmailVerified && hasLocalPassword ? emailPassword : null,
+      );
+      setOtpSentEmail(res.pending_email);
+      setEmailCooldown(res.cooldown_sec || 60);
+      setEmailNotice(`Đã gửi mã OTP 6 số tới ${res.pending_email} (hiệu lực 10 phút).`);
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : "Không thể gửi mã xác thực email.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function handleVerifyEmailCode(e: FormEvent) {
+    e.preventDefault();
+    setEmailError("");
+    setEmailNotice("");
+    const code = otpInput.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setEmailError("Mã OTP phải gồm đúng 6 chữ số.");
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const res = await opsApi.verifyEmailCode(code);
+      setOtpInput("");
+      setEmailPassword("");
+      setOtpSentEmail(null);
+      setEmailOpen(false);
+      setEmailNotice("Đã cập nhật và xác thực email thành công.");
+      (onUserUpdated ?? onPasswordChanged)(res.user);
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : "Xác thực mã OTP thất bại.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
 
   async function handleChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -130,6 +225,121 @@ export default function AccountSecurityModal({
           <div>
             <div className="opacity-70">Số dư hiện tại</div>
             <div className="mt-0.5 font-semibold">{user?.credits ?? 0} lượt hỏi</div>
+          </div>
+          <div className="col-span-2 border-t border-[var(--line)] pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="opacity-70">Email xác thực: </span>
+                {user?.email ? (
+                  <>
+                    <strong className="break-all">{user.email}</strong>{" "}
+                    <span className={isEmailVerified ? "tone-emerald" : "tone-bronze"}>
+                      · {isEmailVerified ? "Đã xác thực" : "Chưa xác thực"}
+                    </span>
+                  </>
+                ) : activePendingEmail ? (
+                  <span className="tone-bronze">Đang chờ OTP: {activePendingEmail}</span>
+                ) : (
+                  <span className="text-[var(--sub)]">Chưa liên kết</span>
+                )}
+              </div>
+              {!isGoogleUser && (
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold text-[var(--blue)] hover:underline"
+                  onClick={() => {
+                    setEmailOpen((v) => !v);
+                    setEmailError("");
+                    setEmailNotice("");
+                  }}
+                >
+                  {emailOpen
+                    ? "Thu gọn"
+                    : activePendingEmail
+                      ? "Nhập mã OTP"
+                      : isEmailVerified
+                        ? "Đổi email"
+                        : "Thêm & xác thực"}
+                </button>
+              )}
+            </div>
+
+            {emailOpen && !isGoogleUser && (
+              <div className="mt-2.5 space-y-2 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-2.5">
+                {!emailVerificationEnabled && (
+                  <p className="text-[11px] text-[var(--sub)]">
+                    Máy chủ chưa kích hoạt cổng gửi email xác thực (SMTP/Resend).
+                  </p>
+                )}
+                <form onSubmit={(e) => void handleRequestEmailCode(e)} className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Mail size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--sub)]" />
+                      <input
+                        type="email"
+                        required
+                        className="field pl-8 py-1.5 text-xs"
+                        placeholder="Nhập email cần xác thực (vd: ten@gmail.com)"
+                        value={emailInput}
+                        disabled={emailBusy}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="soft small shrink-0"
+                      disabled={emailBusy || !emailVerificationEnabled || emailCooldown > 0}
+                    >
+                      {emailCooldown > 0
+                        ? `Gửi lại (${emailCooldown}s)`
+                        : activePendingEmail
+                          ? "Gửi lại mã"
+                          : "Gửi mã 6 số"}
+                    </button>
+                  </div>
+                  {isEmailVerified && hasLocalPassword && (
+                    <input
+                      type="password"
+                      className="field py-1.5 text-xs"
+                      placeholder="Mật khẩu hiện tại (bắt buộc khi đổi email đã xác thực)"
+                      value={emailPassword}
+                      disabled={emailBusy}
+                      onChange={(e) => setEmailPassword(e.target.value)}
+                    />
+                  )}
+                </form>
+
+                {activePendingEmail && (
+                  <form onSubmit={(e) => void handleVerifyEmailCode(e)} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      pattern="\d{6}"
+                      className="field flex-1 py-1.5 text-xs font-mono tracking-widest"
+                      placeholder="Nhập mã OTP 6 số"
+                      value={otpInput}
+                      disabled={emailBusy}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D+/g, "").slice(0, 6))}
+                    />
+                    <button type="submit" className="primary small shrink-0" disabled={emailBusy || otpInput.length !== 6}>
+                      {emailBusy ? "Đang kiểm tra…" : "Xác nhận"}
+                    </button>
+                  </form>
+                )}
+
+                {emailError && (
+                  <p className="text-[11px] tone-burgundy" role="alert">
+                    {emailError}
+                  </p>
+                )}
+                {emailNotice && (
+                  <p className="text-[11px] tone-emerald" role="status">
+                    {emailNotice}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <div className="col-span-2 border-t border-[var(--line)] pt-2">
             <div className="flex items-center gap-1.5 font-medium tone-emerald">

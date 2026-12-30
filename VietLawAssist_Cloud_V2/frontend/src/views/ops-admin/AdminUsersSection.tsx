@@ -189,7 +189,14 @@ export function AdminUsersSection({
                     <span className={u.auth_provider === "google" ? "tone-navy" : "text-[var(--sub)]"}>
                       {u.auth_provider === "google" ? "Google" : "Nội bộ"}
                     </span>
-                    {u.email && <span className="max-w-[180px] truncate text-[var(--sub)]">· {u.email}</span>}
+                    {u.email && (
+                      <span className="max-w-[180px] truncate text-[var(--sub)]">
+                        · {u.email}
+                        {(u.email_verified || u.auth_provider === "google") && (
+                          <span className="ml-1 tone-emerald" title="Email đã xác thực">✓</span>
+                        )}
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="py-2.5 pr-3 align-middle">
@@ -443,6 +450,15 @@ export function AdminUsersSection({
           <div className="grid gap-2 md:grid-cols-4">
             <div>Tạo lúc: <strong>{detailUser.created_at ?? "—"}</strong></div>
             <div>Hoạt động cuối: <strong>{detailUser.last_active_at ?? "—"}</strong></div>
+            <div>
+              Email:{" "}
+              <strong>{detailUser.email ?? "Chưa liên kết"}</strong>{" "}
+              {detailUser.email && (
+                <span className={detailUser.email_verified || detailUser.auth_provider === "google" ? "tone-emerald" : "text-[var(--sub)]"}>
+                  ({detailUser.email_verified || detailUser.auth_provider === "google" ? "Đã xác thực" : "Chưa xác thực"})
+                </span>
+              )}
+            </div>
             <div>Hết hạn gói: <strong>{detailUser.plan_expires_iso ?? "Không giới hạn"}</strong></div>
             <div>Tổng lượt đã dùng: <strong>{detailUser.total_used}</strong></div>
             <div>

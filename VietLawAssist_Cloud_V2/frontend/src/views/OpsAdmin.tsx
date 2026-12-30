@@ -556,6 +556,7 @@ export default function OpsAdmin({
         <AdminGpuAndConfigSection
           gpu={data?.gpu}
           googleOAuthStatus={data?.google_oauth_status}
+          emailSmtpStatus={data?.email_smtp_status}
           cfgDraft={cfgDraft}
           setCfgDraft={setCfgDraft}
           demoMins={demoMins}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
 import re
@@ -57,6 +58,16 @@ from .security import (
 )
 from .storage import AtomicKVStore
 from ..model_registry import RegisteredModelSpec
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_verified_email(raw: Any) -> str:
+    val = str(raw or "").strip().lower()
+    if not val or len(val) > 254 or any(ch in val for ch in ("\x00", "\r", "\n")) or not _EMAIL_RE.match(val):
+        raise OpsError(422, "invalid_email", "Địa chỉ email không hợp lệ.")
+    return val
 
 
 class OpsStore:
@@ -402,10 +413,23 @@ class OpsStore:
             else None
         )
         caps = self.get_plan_catalog().get(plan, self.get_plan_catalog()[PLAN_FREE])
+        uname = str(rec["username"]).lower()
+        provider = str(rec.get("auth_provider") or "local")
+        email_val = rec.get("email") or None
+        is_verified = bool(rec.get("email_verified", False)) or (provider == "google" and bool(email_val))
+        pending_email: Optional[str] = None
+        otp_rec = self._get(self._stats, f"email_otp:{uname}", None)
+        if isinstance(otp_rec, dict) and float(otp_rec.get("exp") or 0.0) > time.time():
+            pe = str(otp_rec.get("pending_email") or "").strip().lower()
+            if pe:
+                pending_email = pe
         return {
             "username": rec["username"],
-            "auth_provider": str(rec.get("auth_provider") or "local"),
-            "email": rec.get("email") or None,
+            "auth_provider": provider,
+            "email": email_val,
+            "email_verified": is_verified,
+            "email_verified_at": rec.get("email_verified_at") or None,
+            "pending_email": pending_email,
             "has_password": bool(rec.get("has_password", bool(rec.get("password_hash")))),
             "role": role,
             "permissions": self._effective_permissions(rec),
@@ -619,13 +643,19 @@ class OpsStore:
                     def _touch(cur: Any) -> Dict[str, Any]:
                         if cur is None:
                             raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
-                        cur["last_active_at"] = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+                        now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+                        cur["last_active_at"] = now_iso
                         cur["email"] = clean_email
+                        cur["email_verified"] = True
+                        if not cur.get("email_verified_at"):
+                            cur["email_verified_at"] = now_iso
                         cur["auth_provider"] = str(cur.get("auth_provider") or "google")
                         cur["google_sub"] = sub
                         return cur
 
                     updated = self._kv.atomic_update(self._users, "users", uname, _touch)
+                    with self._kv.key_lock("stats", f"email_owner:{clean_email}"):
+                        self._set(self._stats, f"email_owner:{clean_email}", uname)
                     return self._public_user(updated), False
 
             cfg = self.get_config()
@@ -684,6 +714,8 @@ class OpsStore:
                         auth_provider="google",
                         google_sub=sub,
                         email=clean_email,
+                        email_verified=True,
+                        email_verified_at=now_iso,
                         has_password=False,
                         role=ROLE_STUDENT,
                         permissions=[],
@@ -740,6 +772,205 @@ class OpsStore:
 
         updated = self._kv.atomic_update(self._users, "users", uname, _mutate)
         return self._public_user(updated)
+
+    def _find_verified_email_owner(self, clean_email: str) -> Optional[str]:
+        eo_key = f"email_owner:{clean_email}"
+        owner = str(self._get(self._stats, eo_key, "") or "").strip().lower()
+        if owner:
+            rec = self._get(self._users, owner, None)
+            if isinstance(rec, dict) and str(rec.get("email") or "").strip().lower() == clean_email:
+                is_v = bool(rec.get("email_verified", False)) or (str(rec.get("auth_provider") or "local") == "google")
+                if is_v:
+                    return owner
+        for k in self._keys(self._users):
+            rec = self._get(self._users, k, None)
+            if not isinstance(rec, dict):
+                continue
+            if str(rec.get("email") or "").strip().lower() == clean_email:
+                is_v = bool(rec.get("email_verified", False)) or (str(rec.get("auth_provider") or "local") == "google")
+                if is_v:
+                    return str(rec.get("username") or k).strip().lower()
+        return None
+
+    def _hash_email_otp(self, uname: str, clean_email: str, otp: str) -> str:
+        msg = f"email_otp:v1:{uname}:{clean_email}:{otp}".encode("utf-8")
+        return hmac.new(self._signing_secret, msg, hashlib.sha256).hexdigest()
+
+    def request_email_verification(
+        self,
+        username: str,
+        new_email: str,
+        *,
+        current_password: Optional[str] = None,
+        ip: str = "unknown",
+        now_ts: Optional[float] = None,
+    ) -> Tuple[str, Dict[str, Any]]:
+        uname = (username or "").strip().lower()
+        clean_email = _normalize_verified_email(new_email)
+        now = float(now_ts) if now_ts is not None else time.time()
+
+        rec = self._get(self._users, uname, None)
+        if not isinstance(rec, dict):
+            raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+        if rec.get("locked"):
+            raise OpsError(403, "account_locked", "Tài khoản này đã bị khóa.")
+
+        provider = str(rec.get("auth_provider") or "local")
+        if provider == "google":
+            raise OpsError(400, "google_email_managed", "Tài khoản Google sử dụng email từ Google và không thể đổi tại đây.")
+
+        cur_email = str(rec.get("email") or "").strip().lower()
+        is_verified = bool(rec.get("email_verified", False))
+        if is_verified and cur_email == clean_email:
+            raise OpsError(400, "email_already_verified", "Email này đã được xác thực trên tài khoản của bạn.")
+
+        has_pw = bool(rec.get("has_password", bool(rec.get("password_hash"))))
+        if is_verified and has_pw:
+            pw = current_password or ""
+            if not pw or not verify_password(pw, str(rec.get("password_hash") or "")):
+                raise OpsError(401, "invalid_password", "Mật khẩu hiện tại không đúng. Vui lòng nhập mật khẩu để đổi email đã xác thực.")
+
+        owner = self._find_verified_email_owner(clean_email)
+        if owner and owner != uname:
+            raise OpsError(409, "email_in_use", "Email này đã được xác thực và gắn với một tài khoản khác.")
+
+        otp_key = f"email_otp:{uname}"
+        with self._kv.key_lock("stats", otp_key):
+            prev = self._get(self._stats, otp_key, None)
+            if isinstance(prev, dict):
+                last_sent = float(prev.get("last_sent_ts") or 0.0)
+                if now - last_sent < 60.0:
+                    wait_s = max(1, int(round(60.0 - (now - last_sent))))
+                    raise OpsError(429, "otp_cooldown", f"Vui lòng đợi {wait_s} giây trước khi yêu cầu gửi lại mã OTP.")
+
+            with self._kv.key_lock("stats", f"email_otp_hits:u:{uname}"):
+                u_hits = [float(t) for t in (self._get(self._stats, f"email_otp_hits:u:{uname}", []) or []) if now - float(t) < 3600.0]
+                if len(u_hits) >= 5:
+                    raise OpsError(429, "otp_rate_limited", "Bạn đã gửi quá 5 yêu cầu mã OTP trong 1 giờ. Vui lòng thử lại sau.")
+                u_hits.append(now)
+                self._set(self._stats, f"email_otp_hits:u:{uname}", u_hits)
+
+            if ip and ip != "unknown":
+                with self._kv.key_lock("stats", f"email_otp_hits:ip:{ip}"):
+                    ip_hits = [float(t) for t in (self._get(self._stats, f"email_otp_hits:ip:{ip}", []) or []) if now - float(t) < 3600.0]
+                    if len(ip_hits) >= 10:
+                        raise OpsError(429, "otp_rate_limited", "Quá nhiều yêu cầu gửi mã OTP từ địa chỉ mạng này. Vui lòng thử lại sau.")
+                    ip_hits.append(now)
+                    self._set(self._stats, f"email_otp_hits:ip:{ip}", ip_hits)
+
+            otp = f"{secrets.randbelow(1_000_000):06d}"
+            self._set(
+                self._stats,
+                otp_key,
+                {
+                    "pending_email": clean_email,
+                    "otp_hash": self._hash_email_otp(uname, clean_email, otp),
+                    "exp": now + 600.0,
+                    "last_sent_ts": now,
+                    "attempts": 0,
+                    "max_attempts": 5,
+                },
+            )
+        return otp, {"pending_email": clean_email, "expires_in_sec": 600, "cooldown_sec": 60}
+
+    def clear_pending_email_otp(self, username: str) -> None:
+        uname = (username or "").strip().lower()
+        with self._kv.key_lock("stats", f"email_otp:{uname}"):
+            try:
+                del self._stats[f"email_otp:{uname}"]
+            except KeyError:
+                pass
+
+    def confirm_email_verification(
+        self,
+        username: str,
+        otp: str,
+        *,
+        now_ts: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        uname = (username or "").strip().lower()
+        code = (otp or "").strip()
+        if not re.match(r"^\d{6}$", code):
+            raise OpsError(422, "invalid_otp", "Mã OTP phải gồm đúng 6 chữ số.")
+        now = float(now_ts) if now_ts is not None else time.time()
+
+        otp_key = f"email_otp:{uname}"
+        with self._kv.key_lock("stats", otp_key):
+            rec_otp = self._get(self._stats, otp_key, None)
+            if not isinstance(rec_otp, dict) or float(rec_otp.get("exp") or 0.0) < now:
+                try:
+                    del self._stats[otp_key]
+                except KeyError:
+                    pass
+                raise OpsError(400, "otp_expired", "Mã OTP không tồn tại hoặc đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.")
+
+            attempts = int(rec_otp.get("attempts") or 0)
+            max_attempts = int(rec_otp.get("max_attempts") or 5)
+            if attempts >= max_attempts:
+                try:
+                    del self._stats[otp_key]
+                except KeyError:
+                    pass
+                raise OpsError(429, "otp_too_many_attempts", "Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi mã mới.")
+
+            pending_email = str(rec_otp.get("pending_email") or "").strip().lower()
+            expected_hash = str(rec_otp.get("otp_hash") or "")
+            actual_hash = self._hash_email_otp(uname, pending_email, code)
+            if not expected_hash or not hmac.compare_digest(actual_hash, expected_hash):
+                attempts += 1
+                if attempts >= max_attempts:
+                    try:
+                        del self._stats[otp_key]
+                    except KeyError:
+                        pass
+                    raise OpsError(429, "otp_too_many_attempts", "Bạn đã nhập sai mã OTP 5 lần. Mã hiện tại đã bị hủy, vui lòng gửi lại mã mới.")
+                rec_otp["attempts"] = attempts
+                self._set(self._stats, otp_key, rec_otp)
+                rem = max_attempts - attempts
+                raise OpsError(400, "invalid_otp", f"Mã OTP không đúng (còn {rem} lần thử).")
+
+            with self._kv.key_lock("stats", f"email_owner:{pending_email}"):
+                owner = self._find_verified_email_owner(pending_email)
+                if owner and owner != uname:
+                    raise OpsError(409, "email_in_use", "Email này vừa được xác thực trên một tài khoản khác.")
+
+                old_email_captured = ""
+
+                def _mutate_user(cur: Any) -> Dict[str, Any]:
+                    nonlocal old_email_captured
+                    if cur is None:
+                        raise OpsError(404, "user_not_found", f"Không tìm thấy tài khoản '{uname}'.")
+                    old_email_captured = str(cur.get("email") or "").strip().lower()
+                    now_iso = datetime.now(tz=VN_TZ).isoformat(timespec="seconds")
+                    cur["email"] = pending_email
+                    cur["email_verified"] = True
+                    cur["email_verified_at"] = now_iso
+                    txns = list(cur.get("transactions") or [])
+                    txns.append({
+                        "ts": now_iso,
+                        "delta": 0,
+                        "balance_after": int(cur.get("credits", 0)),
+                        "actor": uname,
+                        "note": "Xác thực email thành công",
+                    })
+                    cur["transactions"] = txns[-30:]
+                    return cur
+
+                updated = self._kv.atomic_update(self._users, "users", uname, _mutate_user)
+                self._set(self._stats, f"email_owner:{pending_email}", uname)
+                if old_email_captured and old_email_captured != pending_email:
+                    old_eo_key = f"email_owner:{old_email_captured}"
+                    if str(self._get(self._stats, old_eo_key, "") or "").strip().lower() == uname:
+                        try:
+                            del self._stats[old_eo_key]
+                        except KeyError:
+                            pass
+
+            try:
+                del self._stats[otp_key]
+            except KeyError:
+                pass
+            return self._public_user(updated)
 
     def revoke_user_sessions(
         self, username: str, *, actor: str = "user", note: str = "Đăng xuất mọi thiết bị"
@@ -1108,6 +1339,7 @@ class OpsStore:
             prev_plan = str(record.get("plan") or PLAN_FREE)
             prev_credits = int(record.get("credits", 0))
             google_sub = str(record.get("google_sub") or "").strip()
+            old_email = str(record.get("email") or "").strip().lower()
             try:
                 del self._users[uname]
             except KeyError as exc:
@@ -1122,6 +1354,19 @@ class OpsStore:
                     del self._stats[sub_key]
                 except KeyError:
                     pass
+        if old_email:
+            eo_key = f"email_owner:{old_email}"
+            with self._kv.key_lock("stats", eo_key):
+                if str(self._get(self._stats, eo_key, "") or "").strip().lower() == uname:
+                    try:
+                        del self._stats[eo_key]
+                    except KeyError:
+                        pass
+        with self._kv.key_lock("stats", f"email_otp:{uname}"):
+            try:
+                del self._stats[f"email_otp:{uname}"]
+            except KeyError:
+                pass
 
         # Clean up durable session ownership entries for this user
         try:

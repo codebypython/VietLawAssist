@@ -83,6 +83,9 @@ export interface OpsUser {
   username: string;
   auth_provider?: "local" | "google";
   email?: string | null;
+  email_verified?: boolean;
+  email_verified_at?: string | null;
+  pending_email?: string | null;
   has_password?: boolean;
   role?: RoleId;
   permissions?: string[];
@@ -129,6 +132,7 @@ export interface AuthMeResponse {
   allow_self_register: boolean;
   google_oauth_enabled?: boolean;
   google_oauth_configured?: boolean;
+  email_verification_enabled?: boolean;
   billing?: BillingPublicConfig;
   order_expiry_minutes?: number;
   allow_demo_seed?: boolean;
@@ -315,6 +319,15 @@ export interface GoogleOAuthDiagnostics {
   issue_vi?: string | null;
 }
 
+export interface EmailSmtpDiagnostics {
+  configured: boolean;
+  provider: "smtp" | "resend" | "none";
+  sender_preview: string;
+  smtp_host: string;
+  smtp_port: number | null;
+  issue_vi?: string | null;
+}
+
 export interface AdminDashboardData {
   actor?: PortalActor;
   config: OpsConfig;
@@ -329,6 +342,7 @@ export interface AdminDashboardData {
   feedback_summary?: { total: number; positive: number; negative: number };
   benchmark?: Record<string, unknown>;
   google_oauth_status?: GoogleOAuthDiagnostics;
+  email_smtp_status?: EmailSmtpDiagnostics;
   recent_errors: Array<{
     ts: string;
     status: number;
@@ -428,6 +442,21 @@ export const opsApi = {
     return opsFetch<{ ok: boolean; user: OpsUser }>("/api/v1/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),
+    });
+  },
+  requestEmailCode(email: string, current_password?: string | null) {
+    return opsFetch<{ ok: boolean; pending_email: string; expires_in_sec: number; cooldown_sec: number }>(
+      "/api/v1/auth/email/request-code",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, ...(current_password ? { current_password } : {}) }),
+      },
+    );
+  },
+  verifyEmailCode(otp: string) {
+    return opsFetch<{ ok: boolean; user: OpsUser }>("/api/v1/auth/email/verify-code", {
+      method: "POST",
+      body: JSON.stringify({ otp }),
     });
   },
   warmup(modelType?: string) {

@@ -15,6 +15,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from starlette.responses import JSONResponse, RedirectResponse
 
 from .model_registry import validate_safe_model_url
+from .ops.email_sender import (
+    EmailDeliveryError,
+    EmailSenderConfig,
+    send_email_verification_otp_async,
+)
 from .ops.google_oauth import (
     OAUTH_STATE_COOKIE,
     GoogleOAuthConfig,
@@ -92,6 +97,19 @@ class ChangePasswordBody(BaseModel):
     @classmethod
     def _v_new_pw(cls, v: Any) -> str:
         return _check_non_blank_password(v, min_len=6, max_len=128)
+
+
+class RequestEmailCodeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., min_length=3, max_length=254)
+    current_password: Optional[str] = Field(default=None, max_length=128)
+
+
+class VerifyEmailCodeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp: str = Field(..., min_length=6, max_length=6)
 
 
 class SetUserRoleBody(BaseModel):
@@ -590,6 +608,7 @@ def register_ops_routes(
             builtin_backends=getattr(fastapi_app.state, "model_backends", None),
         )
         g_cfg = GoogleOAuthConfig.from_env()
+        e_cfg = EmailSenderConfig.from_env()
         sepay_cfg = SePayConfig.from_env()
         return {
             "ops_enabled": True,
@@ -607,6 +626,7 @@ def register_ops_routes(
             "allow_self_register": bool(cfg.get("allow_self_register", True)),
             "google_oauth_enabled": bool(cfg.get("allow_google_login", True)) and g_cfg.is_configured,
             "google_oauth_configured": g_cfg.is_configured,
+            "email_verification_enabled": e_cfg.is_configured or (getattr(fastapi_app.state, "email_otp_sender", None) is not None),
             "billing": sepay_cfg.public_bank_info(),
             "order_expiry_minutes": int(cfg.get("order_expiry_minutes", 15)),
             "signup_bonus_credits": int(cfg.get("signup_bonus_credits", 5)),
@@ -759,6 +779,69 @@ def register_ops_routes(
             _raise_ops(exc)
         tok = ops_store.sign_user_token(updated["username"])
         response.set_cookie(USER_COOKIE, tok, **_cookie_kwargs(request, 86400 * 7))
+        return {"ok": True, "user": updated}
+
+    @fastapi_app.post("/api/v1/auth/email/request-code", tags=["OpsAuth"])
+    async def auth_request_email_code(body: RequestEmailCodeBody, request: Request) -> Dict[str, Any]:
+        verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))
+        user = _current_user(request)
+        if user is None:
+            raise HTTPException(status_code=401, detail={"code": "auth_required", "detail": "Vui lòng đăng nhập."})
+        custom_sender = getattr(fastapi_app.state, "email_otp_sender", None)
+        e_cfg = EmailSenderConfig.from_env()
+        if custom_sender is None and not e_cfg.is_configured:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "email_not_configured", "detail": "Hệ thống chưa cấu hình cổng gửi email xác thực."},
+            )
+        ip = _client_ip(request)
+        try:
+            otp, meta = ops_store.request_email_verification(
+                user["username"],
+                body.email,
+                current_password=body.current_password,
+                ip=ip,
+            )
+        except OpsError as exc:
+            _raise_ops(exc)
+
+        try:
+            if custom_sender is not None:
+                res = custom_sender(to_email=meta["pending_email"], username=user["username"], otp=otp)
+                if inspect.isawaitable(res):
+                    await res
+            else:
+                await send_email_verification_otp_async(
+                    e_cfg,
+                    to_email=meta["pending_email"],
+                    username=user["username"],
+                    otp=otp,
+                    ttl_minutes=10,
+                )
+        except EmailDeliveryError as exc:
+            ops_store.clear_pending_email_otp(user["username"])
+            ops_store.record_error(502, "/api/v1/auth/email/request-code", ip, user["username"], exc.detail)
+            raise HTTPException(status_code=502, detail={"code": exc.code, "detail": exc.detail}) from exc
+        except Exception as exc:
+            ops_store.clear_pending_email_otp(user["username"])
+            ops_store.record_error(502, "/api/v1/auth/email/request-code", ip, user["username"], str(exc))
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "email_send_failed", "detail": "Không thể gửi email xác thực lúc này."},
+            ) from exc
+
+        return {"ok": True, **meta}
+
+    @fastapi_app.post("/api/v1/auth/email/verify-code", tags=["OpsAuth"])
+    async def auth_verify_email_code(body: VerifyEmailCodeBody, request: Request) -> Dict[str, Any]:
+        verify_user_csrf(request, getattr(fastapi_app.state, "allowed_origins", ()))
+        user = _current_user(request)
+        if user is None:
+            raise HTTPException(status_code=401, detail={"code": "auth_required", "detail": "Vui lòng đăng nhập."})
+        try:
+            updated = ops_store.confirm_email_verification(user["username"], body.otp)
+        except OpsError as exc:
+            _raise_ops(exc)
         return {"ok": True, "user": updated}
 
     def _google_redirect_error(code: str, *, clear_state: bool = True) -> RedirectResponse:
@@ -1045,6 +1128,7 @@ def register_ops_routes(
         dash["benchmark"] = _BENCHMARK_SUMMARY
         if PERM_MANAGE_CONFIG in perms or PERM_VIEW_ANALYTICS in perms:
             dash["google_oauth_status"] = GoogleOAuthConfig.from_env().public_diagnostics()
+            dash["email_smtp_status"] = EmailSenderConfig.from_env().public_diagnostics()
         if PERM_MANAGE_ALL_MODELS not in perms and PERM_VIEW_ANALYTICS not in perms:
             dash["custom_models"] = [
                 m for m in dash.get("custom_models", [])

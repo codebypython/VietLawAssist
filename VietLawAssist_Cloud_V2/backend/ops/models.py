@@ -319,6 +319,8 @@ class UserRecord(BaseModel):
     auth_provider: str = "local"
     google_sub: Optional[str] = None
     email: Optional[str] = None
+    email_verified: bool = False
+    email_verified_at: Optional[str] = None
     has_password: bool = True
     role: str = ROLE_STUDENT
     permissions: List[str] = Field(default_factory=list)
